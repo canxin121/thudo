@@ -6,10 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:webview_all/webview_all.dart';
 
 import '../design_system/thudo_colors.dart';
+import '../design_system/thudo_motion.dart';
+import '../design_system/thudo_spacing.dart';
 import '../design_system/thudo_theme_extension.dart';
 import '../navigation/app_input_navigation.dart';
 import '../widgets/thudo_activity_indicator.dart';
 import '../widgets/thudo_forui_primitives.dart';
+import '../widgets/thudo_skeleton.dart';
 import '../widgets/thudo_surface.dart';
 import 'campus_webview_models.dart';
 
@@ -513,7 +516,11 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         !isOnLoginPage &&
         !isOnTwoFactorPage;
     final sessionNote = _session?.note?.trim();
-    final showProgressBar = _isPreparingSession || _progress < 1.0;
+    final showSessionNote =
+        !_isPreparingSession &&
+        _loadError == null &&
+        sessionNote != null &&
+        sessionNote.isNotEmpty;
 
     return PopScope(
       canPop: true,
@@ -618,77 +625,59 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         ],
         child: Column(
           children: [
-            if (showProgressBar)
-              _isPreparingSession
-                  ? LinearProgressIndicator(
-                      key: const Key('webview_loading_progress'),
-                      minHeight: 2.5,
-                      value: null,
-                      color: brandColor,
-                      backgroundColor: brandColor.withValues(alpha: 0.12),
-                    )
-                  : TweenAnimationBuilder<double>(
-                      tween: Tween<double>(
-                        begin: 0.08,
-                        end: _progress.clamp(0.08, 1.0),
+            _WebViewProgressBar(
+              isPreparing: _isPreparingSession,
+              progress: _progress,
+              color: brandColor,
+            ),
+            ThudoAnimatedReveal(
+              visible: showSessionNote,
+              child: showSessionNote
+                  ? Container(
+                      key: const Key('webview_session_note_banner'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
                       ),
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, value, _) => LinearProgressIndicator(
-                        key: const Key('webview_loading_progress'),
-                        minHeight: 2.5,
-                        value: value,
-                        color: brandColor,
-                        backgroundColor: brandColor.withValues(alpha: 0.12),
-                      ),
-                    )
-            else
-              const ThudoDivider(),
-            if (!_isPreparingSession &&
-                _loadError == null &&
-                sessionNote != null &&
-                sessionNote.isNotEmpty)
-              Container(
-                key: const Key('webview_session_note_banner'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: (isAuthenticated ? brandColor : warningColor)
-                      .withValues(alpha: 0.09),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: (isAuthenticated ? brandColor : warningColor)
-                          .withValues(alpha: 0.22),
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      isAuthenticated
-                          ? Icons.info_outline_rounded
-                          : Icons.shield_outlined,
-                      size: 15,
-                      color: isAuthenticated ? brandColor : warningColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        sessionNote,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: isAuthenticated ? mutedColor : warningColor,
-                          fontWeight: FontWeight.w500,
+                      decoration: BoxDecoration(
+                        color: (isAuthenticated ? brandColor : warningColor)
+                            .withValues(alpha: 0.09),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: (isAuthenticated ? brandColor : warningColor)
+                                .withValues(alpha: 0.22),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isAuthenticated
+                                ? Icons.info_outline_rounded
+                                : Icons.shield_outlined,
+                            size: 15,
+                            color: isAuthenticated ? brandColor : warningColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              sessionNote,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: isAuthenticated
+                                    ? mutedColor
+                                    : warningColor,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             Expanded(child: _buildBody(context, brandColor)),
           ],
         ),
@@ -699,63 +688,17 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   Widget _buildBody(BuildContext context, Color brandColor) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final Widget body;
     if (_isPreparingSession) {
       final host = _resolvedUri?.host ?? '';
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340),
-            child: ThudoSurface(
-              key: const Key('webview_preparing_card'),
-              tone: ThudoSurfaceTone.raised,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: brandColor.withValues(alpha: 0.10),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: brandColor.withValues(alpha: 0.22),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: const ThudoActivityIndicator(
-                      size: 24,
-                      label: '正在同步校园登录态',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    '正在同步校园登录态...',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    host.isNotEmpty
-                        ? '正在为 $host 注入安全会话，请稍候'
-                        : '正在安全注入校园会话，请稍候',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      body = _WebViewPreparingSkeleton(
+        key: const ValueKey<String>('webview-body-preparing'),
+        host: host,
+        brandColor: brandColor,
       );
-    }
-
-    if (_loadError != null && widget.webViewBuilder == null) {
-      return Center(
+    } else if (_loadError != null && widget.webViewBuilder == null) {
+      body = Center(
+        key: const ValueKey<String>('webview-body-error'),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
@@ -799,35 +742,302 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           ),
         ),
       );
+    } else {
+      final customBuilder = widget.webViewBuilder;
+      if (customBuilder != null && _session != null && _targetUri != null) {
+        body = KeyedSubtree(
+          key: const ValueKey<String>('webview-body-content'),
+          child: customBuilder(
+            context,
+            AuthenticatedWebViewBuildContext(
+              session: _session!,
+              targetUri: _targetUri!,
+              currentUrl: _currentUrl,
+              injectedCookies: List<CampusWebViewCookie>.unmodifiable(
+                _injectedCookies,
+              ),
+              skippedCookies: List<CampusWebViewCookie>.unmodifiable(
+                _skippedCookies,
+              ),
+              registerActions: (actions) {
+                _actions = actions;
+              },
+              updateNavigationState: _updateNavigationState,
+            ),
+          ),
+        );
+      } else {
+        final controller = _controller;
+        body = controller == null
+            ? const SizedBox.shrink(key: ValueKey<String>('webview-body-empty'))
+            : WebViewWidget(
+                key: const ValueKey<String>('webview-body-content'),
+                controller: controller,
+              );
+      }
     }
 
-    final customBuilder = widget.webViewBuilder;
-    if (customBuilder != null && _session != null && _targetUri != null) {
-      return customBuilder(
-        context,
-        AuthenticatedWebViewBuildContext(
-          session: _session!,
-          targetUri: _targetUri!,
-          currentUrl: _currentUrl,
-          injectedCookies: List<CampusWebViewCookie>.unmodifiable(
-            _injectedCookies,
+    return ThudoAnimatedSwitcher(
+      duration: ThudoMotion.normal,
+      alignment: Alignment.topCenter,
+      child: body,
+    );
+  }
+}
+
+class _WebViewProgressBar extends StatefulWidget {
+  const _WebViewProgressBar({
+    required this.isPreparing,
+    required this.progress,
+    required this.color,
+  });
+
+  final bool isPreparing;
+  final double progress;
+  final Color color;
+
+  @override
+  State<_WebViewProgressBar> createState() => _WebViewProgressBarState();
+}
+
+class _WebViewProgressBarState extends State<_WebViewProgressBar>
+    with SingleTickerProviderStateMixin {
+  static const Duration _progressDuration = Duration(milliseconds: 180);
+
+  late final AnimationController _controller;
+  Timer? _hideTimer;
+  late bool _visible;
+  late double _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.isPreparing
+        ? 0.0
+        : widget.progress.clamp(0.0, 1.0);
+    _controller = AnimationController(
+      vsync: this,
+      value: initial,
+      lowerBound: 0.0,
+      upperBound: 1.0,
+    );
+    _visible = widget.isPreparing || initial < 1.0;
+    _opacity = _visible ? 1.0 : 0.0;
+  }
+
+  @override
+  void didUpdateWidget(covariant _WebViewProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPreparing) {
+      _hideTimer?.cancel();
+      _controller.stop();
+      if (!_visible || _opacity != 1.0) {
+        setState(() {
+          _visible = true;
+          _opacity = 1.0;
+        });
+      }
+      return;
+    }
+
+    final target = widget.progress.clamp(0.0, 1.0);
+    final progressDuration = ThudoMotion.durationOf(context, _progressDuration);
+    final fadeDuration = ThudoMotion.durationOf(context, ThudoMotion.fast);
+
+    if (target < 1.0) {
+      _hideTimer?.cancel();
+      final clampedTarget = target.clamp(0.08, 1.0);
+      if (!_visible || _opacity != 1.0) {
+        setState(() {
+          _visible = true;
+          _opacity = 1.0;
+        });
+      }
+      if (oldWidget.isPreparing ||
+          clampedTarget < _controller.value ||
+          progressDuration == Duration.zero) {
+        _controller.value = clampedTarget;
+      } else if (clampedTarget > _controller.value) {
+        unawaited(
+          _controller.animateTo(
+            clampedTarget,
+            duration: progressDuration,
+            curve: ThudoMotion.standard,
           ),
-          skippedCookies: List<CampusWebViewCookie>.unmodifiable(
-            _skippedCookies,
-          ),
-          registerActions: (actions) {
-            _actions = actions;
-          },
-          updateNavigationState: _updateNavigationState,
-        ),
+        );
+      }
+      return;
+    }
+
+    // Reached 1.0: finish smoothly to the right edge, then fade out.
+    if (!_visible) return;
+    _hideTimer?.cancel();
+    if (progressDuration == Duration.zero && fadeDuration == Duration.zero) {
+      _controller.value = 1.0;
+      setState(() {
+        _opacity = 0.0;
+        _visible = false;
+      });
+      return;
+    }
+
+    Future<void> finishAndFade() async {
+      if (_controller.value < 1.0 && !oldWidget.isPreparing) {
+        try {
+          await _controller.animateTo(
+            1.0,
+            duration: progressDuration,
+            curve: ThudoMotion.standard,
+          );
+        } on Object {
+          return;
+        }
+      } else {
+        _controller.value = 1.0;
+      }
+      if (!mounted || widget.isPreparing || widget.progress < 1.0) return;
+      setState(() => _opacity = 0.0);
+      _hideTimer = Timer(fadeDuration, () {
+        if (!mounted || widget.isPreparing || widget.progress < 1.0) return;
+        setState(() => _visible = false);
+      });
+    }
+
+    unawaited(finishAndFade());
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) {
+      return const ThudoDivider();
+    }
+    if (widget.isPreparing) {
+      // Subtle top hairline during session preparation to avoid competing with
+      // the page-content skeleton below.
+      final animateLoop = ThudoMotion.shouldAnimateLoop(context);
+      return LinearProgressIndicator(
+        key: const Key('webview_loading_progress'),
+        minHeight: 2.0,
+        value: animateLoop ? null : 0.35,
+        color: widget.color.withValues(alpha: 0.45),
+        backgroundColor: widget.color.withValues(alpha: 0.08),
       );
     }
+    final fadeDuration = ThudoMotion.durationOf(context, ThudoMotion.fast);
+    return AnimatedOpacity(
+      opacity: _opacity,
+      duration: fadeDuration,
+      curve: ThudoMotion.standard,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => LinearProgressIndicator(
+          key: const Key('webview_loading_progress'),
+          minHeight: 2.5,
+          value: _controller.value,
+          color: widget.color,
+          backgroundColor: widget.color.withValues(alpha: 0.12),
+        ),
+      ),
+    );
+  }
+}
 
-    final controller = _controller;
-    if (controller == null) {
-      return const SizedBox.shrink();
-    }
-    return WebViewWidget(controller: controller);
+class _WebViewPreparingSkeleton extends StatelessWidget {
+  const _WebViewPreparingSkeleton({
+    super.key,
+    required this.host,
+    required this.brandColor,
+  });
+
+  final String host;
+  final Color brandColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoShimmerScope(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(ThudoSpacing.lg),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              key: const Key('webview_preparing_card'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ThudoSpacing.md,
+                    vertical: ThudoSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.verified_user_outlined,
+                        size: 16,
+                        color: brandColor,
+                      ),
+                      const SizedBox(width: ThudoSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          host.isNotEmpty
+                              ? '正在为 $host 同步校园登录态…'
+                              : '正在同步校园登录态…',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: ThudoSpacing.lg),
+                const ThudoSkeletonLine(widthFactor: 0.42, height: 22, radius: 6),
+                const SizedBox(height: ThudoSpacing.sm),
+                const Row(
+                  children: [
+                    ThudoSkeletonBox(width: 84, height: 22, radius: 999),
+                    SizedBox(width: ThudoSpacing.xs),
+                    ThudoSkeletonBox(width: 112, height: 22, radius: 999),
+                    SizedBox(width: ThudoSpacing.xs),
+                    ThudoSkeletonBox(width: 68, height: 22, radius: 999),
+                  ],
+                ),
+                const SizedBox(height: ThudoSpacing.lg),
+                const ThudoSkeletonBox(
+                  width: double.infinity,
+                  height: 132,
+                  radius: 12,
+                ),
+                const SizedBox(height: ThudoSpacing.lg),
+                const ThudoSkeletonLine(widthFactor: 0.96, height: 13),
+                const SizedBox(height: 10),
+                const ThudoSkeletonLine(widthFactor: 0.90, height: 13),
+                const SizedBox(height: 10),
+                const ThudoSkeletonLine(widthFactor: 0.78, height: 13),
+                const SizedBox(height: ThudoSpacing.lg),
+                const ThudoListSkeleton(
+                  itemCount: 3,
+                  showLeadingAccent: false,
+                  showTrailingPill: false,
+                  dense: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -851,13 +1061,13 @@ class _SessionStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String label;
-    final IconData icon;
+    final IconData? icon;
     final Color foreground;
     final Color background;
 
     if (isPreparing) {
       label = '同步会话中';
-      icon = Icons.sync;
+      icon = null;
       foreground = brandColor;
       background = brandColor.withValues(alpha: 0.10);
     } else if (requiresTwoFactor) {
@@ -877,8 +1087,10 @@ class _SessionStatusBadge extends StatelessWidget {
       background = warningColor.withValues(alpha: 0.12);
     }
 
-    return Container(
+    return AnimatedContainer(
       key: const Key('webview_session_badge'),
+      duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+      curve: ThudoMotion.standard,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: background,
@@ -888,7 +1100,10 @@ class _SessionStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: foreground),
+          if (isPreparing)
+            const ThudoActivityIndicator(size: 12, label: '同步会话中')
+          else
+            Icon(icon, size: 14, color: foreground),
           const SizedBox(width: 5),
           Text(
             label,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/design_system/thudo_motion.dart';
 import '../../core/design_system/thudo_radius.dart';
 import '../../core/design_system/thudo_spacing.dart';
 import '../../core/design_system/thudo_theme_extension.dart';
@@ -119,19 +120,48 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
               const SizedBox(height: ThudoSpacing.md),
               const ThudoDivider(),
               const SizedBox(height: ThudoSpacing.md),
-              _buildStatusArea(
-                context: innerContext,
-                state: state,
-                controller: controller,
+              AnimatedSize(
+                duration: ThudoMotion.durationOf(
+                  innerContext,
+                  ThudoMotion.normal,
+                ),
+                curve: ThudoMotion.standard,
+                alignment: Alignment.topCenter,
+                child: ThudoAnimatedSwitcher(
+                  duration: ThudoMotion.normal,
+                  alignment: Alignment.topCenter,
+                  child: KeyedSubtree(
+                    key: ValueKey<UpdatePhase>(state.phase),
+                    child: _buildStatusArea(
+                      context: innerContext,
+                      state: state,
+                      controller: controller,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
         ),
-        actions: _buildActions(
-          context: innerContext,
-          state: state,
-          controller: controller,
-        ),
+        actions: [
+          AnimatedSize(
+            duration: ThudoMotion.durationOf(innerContext, ThudoMotion.normal),
+            curve: ThudoMotion.standard,
+            alignment: Alignment.topCenter,
+            child: ThudoAnimatedSwitcher(
+              duration: ThudoMotion.fast,
+              alignment: Alignment.center,
+              child: KeyedSubtree(
+                key: ValueKey<UpdatePhase>(state.phase),
+                child: _buildActionsRow(
+                  context: innerContext,
+                  state: state,
+                  controller: controller,
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -626,11 +656,25 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
           const SizedBox(height: ThudoSpacing.sm),
           ClipRRect(
             borderRadius: ThudoRadius.pillRadius,
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              backgroundColor: tokens.surfaceSunken,
-            ),
+            child: progress == null
+                ? LinearProgressIndicator(
+                    value: ThudoMotion.shouldAnimateLoop(context) ? null : 0.65,
+                    minHeight: 8,
+                    backgroundColor: tokens.surfaceSunken,
+                  )
+                : TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: progress.clamp(0.0, 1.0)),
+                    duration: ThudoMotion.durationOf(
+                      context,
+                      const Duration(milliseconds: 180),
+                    ),
+                    curve: ThudoMotion.standard,
+                    builder: (context, value, _) => LinearProgressIndicator(
+                      value: value,
+                      minHeight: 8,
+                      backgroundColor: tokens.surfaceSunken,
+                    ),
+                  ),
           ),
           const SizedBox(height: ThudoSpacing.xs),
           Text(
@@ -643,6 +687,27 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildActionsRow({
+    required BuildContext context,
+    required UpdateState state,
+    required UpdateController controller,
+  }) {
+    final buttons = _buildActions(
+      context: context,
+      state: state,
+      controller: controller,
+    );
+    if (buttons.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return ThudoEqualRow(
+      spacing: 8,
+      runSpacing: 8,
+      minItemWidth: 110,
+      children: buttons,
     );
   }
 

@@ -244,10 +244,17 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                               height: 1.45,
                             ),
                           ),
-                          if (_error case final message?) ...[
-                            const SizedBox(height: ThudoSpacing.xs),
-                            _DormitoryOnboardingError(message: message),
-                          ],
+                          ThudoAnimatedReveal(
+                            visible: _error != null,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: ThudoSpacing.xs,
+                              ),
+                              child: _error != null
+                                  ? _DormitoryOnboardingError(message: _error!)
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
                           const SizedBox(height: ThudoSpacing.sm),
                           ThudoSurface(
                             tone: ThudoSurfaceTone.subtle,
@@ -287,192 +294,214 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                                   onChanged: (_) => setState(() {}),
                                 ),
                                 const SizedBox(height: ThudoSpacing.xs),
-                                if (_searchController.text
-                                    .trim()
-                                    .isNotEmpty) ...[
-                                  Builder(
-                                    builder: (context) {
-                                      final matches = _filteredBuildings;
-                                      if (matches.isEmpty) {
-                                        return Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: ThudoSpacing.xs,
+                                ThudoAnimatedSwitcher(
+                                  duration: ThudoMotion.fast,
+                                  alignment: Alignment.topCenter,
+                                  child:
+                                      _searchController.text.trim().isNotEmpty
+                                      ? Builder(
+                                          key: const ValueKey<String>(
+                                            'dorm-search-results',
                                           ),
-                                          child: Text(
-                                            '未找到匹配的宿舍楼栋，请尝试其他关键词或清空搜索按区域选择。',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: theme
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                  height: 1.4,
+                                          builder: (context) {
+                                            final matches = _filteredBuildings;
+                                            if (matches.isEmpty) {
+                                              return Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      vertical: ThudoSpacing.xs,
+                                                    ),
+                                                child: Text(
+                                                  '未找到匹配的宿舍楼栋，请尝试其他关键词或清空搜索按区域选择。',
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: theme
+                                                            .colorScheme
+                                                            .onSurfaceVariant,
+                                                        height: 1.4,
+                                                      ),
                                                 ),
-                                          ),
-                                        );
-                                      }
-                                      return ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxHeight: 184,
-                                        ),
-                                        child: ListView.separated(
-                                          shrinkWrap: true,
-                                          itemCount: matches.length,
-                                          separatorBuilder: (_, _) =>
-                                              const SizedBox(height: 4),
-                                          itemBuilder: (context, index) {
-                                            final building = matches[index];
-                                            final isSelected =
-                                                building.id ==
-                                                _selectedBuildingId;
-                                            return ThudoTile(
-                                              title: Text(building.name),
-                                              subtitle: Text(
-                                                building.area.label,
+                                              );
+                                            }
+                                            return ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxHeight: 184,
                                               ),
-                                              selected: isSelected,
-                                              enabled: !_busy,
-                                              suffix: isSelected
-                                                  ? Icon(
-                                                      Icons.check_rounded,
-                                                      size: 16,
-                                                      color: theme
-                                                          .colorScheme
-                                                          .primary,
-                                                    )
-                                                  : null,
-                                              onTap: () => setState(() {
-                                                _selectedBuildingId =
-                                                    building.id;
-                                                _error = null;
-                                              }),
+                                              child: ListView.separated(
+                                                shrinkWrap: true,
+                                                itemCount: matches.length,
+                                                separatorBuilder: (_, _) =>
+                                                    const SizedBox(height: 4),
+                                                itemBuilder: (context, index) {
+                                                  final building =
+                                                      matches[index];
+                                                  final isSelected =
+                                                      building.id ==
+                                                      _selectedBuildingId;
+                                                  return ThudoTile(
+                                                    title: Text(building.name),
+                                                    subtitle: Text(
+                                                      building.area.label,
+                                                    ),
+                                                    selected: isSelected,
+                                                    enabled: !_busy,
+                                                    suffix: isSelected
+                                                        ? Icon(
+                                                            Icons.check_rounded,
+                                                            size: 16,
+                                                            color: theme
+                                                                .colorScheme
+                                                                .primary,
+                                                          )
+                                                        : null,
+                                                    onTap: () => setState(() {
+                                                      _selectedBuildingId =
+                                                          building.id;
+                                                      _error = null;
+                                                    }),
+                                                  );
+                                                },
+                                              ),
                                             );
                                           },
+                                        )
+                                      : AbsorbPointer(
+                                          key: const ValueKey<String>(
+                                            'dorm-area-picker',
+                                          ),
+                                          absorbing: _busy,
+                                          child: ResidenceBuildingPicker(
+                                            label: '宿舍',
+                                            buildings: _dormitoryBuildings,
+                                            selectedId: _selectedBuildingId,
+                                            onChanged: (id) => setState(() {
+                                              _selectedBuildingId = id;
+                                              _error = null;
+                                            }),
+                                          ),
                                         ),
-                                      );
-                                    },
-                                  ),
-                                ] else
-                                  AbsorbPointer(
-                                    absorbing: _busy,
-                                    child: ResidenceBuildingPicker(
-                                      label: '宿舍',
-                                      buildings: _dormitoryBuildings,
-                                      selectedId: _selectedBuildingId,
-                                      onChanged: (id) => setState(() {
-                                        _selectedBuildingId = id;
-                                        _error = null;
-                                      }),
-                                    ),
-                                  ),
+                                ),
                               ],
                             ),
                           ),
-                          if (selected != null) ...[
-                            const SizedBox(height: ThudoSpacing.xs),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary.withValues(
-                                  alpha: 0.08,
-                                ),
-                                borderRadius: ThudoRadius.small,
-                                border: Border.all(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.apartment_rounded,
-                                    size: 15,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      '已选楼栋：${selected.area.label} · ${selected.name}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme.colorScheme.primary,
-                                            fontWeight: FontWeight.w600,
+                          ThudoAnimatedReveal(
+                            visible: selected != null,
+                            child: selected != null
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const SizedBox(height: ThudoSpacing.xs),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.primary
+                                              .withValues(alpha: 0.08),
+                                          borderRadius: ThudoRadius.small,
+                                          border: Border.all(
+                                            color: theme.colorScheme.primary
+                                                .withValues(alpha: 0.2),
                                           ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: ThudoSpacing.xs),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ThudoTextField(
-                                    key: const ValueKey(
-                                      'dormitory-onboarding-floor',
-                                    ),
-                                    controller: _floorController,
-                                    enabled: !_busy,
-                                    label: const Text('楼层（选填）'),
-                                    hint: '如 3',
-                                  ),
-                                ),
-                                const SizedBox(width: ThudoSpacing.sm),
-                                Expanded(
-                                  child: ThudoTextField(
-                                    key: const ValueKey(
-                                      'dormitory-onboarding-room',
-                                    ),
-                                    controller: _roomController,
-                                    enabled: !_busy,
-                                    label: const Text('房间号（选填）'),
-                                    hint: '如 301A',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.apartment_rounded,
+                                              size: 15,
+                                              color: theme.colorScheme.primary,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                '已选楼栋：${selected.area.label} · ${selected.name}',
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: theme
+                                                          .colorScheme
+                                                          .primary,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: ThudoSpacing.xs),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: ThudoTextField(
+                                              key: const ValueKey(
+                                                'dormitory-onboarding-floor',
+                                              ),
+                                              controller: _floorController,
+                                              enabled: !_busy,
+                                              label: const Text('楼层（选填）'),
+                                              hint: '如 3',
+                                            ),
+                                          ),
+                                          const SizedBox(
+                                            width: ThudoSpacing.sm,
+                                          ),
+                                          Expanded(
+                                            child: ThudoTextField(
+                                              key: const ValueKey(
+                                                'dormitory-onboarding-room',
+                                              ),
+                                              controller: _roomController,
+                                              enabled: !_busy,
+                                              label: const Text('房间号（选填）'),
+                                              hint: '如 301A',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
                           const SizedBox(height: 10),
                           Row(
                             children: [
                               Expanded(
-                                child: FButton(
+                                child: ThudoButton(
                                   key: const ValueKey(
                                     'dormitory-onboarding-skip',
                                   ),
                                   variant: FButtonVariant.outline,
-                                  size: compact || tightVertical ? .md : .lg,
+                                  size: compact || tightVertical
+                                      ? FButtonSizeVariant.md
+                                      : FButtonSizeVariant.lg,
                                   mainAxisSize: MainAxisSize.max,
+                                  loading: _skipping,
+                                  loadingLabel: '正在跳过',
                                   onPress: _busy ? null : _skip,
-                                  child: _skipping
-                                      ? const ThudoActivityIndicator(
-                                          size: 16,
-                                          label: '正在跳过',
-                                        )
-                                      : const Text('跳过'),
+                                  child: const Text('跳过'),
                                 ),
                               ),
                               const SizedBox(width: ThudoSpacing.sm),
                               Expanded(
-                                child: FButton(
+                                child: ThudoButton(
                                   key: const ValueKey(
                                     'dormitory-onboarding-save',
                                   ),
                                   onPress: _busy || selected == null
                                       ? null
                                       : _save,
-                                  size: compact || tightVertical ? .md : .lg,
+                                  size: compact || tightVertical
+                                      ? FButtonSizeVariant.md
+                                      : FButtonSizeVariant.lg,
                                   mainAxisSize: MainAxisSize.max,
-                                  child: _saving
-                                      ? const ThudoActivityIndicator(
-                                          size: 20,
-                                          label: '正在保存',
-                                        )
-                                      : const Text('保存并继续'),
+                                  loading: _saving,
+                                  loadingLabel: '正在保存',
+                                  child: const Text('保存并继续'),
                                 ),
                               ),
                             ],

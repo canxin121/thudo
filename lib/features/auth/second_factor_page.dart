@@ -33,11 +33,12 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   late final TextEditingController _codeController;
   String? _inputError;
   String? _sendSuccessMessage;
-  bool _localBusy = false;
+  bool _sending = false;
+  bool _submitting = false;
   Timer? _cooldownTimer;
   int _cooldownSeconds = 0;
 
-  bool get _busy => _localBusy || widget.state.isBusy;
+  bool get _busy => _sending || _submitting || widget.state.isBusy;
 
   @override
   void initState() {
@@ -109,7 +110,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
     }
     setState(() {
       _inputError = null;
-      _localBusy = true;
+      _submitting = true;
     });
     try {
       await widget.onComplete(_method, code);
@@ -121,7 +122,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
         setState(() => _inputError = runtimeErrorMessage(error));
       }
     } finally {
-      if (mounted) setState(() => _localBusy = false);
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -132,7 +133,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
     setState(() {
       _inputError = null;
       _sendSuccessMessage = null;
-      _localBusy = true;
+      _sending = true;
       _codeController.clear();
     });
     try {
@@ -155,7 +156,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
         setState(() => _inputError = runtimeErrorMessage(error));
       }
     } finally {
-      if (mounted) setState(() => _localBusy = false);
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -274,23 +275,49 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                               ),
                             ),
                           ],
-                          if (widget.state.error != null) ...[
-                            const SizedBox(height: ThudoSpacing.md),
-                            _SecondFactorMessage(message: widget.state.error!),
-                          ],
-                          if (_inputError case final message?) ...[
-                            const SizedBox(height: ThudoSpacing.md),
-                            _SecondFactorMessage(message: message),
-                          ],
-                          if (_sendSuccessMessage case final message?
-                              when widget.state.error == null &&
-                                  _inputError == null) ...[
-                            const SizedBox(height: ThudoSpacing.md),
-                            ThudoAlertBanner(
-                              key: const ValueKey('second-factor-send-success'),
-                              title: Text(message),
+                          ThudoAnimatedReveal(
+                            visible: widget.state.error != null,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: ThudoSpacing.md,
+                              ),
+                              child: widget.state.error != null
+                                  ? _SecondFactorMessage(
+                                      message: widget.state.error!,
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
-                          ],
+                          ),
+                          ThudoAnimatedReveal(
+                            visible: _inputError != null,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: ThudoSpacing.md,
+                              ),
+                              child: _inputError != null
+                                  ? _SecondFactorMessage(message: _inputError!)
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
+                          ThudoAnimatedReveal(
+                            visible:
+                                _sendSuccessMessage != null &&
+                                widget.state.error == null &&
+                                _inputError == null,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: ThudoSpacing.md,
+                              ),
+                              child: _sendSuccessMessage != null
+                                  ? ThudoAlertBanner(
+                                      key: const ValueKey(
+                                        'second-factor-send-success',
+                                      ),
+                                      title: Text(_sendSuccessMessage!),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
                           const SizedBox(height: ThudoSpacing.lg),
                     if (methods.isEmpty)
                       Text('当前没有可用的验证方式', style: theme.textTheme.bodyMedium)
@@ -319,27 +346,35 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                               },
                       ),
                       const SizedBox(height: ThudoSpacing.md),
-                      if (!_isTotp) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: FButton(
-                            key: const ValueKey('second-factor-send-button'),
-                            variant: .outline,
-                            onPress:
-                                _busy ||
-                                    _method.isEmpty ||
-                                    _cooldownSeconds > 0
-                                ? null
-                                : _sendCode,
-                            child: Text(
-                              _cooldownSeconds > 0
-                                  ? '重新发送 (${_cooldownSeconds}s)'
-                                  : '发送验证码',
+                      ThudoAnimatedReveal(
+                        visible: !_isTotp,
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: ThudoSpacing.md,
+                          ),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: ThudoButton(
+                              key: const ValueKey('second-factor-send-button'),
+                              variant: FButtonVariant.outline,
+                              mainAxisSize: MainAxisSize.max,
+                              loading: _sending,
+                              loadingLabel: '正在发送',
+                              onPress:
+                                  _busy ||
+                                      _method.isEmpty ||
+                                      _cooldownSeconds > 0
+                                  ? null
+                                  : _sendCode,
+                              child: Text(
+                                _cooldownSeconds > 0
+                                    ? '重新发送 (${_cooldownSeconds}s)'
+                                    : '发送验证码',
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: ThudoSpacing.md),
-                      ],
+                      ),
                       ThudoTextField(
                         controller: _codeController,
                         enabled: !_busy,
@@ -360,15 +395,15 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       const SizedBox(height: ThudoSpacing.lg),
                       SizedBox(
                         width: double.infinity,
-                        child: FButton(
+                        child: ThudoButton(
                           onPress: _busy || _method.isEmpty ? null : _complete,
-                          size: .lg,
-                          child: _busy
-                              ? const ThudoActivityIndicator(
-                                  size: 20,
-                                  label: '正在验证',
-                                )
-                              : const Text('完成验证'),
+                          size: FButtonSizeVariant.lg,
+                          mainAxisSize: MainAxisSize.max,
+                          loading:
+                              _submitting ||
+                              (widget.state.isBusy && !_sending),
+                          loadingLabel: '正在验证',
+                          child: const Text('完成验证'),
                         ),
                       ),
                     ],

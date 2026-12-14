@@ -788,7 +788,12 @@ class ThudoApp extends ConsumerWidget {
           ),
         ),
       ),
-      home: home,
+      home: ThudoAnimatedSwitcher(
+        duration: ThudoMotion.medium,
+        slideOffset: const Offset(0, 0.015),
+        alignment: Alignment.center,
+        child: home,
+      ),
     );
   }
 
@@ -897,6 +902,7 @@ class ThudoApp extends ConsumerWidget {
   ) {
     if (authentication.isLoading || authentication.hasError) {
       return LoginPage(
+        key: const ValueKey<String>('auth-stage-login'),
         onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
         onResetLocalData: () => _resetAllLocalData(ref),
         isConnecting: authentication.isLoading,
@@ -936,6 +942,7 @@ class ThudoApp extends ConsumerWidget {
     final session = authentication.requireValue;
     if (session.requiresSecondFactor) {
       return SecondFactorPage(
+        key: const ValueKey<String>('auth-stage-2fa'),
         state: session,
         onSendCode: (method) =>
             ref.read(campusAuthProvider.notifier).sendSecondFactorCode(method),
@@ -951,6 +958,7 @@ class ThudoApp extends ConsumerWidget {
     if (session.isAuthenticated && session.needsNetworkLogin) {
       final continuation = session.loginContinuation!;
       return ServicePageHost(
+        key: const ValueKey<String>('auth-stage-usereg'),
         title: const Text('登录网络自助'),
         showBack: false,
         child: UseregLoginPage(
@@ -974,6 +982,7 @@ class ThudoApp extends ConsumerWidget {
         session.needsDormitorySetup &&
         ref.read(_campusLoginContinuationProvider).pending == null) {
       return DormitoryOnboardingPage(
+        key: const ValueKey<String>('auth-stage-dormitory'),
         username: session.username,
         onSave: (preferences) async {
           await ref
@@ -1214,6 +1223,7 @@ class ThudoApp extends ConsumerWidget {
     }
 
     return LoginPage(
+      key: const ValueKey<String>('auth-stage-login'),
       onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
       onResetLocalData: () => _resetAllLocalData(ref),
       initialUsername: session.username,
@@ -2891,7 +2901,6 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
     final generation = ++_generation;
     setState(() {
       _isBusy = true;
-      _status = null;
       _errorMessage = null;
     });
     try {
@@ -2953,7 +2962,6 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
     }
     setState(() {
       _isBusy = true;
-      _status = null;
       _errorMessage = null;
     });
     try {
@@ -2985,17 +2993,29 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
   Widget build(BuildContext context) {
     final status = _status;
     final content = status == null && _errorMessage == null
-        ? const ServiceActionLoadingView(message: '正在读取校园网状态…')
+        ? const ThudoDetailDialogSkeleton(minHeight: 220, lineCount: 4)
         : status == null
         ? ServiceActionErrorView(
             message: _errorMessage ?? '校园网状态未确认，请重试',
             sessionExpired: isServiceSessionProblem(_errorMessage ?? ''),
             onRetry: _reload,
           )
-        : _WorkspaceNetworkStatusCard(
-            status: status,
-            busy: _isBusy,
-            errorMessage: _errorMessage,
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ThudoFixedProgressSlot(active: _isBusy),
+              const SizedBox(height: 6),
+              Expanded(
+                child: ThudoStaleOverlay(
+                  stale: _isBusy,
+                  child: _WorkspaceNetworkStatusCard(
+                    status: status,
+                    busy: _isBusy,
+                    errorMessage: _errorMessage,
+                  ),
+                ),
+              ),
+            ],
           );
 
     final metrics = _responsiveDialogMetrics(
@@ -3075,7 +3095,6 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
     }
     setState(() {
       _isBusy = true;
-      _devices = null;
       _errorMessage = null;
     });
     try {
@@ -3132,7 +3151,6 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
     }
     setState(() {
       _isBusy = true;
-      _devices = null;
       _errorMessage = null;
     });
     try {
@@ -3167,84 +3185,107 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
   Widget build(BuildContext context) {
     final devices = _devices;
     final body = devices == null && _errorMessage == null
-        ? const ServiceActionLoadingView(message: '正在读取在线设备…')
+        ? const ThudoListSkeleton(itemCount: 4)
         : devices == null
         ? ServiceActionErrorView(
             message: _errorMessage ?? '在线设备未确认，请重试',
             sessionExpired: isServiceSessionProblem(_errorMessage ?? ''),
             onRetry: _reload,
           )
-        : devices.isEmpty
-        ? const ServiceActionEmptyView(
-            title: '当前没有在线设备',
-            message: '服务已确认当前没有在线设备',
-          )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _WorkspaceMetricStrip(
-                items: [
-                  _WorkspaceMetricData(
-                    label: '在线设备',
-                    value: '${devices.length}',
-                    icon: Icons.devices_outlined,
-                    accent: ThudoThemeExtension.of(context).success,
-                  ),
-                  _WorkspaceMetricData(
-                    label: '可断开设备',
-                    value: '${devices.length}',
-                    icon: Icons.power_settings_new_outlined,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (_isBusy) const LinearProgressIndicator(),
-              if (_isBusy) const SizedBox(height: 8),
+              ThudoFixedProgressSlot(active: _isBusy),
+              const SizedBox(height: 6),
               Expanded(
-                child: ListView.separated(
-                  itemCount: devices.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (_, index) {
-                    final device = devices[index];
-                    final ip4 = _trimmedText(device.ip4);
-                    final ip6 = _trimmedText(device.ip6);
-                    final address = ip4.isEmpty ? ip6 : ip4;
-                    final metadata = [
-                      if (address.isNotEmpty) address,
-                      if (_trimmedText(device.loggedAt).isNotEmpty)
-                        _trimmedText(device.loggedAt),
-                      if (_trimmedText(device.authPermission).isNotEmpty)
-                        _trimmedText(device.authPermission),
-                      if (_trimmedText(device.macSuffix).isNotEmpty)
-                        'MAC · ${_trimmedText(device.macSuffix)}',
-                    ].join(' · ');
-                    return _WorkspaceRecordCard(
-                      icon: Icons.devices_other_outlined,
-                      title: '设备 ${device.index + 1}',
-                      subtitle: metadata.isEmpty ? '在线设备' : metadata,
-                      trailing: '',
-                      badge: const _WorkspaceStatusPill(
-                        label: '在线',
-                        positive: true,
-                        icon: Icons.wifi_rounded,
-                      ),
-                      trailingWidget: ThudoButton(
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        onPress: _isBusy ? null : () => _disconnect(device),
-                        child: const Text('断开'),
-                      ),
-                    );
-                  },
+                child: ThudoStaleOverlay(
+                  stale: _isBusy,
+                  blockInteraction: true,
+                  child: devices.isEmpty
+                      ? const ServiceActionEmptyView(
+                          title: '当前没有在线设备',
+                          message: '服务已确认当前没有在线设备',
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _WorkspaceMetricStrip(
+                              items: [
+                                _WorkspaceMetricData(
+                                  label: '在线设备',
+                                  value: '${devices.length}',
+                                  icon: Icons.devices_outlined,
+                                  accent:
+                                      ThudoThemeExtension.of(context).success,
+                                ),
+                                _WorkspaceMetricData(
+                                  label: '可断开设备',
+                                  value: '${devices.length}',
+                                  icon: Icons.power_settings_new_outlined,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Expanded(
+                              child: ListView.separated(
+                                itemCount: devices.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 6),
+                                itemBuilder: (_, index) {
+                                  final device = devices[index];
+                                  final ip4 = _trimmedText(device.ip4);
+                                  final ip6 = _trimmedText(device.ip6);
+                                  final address = ip4.isEmpty ? ip6 : ip4;
+                                  final metadata = [
+                                    if (address.isNotEmpty) address,
+                                    if (_trimmedText(device.loggedAt).isNotEmpty)
+                                      _trimmedText(device.loggedAt),
+                                    if (_trimmedText(
+                                      device.authPermission,
+                                    ).isNotEmpty)
+                                      _trimmedText(device.authPermission),
+                                    if (_trimmedText(
+                                      device.macSuffix,
+                                    ).isNotEmpty)
+                                      'MAC · ${_trimmedText(device.macSuffix)}',
+                                  ].join(' · ');
+                                  return _WorkspaceRecordCard(
+                                    icon: Icons.devices_other_outlined,
+                                    title: '设备 ${device.index + 1}',
+                                    subtitle: metadata.isEmpty
+                                        ? '在线设备'
+                                        : metadata,
+                                    trailing: '',
+                                    badge: const _WorkspaceStatusPill(
+                                      label: '在线',
+                                      positive: true,
+                                      icon: Icons.wifi_rounded,
+                                    ),
+                                    trailingWidget: ThudoButton(
+                                      variant: FButtonVariant.ghost,
+                                      size: FButtonSizeVariant.sm,
+                                      onPress: _isBusy
+                                          ? null
+                                          : () => _disconnect(device),
+                                      child: const Text('断开'),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            if (_errorMessage case final message?) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                message,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                 ),
               ),
-              if (_errorMessage case final message?) ...[
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
             ],
           );
 
@@ -3667,8 +3708,6 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     }
     setState(() {
       _isBusy = true;
-      _availability = null;
-      _seatResult = null;
       _errorScope = 'seats';
       _errorMessage = null;
     });
@@ -3830,8 +3869,6 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                 if (value == null) return;
                 setState(() {
                   _selectedSegment = value;
-                  _availability = null;
-                  _seatResult = null;
                   _errorMessage = null;
                 });
                 unawaited(_loadSeats());
@@ -3858,6 +3895,9 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       maxHeight: 800,
       heightFraction: 0.82,
     );
+    final hasSeatData = _availability != null || _seatResult != null;
+    final showInitialSkeleton =
+        _isBusy && !_areaResponseReceived && !hasSeatData && _errorMessage == null;
     return ServiceFeatureFrame(
       title: const Text('图书馆座位'),
       content: SizedBox(
@@ -3865,6 +3905,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
         height: metrics.height,
         child: Column(
           children: [
+            ThudoFixedProgressSlot(active: _isBusy && hasSeatData),
             if (_areaResult case final value?)
               _WorkspaceProvenanceNotice(
                 source: value.source,
@@ -3882,16 +3923,25 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                 error: value.error,
               ),
             Expanded(
-              child: LibrarySeatBrowser(
-                summary: summary,
-                filters: filters,
-                availability: _availability,
-                result: _seatResult,
-                loading: _isBusy,
-                message: message,
-                onRetry: _errorMessage == null ? null : _retry,
-                onRefresh: _selectedSegment == null ? _retry : _loadSeats,
-              ),
+              child: showInitialSkeleton
+                  ? const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: ThudoListSkeleton(itemCount: 4),
+                    )
+                  : ThudoStaleOverlay(
+                      stale: _isBusy && hasSeatData,
+                      child: LibrarySeatBrowser(
+                        summary: summary,
+                        filters: filters,
+                        availability: _availability,
+                        result: _seatResult,
+                        loading: _isBusy && !hasSeatData,
+                        message: message,
+                        onRetry: _errorMessage == null ? null : _retry,
+                        onRefresh:
+                            _selectedSegment == null ? _retry : _loadSeats,
+                      ),
+                    ),
             ),
           ],
         ),
@@ -4108,9 +4158,6 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     setState(() {
       _isBusy = true;
       _errorMessage = null;
-      // A request in flight has no data for the requested page yet. Keeping
-      // the old page visible here would make a failed search look successful.
-      _page = null;
       _pageNumber = page;
       _activeKeyword = normalizedKeyword;
     });
@@ -4198,11 +4245,6 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
       _view = view;
       _isBusy = true;
       _personalError = null;
-      if (view == _InfoNewsView.favorites) {
-        _favorites = null;
-      } else {
-        _subscriptions = null;
-      }
     });
     try {
       if (view == _InfoNewsView.favorites) {
@@ -4240,7 +4282,6 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
       _subscriptionSelector = selector;
       _subscriptionTitle = title;
       _subscriptionPageNumber = page;
-      _subscriptionPage = null;
       _personalError = null;
       _isBusy = true;
     });
@@ -4272,10 +4313,18 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     final subscriptions = _subscriptions;
     final subscriptionPage = _subscriptionPage;
     final error = _personalError;
+    final hasPersonalData = switch (_view) {
+      _InfoNewsView.subscriptionFeed => subscriptionPage != null,
+      _InfoNewsView.favorites => favorites != null,
+      _InfoNewsView.subscriptions => subscriptions != null,
+      _InfoNewsView.news => false,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ThudoFixedProgressSlot(active: _isBusy && hasPersonalData),
         if (error != null) ...[
+          const SizedBox(height: 6),
           Text(
             error,
             key: const ValueKey<String>('info-personal-error'),
@@ -4284,120 +4333,132 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
           const SizedBox(height: 12),
         ],
         Expanded(
-          child: _isBusy
-              ? const Center(child: ThudoActivityIndicator())
-              : _view == _InfoNewsView.subscriptionFeed
-              ? subscriptionPage == null
-                    ? Center(
-                        child: ThudoButton(
-                          variant: FButtonVariant.secondary,
-                          onPress: _subscriptionSelector == null
-                              ? null
-                              : () => unawaited(
-                                  _loadSubscriptionPage(
-                                    selector: _subscriptionSelector!,
-                                    title: _subscriptionTitle ?? '',
-                                    page: _subscriptionPageNumber,
-                                  ),
+          child: _isBusy && !hasPersonalData
+              ? const ThudoListSkeleton(itemCount: 4)
+              : ThudoStaleOverlay(
+                  stale: _isBusy && hasPersonalData,
+                  blockInteraction: true,
+                  child: _view == _InfoNewsView.subscriptionFeed
+                      ? subscriptionPage == null
+                            ? Center(
+                                child: ThudoButton(
+                                  variant: FButtonVariant.secondary,
+                                  onPress: _subscriptionSelector == null
+                                      ? null
+                                      : () => unawaited(
+                                          _loadSubscriptionPage(
+                                            selector: _subscriptionSelector!,
+                                            title: _subscriptionTitle ?? '',
+                                            page: _subscriptionPageNumber,
+                                          ),
+                                        ),
+                                  child: const Text('重试订阅新闻'),
                                 ),
-                          child: const Text('重试订阅新闻'),
-                        ),
-                      )
-                    : subscriptionPage.empty
-                    ? const Center(child: Text('本页没有订阅新闻'))
-                    : ListView.separated(
-                        key: const ValueKey<String>(
-                          'info-subscription-feed-list',
-                        ),
-                        itemCount: subscriptionPage.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (_, index) {
-                          final item = subscriptionPage.items[index];
-                          return _WorkspaceNewsCard(
-                            item: item,
-                            onTap: () => unawaited(_openDetail(item)),
-                          );
-                        },
-                      )
-              : _view == _InfoNewsView.favorites
-              ? favorites == null
-                    ? Center(
-                        child: ThudoButton(
-                          variant: FButtonVariant.secondary,
-                          onPress: () => unawaited(_loadPersonal(_view)),
-                          child: const Text('重试收藏'),
-                        ),
-                      )
-                    : favorites.empty
-                    ? const Center(child: Text('暂无收藏新闻'))
-                    : ListView.separated(
-                        key: const ValueKey<String>('info-favorites-list'),
-                        itemCount: favorites.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (_, index) {
-                          final item = favorites.items[index];
-                          return _WorkspaceNewsCard(
-                            item: item,
-                            onTap: () => unawaited(_openDetail(item)),
-                          );
-                        },
-                      )
-              : subscriptions == null
-              ? Center(
-                  child: ThudoButton(
-                    variant: FButtonVariant.secondary,
-                    onPress: () => unawaited(_loadPersonal(_view)),
-                    child: const Text('重试订阅'),
-                  ),
-                )
-              : subscriptions.rules.isEmpty
-              ? const Center(child: Text('暂无新闻订阅规则'))
-              : ListView.separated(
-                  key: const ValueKey<String>('info-subscriptions-list'),
-                  itemCount: subscriptions.rules.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (_, index) {
-                    final rule = subscriptions.rules[index];
-                    final descriptions = [
-                      if (rule.channels.isNotEmpty)
-                        '栏目：${rule.channels.join('、')}',
-                      if (rule.sources.isNotEmpty)
-                        '来源：${rule.sources.join('、')}',
-                      if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword}',
-                    ];
-                    return ThudoSurface(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            rule.title,
-                            style: Theme.of(context).textTheme.titleMedium,
+                              )
+                            : subscriptionPage.empty
+                            ? const Center(child: Text('本页没有订阅新闻'))
+                            : ListView.separated(
+                                key: const ValueKey<String>(
+                                  'info-subscription-feed-list',
+                                ),
+                                itemCount: subscriptionPage.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 6),
+                                itemBuilder: (_, index) {
+                                  final item = subscriptionPage.items[index];
+                                  return _WorkspaceNewsCard(
+                                    item: item,
+                                    onTap: () => unawaited(_openDetail(item)),
+                                  );
+                                },
+                              )
+                      : _view == _InfoNewsView.favorites
+                      ? favorites == null
+                            ? Center(
+                                child: ThudoButton(
+                                  variant: FButtonVariant.secondary,
+                                  onPress: () => unawaited(_loadPersonal(_view)),
+                                  child: const Text('重试收藏'),
+                                ),
+                              )
+                            : favorites.empty
+                            ? const Center(child: Text('暂无收藏新闻'))
+                            : ListView.separated(
+                                key: const ValueKey<String>(
+                                  'info-favorites-list',
+                                ),
+                                itemCount: favorites.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 6),
+                                itemBuilder: (_, index) {
+                                  final item = favorites.items[index];
+                                  return _WorkspaceNewsCard(
+                                    item: item,
+                                    onTap: () => unawaited(_openDetail(item)),
+                                  );
+                                },
+                              )
+                      : subscriptions == null
+                      ? Center(
+                          child: ThudoButton(
+                            variant: FButtonVariant.secondary,
+                            onPress: () => unawaited(_loadPersonal(_view)),
+                            child: const Text('重试订阅'),
                           ),
-                          for (final description in descriptions) ...[
-                            const SizedBox(height: 5),
-                            Text(description),
-                          ],
-                          const SizedBox(height: 8),
-                          ThudoButton(
-                            variant: FButtonVariant.ghost,
-                            size: FButtonSizeVariant.sm,
-                            onPress: () => unawaited(
-                              _loadSubscriptionPage(
-                                selector: rule.selector,
-                                title: rule.title,
-                                page: 1,
+                        )
+                      : subscriptions.rules.isEmpty
+                      ? const Center(child: Text('暂无新闻订阅规则'))
+                      : ListView.separated(
+                          key: const ValueKey<String>(
+                            'info-subscriptions-list',
+                          ),
+                          itemCount: subscriptions.rules.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (_, index) {
+                            final rule = subscriptions.rules[index];
+                            final descriptions = [
+                              if (rule.channels.isNotEmpty)
+                                '栏目：${rule.channels.join('、')}',
+                              if (rule.sources.isNotEmpty)
+                                '来源：${rule.sources.join('、')}',
+                              if (rule.keyword.trim().isNotEmpty)
+                                '关键词：${rule.keyword}',
+                            ];
+                            return ThudoSurface(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
                               ),
-                            ),
-                            child: const Text('查看订阅新闻'),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rule.title,
+                                    style:
+                                        Theme.of(context).textTheme.titleMedium,
+                                  ),
+                                  for (final description in descriptions) ...[
+                                    const SizedBox(height: 5),
+                                    Text(description),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  ThudoButton(
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: () => unawaited(
+                                      _loadSubscriptionPage(
+                                        selector: rule.selector,
+                                        title: rule.title,
+                                        page: 1,
+                                      ),
+                                    ),
+                                    child: const Text('查看订阅新闻'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                 ),
         ),
       ],
@@ -4799,14 +4860,12 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       ),
                     ),
                   ],
-                  if (_isBusy && page != null) ...[
-                    const SizedBox(height: 8),
-                    const LinearProgressIndicator(),
-                  ],
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
+                  ThudoFixedProgressSlot(active: _isBusy && page != null),
+                  const SizedBox(height: 6),
                   Expanded(
                     child: _isBusy && page == null
-                        ? const Center(child: ThudoActivityIndicator())
+                        ? const ThudoListSkeleton(itemCount: 5)
                         : page == null
                         ? Center(
                             child: ThudoButton(
@@ -4815,34 +4874,33 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                               child: const Text('重试'),
                             ),
                           )
-                        : page.items.isEmpty
-                        ? Center(
-                            child: Text(
-                              page.empty
-                                  ? hasSearch
-                                        ? '没有匹配公告'
-                                        : '暂无公告'
-                                  : '公告暂时无法显示，请刷新重试',
-                            ),
-                          )
-                        : ListView.separated(
-                            itemCount: page.items.length,
-                            padding: const EdgeInsets.only(bottom: 4),
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (_, index) {
-                              final item = page.items[index];
-                              return Opacity(
-                                opacity: _isBusy ? 0.6 : 1,
-                                child: IgnorePointer(
-                                  ignoring: _isBusy,
-                                  child: _WorkspaceNewsCard(
-                                    item: item,
-                                    onTap: () => unawaited(_openDetail(item)),
+                        : ThudoStaleOverlay(
+                            stale: _isBusy,
+                            blockInteraction: true,
+                            child: page.items.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      page.empty
+                                          ? hasSearch
+                                                ? '没有匹配公告'
+                                                : '暂无公告'
+                                          : '公告暂时无法显示，请刷新重试',
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    itemCount: page.items.length,
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 6),
+                                    itemBuilder: (_, index) {
+                                      final item = page.items[index];
+                                      return _WorkspaceNewsCard(
+                                        item: item,
+                                        onTap: () =>
+                                            unawaited(_openDetail(item)),
+                                      );
+                                    },
                                   ),
-                                ),
-                              );
-                            },
                           ),
                   ),
                 ],
@@ -5074,7 +5132,6 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
   String? _directoryStatus;
   String? _errorMessage;
   var _buildingsResponseReceived = false;
-  var _stateResponseReceived = false;
   var _isBusy = false;
 
   @override
@@ -5098,7 +5155,6 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
       _directoryStatus = null;
       _errorMessage = null;
       _buildingsResponseReceived = false;
-      _stateResponseReceived = false;
     });
     try {
       _runtime ??= await widget.runtimeFuture;
@@ -5130,7 +5186,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
         _errorMessage = null;
       });
       if (normalized.isNotEmpty) {
-        await _loadState();
+        await _loadState(fromInitialize: true);
       }
     } on Object catch (error) {
       widget.onSessionChanged();
@@ -5147,10 +5203,10 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
     }
   }
 
-  Future<void> _loadState() async {
+  Future<void> _loadState({bool fromInitialize = false}) async {
     final runtime = _runtime;
     final building = _selectedBuilding;
-    if (_isBusy && _stateResponseReceived) {
+    if (_isBusy && !fromInitialize) {
       return;
     }
     if (runtime == null || building == null) {
@@ -5161,9 +5217,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
         _selectedWeek ?? (building.weekNumber > 0 ? building.weekNumber : 1);
     setState(() {
       _isBusy = true;
-      _result = null;
       _errorMessage = null;
-      _stateResponseReceived = false;
     });
     try {
       final result = await runtime.loadClassroomState(
@@ -5185,7 +5239,6 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
         _result = result;
         _weeks = List<int>.unmodifiable(weeks);
         _selectedWeek = selected;
-        _stateResponseReceived = true;
         _errorMessage = null;
       });
     } on Object catch (error) {
@@ -5194,7 +5247,6 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
         setState(() {
           _result = null;
           _errorMessage = runtimeErrorMessage(error);
-          _stateResponseReceived = false;
         });
       }
     } finally {
@@ -5286,7 +5338,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
   Widget build(BuildContext context) {
     final result = _result;
     final body = !_buildingsResponseReceived && _errorMessage == null
-        ? const ServiceActionLoadingView(message: '正在读取教室楼栋…')
+        ? const ThudoListSkeleton(itemCount: 4)
         : !_buildingsResponseReceived
         ? ServiceActionErrorView(
             message: _errorMessage ?? '教室楼栋暂时无法显示，请重试',
@@ -5332,8 +5384,6 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                               ? value.weekNumber
                               : null;
                           _weeks = const [];
-                          _result = null;
-                          _stateResponseReceived = false;
                         });
                         unawaited(_loadState());
                       },
@@ -5356,18 +5406,23 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                           }
                           setState(() {
                             _selectedWeek = value;
-                            _result = null;
-                            _stateResponseReceived = false;
                           });
                           unawaited(_loadState());
                         },
                 ),
               if (_weeks.isNotEmpty) const SizedBox(height: 8),
-              if (_stateResponseReceived && result != null)
-                Expanded(child: _stateContent(result))
+              ThudoFixedProgressSlot(active: _isBusy && result != null),
+              const SizedBox(height: 6),
+              if (result != null)
+                Expanded(
+                  child: ThudoStaleOverlay(
+                    stale: _isBusy,
+                    child: _stateContent(result),
+                  ),
+                )
               else if (_errorMessage == null)
                 const Expanded(
-                  child: ServiceActionLoadingView(message: '正在读取教室状态'),
+                  child: ThudoListSkeleton(itemCount: 4),
                 )
               else
                 Expanded(
@@ -5409,10 +5464,10 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
           ),
         ThudoButton(
           variant: FButtonVariant.primary,
+          loading: _isBusy,
+          loadingLabel: '正在刷新',
           onPress: _isBusy || _selectedBuilding == null ? null : _loadState,
-          child: _isBusy
-              ? const ThudoActivityIndicator(size: 18, label: '正在刷新')
-              : const Text('刷新状态'),
+          child: const Text('刷新状态'),
         ),
         const ServiceCloseButton(),
       ],

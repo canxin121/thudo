@@ -246,31 +246,42 @@ class _AccountManagementPanelState
                   ),
                   const SizedBox(width: 6),
                 ],
-                ThudoIconButton(
+                ThudoCardHeaderIconButton(
                   tooltip: '更新登录状态',
+                  loading: sessions.isLoading,
+                  loadingLabel: '正在更新登录状态',
                   onPressed: busy || sessions.isLoading
                       ? null
                       : () => ref.invalidate(campusAccountSessionsProvider),
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
                 ),
               ],
             ),
-          if (sessions.isLoading) const LinearProgressIndicator(minHeight: 2),
-          if (sessions.hasError) ...[
-            Text('登录状态暂时无法读取，请重试。', style: TextStyle(color: scheme.error)),
-            SizedBox(
-              width: double.infinity,
-              child: FButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
-                onPress: busy
-                    ? null
-                    : () => ref.invalidate(campusAccountSessionsProvider),
-                child: const Text('重试读取状态'),
+          ThudoAnimatedReveal(
+            visible: sessions.hasError,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('登录状态暂时无法读取，请重试。', style: TextStyle(color: scheme.error)),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.max,
+                      onPress: busy
+                          ? null
+                          : () => ref.invalidate(campusAccountSessionsProvider),
+                      child: const Text('重试读取状态'),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
           if (sessions.value case final value?) ...[
             if (widget.showHeader) const SizedBox(height: 8),
             _AccountRow(
@@ -302,10 +313,15 @@ class _AccountManagementPanelState
               onLogout: () => _action(_logoutSelfService),
             ),
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: scheme.error)),
-          ],
+          ThudoAnimatedReveal(
+            visible: _error != null,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _error != null
+                  ? Text(_error!, style: TextStyle(color: scheme.error))
+                  : const SizedBox.shrink(),
+            ),
+          ),
           const ThudoDivider(),
           Text('外观主题', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 3),
@@ -459,7 +475,7 @@ class _AccountManagementPanelState
             runSpacing: 8,
             minItemWidth: 150,
             children: [
-              FButton(
+              ThudoButton(
                 key: const ValueKey<String>('settings-cloud-sync-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
@@ -468,39 +484,33 @@ class _AccountManagementPanelState
                 prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
                 child: const Text('云盘同步', overflow: TextOverflow.ellipsis),
               ),
-              FButton(
+              ThudoButton(
                 key: const ValueKey<String>('settings-clear-cache-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
                 mainAxisSize: MainAxisSize.max,
+                loading: _clearingCache,
+                loadingLabel: '正在清除缓存',
                 onPress: _clearingCache || _resettingAllData
                     ? null
                     : _clearCache,
-                prefix: _clearingCache
-                    ? const ThudoActivityIndicator(
-                        size: 16,
-                        label: '正在清除缓存',
-                      )
-                    : const Icon(Icons.cleaning_services_outlined, size: 16),
+                prefix: const Icon(Icons.cleaning_services_outlined, size: 16),
                 child: Text(
                   _clearingCache ? '正在清除…' : '清除本地缓存',
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              FButton(
+              ThudoButton(
                 key: const ValueKey<String>('settings-reset-all-data-button'),
                 variant: FButtonVariant.destructive,
                 size: FButtonSizeVariant.sm,
                 mainAxisSize: MainAxisSize.max,
+                loading: _resettingAllData,
+                loadingLabel: '正在重置全部本地数据',
                 onPress: _resettingAllData || _clearingCache || busy
                     ? null
                     : _resetAllData,
-                prefix: _resettingAllData
-                    ? const ThudoActivityIndicator(
-                        size: 16,
-                        label: '正在重置全部本地数据',
-                      )
-                    : const Icon(Icons.restore_rounded, size: 16),
+                prefix: const Icon(Icons.restore_rounded, size: 16),
                 child: Text(
                   _resettingAllData ? '正在重置…' : '清除全部数据并重置',
                   overflow: TextOverflow.ellipsis,
@@ -508,17 +518,22 @@ class _AccountManagementPanelState
               ),
             ],
           ),
-          if (_statusNotice != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _statusNotice!,
-              key: const ValueKey<String>('settings-status-notice'),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
+          ThudoAnimatedReveal(
+            visible: _statusNotice != null,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _statusNotice != null
+                  ? Text(
+                      _statusNotice!,
+                      key: const ValueKey<String>('settings-status-notice'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
-          ],
+          ),
           const ThudoDivider(),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,

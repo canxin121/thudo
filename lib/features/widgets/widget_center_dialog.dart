@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:widgets_kit/widgets_kit.dart';
 
 import '../../core/design_system/thudo_colors.dart';
+import '../../core/design_system/thudo_motion.dart';
 import '../../core/design_system/thudo_radius.dart';
 import '../../core/design_system/thudo_spacing.dart';
 import '../../core/design_system/thudo_theme_extension.dart';
@@ -584,63 +585,72 @@ class _ThudoWidgetCenterDialogState
           _DesktopWallpaperStage(
             darkWallpaper: _darkWallpaper,
             isWide: isWide,
-            child: _previewSize == 'small'
-                ? Center(
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: ThudoSpacing.sm,
-                      runSpacing: ThudoSpacing.sm,
-                      children: [
-                        for (final kind in visibleKinds)
-                          SizedBox(
-                            width: isWide ? 204 : 216,
-                            child: _WidgetPreviewCard(
-                              kind: kind,
-                              snapshot: effectiveSnapshot,
-                              now: now,
-                              previewSize: _previewSize,
-                              isSampleData: useSampleData,
-                              pinSupported: coordinatorState.pinSupported,
-                              installedCount: _countInstalled(
-                                coordinatorState.installedWidgets,
-                                kind,
+            child: ThudoAnimatedSwitcher(
+              duration: ThudoMotion.normal,
+              alignment: Alignment.topCenter,
+              child: KeyedSubtree(
+                key: ValueKey<String>(
+                  'preview-$_previewSize-${_selectedKind?.name ?? 'all'}',
+                ),
+                child: _previewSize == 'small'
+                    ? Center(
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: ThudoSpacing.sm,
+                          runSpacing: ThudoSpacing.sm,
+                          children: [
+                            for (final kind in visibleKinds)
+                              SizedBox(
+                                width: isWide ? 204 : 216,
+                                child: _WidgetPreviewCard(
+                                  kind: kind,
+                                  snapshot: effectiveSnapshot,
+                                  now: now,
+                                  previewSize: _previewSize,
+                                  isSampleData: useSampleData,
+                                  pinSupported: coordinatorState.pinSupported,
+                                  installedCount: _countInstalled(
+                                    coordinatorState.installedWidgets,
+                                    kind,
+                                  ),
+                                  onPin: () => _handlePin(kind),
+                                ),
                               ),
-                              onPin: () => _handlePin(kind),
-                            ),
-                          ),
-                      ],
-                    ),
-                  )
-                : Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: _previewSize == 'large' ? 460 : 440,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < visibleKinds.length; i++) ...[
-                            _WidgetPreviewCard(
-                              kind: visibleKinds[i],
-                              snapshot: effectiveSnapshot,
-                              now: now,
-                              previewSize: _previewSize,
-                              isSampleData: useSampleData,
-                              pinSupported: coordinatorState.pinSupported,
-                              installedCount: _countInstalled(
-                                coordinatorState.installedWidgets,
-                                visibleKinds[i],
-                              ),
-                              onPin: () => _handlePin(visibleKinds[i]),
-                            ),
-                            if (i < visibleKinds.length - 1)
-                              const SizedBox(height: ThudoSpacing.sm),
                           ],
-                        ],
+                        ),
+                      )
+                    : Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: _previewSize == 'large' ? 460 : 440,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < visibleKinds.length; i++) ...[
+                                _WidgetPreviewCard(
+                                  kind: visibleKinds[i],
+                                  snapshot: effectiveSnapshot,
+                                  now: now,
+                                  previewSize: _previewSize,
+                                  isSampleData: useSampleData,
+                                  pinSupported: coordinatorState.pinSupported,
+                                  installedCount: _countInstalled(
+                                    coordinatorState.installedWidgets,
+                                    visibleKinds[i],
+                                  ),
+                                  onPin: () => _handlePin(visibleKinds[i]),
+                                ),
+                                if (i < visibleKinds.length - 1)
+                                  const SizedBox(height: ThudoSpacing.sm),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+              ),
+            ),
           ),
           const SizedBox(height: ThudoSpacing.sm),
           ThudoSurface(
@@ -1257,7 +1267,9 @@ class _WidgetPreviewCard extends StatelessWidget {
       _ => ThudoSpacing.compactCard,
     };
 
-    return Container(
+    return AnimatedContainer(
+      duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+      curve: ThudoMotion.standard,
       constraints: BoxConstraints(
         minHeight: isLarge ? 210 : (isSmall ? 176 : 126),
       ),

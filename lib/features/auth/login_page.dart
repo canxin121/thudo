@@ -376,91 +376,127 @@ class _LoginPageState extends State<LoginPage> {
                                 height: 1.4,
                               ),
                             ),
-                            if (widget.isConnecting) ...[
-                              const SizedBox(height: ThudoSpacing.md),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: ThudoSpacing.sm,
-                                  vertical: ThudoSpacing.xs,
+                            ThudoAnimatedReveal(
+                              visible: widget.isConnecting,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: ThudoSpacing.md,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: tokens.surfaceSunken,
-                                  borderRadius: ThudoRadius.medium,
-                                  border: Border.all(
-                                    color: theme.colorScheme.outlineVariant
-                                        .withValues(alpha: 0.6),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: ThudoSpacing.sm,
+                                    vertical: ThudoSpacing.xs,
                                   ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const ThudoActivityIndicator(
-                                      size: 14,
-                                      label: '正在连接校园服务',
+                                  decoration: BoxDecoration(
+                                    color: tokens.surfaceSunken,
+                                    borderRadius: ThudoRadius.medium,
+                                    border: Border.all(
+                                      color: theme.colorScheme.outlineVariant
+                                          .withValues(alpha: 0.6),
                                     ),
-                                    const SizedBox(width: ThudoSpacing.xs),
-                                    Expanded(
-                                      child: Text(
-                                        '正在连接校园服务…',
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                            ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const ThudoActivityIndicator(
+                                        size: 14,
+                                        label: '正在连接校园服务',
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: ThudoSpacing.xs),
+                                      Expanded(
+                                        child: Text(
+                                          '正在连接校园服务…',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ],
-                            if (_networkNeedsCampusLogin) ...[
-                              const SizedBox(height: ThudoSpacing.md),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: ThudoSpacing.sm,
-                                  vertical: ThudoSpacing.xs,
+                            ),
+                            ThudoAnimatedReveal(
+                              visible: _networkNeedsCampusLogin,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: ThudoSpacing.md,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.08,
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: ThudoSpacing.sm,
+                                    vertical: ThudoSpacing.xs,
                                   ),
-                                  borderRadius: ThudoRadius.medium,
-                                  border: Border.all(
+                                  decoration: BoxDecoration(
                                     color: theme.colorScheme.primary.withValues(
-                                      alpha: 0.22,
+                                      alpha: 0.08,
+                                    ),
+                                    borderRadius: ThudoRadius.medium,
+                                    border: Border.all(
+                                      color: theme.colorScheme.primary
+                                          .withValues(alpha: 0.22),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '请先登录校园账号，再继续网络自助登录。',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ),
-                                child: Text(
-                                  '请先登录校园账号，再继续网络自助登录。',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                              ),
+                            ),
+                            ThudoAnimatedReveal(
+                              visible: widget.errorMessage != null,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: ThudoSpacing.md,
                                 ),
+                                child: widget.errorMessage != null
+                                    ? _AuthMessage(
+                                        message: widget.errorMessage!,
+                                      )
+                                    : const SizedBox.shrink(),
                               ),
-                            ],
-                            if (widget.errorMessage != null) ...[
-                              const SizedBox(height: ThudoSpacing.md),
-                              _AuthMessage(message: widget.errorMessage!),
-                            ],
-                            if (_resetNotice case final notice?) ...[
-                              const SizedBox(height: ThudoSpacing.md),
-                              _AuthMessage(
-                                key: const ValueKey('login-reset-notice'),
-                                message: notice,
-                                isError: _resetNoticeIsError,
+                            ),
+                            ThudoAnimatedReveal(
+                              visible: _resetNotice != null,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: ThudoSpacing.md,
+                                ),
+                                child: _resetNotice != null
+                                    ? _AuthMessage(
+                                        key: const ValueKey(
+                                          'login-reset-notice',
+                                        ),
+                                        message: _resetNotice!,
+                                        isError: _resetNoticeIsError,
+                                      )
+                                    : const SizedBox.shrink(),
                               ),
-                            ],
-                            if (_validationError case final message?) ...[
-                              const SizedBox(height: ThudoSpacing.md),
-                              _AuthMessage(
-                                key: const ValueKey('login-validation-error'),
-                                message: message,
+                            ),
+                            ThudoAnimatedReveal(
+                              visible: _validationError != null,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: ThudoSpacing.md,
+                                ),
+                                child: _validationError != null
+                                    ? _AuthMessage(
+                                        key: const ValueKey(
+                                          'login-validation-error',
+                                        ),
+                                        message: _validationError!,
+                                      )
+                                    : const SizedBox.shrink(),
                               ),
-                            ],
+                            ),
                             SizedBox(
                               height: compact
                                   ? ThudoSpacing.lg
@@ -566,7 +602,7 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(height: ThudoSpacing.md),
                             SizedBox(
                               width: double.infinity,
-                              child: FButton(
+                              child: ThudoButton(
                                 key: const ValueKey('login-campus-submit'),
                                 onPress:
                                     _busy ||
@@ -574,35 +610,31 @@ class _LoginPageState extends State<LoginPage> {
                                         !widget.isServiceReady
                                     ? null
                                     : _submit,
-                                size: .lg,
-                                child: widget.isSubmitting
-                                    ? const ThudoActivityIndicator(
-                                        size: 20,
-                                        label: '正在登录',
-                                      )
-                                    : const Text('登录校园账号'),
+                                size: FButtonSizeVariant.lg,
+                                mainAxisSize: MainAxisSize.max,
+                                loading: widget.isSubmitting,
+                                loadingLabel: '正在登录',
+                                child: const Text('登录校园账号'),
                               ),
                             ),
                             if (widget.onOpenNetworkLogin != null) ...[
                               const SizedBox(height: ThudoSpacing.sm),
                               SizedBox(
                                 width: double.infinity,
-                                child: FButton(
+                                child: ThudoButton(
                                   key: const ValueKey('login-network-entry'),
-                                  variant: .outline,
-                                  size: .lg,
+                                  variant: FButtonVariant.outline,
+                                  size: FButtonSizeVariant.lg,
+                                  mainAxisSize: MainAxisSize.max,
+                                  loading: _openingNetworkLogin,
+                                  loadingLabel: '正在打开网络自助',
                                   onPress:
                                       _busy ||
                                           widget.isConnecting ||
                                           !widget.isServiceReady
                                       ? null
                                       : _openNetworkLogin,
-                                  child: _openingNetworkLogin
-                                      ? const ThudoActivityIndicator(
-                                          size: 20,
-                                          label: '正在打开网络自助',
-                                        )
-                                      : const Text('登录网络自助'),
+                                  child: const Text('登录网络自助'),
                                 ),
                               ),
                             ],
@@ -615,7 +647,7 @@ class _LoginPageState extends State<LoginPage> {
                                 minItemWidth: 140,
                                 children: [
                                   if (widget.onRetry != null)
-                                    FButton(
+                                    ThudoButton(
                                       variant: FButtonVariant.outline,
                                       size: FButtonSizeVariant.sm,
                                       mainAxisSize: MainAxisSize.max,
@@ -623,23 +655,20 @@ class _LoginPageState extends State<LoginPage> {
                                       child: const Text('重试连接'),
                                     ),
                                   if (widget.onResetLocalData != null)
-                                    FButton(
+                                    ThudoButton(
                                       key: const ValueKey(
                                         'login-reset-local-data',
                                       ),
                                       variant: FButtonVariant.outline,
                                       size: FButtonSizeVariant.sm,
                                       mainAxisSize: MainAxisSize.max,
+                                      loading: _resettingLocalData,
+                                      loadingLabel: '正在清除本地数据',
                                       onPress: _busy ? null : _resetLocalData,
-                                      prefix: _resettingLocalData
-                                          ? const ThudoActivityIndicator(
-                                              size: 14,
-                                              label: '正在清除本地数据',
-                                            )
-                                          : const Icon(
-                                              Icons.restore_rounded,
-                                              size: 15,
-                                            ),
+                                      prefix: const Icon(
+                                        Icons.restore_rounded,
+                                        size: 15,
+                                      ),
                                       child: Text(
                                         _resettingLocalData
                                             ? '正在清除数据…'
@@ -766,8 +795,8 @@ class _AcademicStageSegmentedControl extends StatelessWidget {
             semanticsLabel: label,
             onTap: enabled ? () => onSelected(value) : null,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOut,
+              duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+              curve: ThudoMotion.standard,
               padding: const EdgeInsets.symmetric(
                 horizontal: ThudoSpacing.sm,
                 vertical: 8,

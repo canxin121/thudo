@@ -54,12 +54,17 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
   final _code = TextEditingController();
   UseregRuntimeGateway? _gateway;
   UseregCaptcha? _captcha;
+  int _captchaVersion = 0;
   String? _error;
   bool _pending = false;
   bool _started = false;
   bool _completed = false;
-  bool _busy = false;
+  bool _loadingCaptcha = false;
+  bool _submitting = false;
+  bool _closing = false;
   bool _obscurePassword = true;
+
+  bool get _busy => _loadingCaptcha || _submitting || _closing;
 
   bool _credentialsValid() {
     final username = _username.text.trim();
@@ -78,7 +83,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     if (widget.initialCaptcha != null) {
       _started = true;
       _pending = true;
-      _busy = true;
+      _loadingCaptcha = true;
       unawaited(_attachPreparedLogin());
     } else if (_username.text.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -97,7 +102,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     } on Object catch (error) {
       if (mounted) await _recoverPresentation(error);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _loadingCaptcha = false);
     }
   }
 
@@ -144,6 +149,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     setState(() {
       _pending = true;
       _captcha = image;
+      _captchaVersion++;
     });
   }
 
@@ -175,9 +181,8 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     final username = _username.text.trim();
     final password = _password.text;
     setState(() {
-      _busy = true;
+      _loadingCaptcha = true;
       _error = null;
-      _captcha = null;
       _code.clear();
     });
     try {
@@ -202,24 +207,24 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     } on Object catch (error) {
       await _recoverPresentation(error);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _loadingCaptcha = false);
     }
   }
 
   Future<void> _close() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() => _closing = true);
     try {
       if (_started && !_completed) await _lifecycle.cancelUseregLogin();
       if (!mounted) return;
       _started = false;
-      setState(() => _busy = false);
+      setState(() => _closing = false);
       widget.onSessionChanged();
       _finish(null);
     } on Object catch (error) {
       if (mounted) {
         setState(() {
-          _busy = false;
+          _closing = false;
           _error = runtimeErrorMessage(error);
         });
       }
@@ -246,7 +251,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       return;
     }
     setState(() {
-      _busy = true;
+      _submitting = true;
       _error = null;
     });
     try {
@@ -260,7 +265,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _completed = true;
       _password.clear();
       _code.clear();
-      setState(() => _busy = false);
+      setState(() => _submitting = false);
       widget.onSessionChanged();
       // The parent verifies the actual USEREG catalog proof, not merely the
       // primary identity state carried by this return value.
@@ -268,7 +273,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     } on Object catch (error) {
       await _recoverPresentation(error);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -383,43 +388,87 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                                       .withValues(alpha: 0.75),
                                 ),
                               ),
-                              child: _busy && _captcha == null
-                                  ? const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        ThudoActivityIndicator(
-                                          size: 16,
-                                          label: '正在获取验证码',
-                                        ),
-                                        SizedBox(width: ThudoSpacing.xs),
-                                        Text('正在获取验证码…'),
-                                      ],
-                                    )
-                                  : _captcha == null
-                                  ? Text(
-                                      _pending ? '点击刷新验证码' : '点击获取验证码',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                child: ThudoAnimatedSwitcher(
+                                  duration: ThudoMotion.fast,
+                                  alignment: Alignment.center,
+                                  child: _captcha != null
+                                      ? Stack(
+                                          key: ValueKey<String>(
+                                            'usereg-captcha-$_captchaVersion',
                                           ),
-                                    )
-                                  : ClipRRect(
-                                      borderRadius: ThudoRadius.small,
-                                      child: Image.memory(
-                                        _captcha!.bytes,
-                                        fit: BoxFit.contain,
-                                        gaplessPlayback: false,
-                                      ),
-                                    ),
+                                          fit: StackFit.expand,
+                                          alignment: Alignment.center,
+                                          children: [
+                                            Center(
+                                              child: ClipRRect(
+                                                borderRadius: ThudoRadius.small,
+                                                child: Image.memory(
+                                                  _captcha!.bytes,
+                                                  fit: BoxFit.contain,
+                                                  gaplessPlayback: true,
+                                                ),
+                                              ),
+                                            ),
+                                            if (_loadingCaptcha)
+                                              Positioned.fill(
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .surface
+                                                        .withValues(
+                                                          alpha: 0.68,
+                                                        ),
+                                                    borderRadius:
+                                                        ThudoRadius.medium,
+                                                  ),
+                                                  alignment: Alignment.center,
+                                                  child:
+                                                      const ThudoActivityIndicator(
+                                                        size: 18,
+                                                        label: '正在刷新验证码',
+                                                      ),
+                                                ),
+                                              ),
+                                          ],
+                                        )
+                                      : _loadingCaptcha
+                                      ? const Row(
+                                          key: ValueKey<String>(
+                                            'usereg-captcha-loading',
+                                          ),
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            ThudoActivityIndicator(
+                                              size: 16,
+                                              label: '正在获取验证码',
+                                            ),
+                                            SizedBox(width: ThudoSpacing.xs),
+                                            Text('正在获取验证码…'),
+                                          ],
+                                        )
+                                      : Text(
+                                          _pending ? '点击刷新验证码' : '点击获取验证码',
+                                          key: const ValueKey<String>(
+                                            'usereg-captcha-empty',
+                                          ),
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                ),
                             ),
                           ),
                         ),
                         const SizedBox(width: ThudoSpacing.sm),
-                        FButton(
+                        ThudoButton(
                           variant: FButtonVariant.ghost,
                           size: FButtonSizeVariant.sm,
+                          loading: _loadingCaptcha,
+                          loadingLabel: '正在获取验证码',
                           onPress: _busy ? null : _getImage,
                           prefix: const Icon(Icons.refresh, size: 16),
                           child: Text(_pending ? '刷新验证码' : '获取验证码'),
@@ -434,13 +483,18 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _submit(),
                     ),
-                    if (_error case final error?) ...[
-                      const SizedBox(height: ThudoSpacing.sm),
-                      ThudoAlertBanner(
-                        title: Text(error),
-                        destructive: true,
+                    ThudoAnimatedReveal(
+                      visible: _error != null,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: ThudoSpacing.sm),
+                        child: _error != null
+                            ? ThudoAlertBanner(
+                                title: Text(_error!),
+                                destructive: true,
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -448,22 +502,21 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
           ),
         ),
         actions: [
-          FButton(
+          ThudoButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            loading: _closing,
+            loadingLabel: '正在关闭',
             onPress: _busy ? null : _close,
             child: Text(widget.onFinished == null ? '取消' : '稍后登录网络自助'),
           ),
-          FButton(
+          ThudoButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
+            loading: _submitting,
+            loadingLabel: '正在登录',
             onPress: _busy || _captcha == null ? null : _submit,
-            child: _busy
-                ? const ThudoActivityIndicator(
-                    size: 18,
-                    label: '正在登录',
-                  )
-                : const Text('登录'),
+            child: const Text('登录'),
           ),
         ],
       ),
