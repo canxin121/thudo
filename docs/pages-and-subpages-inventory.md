@@ -1,7 +1,7 @@
 # THUdo 全量页面、子页面与排版布局清册
 
 > 代码基线：`origin/main`（`545aa2f` 及之后全部可视化升级已完成）  
-> 关联文档：[卡片与桌面组件清册](./cards-and-widgets-inventory.md) · [视觉优化实施计划](./cards-visual-optimization-plan.md)
+> 关联文档：[卡片与桌面组件清册](./cards-and-widgets-inventory.md) · [ThuKit 新能力集成与 WebView 安全边界](./thukit-sdk-and-webview-boundary.md) · [视觉优化实施计划](./cards-visual-optimization-plan.md)
 
 本文档完整梳理 THUdo 客户端的所有界面层级，涵盖 **认证引导流、顶层 5 Tab 主壳、概览卡片点击目标页、服务中心 Bento 目录、9 大核心工作台、独立校园业务页、二级/三级模态弹窗、以及免登录安全 WebView 容器**。每个条目均说明：**源码位置与类名、进入入口与下游跳转、展示内容与字段、排版布局与响应式断点**。
 
@@ -23,7 +23,7 @@ ThudoApp (lib/app.dart)
     ├── Tab 3 服务 ── ServiceCatalogPage (Bento L0–L3)
     │                  ├── 9 大核心服务工作台 (ServiceWorkspacePage)
     │                  ├── 24+ 独立原生业务页 (洗衣机/雨课堂/体育/财务/学业/生活/THOS/门户/公共校园)
-    │                  └── 62+ 信息门户与高危业务免登录 WebView (AuthenticatedWebViewPage)
+    │                  └── 75 信息门户与校园 WebView 目标 + 26 项标准高危/审批 WebView-Only 流程 (CampusWebViewHubPage / AuthenticatedWebViewPage)
     └── Tab 4 设置 ── SettingsPage (4 张设置卡 + 桌面组件工坊 + 应用更新弹窗)
 ```
 
@@ -32,10 +32,10 @@ ThudoApp (lib/app.dart)
 | 认证流、主壳、概览与设置 | 8 | 15+（含 6 全局服务弹窗） | 3 档响应式导航（侧栏 / 窄轨 / 底栏）+ Hero 双栏 + 卡片网格 |
 | 课表、校历与网络学堂套件 | 2 | 14+（含 9 课表弹窗 + 5 学堂弹窗） | 14 节次时间轴矩阵 + 缩略周历 + 列表/详情模态切换 |
 | 服务中心、9 核心工作台与洗衣机 | 4 | 15+（含 9 工作台 + 详情 + 同步） | Bento L0–L3 渐进密度 + 统一工作台顶栏 + 拟物仪表/滚筒 |
-| 扩展校园服务、雨课堂与 P2 视图 | 2 | 12+（6 公共页 + 邮箱/云盘/选课/水木） | Split-Pane 分栏（雨课堂）+ SWR 缓存直读 + 列表/详情切换 |
-| 教务、学业扩展与校园生活扩展 | 9 | 12+（含成绩/考试/评教/研读间弹窗） | GPA 弧形表 + 撕页日历 + 分段进度条 + 响应式卡片网格 |
-| 体育预约、财务中心与 THOS | 8 | 5+（含时段矩阵/信用/发票详情） | 矩阵/列表双视图 + 月度堆叠柱图 + 可折叠进度列表 |
-| 信息门户增强页、公共服务与 WebView | 10 | 9+（含详情/订阅/目录/数据库弹窗） | 信息门户 5 原生页 + 面包屑下钻 + 统一会话注入 WebView |
+| 扩展校园服务、雨课堂与 P2 视图 | 2 | 13+（7 公共页含校园扩展查询 + 招聘分类 + 邮箱/云盘/选课/水木） | Split-Pane 分栏（雨课堂）+ SWR 缓存直读 + 列表/详情切换 |
+| 教务、学业扩展与校园生活扩展 | 9 | 16+（含 6 Tab 学业扩展 / 5 Tab 校园生活扩展 / 成绩考试评教研读间弹窗） | GPA 弧形表 + 撕页日历 + 分段进度条 + 隐私门控证件照 + 响应式卡片网格 |
+| 体育预约、财务中心与 THOS | 8 | 6+（含 4 Tab 财务中心 / 7 项 BankClient 只读查询 / 时段矩阵/信用/发票详情） | 矩阵/列表双视图 + 月度堆叠柱图 + 卡号脱敏只读财务 + 可折叠进度列表 |
+| 信息门户增强页、公共服务与 WebView | 11 | 12+（含 AI 翻译/周视图/按日按月收藏/院系子站/订阅/目录/数据库弹窗） | 信息门户 6 原生页 + 26 项高危 WebView Hub + 面包屑下钻 + 统一会话注入 WebView |
 
 ---
 
@@ -176,9 +176,9 @@ ThudoApp (lib/app.dart)
 - **自上而下 Bento 分层排版**：
   1. **顶栏工具区**：全局实时搜索框 + `_RecentlyUsedStrip`（最近使用横向胶囊条，最多 6 项）+ `ServiceCategoryFilter`（按学业/生活/网络/门户等分类过滤）。
   2. **L0 实时速览网格（`_LiveGlanceGrid`）**：高信息密度实时状态卡片（`ServiceGlancePreview`），点击直达对应核心工作台或原生服务页。
-  3. **L1 紧凑原生 Bento 区（`_CompactNativeBentoSection`）**：静态高密度原生服务卡片 + 5 个信息门户原生增强入口（`_infoPortalEnhancedEntries`：工作台、校内活动、校园资讯、门户导航、办事大厅）。
-  4. **L2 公共校园直读区**：4 个高频公共校园入口（`_publicCampusEntries`：校车、大礼堂、招聘、水木搜索等）。
-  5. **L3 信息门户免登录直达区（`_LinkedInfoPortalSection`）**：62 个 WebView 门户入口按 4 大类分组，默认每组折叠显示 6 项，可一键展开。
+  3. **L1 紧凑原生 Bento 区（`_CompactNativeBentoSection`）**：静态高密度原生服务卡片 + **6 个**信息门户原生增强入口（`_infoPortalEnhancedEntries`：工作台与消息、活动日程、应用导航与通讯录、师生综合服务大厅、校内通知与新闻、**院系与单位主页 `InfoDepartmentPage`**）。
+  4. **L2 公共校园直读区**：**5 个**高频公共校园入口（`_publicCampusEntries`：93001 校内电话查号、校医院药品查询、图书馆电子资源导航、高危业务直达与 93001 公告 `CampusWebViewHubPage`、**校园扩展查询 `PublicCampusServiceKind.campusExtras`**）。
+  5. **L3 信息门户免登录直达区（`_LinkedInfoPortalSection`）**：信息门户与校园 WebView 入口按业务域分组（注册表共 75 项目标，含 26 项标准高危/审批流程），默认每组折叠显示，可一键展开。
 
 ### 3.2 9 大核心服务工作台（`ServiceWorkspacePage`）
 
@@ -209,7 +209,7 @@ ThudoApp (lib/app.dart)
 
 ## 四、扩展校园服务、雨课堂与 P2 只读视图
 
-### 4.1 6 大公共校园直读页（`PublicCampusServicePage`）
+### 4.1 7 大公共校园直读页（`PublicCampusServicePage`）
 
 - **路径与类名**：`lib/features/services/extra_campus_services_page.dart`（`PublicCampusServicePage`，按 `PublicCampusServiceKind` 枚举分发，统一采用 SWR 缓存优先 + 后台刷新策略）
 
@@ -218,9 +218,10 @@ ThudoApp (lib/app.dart)
 | `libraryTraffic`（图书馆入馆人数） | 各馆区实时在馆人数、空余座位数、饱和度百分比 | 顶部总占有率进度条 + 3 项 KPI 卡片 + 分馆区列表 |
 | `cloud`（清华云盘） | 云盘快捷启动、服务器状态与配额信息、个人/群组资料库浏览器 | `>= 600px` 顶部 2 列分栏（启动操作 + 服务器信息），下方内嵌 **`CloudLibrariesBrowserCard`**（跨库搜索、目录树浏览、上传冲突确认弹窗、临时下载链接弹窗、触发 `CloudSyncDialog` 与 **`CloudShareLinksDialog`** `580×400`） |
 | `hall`（新清华学堂 / 大礼堂演出） | 演出海报、日期、场馆、票价与开票状态 | 撕页日期卡片列表 → 点击打开 **`_HallEventDetailDialog`**（宽 `600px`，海报 + 状态胶囊 + 温馨提示 + 清洗后 HTML 简介） |
-| `career`（就业中心宣讲与招聘） | 近期宣讲会时间/地点/企业 + 招聘职位列表 | 上部宣讲会列表 + 下部 **`CareerJobsReadSection`** → 点击职位打开职位详情弹窗（宽 `540px`） |
+| `career`（就业中心宣讲与招聘） | 近期宣讲会时间/地点/企业 + 招聘职位列表与**招聘信息分类精选** | 上部宣讲会列表 + **`CareerJobPostTabsSection`**（接入 `client.career.jobPostTabs` 分类标签切换）→ 点击职位调用 `client.career.jobPostDetail` 打开职位详情弹窗 |
 | `discover`（水木搜索 / 图书馆借阅） | 当前借阅列表（支持一键续借）+ 馆藏快捷搜索 | 顶部借阅摘要与搜索栏 → 点击账户入口打开 **`DiscoverLibraryAccountDialog`** |
 | `bus`（校园巴士） | 首末班运营时间、各线路站点进度与最新停运/调整公告 | 运营时间概览 + `_ShuttleRouteStopBar` 横向站点条 + 公告列表 |
+| `campusExtras`（校园扩展查询） | 校外电子资源导航、清华大学规章制度检索、教学楼教室/研讨间概览、档案去向查询 | 由 **`CampusExtrasOverviewSection`** 聚合 4 项 `client.campusExtras.*` 直读接口；已在 `ServiceCatalogPage` 的 `_publicCampusEntries` 中暴露独立入口 |
 
 ### 4.2 选课直读、水木图书馆账户、雨课堂与清华邮箱
 
@@ -244,22 +245,26 @@ ThudoApp (lib/app.dart)
 | `RegistrarExamsActionDialog` | `700 × 500` 弹窗 | `RegistrarExamCard` 列表（含 `ThudoTearOffDateBadge` 撕页日期与倒计时）；可打开 **`_RegistrarExamCourseLookupDialog`** 按课程号检索考场，以及 2 个官方 WebView 入口 |
 | `RegistrarUnsupportedPage` | 居中提示卡片 | 针对暂不支持原生直读的教务子系统，提供说明与免登录 WebView 直达 |
 
-### 5.2 学业扩展聚合页与 4 个独立子页（`lib/features/academic_extra/academic_extra_page.dart`）
+### 5.2 学业扩展聚合页与独立子页（`lib/features/academic_extra/academic_extra_page.dart`）
 
-聚合入口 **`AcademicExtraPage`** 提供 4 个顶部 Tab，同时每个模块均可作为独立页面直接从服务中心打开：
+聚合入口 **`AcademicExtraPage`** 提供 **6 个**顶部 Tab（原有 4 项独立子页 + 新增 2 项 ZHJW/BYLX 原生 Tab，共接入 **10 项** `client.infoPortal` 教务/毕业离校端点）：
 
 1. **`ProgramCompletionPage`（培养方案与毕业审核）**：`64px` `ThudoProgressRing` 总完成度 + 各模块 `ThudoSegmentedBar` 学分占比条 + 课程达成明细；支持打开 **`_GraduateFullPlanDialog`**（完整培养方案树）与 **`GraduateProgressAndSelfPrintPage`**（含纵向 `Stepper` 学位论文/培养进度条 + 3 模式自助打印/英文成绩单申请与 PDF 下载）。
 2. **`PhysicalExamPage`（体测成绩）**：`68px` 总分 `ThudoProgressRing` + 各体测单项（肺活量、长跑、立定跳远等）成绩与达标进度条。
 3. **`AssessmentPage`（教学评估）**：待评/已评课程列表；点击未评课程打开 **`_AssessmentFormDialog`**（含星级/分值 `_ScorePicker` 与主观评价输入，直接提交评教）。
 4. **`CourseScoreLookupPage`（课程成绩查询）**：双模式切换（按课程/按学期）快速检索历史成绩明细。
+5. **`学籍与教务`（`_ZhjwAcademicServicesTab`）**：可展开卡片列表，覆盖 6 项 ZHJW 端点：`allCompletedGrades`（全部已修成绩）、`studentStatusInfo`（学籍信息）、`openOfficeHours`（开放办公时间）、`cetTicketInfo`（四六级准考证）、`majorTrainingPlan`（专业培养方案）与 **`studentPhotoBytes`（学生证件照，隐私门控按需加载**——默认隐藏且不拉取，仅在用户显式点击后加载）。
+6. **`论文与毕业`（`_ZhjwThesisGraduationTab`）**：覆盖 4 项 BYLX/毕业端点：`thesisReviewStatus`（论文送审状态）、`thesisDefenseInfo`（论文答辩信息）、`graduationPreApplyStatus`（毕业预申请状态）与 `graduationClearanceStatus`（毕业离校手续进度）。
 
-### 5.3 校园生活扩展聚合页与 3 个独立子页（`lib/features/campus_life_extra/campus_life_extra_page.dart`）
+### 5.3 校园生活扩展聚合页与独立子页（`lib/features/campus_life_extra/campus_life_extra_page.dart`）
 
-聚合入口 **`CampusLifeExtraPage`** 提供 3 个顶部 Tab，且 3 个子模块均可独立打开：
+聚合入口 **`CampusLifeExtraPage`** 提供 **5 个**顶部 Tab（前 3 个子模块均可独立打开，后 2 个为新增只读 Tab）：
 
 1. **`ReservesPage`（教参服务）**：课程教参检索与列表 → 点击图书打开 **`_ReserveBookDetailSheet`**（`560 × 540`，封面、馆藏副本/电子教参阅读入口与章节目录）。
 2. **`LibraryRoomsPage`（图书馆研读间预约）**：响应式 `1 / 2 / 3` 列研读间网格；每张卡片含 **`08:00–22:00` 7 时段 `ThudoSegmentedBar`** 可用分布条；下游弹窗为 **`_LibraryRoomReserveDialog`**（选时段/同行人预约）与 **`_LibraryRoomCancelDialog`**（取消已有预约）。
 3. **`DormWaterPage`（宿舍桶装水）**：按宿舍楼查询送水站联系方式与配送范围、水品牌 `Wrap` 标签展示 + 3 步订水指引。
+4. **`教室借用`（`_ClassroomApplicationsTab`）**：通过 `classroomMyApplicationsProvider`（`client.classrooms.myApplications`）只读展示个人教室借用申请记录与审核状态。
+5. **`历史评教`（`_HistoryEvaluationsTab`）**：通过 `assessmentHistoryEvaluationsProvider`（`client.assessment.historyEvaluations`）只读展示过往学期已完成教学评估记录。
 
 ---
 
@@ -279,11 +284,12 @@ ThudoApp (lib/app.dart)
 
 ### 6.2 财务中心（`lib/features/finance/finance_page.dart`）
 
-- **主页面**：`FinancePage`（顶部 3 Tab：`研究生补助` / `银行缴费` / `电子发票`），同时暴露 3 个独立路由页 **`GraduateIncomePage` / `BankLedgerPage` / `InvoicesPage`**。
+- **主页面**：`FinancePage`（顶部 **4 Tab**：`研究生补助` / `银行缴费` / `电子发票` / **`综合财务`**），同时暴露 3 个独立路由页 **`GraduateIncomePage` / `BankLedgerPage` / `InvoicesPage`**。
 - **各 Tab 展示内容与排版**：
   1. **研究生补助（`_GraduateIncomeTab`）**：时间范围筛选胶囊（`近一年` / `<今年>` / `<去年>`）+ 3 项汇总 KPI 卡（`实发合计` / `扣税合计` / `发放笔数`）+ **`_MonthlyStackedBarPainter` 月度补助发放趋势堆叠柱状图**（应发/扣税/实发）+ `_GraduateIncomeCard` 明细卡片列表。
   2. **银行缴费（`_BankLedgerTab`）**：流水笔数与金额汇总 + `_BankReceiptCard` 银行缴费回单卡片列表。
   3. **电子发票（`_InvoiceListTab`）**：`_InvoiceRecordCard` 发票记录列表 → 点击打开 **`_InvoiceDetailDialog`**（展示发票代码/号码、开票日期、金额明细、PDF/OFD 预览与下载链接）。
+  4. **综合财务（`_BankExtendedQueriesTab` · 严格只读）**：接入 **7 项 `BankClient` 查询**（`tuitionPaymentInfo` 学费缴纳、`bankAccountInfo` 绑定银行账号、`dormFeeInfo` 住宿费、`stipendAidQuery` 助学金/资助、`graduateIncomeSummary` 研究生收入汇总、`medicalInsuranceInfo` 医保信息、`financeComprehensiveSummary` 综合财务概览）；银行账号经 `maskSensitiveBankAccount` 脱敏展示，不含任何原生扣款/转账操作，缴费统一通过 `CampusWebViewRegistry.flowTuitionAndDormPayment` 与 `flowElectronicFeeHall` 路由至免登录 WebView。
 
 ### 6.3 在线服务大厅 THOS（`lib/features/thos/`）
 
@@ -297,15 +303,16 @@ ThudoApp (lib/app.dart)
 
 ## 七、信息门户增强页、公共服务与免登录 WebView
 
-### 7.1 信息门户 5 大原生增强页（`lib/features/info_portal/`）
+### 7.1 信息门户 6 大原生增强页（`lib/features/info_portal/`）
 
 | 页面 | 类名与路径 | 排版与 Tab 结构 | 展示内容与下游弹窗 |
 | --- | --- | --- | --- |
-| **门户工作台** | `InfoWorkbenchPage`<br>`info_workbench_page.dart` | 3 Tab：`概览` / `站内消息` / `常用应用` | **概览**：`_UserProfileCompactHeader` + `_AcademicCalendarBanner` + `_FavoriteDepartmentsStrip` + 待办/已办摘要 + `_DeadlineCard` + `_LoginSecuritySection`<br>**站内消息**：点击消息打开 **`_MessageDetailSheet`**（`580 × 520`）<br>**常用应用**：响应式 `1 / 2 / 3` 列网格，支持收藏与排序 |
-| **校内活动日历** | `InfoEventsPage`<br>`info_events_page.dart` | 搜索栏 + 动态分类/院系/已订阅/收藏/日期筛选 + 按日期分组列表（`ThudoTearOffDateBadge`） | 点击活动打开 **`_EventDetailDialogBody`**（`580 × 560`，支持导出 `.ics`）；右上角打开 **`_EventSubscriptionRulesDialog`**（`580 × 660`，管理自动订阅规则） |
-| **校园资讯** | `ThuKitNewsPage`<br>`thukit_news_page.dart` | 3 胶囊视图：`全部通知` / `我的收藏` / `我的订阅` | 点击资讯打开 **`ThuKitNewsDetailDialog`**（`640 × 460`，点赞/收藏/附件下载）；添加订阅打开 **`_AddSubscriptionDialog`**（宽 `440px`） |
-| **门户全站导航** | `InfoPortalDirectoryPage`<br>`info_portal_directory_page.dart` | 3 Tab：`应用导航` / `院系服务与电话` / `全站搜索` | **应用导航**：点击查看 **`_PortalAppDescriptionDialog`**（宽 `500px`）<br>**院系服务**：搜索 + 可折叠院系电话簿<br>**全站搜索**：5 类结果计数胶囊 + 分页列表 |
-| **一站式办事大厅** | `InfoServiceHallPage`<br>`info_service_hall_page.dart` | 顶部 `_ServiceHallStatsBar` + 3 Tab（`全部事项` / `常用服务` / `收藏服务`）+ 角色/办理方式双筛选 + 分页 | 事项卡片支持查看办事指南或免登录 WebView 发起办理 |
+| **门户工作台** | `InfoWorkbenchPage`<br>`info_workbench_page.dart` | 3 Tab：`概览` / `站内消息` / `常用应用` | **概览**：`_UserProfileCompactHeader` + `_AcademicCalendarBanner` + `_FavoriteDepartmentsStrip` + 待办/已办摘要 + `_DeadlineCard` + `_LoginSecuritySection` + **偏好设置（`setProfilePreference`）与中英文语言切换（`setPortalLanguage`）**<br>**站内消息**：点击消息打开 **`_MessageDetailSheet`**（`580 × 520`）<br>**常用应用**：响应式 `1 / 2 / 3` 列网格，支持收藏排序与 **常用服务列表（`commonServicesList`）** |
+| **校内活动日历** | `InfoEventsPage`<br>`info_events_page.dart` | 搜索栏 + **周视图（`eventWeekCalendar`）** + 动态分类/院系/已订阅/**全部收藏 / 按日收藏 / 按月收藏**筛选 + 按日期分组列表（`ThudoTearOffDateBadge` + 批量富媒体预览 `eventMedia`） | 点击活动打开 **`_EventDetailDialogBody`**（`580 × 560`，支持**附件直达 `eventAttachmentUrl`** 与导出 `.ics`）；右上角打开 **`_EventSubscriptionRulesDialog`**（`580 × 660`，管理自动订阅规则） |
+| **校园资讯** | `ThuKitNewsPage`<br>`info_news_page.dart` | 4 胶囊视图：`全部通知` / **`最新动态`（`recentNews`）** / `我的收藏` / `我的订阅` + **轮播横幅（`newsBanner`）** + 发布单位（`newsDepartments`）/子分类（`newsSubcategories`）筛选 | 点击资讯打开 **`ThuKitNewsDetailDialog`**（`640 × 460`，支持 **AI 翻译 `aiTranslateNews`**、**富媒体预览 `newsMedia`**、点赞/收藏/附件下载）；添加订阅打开 **`_AddSubscriptionDialog`**（宽 `440px`） |
+| **门户全站导航** | `InfoPortalDirectoryPage`<br>`info_portal_directory_page.dart` | 3 Tab：`应用导航` / `院系服务与电话` / `全站搜索` | **应用导航**：接入**为你推荐（`recommendedApps`）、全校热门（`hotApps`）、院系热门（`deptHotApps`）与我的点赞（`selfLikedApps`）**；点击查看 **`_PortalAppDescriptionDialog`**（宽 `500px`）<br>**院系服务**：搜索 + 可折叠院系电话簿<br>**全站搜索**：5 类结果计数胶囊 + **搜索历史（`portalSearchHistory` / `recordSearchHistory`）** + 分页列表 |
+| **一站式办事大厅** | `InfoServiceHallPage`<br>`info_service_hall_page.dart` | 顶部 `_ServiceHallStatsBar` + **热搜提示（`serviceSearchTips`）** + **大厅公告（`serviceHallNotices`）** + 3 Tab（`全部事项` / `常用服务` / `收藏服务`）+ **51 个部门（`serviceDepartments`）**/对象/办理方式筛选 + 分页 | 事项卡片支持查看办事指南或免登录 WebView 发起办理 |
+| **院系与单位主页** | `InfoDepartmentPage`<br>`info_department_page.dart` | 单位快捷标签 + 部门代码输入检索 + 院系子站概览/轮播横幅/栏目列表 | 接入 `departmentInfo` / `departmentRotations` / `departmentColumns` 及收藏管理（`addDepartmentFavorite` / `removeDepartmentFavorite`），已接入 `ServiceCatalogPage` |
 
 ### 7.2 公共校园 3 大独立页（`lib/features/public_campus/`）
 
@@ -319,8 +326,8 @@ ThudoApp (lib/app.dart)
 
 | 组件 | 路径与类名 | 展示内容与排版布局 |
 | --- | --- | --- |
-| **WebView 安全跳转中心** | `lib/features/public_campus/campus_webview_hub_page.dart`<br>`CampusWebViewHubPage` | 断点 `>= 720px` 适配多列网格；顶部按业务域分组筛选胶囊（`全部` + 各业务域计数），主体分为高危官方业务卡片区（`_HighRiskWebViewCard`：选课、成绩单、缓考、住宿申请、补助申请等）与 `93001 后勤综合服务平台` 快捷链接及公开公告区 |
-| **免登录 WebView 容器** | `lib/core/webview/authenticated_webview_page.dart`<br>`AuthenticatedWebViewPage`<br>注册表：`campus_webview_registry.dart` | `ThudoPageScaffold` 顶部工具栏（标题、后退/前进/刷新/在系统浏览器打开）+ 全屏 `WebViewWidget`；进入时自动显示“正在同步校园登录态”加载遮罩，向目标域注入已认证 Cookie/Ticket，承接全应用所有写操作、高危流程与 62 个信息门户网页 |
+| **WebView 安全跳转中心** | `lib/features/public_campus/campus_webview_hub_page.dart`<br>`CampusWebViewHubPage` | 断点 `>= 720px` 适配多列网格；顶部提供**实时关键词搜索框**与按业务域分组筛选胶囊（`全部` + 各业务域计数），主体集中展示 **`CampusWebViewCatalog` 全部 26 项标准高危与审批流程**（支付/学费结账、校园卡充值、改密、访客报备、户籍、学位申请、后勤与审批等，严格 WebView-Only）及 `93001 后勤综合服务平台` 快捷链接与公开公告 |
+| **免登录 WebView 容器** | `lib/core/webview/authenticated_webview_page.dart`<br>`AuthenticatedWebViewPage`<br>注册表：`campus_webview_registry.dart` | `ThudoPageScaffold` 顶部工具栏（标题、后退/前进/刷新/在系统浏览器打开）+ 全屏 `WebViewWidget`；进入时自动显示“正在同步校园登录态”加载遮罩，向目标域注入已认证 Cookie/Ticket，承接 **26 项标准高危/审批 WebView-Only 流程**（`allCanonicalFlowKeys`）与 75 项门户及校园系统目标（详见 [ThuKit 新能力集成与 WebView 安全边界](./thukit-sdk-and-webview-boundary.md)） |
 
 ---
 

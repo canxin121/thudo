@@ -91,6 +91,9 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   final Set<String> _togglingFavoriteIds = <String>{};
   final Map<String, bool> _likedOverrides = <String, bool>{};
   final Set<String> _togglingLikeIds = <String>{};
+  final Map<String, Map<String, dynamic>> _eventMediaById =
+      <String, Map<String, dynamic>>{};
+  final Set<String> _requestedEventMediaIds = <String>{};
 
   @override
   void initState() {
@@ -194,17 +197,23 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       }
 
       if (!mounted || generation != _requestGeneration) return;
+      final nextGroups = reset
+          ? result.groups
+          : _mergeDateGroups(_groups, result.groups);
       setState(() {
         _currentPage = result.page;
         _hasMore = result.hasMore;
         _totalRows = result.totalRows;
-        _groups = reset
-            ? result.groups
-            : _mergeDateGroups(_groups, result.groups);
+        _groups = nextGroups;
         _loading = false;
         _loadingMore = false;
         _errorMessage = null;
+        if (reset) {
+          _requestedEventMediaIds.clear();
+          _eventMediaById.clear();
+        }
       });
+      unawaited(_prefetchEventMedia(client, nextGroups, generation));
     } catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       final message = infoPortalFailureMessage(error);
@@ -218,6 +227,50 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       if (!reset) {
         showThudoToast(context, message);
       }
+    }
+  }
+
+  Future<void> _prefetchEventMedia(
+    ThuKitInfoPortalGateway client,
+    List<InfoEventDateGroup> groups,
+    int generation,
+  ) async {
+    final missing = <String>[];
+    for (final group in groups) {
+      for (final event in group.events) {
+        final id = event.id.trim();
+        if (id.isNotEmpty && _requestedEventMediaIds.add(id)) {
+          missing.add(id);
+        }
+      }
+    }
+    if (missing.isEmpty) return;
+    try {
+      final rows = await client.eventMedia(missing);
+      if (!mounted || generation != _requestGeneration || rows.isEmpty) return;
+      final updates = <String, Map<String, dynamic>>{};
+      for (var i = 0; i < rows.length; i++) {
+        final row = rows[i];
+        String id = '';
+        for (final key in const ['hdrcId', 'hdrcid', 'id', 'eventId']) {
+          final v = row[key];
+          if (v is String && v.trim().isNotEmpty) {
+            id = v.trim();
+            break;
+          }
+        }
+        if (id.isEmpty && i < missing.length) {
+          id = missing[i];
+        }
+        if (id.isNotEmpty) {
+          updates[id] = row;
+        }
+      }
+      if (updates.isNotEmpty) {
+        setState(() => _eventMediaById.addAll(updates));
+      }
+    } on Object {
+      // Event media previews are best-effort.
     }
   }
 
@@ -964,6 +1017,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                     _EventItemCard(
                       event: event,
                       groupDateLabel: group.dateLabel,
+                      media: _eventMediaById[event.id],
                       favorited: _isEventFavorited(event),
                       togglingFavorite: _togglingFavoriteIds.contains(event.id),
                       liked: _isEventLiked(event),
@@ -1011,6 +1065,7 @@ class _EventItemCard extends StatelessWidget {
   const _EventItemCard({
     required this.event,
     this.groupDateLabel = '',
+    this.media,
     required this.favorited,
     required this.togglingFavorite,
     required this.liked,
@@ -1022,6 +1077,7 @@ class _EventItemCard extends StatelessWidget {
 
   final InfoEventItem event;
   final String groupDateLabel;
+  final Map<String, dynamic>? media;
   final bool favorited;
   final bool togglingFavorite;
   final bool liked;
@@ -1173,11 +1229,32 @@ class _EventItemCard extends StatelessWidget {
                                 icon: Icons.apartment_rounded,
                                 text: event.publisherName!.trim(),
                               ),
+                            if (_extractEventMediaInfo(media)
+                                case final mediaInfo?
+                                when mediaInfo.imageUrl.isEmpty)
+                              ThudoStatusPill(
+                                key: ValueKey('event-media-pill-${event.id}'),
+                                icon: mediaInfo.isVideo
+                                    ? Icons.play_circle_outline_rounded
+                                    : Icons.image_outlined,
+                                label: mediaInfo.badgeLabel,
+                                tone: ThudoStatusTone.info,
+                                compact: true,
+                              ),
                           ],
                         ),
                       ],
                     ),
                   ),
+                  if (_extractEventMediaInfo(media) case final mediaInfo?
+                      when mediaInfo.imageUrl.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    _EventMediaThumbnail(
+                      key: ValueKey('event-media-thumb-${event.id}'),
+                      imageUrl: mediaInfo.imageUrl,
+                      isVideo: mediaInfo.isVideo,
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 10),
@@ -2455,4 +2532,137 @@ String _pickEventMapString(Map<String, dynamic> map, List<String> keys) {
     }
   }
   return '';
+}
+
+({String imageUrl, bool isVideo, String badgeLabel})? _extractEventMediaInfo(
+  Map<String, dynamic>? row,
+) {
+  if (row == null || row.isEmpty) return null;
+  String pickUrl(Map<String, dynamic> map, List<String> keys) {
+    for (final k in keys) {
+      final v = map[k];
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    }
+    return '';
+  }
+
+  var imageUrl = pickUrl(row, const [
+    'coverUrl',
+    'picUrl',
+    'imgUrl',
+    'imageUrl',
+    'thumbUrl',
+    'tpUrl',
+    'tp',
+    'url',
+    'fileUrl',
+    'mediaUrl',
+    'src',
+  ]);
+  final videoUrl = pickUrl(row, const ['videoUrl', 'spUrl', 'playUrl']);
+  final typeText =
+      '${row['mediaType'] ?? row['type'] ?? row['lx'] ?? ''}'.toLowerCase();
+  final isVideo =
+      videoUrl.isNotEmpty ||
+      typeText.contains('video') ||
+      typeText.contains('mp4') ||
+      typeText.contains('视频');
+
+  var count = 0;
+  for (final listKey in const ['images', 'pics', 'media', 'files', 'list']) {
+    final nested = row[listKey];
+    if (nested is List && nested.isNotEmpty) {
+      count = nested.length;
+      if (imageUrl.isEmpty) {
+        final first = nested.first;
+        if (first is String && first.trim().isNotEmpty) {
+          imageUrl = first.trim();
+        } else if (first is Map) {
+          imageUrl = pickUrl(Map<String, dynamic>.from(first), const [
+            'coverUrl',
+            'picUrl',
+            'imgUrl',
+            'imageUrl',
+            'thumbUrl',
+            'url',
+            'fileUrl',
+          ]);
+        }
+      }
+      break;
+    }
+  }
+
+  if (imageUrl.isEmpty && !isVideo && count == 0) return null;
+  return (
+    imageUrl: imageUrl,
+    isVideo: isVideo,
+    badgeLabel: isVideo ? '含视频' : (count > 1 ? '$count 张图' : '含图片'),
+  );
+}
+
+class _EventMediaThumbnail extends StatelessWidget {
+  const _EventMediaThumbnail({
+    super.key,
+    required this.imageUrl,
+    required this.isVideo,
+  });
+
+  final String imageUrl;
+  final bool isVideo;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 68,
+        height: 52,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                ),
+                child: Center(
+                  child: Icon(
+                    isVideo
+                        ? Icons.play_circle_outline_rounded
+                        : Icons.image_outlined,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            if (isVideo)
+              Align(
+                alignment: Alignment.bottomRight,
+                child: Container(
+                  margin: const EdgeInsets.all(3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

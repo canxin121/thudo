@@ -53,6 +53,47 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
   String _recentOType = 'all';
   final Set<int> _busyFavoriteHashes = <int>{};
   final Set<int> _busySubscriptionHashes = <int>{};
+  final Map<String, Map<String, dynamic>> _newsMediaById =
+      <String, Map<String, dynamic>>{};
+  final Set<String> _requestedNewsMediaIds = <String>{};
+
+  void _schedulePrefetchNewsMedia(Iterable<String> rawIds) {
+    final missing = rawIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty && !_requestedNewsMediaIds.contains(id))
+        .toSet()
+        .toList(growable: false);
+    if (missing.isEmpty) return;
+    _requestedNewsMediaIds.addAll(missing);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_prefetchNewsMedia(missing));
+    });
+  }
+
+  Future<void> _prefetchNewsMedia(List<String> xxids) async {
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      final rows = await gateway.newsMedia(xxids);
+      if (!mounted || rows.isEmpty) return;
+      final updates = <String, Map<String, dynamic>>{};
+      for (var i = 0; i < rows.length; i++) {
+        final row = rows[i];
+        final key = _pickMapText(row, const ['xxid', 'id', 'newsId', 'articleId']);
+        final resolvedKey = key.isNotEmpty
+            ? key
+            : (i < xxids.length ? xxids[i] : '');
+        if (resolvedKey.isNotEmpty) {
+          updates[resolvedKey] = row;
+        }
+      }
+      if (updates.isNotEmpty) {
+        setState(() => _newsMediaById.addAll(updates));
+      }
+    } on Object {
+      // Media previews are best-effort and never block the news list.
+    }
+  }
 
   Future<void> _refreshCurrent() async {
     switch (_tab) {
@@ -62,6 +103,8 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
         ref.invalidate(infoNewsSubcategoriesProvider(_selectedChannelLmid));
         await ref.read(thuKitNewsFeedProvider.notifier).refresh();
       case _NewsTab.recent:
+        _requestedNewsMediaIds.clear();
+        _newsMediaById.clear();
         final args = (oType: _recentOType, page: 1, pageSize: 20);
         ref.invalidate(infoRecentNewsProvider(args));
         await ref.read(infoRecentNewsProvider(args).future);
@@ -523,12 +566,20 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   ),
                 );
               }
+              _schedulePrefetchNewsMedia(
+                items.map(
+                  (item) => _pickMapText(item, const ['xxid', 'id', 'newsId']),
+                ),
+              );
               return ListView.separated(
                 key: const ValueKey('news-recent-list'),
                 itemCount: items.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final item = items[index];
+                  final xxid = _pickMapText(item, const ['xxid', 'id', 'newsId']);
+                  final media = xxid.isEmpty ? null : _newsMediaById[xxid];
+                  final mediaInfo = _extractInfoMediaPreview(media);
                   final title = _pickMapText(item, const [
                     'bt',
                     'title',
@@ -555,40 +606,73 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   return overview.ThudoSurface(
                     tone: overview.ThudoSurfaceTone.raised,
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          title.isEmpty ? '未命名动态' : title,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            if (channel.isNotEmpty)
-                              ThudoStatusPill(
-                                label: channel,
-                                tone: ThudoStatusTone.primary,
-                                compact: true,
-                              ),
-                            if (dept.isNotEmpty)
-                              ThudoStatusPill(
-                                icon: Icons.apartment_rounded,
-                                label: dept,
-                                tone: ThudoStatusTone.neutral,
-                                compact: true,
-                              ),
-                            if (time.isNotEmpty)
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                time,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                                title.isEmpty ? '未命名动态' : title,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
                               ),
-                          ],
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (channel.isNotEmpty)
+                                    ThudoStatusPill(
+                                      label: channel,
+                                      tone: ThudoStatusTone.primary,
+                                      compact: true,
+                                    ),
+                                  if (dept.isNotEmpty)
+                                    ThudoStatusPill(
+                                      icon: Icons.apartment_rounded,
+                                      label: dept,
+                                      tone: ThudoStatusTone.neutral,
+                                      compact: true,
+                                    ),
+                                  if (mediaInfo != null &&
+                                      mediaInfo.imageUrl.isEmpty)
+                                    ThudoStatusPill(
+                                      key: ValueKey('news-media-pill-$xxid'),
+                                      icon: mediaInfo.isVideo
+                                          ? Icons.play_circle_outline_rounded
+                                          : Icons.image_outlined,
+                                      label: mediaInfo.badgeLabel,
+                                      tone: ThudoStatusTone.info,
+                                      compact: true,
+                                    ),
+                                  if (time.isNotEmpty)
+                                    Text(
+                                      time,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
+                        if (mediaInfo != null &&
+                            mediaInfo.imageUrl.isNotEmpty) ...[
+                          const SizedBox(width: 10),
+                          _InfoMediaThumbnail(
+                            key: ValueKey('news-media-thumb-$xxid'),
+                            imageUrl: mediaInfo.imageUrl,
+                            isVideo: mediaInfo.isVideo,
+                            badgeLabel: mediaInfo.badgeLabel,
+                          ),
+                        ],
                       ],
                     ),
                   );
@@ -915,6 +999,7 @@ class _ThuKitNewsDetailDialogState
   bool _translating = false;
   Map<String, dynamic>? _aiTranslation;
   String? _aiTranslateError;
+  List<Map<String, dynamic>> _mediaItems = const <Map<String, dynamic>>[];
   final Set<int> _downloadingAttachments = <int>{};
 
   @override
@@ -974,6 +1059,7 @@ class _ThuKitNewsDetailDialogState
       });
       if (xxid != null) {
         unawaited(_loadLikeState(xxid));
+        unawaited(_loadMedia(xxid));
       }
     } on Object catch (error) {
       if (!mounted) return;
@@ -992,6 +1078,17 @@ class _ThuKitNewsDetailDialogState
       setState(() => _liked = liked);
     } on Object {
       // Like state is best-effort.
+    }
+  }
+
+  Future<void> _loadMedia(String xxid) async {
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      final rows = await gateway.newsMedia(<String>[xxid]);
+      if (!mounted || rows.isEmpty) return;
+      setState(() => _mediaItems = rows);
+    } on Object {
+      // Media metadata is best-effort.
     }
   }
 
@@ -1221,6 +1318,13 @@ class _ThuKitNewsDetailDialogState
                               ),
                           ],
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_mediaItems.isNotEmpty) ...[
+                      _NewsDetailMediaStrip(
+                        key: const ValueKey('news-detail-media-strip'),
+                        mediaItems: _mediaItems,
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -1788,4 +1892,196 @@ List<Map<String, dynamic>> _extractRecentNewsItems(
     return raw.whereType<Map<String, dynamic>>().toList(growable: false);
   }
   return const <Map<String, dynamic>>[];
+}
+
+class _InfoMediaPreview {
+  const _InfoMediaPreview({
+    required this.imageUrl,
+    required this.isVideo,
+    required this.badgeLabel,
+  });
+
+  final String imageUrl;
+  final bool isVideo;
+  final String badgeLabel;
+}
+
+_InfoMediaPreview? _extractInfoMediaPreview(Map<String, dynamic>? row) {
+  if (row == null || row.isEmpty) return null;
+  String pickUrl(Map<String, dynamic> map, List<String> keys) {
+    for (final k in keys) {
+      final v = map[k];
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    }
+    return '';
+  }
+
+  var imageUrl = pickUrl(row, const [
+    'coverUrl',
+    'picUrl',
+    'imgUrl',
+    'imageUrl',
+    'thumbUrl',
+    'tpUrl',
+    'tp',
+    'url',
+    'fileUrl',
+    'mediaUrl',
+    'src',
+  ]);
+  final videoUrl = pickUrl(row, const ['videoUrl', 'spUrl', 'playUrl']);
+  final typeText =
+      '${row['mediaType'] ?? row['type'] ?? row['lx'] ?? ''}'.toLowerCase();
+  final isVideo =
+      videoUrl.isNotEmpty ||
+      typeText.contains('video') ||
+      typeText.contains('mp4') ||
+      typeText.contains('视频');
+
+  var count = 0;
+  for (final listKey in const ['images', 'pics', 'media', 'files', 'list']) {
+    final nested = row[listKey];
+    if (nested is List && nested.isNotEmpty) {
+      count = nested.length;
+      if (imageUrl.isEmpty) {
+        final first = nested.first;
+        if (first is String && first.trim().isNotEmpty) {
+          imageUrl = first.trim();
+        } else if (first is Map) {
+          imageUrl = pickUrl(Map<String, dynamic>.from(first), const [
+            'coverUrl',
+            'picUrl',
+            'imgUrl',
+            'imageUrl',
+            'thumbUrl',
+            'url',
+            'fileUrl',
+          ]);
+        }
+      }
+      break;
+    }
+  }
+
+  if (imageUrl.isEmpty && !isVideo && count == 0) {
+    return null;
+  }
+  final badgeLabel = isVideo
+      ? '含视频'
+      : (count > 1 ? '$count 张图' : '含图片');
+  return _InfoMediaPreview(
+    imageUrl: imageUrl,
+    isVideo: isVideo,
+    badgeLabel: badgeLabel,
+  );
+}
+
+class _InfoMediaThumbnail extends StatelessWidget {
+  const _InfoMediaThumbnail({
+    super.key,
+    required this.imageUrl,
+    required this.isVideo,
+    required this.badgeLabel,
+  });
+
+  final String imageUrl;
+  final bool isVideo;
+  final String badgeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 68,
+        height: 48,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                ),
+                child: Center(
+                  child: Icon(
+                    isVideo
+                        ? Icons.play_circle_outline_rounded
+                        : Icons.image_outlined,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            if (isVideo)
+              Align(
+                alignment: Alignment.bottomRight,
+                child: Container(
+                  margin: const EdgeInsets.all(3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NewsDetailMediaStrip extends StatelessWidget {
+  const _NewsDetailMediaStrip({super.key, required this.mediaItems});
+
+  final List<Map<String, dynamic>> mediaItems;
+
+  @override
+  Widget build(BuildContext context) {
+    final previews = mediaItems
+        .map(_extractInfoMediaPreview)
+        .whereType<_InfoMediaPreview>()
+        .toList(growable: false);
+    if (previews.isEmpty) return const SizedBox.shrink();
+    return overview.ThudoSurface(
+      tone: overview.ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final preview in previews)
+            if (preview.imageUrl.isNotEmpty)
+              _InfoMediaThumbnail(
+                imageUrl: preview.imageUrl,
+                isVideo: preview.isVideo,
+                badgeLabel: preview.badgeLabel,
+              )
+            else
+              ThudoStatusPill(
+                icon: preview.isVideo
+                    ? Icons.play_circle_outline_rounded
+                    : Icons.image_outlined,
+                label: preview.badgeLabel,
+                tone: ThudoStatusTone.info,
+                compact: true,
+              ),
+        ],
+      ),
+    );
+  }
 }

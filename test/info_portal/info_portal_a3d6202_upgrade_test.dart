@@ -137,6 +137,8 @@ class _LegacyMinimalGateway implements ThuKitInfoPortalGateway {
 class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
     with ThuKitInfoPortalRichGatewayMixin {
   final List<String> translatedXxids = [];
+  final List<List<String>> newsMediaQueries = [];
+  final List<List<String>> eventMediaQueries = [];
   final List<String> weekCalendarDates = [];
   final List<String> favByDayQueries = [];
   final List<String> favByMonthQueries = [];
@@ -174,13 +176,39 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
       ];
 
   @override
+  Future<List<Map<String, dynamic>>> newsMedia(List<String> xxids) async {
+    newsMediaQueries.add(List<String>.from(xxids));
+    return xxids
+        .map(
+          (id) => <String, dynamic>{
+            'xxid': id,
+            'mediaType': 'video',
+          },
+        )
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> eventMedia(List<String> hdrcIds) async {
+    eventMediaQueries.add(List<String>.from(hdrcIds));
+    return hdrcIds
+        .map(
+          (id) => <String, dynamic>{
+            'hdrcId': id,
+            'mediaType': 'video',
+          },
+        )
+        .toList(growable: false);
+  }
+
+  @override
   Future<Map<String, dynamic>> recentNews({
     String oType = 'all',
     int page = 1,
     int pageSize = 20,
   }) async => <String, dynamic>{
     'list': <Map<String, dynamic>>[
-      {'bt': '最新动态测试通知', 'dwmc': '信息办', 'fbsj': '2026-12-14', 'lmmc': '综合'},
+      {'xxid': 'recent-1', 'bt': '最新动态测试通知', 'dwmc': '信息办', 'fbsj': '2026-12-14', 'lmmc': '综合'},
     ],
   };
 
@@ -731,4 +759,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(gateway.favoriteDeptCodes.contains('jwc'), isTrue);
   });
+
+  testWidgets(
+    'ThuKitNewsPage recent tab & detail dialog call newsMedia and render media pills',
+    (tester) async {
+      final gateway = _FakeRichInfoPortalGateway();
+      await tester.pumpWidget(
+        _wrapPage(const ThuKitNewsPage(), [
+          thuKitInfoPortalProvider.overrideWith((_) async => gateway),
+          thuKitNewsReadProvider.overrideWith((_) async => _FakeNewsRead()),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('最新动态'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.newsMediaQueries, isNotEmpty);
+      expect(find.text('含视频'), findsAtLeastNWidgets(1));
+    },
+  );
+
+  testWidgets(
+    'InfoEventsPage prefetches eventMedia and renders media pills on event cards',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      final gateway = _FakeRichInfoPortalGateway();
+      await tester.pumpWidget(
+        _wrapPage(const InfoEventsPage(), [
+          thuKitInfoPortalProvider.overrideWith((_) async => gateway),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('我的收藏'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('info_events_fav_by_day_pill')));
+      await tester.pumpAndSettle();
+
+      expect(gateway.eventMediaQueries, isNotEmpty);
+      expect(gateway.eventMediaQueries.last, contains('fav-day-1'));
+      expect(find.text('含视频'), findsAtLeastNWidgets(1));
+    },
+  );
 }
