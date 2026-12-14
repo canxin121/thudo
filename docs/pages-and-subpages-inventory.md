@@ -31,7 +31,7 @@ ThudoApp (lib/app.dart)
 | --- | :---: | :---: | --- |
 | 认证流、主壳、概览与设置 | 8 | 15+（含 6 全局服务弹窗） | 3 档响应式导航（侧栏 / 窄轨 / 底栏）+ Hero 双栏 + 卡片网格 |
 | 课表、校历与网络学堂套件 | 2 | 14+（含 9 课表弹窗 + 5 学堂弹窗） | 14 节次时间轴矩阵 + 缩略周历 + 列表/详情模态切换 |
-| 服务中心、9 核心工作台与洗衣机 | 4 | 15+（含 9 工作台 + 详情 + 同步） | Bento L0–L3 渐进密度 + 统一工作台顶栏 + 拟物仪表/滚筒 |
+| 服务中心、9 核心工作台与洗衣机 | 4 | 15+（含 9 工作台 + 详情 + 同步） | Bento L0–L3 渐进密度 + 统一工作台顶栏 + 扁平高密度卡片 |
 | 扩展校园服务、雨课堂与 P2 视图 | 2 | 13+（7 公共页含校园扩展查询 + 招聘分类 + 邮箱/云盘/选课/水木） | Split-Pane 分栏（雨课堂）+ SWR 缓存直读 + 列表/详情切换 |
 | 教务、学业扩展与校园生活扩展 | 9 | 16+（含 6 Tab 学业扩展 / 5 Tab 校园生活扩展 / 成绩考试评教研读间弹窗） | GPA 弧形表 + 撕页日历 + 分段进度条 + 隐私门控证件照 + 响应式卡片网格 |
 | 体育预约、财务中心与 THOS | 8 | 6+（含 4 Tab 财务中心 / 7 项 BankClient 只读查询 / 时段矩阵/信用/发票详情） | 矩阵/列表双视图 + 月度堆叠柱图 + 卡号脱敏只读财务 + 可折叠进度列表 |
@@ -203,7 +203,7 @@ ThudoApp (lib/app.dart)
 | --- | --- | --- | --- |
 | **服务详情页** | `lib/features/services/service_detail_page.dart`<br>`ServiceDetailPage` | 当某服务无独立工作台或需查看服务说明/认证入口时打开 | `ThudoPageScaffold` + `ThudoContent`（响应式断点 `500` / `560px`）；展示服务状态胶囊、说明文本、`_DetailEntriesCard` 关联信息项（`<N> 项`），以及对应认证按钮（统一认证 / 网络自助 / TUNet 登录） |
 | **清华云盘同步弹窗** | `lib/features/services/cloud_sync_dialog.dart`<br>`CloudSyncDialog` | 云盘文件浏览器触发本地目录与清华云盘双向同步 | `ThudoDialog` 模态框；顶部同步状态摘要胶囊（`有差异` / `仅本地` / `仅云盘` / `已同步` 计数）+ 复选框文件对比列表（`_CloudSyncFileCard`）+ 批量拉取/上传进度指示与错误 `ThudoAlertBanner` |
-| **宿舍洗衣机页** | `lib/features/services/laundry_page.dart`<br>`LaundryPage` | 概览洗衣机卡 / 服务中心 L0 卡片 | `maxWidth: 1120` 限宽流式布局；顶部收藏楼栋快捷条 + **`_LaundryBuildingOverviewCard`**（3 组 `_MiniRingGaugePainter` 洗衣/烘干/洗鞋空闲环 + `_DormitoryFloorElevationStrip` 楼层分布条）+ 拟物滚筒卡片网格（`_SkeuomorphicWasherTile`，含 `88×88` `_WasherDrumPainter` 舷窗动画与剩余分钟数）；点击切换楼栋打开 **`_LaundryBuildingsDialog`**（`440 × 420`，支持搜索 + 5 大片区筛选） |
+| **宿舍洗衣机页** | `lib/features/services/laundry_page.dart`<br>`LaundryPage` | 概览洗衣机卡 / 服务中心 L0 卡片 | `maxWidth: 1120` 限宽流式布局；极简单行楼栋头 + 收藏楼栋快捷条（按需显示）+ 单行状态摘要/仅看空闲条 + 设备类型胶囊筛选 + 按楼层分组的高密度扁平卡片网格（`_CompactLaundryTile`，主标题直接展示「洗衣机 / 烘干机 / 洗鞋机」并屏蔽无意义硬件编号，配等宽倒计时与线性进度条）；点击切换楼栋打开 **`_LaundryBuildingsDialog`**（响应式宽高，支持搜索 + 5 大片区筛选） |
 
 ---
 
@@ -340,7 +340,7 @@ ThudoApp (lib/app.dart)
   - 通用卡片/表单紧凑阈值：`600px`（登录、宿舍引导、Hero 双栏、云盘头）、`620px`（课表网格）、`640px`（校医院横幅）、`720px`（WebView Hub）
 - **高频自定义视觉原语**（`lib/core/ui/` 与各模块 `CustomPainter`）：
   - 环形/弧形进度与仪表：`ThudoProgressRing`、`ThudoArcGauge`、`_RegistrarGpaArcPainter`、`ElectricityMeterGauge`、`_LibrarySemiGaugePainter`、`_MiniRingGaugePainter`、`_StudioArcGaugePainter`
-  - 时间与分布组件：`ThudoTearOffDateBadge`（撕页日历）、`ThudoSegmentedBar`（空教室/成绩/研读间/雨课堂占比条）、`_MonthlyStackedBarPainter`（月度堆叠柱图）、`_WeekPreviewPainter`（5×7 周历热力图）、`_WasherDrumPainter`（88×88 拟物滚筒）
+  - 时间与分布组件：`ThudoTearOffDateBadge`（撕页日历）、`ThudoSegmentedBar`（空教室/成绩/研读间/雨课堂占比条）、`_MonthlyStackedBarPainter`（月度堆叠柱图）、`_WeekPreviewPainter`（5×7 周历热力图）、``_CompactLaundryTile`（极简扁平线性进度条）
   - 状态与容器体系：`ThudoPageScaffold`、`ServiceFeatureFrame`、`ThudoSurface`、`ThudoDialog`、`ThudoFilterPill`、`ThudoStatusPill`、`ThudoPulseDot`
 
 ---
@@ -391,7 +391,7 @@ ThudoApp (lib/app.dart)
   - 校历页压平 `_SemesterSummaryCard`（宽屏单行横向）与密集同行筛选栏，显著释放下方 `InteractiveViewer` 高清校历图可视高度。
 - **服务中心目录、宿舍洗衣机与清华云盘同步 3 文件**（`service_catalog_page` / `laundry_page` / `cloud_sync_dialog`）：
   - 收紧服务中心 L0–L3 Bento 区块与顶部控制区留白，优化 L3 信息门户分组切换托盘与展开/收起按钮；
-  - 收紧洗衣机顶部位置头、收藏条与楼栋概览卡片高度，让拟物滚筒卡片更早进入首屏；楼栋切换弹窗响应式化；
+  - 极简化洗衣机顶部（去除重复副标题、3 组圆环仪表与楼层分布大面板），彻底去除拟物滚筒，改用按楼层分组的高密度扁平进度条卡片（`_CompactLaundryTile`，主标题直接显示「洗衣机 / 烘干机 / 洗鞋机」并屏蔽无意义硬件编号）；楼栋切换弹窗响应式化；
   - 清华云盘同步升级为响应式大视口（最大 `920 × 860`），新增**「仅看有差异」**筛选胶囊与**「全选差异项」**一键批量勾选，收紧单条同步文件卡片行高。
 - **概览待办、首页定制与设置页 4 文件**（`campus_todos` / `overview_customization_dialog` / `overview_destination_pages` / `account_management_panel`）：
   - 新建自定义待办弹窗新增**「今天 / 明天 / 本周日」**一键截止日期胶囊与响应式宽度；

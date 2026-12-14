@@ -98,10 +98,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1'), findsNWidgets(2));
-    expect(find.text('空闲'), findsNWidgets(2));
+    expect(find.text('空闲 1 / 运行中 1 / 总计 2'), findsOneWidget);
+    expect(find.text('空闲'), findsOneWidget);
     expect(find.text('使用中'), findsAtLeastNWidgets(1));
+    expect(find.text('洗衣机'), findsNWidgets(3));
     expect(find.text('01 号机'), findsOneWidget);
+    expect(find.text('剩 15 分钟'), findsOneWidget);
     expect(find.textContaining('部分设备状态暂时无法读取'), findsOneWidget);
     expect(find.text('vendor-private-category'), findsNothing);
     expect(tester.takeException(), isNull);
