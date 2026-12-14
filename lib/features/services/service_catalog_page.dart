@@ -758,19 +758,43 @@ class _LiveGlanceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoCardGrid(
-      gap: serviceCardGridGap,
-      equalHeights: true,
-      perRowHeights: true,
-      children: [
-        for (final entry in entries)
-          ServiceCard(
-            key: ValueKey(entry.service.id),
-            service: entry.service,
-            preview: entry.preview,
-            onTap: tapHandlerFor(entry.service),
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final allowTwoColumns = maxWidth >= 280;
+        final isNarrow = maxWidth < 560;
+        final gap = isNarrow ? 10.0 : serviceCardGridGap;
+        final columns = ((maxWidth + gap) / (240 + gap))
+            .floor()
+            .clamp(allowTwoColumns ? 2 : 1, 4)
+            .clamp(1, entries.isEmpty ? 1 : entries.length);
+        final estimatedCardWidth = columns <= 1
+            ? maxWidth
+            : (maxWidth - gap * (columns - 1)) / columns;
+        final compact = estimatedCardWidth < 220;
+
+        return ThudoCardGrid(
+          minCardWidth: 240,
+          minColumns: allowTwoColumns ? 2 : 1,
+          maxColumns: 4,
+          gap: gap,
+          runGap: gap,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (final entry in entries)
+              ServiceCard(
+                key: ValueKey(entry.service.id),
+                service: entry.service,
+                compact: compact,
+                preview: entry.preview,
+                onTap: tapHandlerFor(entry.service),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -834,38 +858,64 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ThudoCardGrid(
-          minCardWidth: 230,
-          maxColumns: 4,
-          gap: ThudoSpacing.sm,
-          equalHeights: true,
-          perRowHeights: true,
-          children: [
-            for (final service in widget.services)
-              ServiceCard(
-                key: ValueKey(service.id),
-                service: service,
-                dense: true,
-                onTap: widget.tapHandlerFor(service),
-              ),
-            for (final entry in widget.enhancedEntries)
-              _CompactNativeBentoTile(
-                key: ValueKey<String>('${entry.keyPrefix}${entry.id}'),
-                icon: entry.icon,
-                accent: _domainAccentForEntry(context, entry),
-                title: entry.title,
-                subtitle: entry.subtitle,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: entry.pageBuilder),
-                ),
-              ),
-            for (final spec in visiblePortalEntries)
-              _LinkedPortalServiceTile(
-                key: ValueKey<String>('portal-service-${spec.destinationId}'),
-                spec: spec,
-                onTap: () => _handleOpenPortal(spec),
-              ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final maxWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final allowTwoColumns = maxWidth >= 280;
+            final gap = ThudoSpacing.sm;
+            final visibleCount =
+                widget.services.length +
+                widget.enhancedEntries.length +
+                visiblePortalEntries.length;
+            final columns = ((maxWidth + gap) / (230 + gap))
+                .floor()
+                .clamp(allowTwoColumns ? 2 : 1, 4)
+                .clamp(1, visibleCount == 0 ? 1 : visibleCount);
+            final estimatedCardWidth = columns <= 1
+                ? maxWidth
+                : (maxWidth - gap * (columns - 1)) / columns;
+            final compact = estimatedCardWidth < 210;
+
+            return ThudoCardGrid(
+              minCardWidth: 230,
+              minColumns: allowTwoColumns ? 2 : 1,
+              maxColumns: 4,
+              gap: gap,
+              equalHeights: true,
+              perRowHeights: true,
+              children: [
+                for (final service in widget.services)
+                  ServiceCard(
+                    key: ValueKey(service.id),
+                    service: service,
+                    compact: compact,
+                    dense: true,
+                    onTap: widget.tapHandlerFor(service),
+                  ),
+                for (final entry in widget.enhancedEntries)
+                  _CompactNativeBentoTile(
+                    key: ValueKey<String>('${entry.keyPrefix}${entry.id}'),
+                    icon: entry.icon,
+                    accent: _domainAccentForEntry(context, entry),
+                    title: entry.title,
+                    subtitle: entry.subtitle,
+                    compact: compact,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: entry.pageBuilder),
+                    ),
+                  ),
+                for (final spec in visiblePortalEntries)
+                  _LinkedPortalServiceTile(
+                    key: ValueKey<String>('portal-service-${spec.destinationId}'),
+                    spec: spec,
+                    compact: compact,
+                    onTap: () => _handleOpenPortal(spec),
+                  ),
+              ],
+            );
+          },
         ),
         if (!widget.isFiltered && hiddenCount > 0) ...[
           const SizedBox(height: 10),
@@ -916,6 +966,7 @@ class _CompactNativeBentoTile extends StatelessWidget {
     required this.accent,
     required this.title,
     required this.subtitle,
+    this.compact = false,
     this.onTap,
   });
 
@@ -923,6 +974,7 @@ class _CompactNativeBentoTile extends StatelessWidget {
   final Color accent;
   final String title;
   final String subtitle;
+  final bool compact;
   final VoidCallback? onTap;
 
   @override
@@ -935,20 +987,22 @@ class _CompactNativeBentoTile extends StatelessWidget {
       label: title,
       child: ThudoSurface(
         onTap: onTap,
-        padding: const EdgeInsets.symmetric(
-          horizontal: ThudoSpacing.md,
-          vertical: 10,
-        ),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+            : const EdgeInsets.symmetric(
+                horizontal: ThudoSpacing.md,
+                vertical: 10,
+              ),
         borderRadius: ThudoRadius.medium,
         child: Row(
           children: [
             _DomainIconBadge(
               icon: icon,
               accent: accent,
-              size: 34,
-              iconSize: 17,
+              size: compact ? 28 : 34,
+              iconSize: compact ? 15 : 17,
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: compact ? 8 : 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -959,6 +1013,7 @@ class _CompactNativeBentoTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: compact ? 13 : null,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -968,16 +1023,17 @@ class _CompactNativeBentoTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: compact ? 11.5 : null,
                       color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: ThudoSpacing.xs),
+            SizedBox(width: compact ? 2 : ThudoSpacing.xs),
             Icon(
               Icons.chevron_right_rounded,
-              size: 16,
+              size: compact ? 14 : 16,
               color: colors.onSurfaceVariant.withValues(alpha: 0.55),
             ),
           ],
@@ -1270,10 +1326,12 @@ class _LinkedPortalServiceTile extends StatelessWidget {
   const _LinkedPortalServiceTile({
     super.key,
     required this.spec,
+    this.compact = false,
     required this.onTap,
   });
 
   final InfoPortalServiceSpec spec;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -1300,19 +1358,21 @@ class _LinkedPortalServiceTile extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: ThudoSpacing.md,
-              vertical: 10,
-            ),
+            padding: compact
+                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+                : const EdgeInsets.symmetric(
+                    horizontal: ThudoSpacing.md,
+                    vertical: 10,
+                  ),
             child: Row(
               children: [
                 _DomainIconBadge(
                   icon: spec.icon,
                   accent: accent,
-                  size: 34,
-                  iconSize: 17,
+                  size: compact ? 28 : 34,
+                  iconSize: compact ? 15 : 17,
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: compact ? 8 : 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1323,6 +1383,7 @@ class _LinkedPortalServiceTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: compact ? 13 : null,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1332,16 +1393,17 @@ class _LinkedPortalServiceTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: compact ? 11.5 : null,
                           color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: ThudoSpacing.xs),
+                SizedBox(width: compact ? 2 : ThudoSpacing.xs),
                 Icon(
                   Icons.open_in_new_rounded,
-                  size: 14,
+                  size: compact ? 13 : 14,
                   color: colors.onSurfaceVariant.withValues(alpha: 0.55),
                 ),
               ],

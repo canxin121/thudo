@@ -331,5 +331,61 @@ void main() {
         expect(gateway.inspectSyncDirs.length, 2);
       },
     );
+
+    testWidgets(
+      'failed push surfaces per-item error detail when top-level error is null',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 960);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final gateway = _FailingPushCloudSyncGateway(diffResult: _sampleDiff());
+        await tester.pumpWidget(_wrapDialog(gateway));
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('cloud-sync-push-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('上传完成：成功 0 项，失败 2 项'), findsOneWidget);
+        expect(
+          find.textContaining('校园偏好设置：创建云盘目录失败（HTTP 403）'),
+          findsOneWidget,
+        );
+      },
+    );
   });
+}
+
+class _FailingPushCloudSyncGateway extends _FakeCloudSyncGateway {
+  _FailingPushCloudSyncGateway({required super.diffResult});
+
+  @override
+  Future<runtime_api.CloudSyncTransferResultDto> pushCloudSync({
+    required String syncDir,
+    String? repoId,
+    required List<String> relativePaths,
+  }) async {
+    pushedPathBatches.add(List<String>.of(relativePaths));
+    return runtime_api.CloudSyncTransferResultDto(
+      repoId: diffResult.repoId,
+      repoName: diffResult.repoName,
+      remoteRoot: diffResult.remoteRoot,
+      items: [
+        for (final path in relativePaths)
+          runtime_api.CloudSyncTransferItemDto(
+            relativePath: path,
+            direction: 'push',
+            bytes: BigInt.zero,
+            ok: false,
+            error: '创建云盘目录失败（HTTP 403）',
+          ),
+      ],
+      generatedAt: '2026-12-13T12:00:00Z',
+      source: 'live',
+      status: 'partial',
+    );
+  }
 }

@@ -23,6 +23,7 @@ class OverviewHeroCard extends StatelessWidget {
   });
 
   static const double wideBreakpoint = 600;
+  static const double sideBySideBreakpoint = 320;
 
   static const Key scheduleSlotKey = Key('overview_hero_schedule_slot');
   static const Key todoSlotKey = Key('overview_hero_todo_slot');
@@ -68,50 +69,59 @@ class OverviewHeroCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= wideBreakpoint;
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= wideBreakpoint;
+          final isSideBySide = constraints.maxWidth >= sideBySideBreakpoint;
+          final isCompact = isSideBySide && !isWide;
 
-            if (data.isLoading) {
-              return _HeroLoadingPlaceholder(
-                key: loadingPlaceholderKey,
-                isWide: isWide,
-              );
-            }
+          final Widget content;
+          if (data.isLoading) {
+            content = _HeroLoadingPlaceholder(
+              key: loadingPlaceholderKey,
+              isSideBySide: isSideBySide,
+              compact: isCompact,
+            );
+          } else {
+            final scheduleSlot = _buildScheduleSlot(
+              context,
+              compact: isCompact,
+            );
+            final todoSlot = _buildTodoSlot(context, compact: isCompact);
 
-            final scheduleSlot = _buildScheduleSlot(context);
-            final todoSlot = _buildTodoSlot(context);
-
-            if (isWide) {
-              return IntrinsicHeight(
+            if (isSideBySide) {
+              content = IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(child: scheduleSlot),
-                    const SizedBox(width: 12),
+                    SizedBox(width: isCompact ? 8 : 12),
                     Expanded(child: todoSlot),
                   ],
                 ),
               );
+            } else {
+              content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  scheduleSlot,
+                  const SizedBox(height: 10),
+                  todoSlot,
+                ],
+              );
             }
+          }
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                scheduleSlot,
-                const SizedBox(height: 10),
-                todoSlot,
-              ],
-            );
-          },
-        ),
+          return Padding(
+            padding: EdgeInsets.all(isCompact ? 10 : 14),
+            child: content,
+          );
+        },
       ),
     );
   }
 
-  Widget _buildScheduleSlot(BuildContext context) {
+  Widget _buildScheduleSlot(BuildContext context, {bool compact = false}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
@@ -151,7 +161,10 @@ class OverviewHeroCard extends StatelessWidget {
         slotTint = accent.withValues(alpha: isDark ? 0.14 : 0.08);
         slotBorderOverride = accent.withValues(alpha: isDark ? 0.42 : 0.30);
         badge = Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 6 : 9,
+            vertical: compact ? 2 : 3,
+          ),
           decoration: BoxDecoration(
             color: accent.withValues(alpha: isDark ? 0.24 : 0.14),
             borderRadius: BorderRadius.circular(999),
@@ -162,14 +175,19 @@ class OverviewHeroCard extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ThudoPulseDot(color: accent, size: 7),
-              const SizedBox(width: 5),
-              Text(
-                liveLabel,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              ThudoPulseDot(color: accent, size: compact ? 6 : 7),
+              SizedBox(width: compact ? 4 : 5),
+              Flexible(
+                child: Text(
+                  liveLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: compact ? 10.5 : null,
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
@@ -189,6 +207,7 @@ class OverviewHeroCard extends StatelessWidget {
           foregroundColor: tokens.danger,
           borderColor: tokens.danger.withValues(alpha: isDark ? 0.42 : 0.28),
           bold: true,
+          compact: compact,
         );
       } else {
         final minsUntilStart = _minutesUntilStart(nextCourse, reference);
@@ -208,13 +227,17 @@ class OverviewHeroCard extends StatelessWidget {
               : null,
           tabular: minsUntilStart != null,
           bold: minsUntilStart != null,
+          compact: compact,
         );
       }
 
       final Widget metaWidget;
+      final metaBaseStyle = compact
+          ? theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, height: 1.3)
+          : theme.textTheme.bodySmall;
       if (nextCourse.isExam) {
         metaWidget = Wrap(
-          spacing: 6,
+          spacing: compact ? 4 : 6,
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -224,18 +247,21 @@ class OverviewHeroCard extends StatelessWidget {
                 label: timeRange,
                 accent: tokens.danger,
                 monospace: true,
+                compact: compact,
               ),
             if (detail.room != null && detail.room!.isNotEmpty)
               _HeroMetaChip(
                 icon: Icons.place_outlined,
                 label: detail.room!,
                 accent: scheme.onSurfaceVariant,
+                compact: compact,
               ),
             if (detail.seat != null && detail.seat!.isNotEmpty)
               _HeroMetaChip(
                 label: '座 ${detail.seat!}',
                 accent: tokens.danger,
                 highlighted: true,
+                compact: compact,
               ),
           ],
         );
@@ -246,9 +272,7 @@ class OverviewHeroCard extends StatelessWidget {
             '点击查看课程详情',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: metaBaseStyle?.copyWith(color: scheme.onSurfaceVariant),
           );
         } else {
           metaWidget = Text.rich(
@@ -257,7 +281,7 @@ class OverviewHeroCard extends StatelessWidget {
                 if (timeRange.isNotEmpty)
                   TextSpan(
                     text: timeRange,
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: metaBaseStyle?.copyWith(
                       color: accent,
                       fontWeight: FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -266,20 +290,20 @@ class OverviewHeroCard extends StatelessWidget {
                 if (timeRange.isNotEmpty && location.isNotEmpty)
                   TextSpan(
                     text: ' · ',
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: metaBaseStyle?.copyWith(
                       color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
                     ),
                   ),
                 if (location.isNotEmpty)
                   TextSpan(
                     text: location,
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: metaBaseStyle?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
               ],
             ),
-            maxLines: 1,
+            maxLines: compact ? 2 : 1,
             overflow: TextOverflow.ellipsis,
           );
         }
@@ -304,6 +328,7 @@ class OverviewHeroCard extends StatelessWidget {
         borderColorOverride: slotBorderOverride,
         bottomProgress: elapsedProgress,
         bottomProgressColor: accent,
+        compact: compact,
         onTap: onOpenSchedule,
       );
     }
@@ -328,15 +353,17 @@ class OverviewHeroCard extends StatelessWidget {
           ),
           foregroundColor: tokens.success,
           borderColor: tokens.success.withValues(alpha: isDark ? 0.36 : 0.22),
+          compact: compact,
         ),
       ],
       title: title,
       subtitle: subtitle,
+      compact: compact,
       onTap: onOpenSchedule,
     );
   }
 
-  Widget _buildTodoSlot(BuildContext context) {
+  Widget _buildTodoSlot(BuildContext context, {bool compact = false}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
@@ -379,6 +406,7 @@ class OverviewHeroCard extends StatelessWidget {
           backgroundColor: scheme.primaryContainer,
           foregroundColor: scheme.onPrimaryContainer,
           tabular: true,
+          compact: compact,
         ),
       );
       title = focusTodo.title;
@@ -398,13 +426,16 @@ class OverviewHeroCard extends StatelessWidget {
       if (due.isEmpty && desc.isEmpty) {
         subtitle = '点击查看待办详情';
       } else {
+        final metaBaseStyle = compact
+            ? theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, height: 1.3)
+            : theme.textTheme.bodySmall;
         final richMeta = Text.rich(
           TextSpan(
             children: [
               if (due.isNotEmpty)
                 TextSpan(
                   text: due,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: metaBaseStyle?.copyWith(
                     color: focusTodo.dueAtUtc != null
                         ? urgency.color
                         : scheme.onSurfaceVariant,
@@ -417,36 +448,42 @@ class OverviewHeroCard extends StatelessWidget {
               if (due.isNotEmpty && desc.isNotEmpty)
                 TextSpan(
                   text: ' · ',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: metaBaseStyle?.copyWith(
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
                   ),
                 ),
               if (desc.isNotEmpty)
                 TextSpan(
                   text: desc,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: metaBaseStyle?.copyWith(
                     color: courseColor ?? scheme.onSurfaceVariant,
                     fontWeight: courseColor != null ? FontWeight.w600 : null,
                   ),
                 ),
             ],
           ),
-          maxLines: 1,
+          maxLines: compact ? 2 : 1,
           overflow: TextOverflow.ellipsis,
         );
         subtitleWidget = courseColor == null
             ? richMeta
             : Row(
+                crossAxisAlignment: compact
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: courseColor,
-                      shape: BoxShape.circle,
+                  Padding(
+                    padding: EdgeInsets.only(top: compact ? 4.5 : 0),
+                    child: Container(
+                      width: compact ? 6 : 7,
+                      height: compact ? 6 : 7,
+                      decoration: BoxDecoration(
+                        color: courseColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 5),
+                  SizedBox(width: compact ? 4 : 5),
                   Expanded(child: richMeta),
                 ],
               );
@@ -489,6 +526,7 @@ class OverviewHeroCard extends StatelessWidget {
           foregroundColor: tokens.success,
           borderColor: tokens.success.withValues(alpha: isDark ? 0.36 : 0.22),
           tabular: true,
+          compact: compact,
         ),
       );
       title = '待办已全部完成';
@@ -507,7 +545,10 @@ class OverviewHeroCard extends StatelessWidget {
       badges.add(
         Container(
           key: OverviewHeroCard.overdueBadgeKey,
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 6 : 9,
+            vertical: compact ? 2 : 3,
+          ),
           decoration: BoxDecoration(
             color: danger.withValues(alpha: isDark ? 0.22 : 0.12),
             borderRadius: BorderRadius.circular(999),
@@ -517,7 +558,10 @@ class OverviewHeroCard extends StatelessWidget {
           ),
           child: Text(
             '已过期 $overdueCount',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: compact ? 10.5 : null,
               color: danger,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -540,7 +584,8 @@ class OverviewHeroCard extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       subtitleWidget: subtitleWidget,
-      trailingWidget: trailingMeter,
+      trailingWidget: compact ? null : trailingMeter,
+      compact: compact,
       onTap: onOpenTodos,
     );
   }
@@ -654,6 +699,7 @@ class _HeroPill extends StatelessWidget {
     this.borderColor,
     this.tabular = false,
     this.bold = false,
+    this.compact = false,
   });
 
   final String label;
@@ -662,11 +708,15 @@ class _HeroPill extends StatelessWidget {
   final Color? borderColor;
   final bool tabular;
   final bool bold;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 9,
+        vertical: compact ? 2 : 3,
+      ),
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(999),
@@ -674,7 +724,10 @@ class _HeroPill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontSize: compact ? 10.5 : null,
           color: foregroundColor,
           fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
           fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
@@ -691,6 +744,7 @@ class _HeroMetaChip extends StatelessWidget {
     this.icon,
     this.monospace = false,
     this.highlighted = false,
+    this.compact = false,
   });
 
   final String label;
@@ -698,13 +752,17 @@ class _HeroMetaChip extends StatelessWidget {
   final IconData? icon;
   final bool monospace;
   final bool highlighted;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 5 : 7,
+        vertical: 2,
+      ),
       decoration: BoxDecoration(
         color: highlighted
             ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
@@ -720,21 +778,26 @@ class _HeroMetaChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: accent),
-            const SizedBox(width: 4),
+            Icon(icon, size: compact ? 11 : 12, color: accent),
+            SizedBox(width: compact ? 3 : 4),
           ],
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: highlighted ? accent : theme.colorScheme.onSurfaceVariant,
-              fontWeight: highlighted || monospace
-                  ? FontWeight.w600
-                  : FontWeight.w500,
-              fontFeatures: monospace
-                  ? const [FontFeature.tabularFigures()]
-                  : null,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: compact ? 10.5 : null,
+                color: highlighted
+                    ? accent
+                    : theme.colorScheme.onSurfaceVariant,
+                fontWeight: highlighted || monospace
+                    ? FontWeight.w600
+                    : FontWeight.w500,
+                fontFeatures: monospace
+                    ? const [FontFeature.tabularFigures()]
+                    : null,
+              ),
             ),
           ),
         ],
@@ -759,6 +822,7 @@ class _HeroFocusSlot extends StatelessWidget {
     this.borderColorOverride,
     this.bottomProgress,
     this.bottomProgressColor,
+    this.compact = false,
     this.onTap,
   });
 
@@ -775,6 +839,7 @@ class _HeroFocusSlot extends StatelessWidget {
   final Color? borderColorOverride;
   final double? bottomProgress;
   final Color? bottomProgressColor;
+  final bool compact;
   final VoidCallback? onTap;
 
   @override
@@ -794,18 +859,58 @@ class _HeroFocusSlot extends StatelessWidget {
         borderColorOverride ??
         scheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65);
 
-    final bodyContent = Padding(
-      padding: EdgeInsets.fromLTRB(
-        leadingAccentColor != null ? 16 : 14,
-        12,
-        14,
-        bottomProgress != null ? 10 : 12,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          SizedBox(
+    final Widget headerSection = compact
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: resolvedIconAccent.withValues(
+                        alpha: isDark ? 0.22 : 0.11,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Icon(icon, size: 13, color: resolvedIconAccent),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      sectionLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 10,
+                      color: scheme.primary.withValues(alpha: 0.72),
+                    ),
+                  ],
+                ],
+              ),
+              if (badges.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: badges,
+                ),
+              ],
+            ],
+          )
+        : SizedBox(
             width: double.infinity,
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -850,8 +955,21 @@ class _HeroFocusSlot extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-          const SizedBox(height: 10),
+          );
+
+    final bodyContent = Padding(
+      padding: EdgeInsets.fromLTRB(
+        leadingAccentColor != null ? (compact ? 12 : 16) : (compact ? 10 : 14),
+        compact ? 10 : 12,
+        compact ? 10 : 14,
+        bottomProgress != null ? (compact ? 8 : 10) : (compact ? 10 : 12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          headerSection,
+          SizedBox(height: compact ? 8 : 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -862,12 +980,17 @@ class _HeroFocusSlot extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: compact ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style:
+                          (compact
+                                  ? theme.textTheme.titleSmall
+                                  : theme.textTheme.titleMedium)
+                              ?.copyWith(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                                height: compact ? 1.25 : null,
+                              ),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -877,14 +1000,18 @@ class _HeroFocusSlot extends StatelessWidget {
                               subtitleWidget ??
                               Text(
                                 subtitle ?? '',
-                                maxLines: 1,
+                                maxLines: compact ? 2 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: compact ? 11.5 : null,
+                                  height: compact ? 1.3 : null,
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
                         ),
-                        if (onTap != null && trailingWidget == null) ...[
+                        if (!compact &&
+                            onTap != null &&
+                            trailingWidget == null) ...[
                           const SizedBox(width: 6),
                           Icon(
                             Icons.arrow_forward_ios_rounded,
@@ -904,7 +1031,7 @@ class _HeroFocusSlot extends StatelessWidget {
             ],
           ),
           if (bottomProgress != null) ...[
-            const SizedBox(height: 10),
+            SizedBox(height: compact ? 8 : 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
               child: Container(
@@ -955,20 +1082,25 @@ class _HeroFocusSlot extends StatelessWidget {
 }
 
 class _HeroLoadingPlaceholder extends StatelessWidget {
-  const _HeroLoadingPlaceholder({super.key, required this.isWide});
+  const _HeroLoadingPlaceholder({
+    super.key,
+    required this.isSideBySide,
+    this.compact = false,
+  });
 
-  final bool isWide;
+  final bool isSideBySide;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final slotA = _LoadingSlotSkeleton();
-    final slotB = _LoadingSlotSkeleton();
+    final slotA = _LoadingSlotSkeleton(compact: compact);
+    final slotB = _LoadingSlotSkeleton(compact: compact);
 
-    if (isWide) {
+    if (isSideBySide) {
       return Row(
         children: [
           Expanded(child: slotA),
-          const SizedBox(width: 12),
+          SizedBox(width: compact ? 8 : 12),
           Expanded(child: slotB),
         ],
       );
@@ -986,6 +1118,10 @@ class _HeroLoadingPlaceholder extends StatelessWidget {
 }
 
 class _LoadingSlotSkeleton extends StatelessWidget {
+  const _LoadingSlotSkeleton({this.compact = false});
+
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -996,7 +1132,10 @@ class _LoadingSlotSkeleton extends StatelessWidget {
         : scheme.surface.withValues(alpha: 0.72);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 14,
+        vertical: compact ? 10 : 12,
+      ),
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: BorderRadius.circular(ThudoMetrics.controlRadius),
@@ -1009,15 +1148,38 @@ class _LoadingSlotSkeleton extends StatelessWidget {
         children: [
           Row(
             children: [
-              _SkeletonBar(width: 84, height: 14, color: barColor),
+              _SkeletonBar(
+                width: compact ? 56 : 84,
+                height: compact ? 12 : 14,
+                color: barColor,
+              ),
               const Spacer(),
-              _SkeletonBar(width: 56, height: 18, radius: 999, color: barColor),
+              _SkeletonBar(
+                width: compact ? 38 : 56,
+                height: compact ? 16 : 18,
+                radius: 999,
+                color: barColor,
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          _SkeletonBar(width: 160, height: 16, color: barColor),
+          SizedBox(height: compact ? 10 : 12),
+          FractionallySizedBox(
+            widthFactor: 0.82,
+            child: _SkeletonBar(
+              width: double.infinity,
+              height: compact ? 14 : 16,
+              color: barColor,
+            ),
+          ),
           const SizedBox(height: 8),
-          _SkeletonBar(width: 120, height: 12, color: barColor),
+          FractionallySizedBox(
+            widthFactor: 0.62,
+            child: _SkeletonBar(
+              width: double.infinity,
+              height: compact ? 11 : 12,
+              color: barColor,
+            ),
+          ),
         ],
       ),
     );

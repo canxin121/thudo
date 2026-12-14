@@ -372,50 +372,43 @@ Widget _workspaceFeature(
                     )
                   : _WorkspaceCourses(
                       courses: payload.courses,
-                      onOpen: (course) => showServicePage<void>(
+                      onOpen: (course) => _openLearnCourseDetailPage(
                         context: context,
-                        builder: (_) => LearnAnnouncementsDialog(
-                          gatewayFuture: Future.value(
-                            gateway as LearnAnnouncementsRuntimeGateway,
-                          ),
-                          initialCourseId: course.courseId,
-                          onSessionExpired: recover,
-                          onRequestError: error,
-                        ),
+                        course: course,
+                        gateway: gateway,
+                        onSessionExpired: recover,
+                        onRequestError: error,
+                        initialTab: LearnCourseDetailTab.announcements,
                       ),
                       onOpenFiles: gateway is LearnFilesRuntimeGateway
-                          ? (course) => showServicePage<void>(
+                          ? (course) => _openLearnCourseDetailPage(
                               context: context,
-                              builder: (_) => LearnCourseFilesDialog(
-                                course: course,
-                                gateway: gateway as LearnFilesRuntimeGateway,
-                                onSessionExpired: recover,
-                                onRequestError: error,
-                              ),
+                              course: course,
+                              gateway: gateway,
+                              onSessionExpired: recover,
+                              onRequestError: error,
+                              initialTab: LearnCourseDetailTab.files,
                             )
                           : null,
                       onOpenHomework: gateway is LearnHomeworkRuntimeGateway
-                          ? (course) => showServicePage<void>(
+                          ? (course) => _openLearnCourseDetailPage(
                               context: context,
-                              builder: (_) => LearnCourseHomeworkDialog(
-                                course: course,
-                                gateway: gateway as LearnHomeworkRuntimeGateway,
-                                onSessionExpired: recover,
-                                onRequestError: error,
-                              ),
+                              course: course,
+                              gateway: gateway,
+                              onSessionExpired: recover,
+                              onRequestError: error,
+                              initialTab: LearnCourseDetailTab.homework,
                             )
                           : null,
                       onOpenDiscussions:
                           gateway is LearnDiscussionsRuntimeGateway
-                          ? (course) => showServicePage<void>(
+                          ? (course) => _openLearnCourseDetailPage(
                               context: context,
-                              builder: (_) => LearnCourseDiscussionsDialog(
-                                course: course,
-                                gateway:
-                                    gateway as LearnDiscussionsRuntimeGateway,
-                                onSessionExpired: recover,
-                                onRequestError: error,
-                              ),
+                              course: course,
+                              gateway: gateway,
+                              onSessionExpired: recover,
+                              onRequestError: error,
+                              initialTab: LearnCourseDetailTab.discussions,
                             )
                           : null,
                       homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
@@ -861,15 +854,250 @@ class _FactTile extends StatelessWidget {
   }
 }
 
-enum _CourseDetailTab {
-  homework('作业', Icons.assignment_outlined),
+enum LearnCourseDetailTab {
   announcements('公告', Icons.campaign_outlined),
-  files('资料', Icons.folder_outlined),
+  homework('作业', Icons.assignment_outlined),
+  files('文件', Icons.folder_outlined),
   discussions('讨论', Icons.forum_outlined);
 
-  const _CourseDetailTab(this.label, this.icon);
+  const LearnCourseDetailTab(this.label, this.icon);
   final String label;
   final IconData icon;
+}
+
+Future<void> _openLearnCourseDetailPage({
+  required BuildContext context,
+  required LearnCourse course,
+  required Object gateway,
+  required VoidCallback onSessionExpired,
+  required void Function(Object) onRequestError,
+  LearnCourseDetailTab initialTab = LearnCourseDetailTab.announcements,
+}) => showServicePage<void>(
+  context: context,
+  builder: (_) => LearnCourseDetailPage(
+    course: course,
+    initialTab: initialTab,
+    announcementsBuilder: gateway is LearnAnnouncementsRuntimeGateway
+        ? (c) => LearnAnnouncementsDialog(
+            key: ValueKey('course_detail_${c.courseId}_announcements'),
+            gatewayFuture: Future.value(gateway),
+            initialCourseId: c.courseId,
+            onSessionExpired: onSessionExpired,
+            onRequestError: onRequestError,
+            embedded: true,
+          )
+        : null,
+    homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
+        ? (c) => LearnCourseHomeworkDialog(
+            key: ValueKey('course_detail_${c.courseId}_homework'),
+            course: c,
+            gateway: gateway,
+            onSessionExpired: onSessionExpired,
+            onRequestError: onRequestError,
+            embedded: true,
+          )
+        : null,
+    filesBuilder: gateway is LearnFilesRuntimeGateway
+        ? (c) => LearnCourseFilesDialog(
+            key: ValueKey('course_detail_${c.courseId}_files'),
+            course: c,
+            gateway: gateway,
+            onSessionExpired: onSessionExpired,
+            onRequestError: onRequestError,
+            embedded: true,
+          )
+        : null,
+    discussionsBuilder: gateway is LearnDiscussionsRuntimeGateway
+        ? (c) => LearnCourseDiscussionsDialog(
+            key: ValueKey('course_detail_${c.courseId}_discussions'),
+            course: c,
+            gateway: gateway,
+            onSessionExpired: onSessionExpired,
+            onRequestError: onRequestError,
+            embedded: true,
+          )
+        : null,
+  ),
+);
+
+class LearnCourseDetailPage extends StatefulWidget {
+  const LearnCourseDetailPage({
+    super.key,
+    required this.course,
+    this.initialTab = LearnCourseDetailTab.announcements,
+    this.announcementsBuilder,
+    this.homeworkBuilder,
+    this.filesBuilder,
+    this.discussionsBuilder,
+  });
+
+  final LearnCourse course;
+  final LearnCourseDetailTab initialTab;
+  final Widget Function(LearnCourse course)? announcementsBuilder;
+  final Widget Function(LearnCourse course)? homeworkBuilder;
+  final Widget Function(LearnCourse course)? filesBuilder;
+  final Widget Function(LearnCourse course)? discussionsBuilder;
+
+  @override
+  State<LearnCourseDetailPage> createState() => _LearnCourseDetailPageState();
+}
+
+class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
+  late LearnCourseDetailTab _activeTab;
+
+  List<LearnCourseDetailTab> get _availableTabs => [
+    if (widget.announcementsBuilder != null) LearnCourseDetailTab.announcements,
+    if (widget.homeworkBuilder != null) LearnCourseDetailTab.homework,
+    if (widget.filesBuilder != null) LearnCourseDetailTab.files,
+    if (widget.discussionsBuilder != null) LearnCourseDetailTab.discussions,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final tabs = _availableTabs;
+    _activeTab = tabs.contains(widget.initialTab)
+        ? widget.initialTab
+        : (tabs.isNotEmpty ? tabs.first : LearnCourseDetailTab.announcements);
+  }
+
+  @override
+  void didUpdateWidget(covariant LearnCourseDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final tabs = _availableTabs;
+    if (tabs.isNotEmpty && !tabs.contains(_activeTab)) {
+      _activeTab = tabs.first;
+    }
+  }
+
+  Widget _buildTabContent(LearnCourseDetailTab tab) {
+    return switch (tab) {
+      LearnCourseDetailTab.announcements =>
+        widget.announcementsBuilder?.call(widget.course) ??
+            const SizedBox.shrink(),
+      LearnCourseDetailTab.homework =>
+        widget.homeworkBuilder?.call(widget.course) ?? const SizedBox.shrink(),
+      LearnCourseDetailTab.files =>
+        widget.filesBuilder?.call(widget.course) ?? const SizedBox.shrink(),
+      LearnCourseDetailTab.discussions =>
+        widget.discussionsBuilder?.call(widget.course) ??
+            const SizedBox.shrink(),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final tabs = _availableTabs;
+    final activeTab = tabs.contains(_activeTab)
+        ? _activeTab
+        : (tabs.isNotEmpty ? tabs.first : LearnCourseDetailTab.announcements);
+    final instructor = widget.course.instructor?.trim() ?? '';
+    final courseCode = widget.course.courseCode?.trim() ?? '';
+    final semester = widget.course.semester?.trim() ?? '';
+    final hasMeta =
+        instructor.isNotEmpty || courseCode.isNotEmpty || semester.isNotEmpty;
+
+    return ServiceFeatureFrame(
+      title: Text(
+        widget.course.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      content: Column(
+        key: ValueKey('course-detail-page-${widget.course.courseId}'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hasMeta) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (instructor.isNotEmpty)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.person_outline,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        instructor,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (courseCode.isNotEmpty)
+                  ThudoStatusPill(
+                    icon: Icons.tag_outlined,
+                    label: courseCode,
+                    tone: ThudoStatusTone.neutral,
+                    compact: true,
+                  ),
+                if (semester.isNotEmpty)
+                  ThudoStatusPill(
+                    icon: Icons.calendar_today_outlined,
+                    label: semester,
+                    tone: ThudoStatusTone.neutral,
+                    compact: true,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (tabs.isNotEmpty) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: tokens.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < tabs.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 2),
+                        LearnCourseDetailTabChip(
+                          key: ValueKey('course-detail-tab-${tabs[i].name}'),
+                          tab: tabs[i],
+                          selected: tabs[i] == activeTab,
+                          onTap: () => setState(() => _activeTab = tabs[i]),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              height: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ],
+          Expanded(
+            child: tabs.isEmpty
+                ? const Center(child: Text('暂无可用的课程内容'))
+                : _buildTabContent(activeTab),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String? _sharedCourseSemester(List<LearnCourse> courses) {
@@ -927,13 +1155,13 @@ class _WorkspaceCourses extends StatefulWidget {
 class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   String _query = '';
   String? _selectedCourseId;
-  _CourseDetailTab _activeTab = _CourseDetailTab.homework;
+  LearnCourseDetailTab _activeTab = LearnCourseDetailTab.homework;
 
-  List<_CourseDetailTab> get _availableTabs => [
-    if (widget.homeworkBuilder != null) _CourseDetailTab.homework,
-    if (widget.announcementsBuilder != null) _CourseDetailTab.announcements,
-    if (widget.filesBuilder != null) _CourseDetailTab.files,
-    if (widget.discussionsBuilder != null) _CourseDetailTab.discussions,
+  List<LearnCourseDetailTab> get _availableTabs => [
+    if (widget.homeworkBuilder != null) LearnCourseDetailTab.homework,
+    if (widget.announcementsBuilder != null) LearnCourseDetailTab.announcements,
+    if (widget.filesBuilder != null) LearnCourseDetailTab.files,
+    if (widget.discussionsBuilder != null) LearnCourseDetailTab.discussions,
   ];
 
   @override
@@ -963,15 +1191,15 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
     }
   }
 
-  Widget _buildDetailContent(LearnCourse course, _CourseDetailTab tab) {
+  Widget _buildDetailContent(LearnCourse course, LearnCourseDetailTab tab) {
     return switch (tab) {
-      _CourseDetailTab.homework =>
+      LearnCourseDetailTab.homework =>
         widget.homeworkBuilder?.call(course) ?? const SizedBox.shrink(),
-      _CourseDetailTab.announcements =>
+      LearnCourseDetailTab.announcements =>
         widget.announcementsBuilder?.call(course) ?? const SizedBox.shrink(),
-      _CourseDetailTab.files =>
+      LearnCourseDetailTab.files =>
         widget.filesBuilder?.call(course) ?? const SizedBox.shrink(),
-      _CourseDetailTab.discussions =>
+      LearnCourseDetailTab.discussions =>
         widget.discussionsBuilder?.call(course) ?? const SizedBox.shrink(),
     };
   }
@@ -1014,7 +1242,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
     BuildContext context, {
     required List<LearnCourse> courses,
     required String? sharedSemester,
-    required List<_CourseDetailTab> tabs,
+    required List<LearnCourseDetailTab> tabs,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1201,7 +1429,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                         children: [
                           for (var i = 0; i < tabs.length; i++) ...[
                             if (i > 0) const SizedBox(width: 2),
-                            _CourseDetailTabChip(
+                            LearnCourseDetailTabChip(
                               key: ValueKey(
                                 'course-detail-tab-${tabs[i].name}',
                               ),
@@ -1398,15 +1626,15 @@ class _MasterCourseListItem extends StatelessWidget {
   }
 }
 
-class _CourseDetailTabChip extends StatelessWidget {
-  const _CourseDetailTabChip({
+class LearnCourseDetailTabChip extends StatelessWidget {
+  const LearnCourseDetailTabChip({
     super.key,
     required this.tab,
     required this.selected,
     required this.onTap,
   });
 
-  final _CourseDetailTab tab;
+  final LearnCourseDetailTab tab;
   final bool selected;
   final VoidCallback onTap;
 
@@ -4357,37 +4585,45 @@ class _WorkspaceRegistrarOverviewState
         ),
       ),
       const SizedBox(height: 12),
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 260,
-            child: ThudoTextField(
-              key: const ValueKey('grade-search'),
-              onChanged: (v) => setState(() => _gradeQuery = v),
-              prefixIcon: const Icon(Icons.search),
-              hint: '搜索课程成绩',
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final searchField = ThudoTextField(
+            key: const ValueKey('grade-search'),
+            onChanged: (v) => setState(() => _gradeQuery = v),
+            prefixIcon: const Icon(Icons.search),
+            hint: '搜索课程成绩',
+          );
+          final semesterSelect = ThudoSelect<String>(
+            key: ValueKey('grade-semester-${semesters.length}'),
+            hint: '全部学期',
+            value: activeSemester ?? '__all__',
+            options: [
+              const ThudoSelectOption(value: '__all__', label: '全部学期'),
+              for (final value in semesters)
+                ThudoSelectOption(value: value, label: value),
+            ],
+            onChanged: (v) => setState(
+              () => _selectedSemester = (v == null || v == '__all__') ? null : v,
             ),
-          ),
-          SizedBox(
-            width: 240,
-            child: ThudoSelect<String>(
-              key: ValueKey('grade-semester-${semesters.length}'),
-              hint: '全部学期',
-              value: activeSemester ?? '__all__',
-              options: [
-                const ThudoSelectOption(value: '__all__', label: '全部学期'),
-                for (final value in semesters)
-                  ThudoSelectOption(value: value, label: value),
+          );
+          if (constraints.maxWidth < 560) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                searchField,
+                const SizedBox(height: 10),
+                semesterSelect,
               ],
-              onChanged: (v) => setState(
-                () => _selectedSemester = (v == null || v == '__all__') ? null : v,
-              ),
-            ),
-          ),
-        ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(flex: 3, child: searchField),
+              const SizedBox(width: 12),
+              Expanded(flex: 2, child: semesterSelect),
+            ],
+          );
+        },
       ),
       const SizedBox(height: 10),
       Wrap(
@@ -4809,40 +5045,19 @@ Future<void> _openLearnCourseLink(
     ref.invalidate(serviceCatalogRepositoryProvider);
   }
 
-  if (section == 'homework' && gateway is LearnHomeworkRuntimeGateway) {
-    await showServicePage<void>(
-      context: context,
-      builder: (_) => LearnCourseHomeworkDialog(
-        course: matched!,
-        gateway: gateway as LearnHomeworkRuntimeGateway,
-        onSessionExpired: recover,
-        onRequestError: onError,
-      ),
-    );
-    return;
-  }
-  if (section == 'files' && gateway is LearnFilesRuntimeGateway) {
-    await showServicePage<void>(
-      context: context,
-      builder: (_) => LearnCourseFilesDialog(
-        course: matched!,
-        gateway: gateway as LearnFilesRuntimeGateway,
-        onSessionExpired: recover,
-        onRequestError: onError,
-      ),
-    );
-    return;
-  }
-  await showServicePage<void>(
+  final initialTab = switch (section) {
+    'homework' => LearnCourseDetailTab.homework,
+    'files' => LearnCourseDetailTab.files,
+    'discussions' => LearnCourseDetailTab.discussions,
+    _ => LearnCourseDetailTab.announcements,
+  };
+  await _openLearnCourseDetailPage(
     context: context,
-    builder: (_) => LearnAnnouncementsDialog(
-      gatewayFuture: Future.value(
-        gateway as LearnAnnouncementsRuntimeGateway,
-      ),
-      initialCourseId: matched!.courseId,
-      onSessionExpired: recover,
-      onRequestError: onError,
-    ),
+    course: matched,
+    gateway: gateway,
+    onSessionExpired: recover,
+    onRequestError: onError,
+    initialTab: initialTab,
   );
 }
 

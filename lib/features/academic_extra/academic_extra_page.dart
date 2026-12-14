@@ -3080,11 +3080,16 @@ class _GraduateFullPlanDialogState
     final textTheme = Theme.of(context).textTheme;
     final courseSets = _result?.plan.courseSets ?? const [];
 
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48).clamp(
+      280.0,
+      560.0,
+    );
+
     return ThudoDialog(
       title: const Text('研究生完整培养计划'),
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 620),
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 620),
       body: SizedBox(
-        width: 560,
+        width: dialogWidth,
         height: 440,
         child: _loading
             ? const Center(

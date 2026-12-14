@@ -1858,11 +1858,15 @@ Future<String?> _showRegistrarSemesterDialog(
     context: context,
     builder: (dialogContext) {
       final scheme = Theme.of(dialogContext).colorScheme;
+      final dialogWidth = (MediaQuery.sizeOf(dialogContext).width - 64).clamp(
+        260.0,
+        360.0,
+      );
       return ThudoDialog(
         key: dialogKey,
         title: const Text('切换学期'),
         body: SizedBox(
-          width: 340,
+          width: dialogWidth,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

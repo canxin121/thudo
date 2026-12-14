@@ -360,6 +360,24 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
     ];
   }
 
+  String? _summarizeTransferError(
+    runtime_api.CloudSyncTransferResultDto result,
+  ) {
+    final top = result.error?.trim();
+    if (top != null && top.isNotEmpty) {
+      return top;
+    }
+    for (final item in result.items) {
+      if (item.ok) continue;
+      final itemErr = item.error?.trim();
+      if (itemErr != null && itemErr.isNotEmpty) {
+        final label = cloudSyncFriendlyLabel(item.relativePath);
+        return '$label：$itemErr';
+      }
+    }
+    return null;
+  }
+
   Future<void> _pushSelected() async {
     final syncDir = _resolvedSyncDir;
     final paths = _selectedLocalPaths();
@@ -391,12 +409,11 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
           failed > 0 || (result.error != null && result.error!.trim().isNotEmpty);
 
       if (hasError) {
+        final detail = _summarizeTransferError(result);
         showThudoToast(
           context,
           '上传完成：成功 $succeeded 项，失败 $failed 项',
-          description: result.error?.trim().isNotEmpty == true
-              ? result.error!.trim()
-              : null,
+          description: detail,
           isError: true,
         );
       } else {
@@ -455,12 +472,11 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       final hasError =
           failed > 0 || (result.error != null && result.error!.trim().isNotEmpty);
       if (hasError) {
+        final detail = _summarizeTransferError(result);
         showThudoToast(
           context,
           '拉取完成：成功 $succeeded 项，失败 $failed 项',
-          description: result.error?.trim().isNotEmpty == true
-              ? result.error!.trim()
-              : null,
+          description: detail,
           isError: true,
         );
       } else {

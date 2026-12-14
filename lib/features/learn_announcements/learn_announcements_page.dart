@@ -1030,7 +1030,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
     final important = announcement.important == true;
     final favorited = announcement.favorited == true;
     final rawAttachment = announcement.attachmentName;
-    final hasAttachment = rawAttachment != null && rawAttachment.isNotEmpty;
+    final hasAttachment = _hasValidAttachmentName(rawAttachment);
     final attachmentLabel = _trimmed(rawAttachment).isNotEmpty
         ? _trimmed(rawAttachment)
         : '附件';
@@ -1914,7 +1914,13 @@ class _LearnAnnouncementDetailDialogState
   Widget _buildBodySection(BuildContext context) {
     final gateway = _detailGateway;
     final fallbackContent = _trimmed(widget.announcement.content);
-    final fallbackAttachmentName = _trimmed(widget.announcement.attachmentName);
+    final rawFallbackAttachmentName = _trimmed(
+      widget.announcement.attachmentName,
+    );
+    final fallbackAttachmentName =
+        _hasValidAttachmentName(rawFallbackAttachmentName)
+        ? rawFallbackAttachmentName
+        : '';
     final detail = _detail;
 
     if (gateway == null) {
@@ -2005,6 +2011,9 @@ class _LearnAnnouncementDetailDialogState
     }
 
     final liveDetail = detail!;
+    final validAttachment = _resolveValidAnnouncementAttachment(
+      liveDetail.attachment,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2028,7 +2037,7 @@ class _LearnAnnouncementDetailDialogState
         const SizedBox(height: 10),
         if (liveDetail.blocks.isEmpty)
           SelectableText(
-            liveDetail.attachment != null
+            validAttachment != null
                 ? '该公告无正文文本，请查看下方附件。'
                 : '网络学堂没有提供这条公告的正文',
             key: const ValueKey<String>('learn-announcement-content'),
@@ -2050,9 +2059,9 @@ class _LearnAnnouncementDetailDialogState
               ],
             ],
           ),
-        if (liveDetail.attachment != null) ...[
+        if (validAttachment != null) ...[
           const SizedBox(height: 20),
-          _buildAttachmentCard(context, attachment: liveDetail.attachment),
+          _buildAttachmentCard(context, attachment: validAttachment),
         ],
       ],
     );
@@ -2147,7 +2156,11 @@ class _LearnAnnouncementDetailDialogState
     bool loadingMetadata = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final displayName = attachment?.name ?? fallbackName ?? '附件';
+    final displayName = attachment != null
+        ? (!_isPlaceholderAttachmentName(attachment.name)
+              ? attachment.name.trim()
+              : attachment.suggestedFilename.trim())
+        : (fallbackName ?? '附件');
     final sizeText = _trimmed(attachment?.size);
 
     return ThudoSurface(
@@ -2956,10 +2969,7 @@ LearnAnnouncementDetail _validateAnnouncementDetail(
     final selector = attachment.selector.trim();
     final name = attachment.name.trim();
     final suggested = attachment.suggestedFilename.trim();
-    if (selector.isEmpty ||
-        name.isEmpty ||
-        suggested.isEmpty ||
-        suggested == '.' ||
+    if (suggested == '.' ||
         suggested == '..' ||
         suggested.contains(RegExp(r'[/\\]')) ||
         !_isSafeText(selector, name, suggested) ||
@@ -2968,6 +2978,97 @@ LearnAnnouncementDetail _validateAnnouncementDetail(
     }
   }
   return detail;
+}
+
+const Set<String> _placeholderAttachmentNames = <String>{
+  '下载',
+  '下载保存',
+  '下载附件',
+  '附件',
+  '附件下载',
+  '点击下载',
+  '无',
+  '无附件',
+  '暂无',
+  '暂无附件',
+  'download',
+  'attachment',
+  'announcement_attachment',
+  'none',
+  'null',
+  'undefined',
+  '-',
+  '--',
+  '—',
+};
+
+final RegExp _attachmentFileExtensionPattern = RegExp(
+  r'^[^./\\][^/\\]*\.[A-Za-z0-9]{1,10}$',
+);
+
+bool _isPlaceholderAttachmentName(String? raw) {
+  final normalized = raw?.trim().toLowerCase() ?? '';
+  if (normalized.isEmpty) {
+    return true;
+  }
+  return _placeholderAttachmentNames.contains(normalized);
+}
+
+bool _hasValidAttachmentName(String? raw) => !_isPlaceholderAttachmentName(raw);
+
+bool _hasAttachmentFileExtension(String filename) =>
+    _attachmentFileExtensionPattern.hasMatch(filename.trim());
+
+bool _isValidAttachmentSelector(String selector) {
+  final trimmed = selector.trim();
+  if (trimmed.isEmpty) {
+    return false;
+  }
+  final lower = trimmed.toLowerCase();
+  if (trimmed == '#' ||
+      lower == 'null' ||
+      lower == 'undefined' ||
+      lower.startsWith('javascript:') ||
+      lower.startsWith('data:') ||
+      lower.startsWith('about:')) {
+    return false;
+  }
+  if (trimmed.contains('://')) {
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.host.isEmpty) {
+      return false;
+    }
+    final scheme = uri.scheme.toLowerCase();
+    return scheme == 'http' || scheme == 'https';
+  }
+  return true;
+}
+
+LearnAnnouncementAttachment? _resolveValidAnnouncementAttachment(
+  LearnAnnouncementAttachment? attachment,
+) {
+  if (attachment == null) {
+    return null;
+  }
+  final selector = attachment.selector.trim();
+  final name = attachment.name.trim();
+  final suggested = attachment.suggestedFilename.trim();
+  if (!_isValidAttachmentSelector(selector)) {
+    return null;
+  }
+  if (suggested.isEmpty ||
+      suggested == '.' ||
+      suggested == '..' ||
+      suggested.contains(RegExp(r'[/\\]'))) {
+    return null;
+  }
+  if (_isPlaceholderAttachmentName(name)) {
+    if (_isPlaceholderAttachmentName(suggested) ||
+        !_hasAttachmentFileExtension(suggested)) {
+      return null;
+    }
+  }
+  return attachment;
 }
 
 bool _isSafeAnnouncementUrl(String url) {

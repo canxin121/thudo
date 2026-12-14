@@ -2601,21 +2601,30 @@ class FrbCampusRuntimeGateway
         if (value.items.isNotEmpty) {
           final first = value.items.first;
           final dateMatch = RegExp(
-            r'(\d{2})-(\d{2})',
+            r'(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})',
           ).firstMatch(first.publishedAt);
-          final mmDd = dateMatch != null
-              ? '${dateMatch.group(1)}-${dateMatch.group(2)}'
+          final monthLabel = dateMatch != null
+              ? '${int.parse(dateMatch.group(1)!)}月'
               : '最新';
-          final mainLabel = first.channel.trim().isNotEmpty
-              ? first.channel.trim()
-              : (first.source.trim().isNotEmpty ? first.source.trim() : '资讯');
-          final chipLabel =
-              first.source.trim().isNotEmpty &&
-                  first.source.trim() != mainLabel
+          final dayLabel = dateMatch?.group(2)?.padLeft(2, '0');
+          final rawChannel = first.channel.trim();
+          final isOpaqueChannel =
+              rawChannel.isEmpty ||
+              RegExp(r'^[A-Za-z0-9_.\-]+$').hasMatch(rawChannel);
+          final mainLabel =
+              dayLabel ??
+              (!isOpaqueChannel
+                  ? rawChannel
+                  : (first.source.trim().isNotEmpty
+                        ? first.source.trim()
+                        : '资讯'));
+          final chipLabel = first.source.trim().isNotEmpty
               ? first.source.trim()
-              : null;
+              : (!isOpaqueChannel && rawChannel != mainLabel
+                    ? rawChannel
+                    : null);
           infoSpec = GlanceEventBadgeSpec(
-            topLabel: first.topped ? '置顶' : mmDd,
+            topLabel: first.topped ? '置顶' : monthLabel,
             mainLabel: mainLabel,
             chipLabel: chipLabel,
             highlight: first.topped,

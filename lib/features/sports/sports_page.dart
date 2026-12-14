@@ -739,32 +739,51 @@ class _QueryControlsCard extends StatelessWidget {
           ),
           if (showCustomIds) ...[
             const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: ThudoTextField(
-                    controller: gymIdController,
-                    keyboardType: TextInputType.number,
-                    label: const Text('场馆编号 (gymId)'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ThudoTextField(
-                    controller: itemIdController,
-                    keyboardType: TextInputType.number,
-                    label: const Text('项目编号 (itemId)'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _foruiButton(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final gymField = ThudoTextField(
+                  controller: gymIdController,
+                  keyboardType: TextInputType.number,
+                  label: const Text('场馆编号 (gymId)'),
+                );
+                final itemField = ThudoTextField(
+                  controller: itemIdController,
+                  keyboardType: TextInputType.number,
+                  label: const Text('项目编号 (itemId)'),
+                );
+                final applyButton = _foruiButton(
                   context,
                   variant: FButtonVariant.primary,
                   onPress: onApplyCustomIds,
                   child: const Text('查询'),
-                ),
-              ],
+                );
+                if (constraints.maxWidth < 420) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: gymField),
+                          const SizedBox(width: 8),
+                          Expanded(child: itemField),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(width: double.infinity, child: applyButton),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: gymField),
+                    const SizedBox(width: 8),
+                    Expanded(child: itemField),
+                    const SizedBox(width: 8),
+                    applyButton,
+                  ],
+                );
+              },
             ),
           ],
           const SizedBox(height: 7),
@@ -2975,10 +2994,15 @@ class _SportsPeriodAvailabilityDialogState
         ? '自定义场地 · 可预约 $availableDays / 共 ${result?.length ?? 0} 天'
         : '$_selectedVenueName · $_selectedItemName · 可预约 $availableDays / 共 ${result?.length ?? 0} 天';
 
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 64).clamp(
+      280.0,
+      560.0,
+    );
+
     return ThudoDialog(
       title: const Text('分时段精细查询'),
       body: SizedBox(
-        width: 560,
+        width: dialogWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2989,53 +3013,73 @@ class _SportsPeriodAvailabilityDialogState
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('sports-period-venue-dropdown'),
-                      initialValue: _selectedVenueName,
-                      decoration: const InputDecoration(
-                        labelText: '场馆',
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final name in _venueNames)
-                          DropdownMenuItem(value: name, child: Text(name)),
-                      ],
-                      onChanged: _loading
-                          ? null
-                          : (value) {
-                              if (value != null) _selectVenue(value);
-                            },
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final venueDropdown = DropdownButtonFormField<String>(
+                    key: const ValueKey('sports-period-venue-dropdown'),
+                    initialValue: _selectedVenueName,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: '场馆',
+                      isDense: true,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('sports-period-item-dropdown'),
-                      initialValue: _selectedItemName,
-                      decoration: const InputDecoration(
-                        labelText: '运动项目',
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final item in venueItems)
-                          DropdownMenuItem(
-                            value: item.itemName,
-                            child: Text(item.itemName),
+                    items: [
+                      for (final name in _venueNames)
+                        DropdownMenuItem(
+                          value: name,
+                          child: Text(name, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) {
+                            if (value != null) _selectVenue(value);
+                          },
+                  );
+                  final itemDropdown = DropdownButtonFormField<String>(
+                    key: const ValueKey('sports-period-item-dropdown'),
+                    initialValue: _selectedItemName,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: '运动项目',
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final item in venueItems)
+                        DropdownMenuItem(
+                          value: item.itemName,
+                          child: Text(
+                            item.itemName,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => _selectedItemName = value);
+                            }
+                          },
+                  );
+                  if (constraints.maxWidth < 360) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        venueDropdown,
+                        const SizedBox(height: 10),
+                        itemDropdown,
                       ],
-                      onChanged: _loading
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() => _selectedItemName = value);
-                              }
-                            },
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: venueDropdown),
+                      const SizedBox(width: 10),
+                      Expanded(child: itemDropdown),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 12),
               Text(
@@ -3140,54 +3184,55 @@ class _SportsPeriodAvailabilityDialogState
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('sports-period-start-time-dropdown'),
-                      initialValue: _startTime,
-                      decoration: const InputDecoration(
-                        labelText: '开始时间',
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final t in _kHalfHourTimeOptions)
-                          DropdownMenuItem(value: t, child: Text(t)),
-                      ],
-                      onChanged: _loading
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() => _startTime = value);
-                              }
-                            },
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final startDropdown = DropdownButtonFormField<String>(
+                    key: const ValueKey('sports-period-start-time-dropdown'),
+                    initialValue: _startTime,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: '开始时间',
+                      isDense: true,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('sports-period-end-time-dropdown'),
-                      initialValue: _endTime,
-                      decoration: const InputDecoration(
-                        labelText: '结束时间',
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final t in _kHalfHourTimeOptions)
-                          DropdownMenuItem(value: t, child: Text(t)),
-                      ],
-                      onChanged: _loading
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() => _endTime = value);
-                              }
-                            },
+                    items: [
+                      for (final t in _kHalfHourTimeOptions)
+                        DropdownMenuItem(
+                          value: t,
+                          child: Text(t, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => _startTime = value);
+                            }
+                          },
+                  );
+                  final endDropdown = DropdownButtonFormField<String>(
+                    key: const ValueKey('sports-period-end-time-dropdown'),
+                    initialValue: _endTime,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: '结束时间',
+                      isDense: true,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  _foruiButton(
+                    items: [
+                      for (final t in _kHalfHourTimeOptions)
+                        DropdownMenuItem(
+                          value: t,
+                          child: Text(t, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => _endTime = value);
+                            }
+                          },
+                  );
+                  final submitButton = _foruiButton(
                     context,
                     key: const ValueKey('sports-period-submit-button'),
                     variant: FButtonVariant.primary,
@@ -3196,8 +3241,34 @@ class _SportsPeriodAvailabilityDialogState
                         ? const ThudoActivityIndicator(size: 14)
                         : const Icon(Icons.search_rounded, size: 16),
                     child: Text(_loading ? '查询中…' : '查询时段'),
-                  ),
-                ],
+                  );
+                  if (constraints.maxWidth < 420) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: startDropdown),
+                            const SizedBox(width: 10),
+                            Expanded(child: endDropdown),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(width: double.infinity, child: submitButton),
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(child: startDropdown),
+                      const SizedBox(width: 10),
+                      Expanded(child: endDropdown),
+                      const SizedBox(width: 10),
+                      submitButton,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 8),
               Align(
@@ -3221,26 +3292,38 @@ class _SportsPeriodAvailabilityDialogState
               ),
               if (_showAdvancedUuid) ...[
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ThudoTextField(
-                        key: const ValueKey('sports-period-scene-field'),
-                        controller: _customSceneUuidController,
-                        enabled: !_loading,
-                        label: const Text('自定义 sceneUuid（留空使用目录）'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ThudoTextField(
-                        key: const ValueKey('sports-period-site-field'),
-                        controller: _customSiteUuidController,
-                        enabled: !_loading,
-                        label: const Text('自定义 siteUuid（留空使用目录）'),
-                      ),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final sceneField = ThudoTextField(
+                      key: const ValueKey('sports-period-scene-field'),
+                      controller: _customSceneUuidController,
+                      enabled: !_loading,
+                      label: const Text('自定义 sceneUuid（留空使用目录）'),
+                    );
+                    final siteField = ThudoTextField(
+                      key: const ValueKey('sports-period-site-field'),
+                      controller: _customSiteUuidController,
+                      enabled: !_loading,
+                      label: const Text('自定义 siteUuid（留空使用目录）'),
+                    );
+                    if (constraints.maxWidth < 400) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          sceneField,
+                          const SizedBox(height: 10),
+                          siteField,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: sceneField),
+                        const SizedBox(width: 10),
+                        Expanded(child: siteField),
+                      ],
+                    );
+                  },
                 ),
               ],
               if (_errorMessage != null) ...[

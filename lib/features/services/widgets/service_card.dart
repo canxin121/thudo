@@ -25,7 +25,7 @@ int serviceGridColumnCount(double width) {
   if (width >= 760) {
     return 3;
   }
-  if (width >= 500) {
+  if (width >= 320) {
     return 2;
   }
   return 1;
@@ -169,6 +169,23 @@ class _ServiceCardState extends State<ServiceCard> {
     super.dispose();
   }
 
+  Widget _wrapCompactPreview({
+    required BuildContext context,
+    required bool compact,
+    required Widget child,
+  }) {
+    if (!compact) return child;
+    final mediaQuery = MediaQuery.of(context);
+    final baseFactor = mediaQuery.textScaler.scale(14.0) / 14.0;
+    final compactFactor = (baseFactor * 0.88).clamp(0.84, 1.15);
+    return MediaQuery(
+      data: mediaQuery.copyWith(
+        textScaler: TextScaler.linear(compactFactor),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -195,24 +212,30 @@ class _ServiceCardState extends State<ServiceCard> {
         label: displayTitle,
         child: ThudoSurface(
           onTap: widget.onTap,
-          padding: const EdgeInsets.symmetric(
-            horizontal: ThudoSpacing.md,
-            vertical: 10,
-          ),
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+              : const EdgeInsets.symmetric(
+                  horizontal: ThudoSpacing.md,
+                  vertical: 10,
+                ),
           borderRadius: ThudoRadius.medium,
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: compact ? 28 : 34,
+                height: compact ? 28 : 34,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: ThudoRadius.small,
                 ),
                 alignment: Alignment.center,
-                child: Icon(service.resolvedIcon, size: 17, color: accent),
+                child: Icon(
+                  service.resolvedIcon,
+                  size: compact ? 15 : 17,
+                  color: accent,
+                ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: compact ? 8 : 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,6 +246,7 @@ class _ServiceCardState extends State<ServiceCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: compact ? 13 : null,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -232,6 +256,7 @@ class _ServiceCardState extends State<ServiceCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: compact ? 11.5 : null,
                         color: service.canRead || service.id == 'laundry'
                             ? colors.onSurfaceVariant
                             : accent,
@@ -240,10 +265,10 @@ class _ServiceCardState extends State<ServiceCard> {
                   ],
                 ),
               ),
-              const SizedBox(width: ThudoSpacing.xs),
+              SizedBox(width: compact ? 2 : ThudoSpacing.xs),
               Icon(
                 Icons.chevron_right_rounded,
-                size: 16,
+                size: compact ? 14 : 16,
                 color: colors.onSurfaceVariant.withValues(alpha: 0.55),
               ),
             ],
@@ -269,23 +294,30 @@ class _ServiceCardState extends State<ServiceCard> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
-                    width: 28,
-                    height: 28,
+                    width: compact ? 24 : 28,
+                    height: compact ? 24 : 28,
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(compact ? 7 : 8),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(service.resolvedIcon, color: accent, size: 16),
+                    child: Icon(
+                      service.resolvedIcon,
+                      color: accent,
+                      size: compact ? 14 : 16,
+                    ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: compact ? 6 : 8),
                   Expanded(
                     child: Text(
                       displayTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: compact
-                          ? theme.textTheme.titleSmall
+                          ? theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            )
                           : theme.textTheme.titleMedium,
                     ),
                   ),
@@ -306,25 +338,29 @@ class _ServiceCardState extends State<ServiceCard> {
                 ],
               ),
             if (preview != null)
-              if (previewHandlesHeader)
-                ServiceCardHeaderContext(
-                  icon: service.resolvedIcon,
-                  title: displayTitle,
-                  accent: accent,
-                  compact: compact,
-                  warningNotifier: _warningNotifier,
-                  child: preview,
-                )
-              else
-                preview
+              _wrapCompactPreview(
+                context: context,
+                compact: compact,
+                child: previewHandlesHeader
+                    ? ServiceCardHeaderContext(
+                        icon: service.resolvedIcon,
+                        title: displayTitle,
+                        accent: accent,
+                        compact: compact,
+                        warningNotifier: _warningNotifier,
+                        child: preview,
+                      )
+                    : preview,
+              )
             else ...[
-              const SizedBox(height: 6),
+              SizedBox(height: compact ? 5 : 6),
               if (hasSummary)
                 Text(
                   summaryText,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: compact ? 11.5 : null,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 )
@@ -338,6 +374,7 @@ class _ServiceCardState extends State<ServiceCard> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: compact ? 11.5 : null,
                     color: service.canRead || service.id == 'laundry'
                         ? theme.colorScheme.onSurfaceVariant
                         : accent,
@@ -347,13 +384,16 @@ class _ServiceCardState extends State<ServiceCard> {
           ],
         ),
         if (preview == null && hasSummary && !editMode) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: compact ? 6 : 8),
           if (service.id != 'laundry' && !service.canRead)
             Text(
               service.resolvedStatusLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium?.copyWith(color: accent),
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontSize: compact ? 11.5 : null,
+                color: accent,
+              ),
             )
           else
             Align(
@@ -361,17 +401,22 @@ class _ServiceCardState extends State<ServiceCard> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    serviceQuickActionLabel(service),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: accent,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      serviceQuickActionLabel(service),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: compact ? 11 : null,
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 2),
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 14,
+                    size: compact ? 13 : 14,
                     color: accent,
                   ),
                 ],

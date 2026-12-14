@@ -199,7 +199,7 @@ void main() {
     expect(wideTodoTopLeft.dy, equals(wideScheduleTopLeft.dy));
     expect(wideTodoTopLeft.dx, greaterThan(wideScheduleTopLeft.dx));
 
-    // Narrow layout (width < 600px): stacked vertically.
+    // Narrow phone layout (width >= 320px): side-by-side two columns.
     await tester.pumpWidget(
       _host(
         const OverviewHeroCard(data: data, todoCompletion: [false]),
@@ -213,8 +213,31 @@ void main() {
     final narrowTodoTopLeft = tester.getTopLeft(
       find.byKey(OverviewHeroCard.todoSlotKey),
     );
-    expect(narrowTodoTopLeft.dy, greaterThan(narrowScheduleTopLeft.dy));
-    expect(narrowTodoTopLeft.dx, equals(narrowScheduleTopLeft.dx));
+    expect(narrowTodoTopLeft.dy, equals(narrowScheduleTopLeft.dy));
+    expect(narrowTodoTopLeft.dx, greaterThan(narrowScheduleTopLeft.dx));
+
+    // Ultra-narrow layout (width < 320px): stacked vertically.
+    await tester.pumpWidget(
+      _host(
+        const OverviewHeroCard(data: data, todoCompletion: [false]),
+        width: 300,
+      ),
+    );
+
+    final ultraNarrowScheduleTopLeft = tester.getTopLeft(
+      find.byKey(OverviewHeroCard.scheduleSlotKey),
+    );
+    final ultraNarrowTodoTopLeft = tester.getTopLeft(
+      find.byKey(OverviewHeroCard.todoSlotKey),
+    );
+    expect(
+      ultraNarrowTodoTopLeft.dy,
+      greaterThan(ultraNarrowScheduleTopLeft.dy),
+    );
+    expect(
+      ultraNarrowTodoTopLeft.dx,
+      equals(ultraNarrowScheduleTopLeft.dx),
+    );
   });
 
   testWidgets('invokes onOpenSchedule and onOpenTodos on tap', (tester) async {

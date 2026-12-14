@@ -13,9 +13,7 @@ import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
-import 'package:thudo/features/learn_calendar/learn_term_calendar_dialog.dart';
 import 'package:thudo/features/schedule/schedule_layout.dart';
-import 'package:thudo/features/school_calendar/school_calendar_page.dart';
 import 'schedule_editor.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import '../services/widgets/service_feature_frame.dart';
@@ -48,6 +46,8 @@ const _compactHeaderHeight = 32.0;
     ),
   );
 }
+
+enum _ScheduleMoreAction { manage, exportIcs }
 
 class SemesterSchedulePage extends StatefulWidget {
   const SemesterSchedulePage({
@@ -642,101 +642,124 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
           );
         }
 
+        final isCompact = context.thudoWidth < 640;
+        final canEdit =
+            _workspace != null &&
+            widget.gateway is ScheduleEditingRuntimeGateway;
+        final hasReport = snapshot.hasData || _report != null;
+        final semesterLabel = _selectedSemester == defaultCampusSemester
+            ? '切换学期'
+            : _semesterLabel(_selectedSemester);
+        final compactMoreItems = <ThudoMenuItem<_ScheduleMoreAction>>[
+          if (canEdit)
+            const ThudoMenuItem(
+              value: _ScheduleMoreAction.manage,
+              label: '课程与安排',
+              icon: Icons.manage_search,
+            ),
+          if (_report != null)
+            const ThudoMenuItem(
+              value: _ScheduleMoreAction.exportIcs,
+              label: '导出课表 ICS',
+              icon: Icons.event_note_outlined,
+            ),
+        ];
+
+        void openManager() => showScheduleManager(
+          context,
+          workspace: _workspace!,
+          gateway: widget.gateway as ScheduleEditingRuntimeGateway,
+          runtime: widget.gateway,
+          onChanged: _changed,
+          onLogin: widget.onSessionExpired,
+        );
+
+        void openAddEvent() => editScheduleEvent(
+          context,
+          workspace: _workspace!,
+          gateway: widget.gateway as ScheduleEditingRuntimeGateway,
+          onChanged: _changed,
+          selectedWeek: _selectedWeek,
+        );
+
         return ServicePageActions(
           title: const Text('课表'),
           actions: [
-            _foruiButton(
-              context,
-              key: const ValueKey('schedule-semester-switcher'),
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              onPress: _showSemesterSwitcherDialog,
-              prefix: const Icon(Icons.calendar_month_outlined, size: 16),
-              child: Text(
-                _selectedSemester == defaultCampusSemester
+            if (isCompact) ...[
+              ThudoIconButton(
+                key: const ValueKey('schedule-semester-switcher'),
+                tooltip: _selectedSemester == defaultCampusSemester
                     ? '切换学期'
-                    : _semesterLabel(_selectedSemester),
+                    : '切换学期（$semesterLabel）',
+                icon: const Icon(Icons.calendar_month_outlined, size: 19),
+                onPressed: _showSemesterSwitcherDialog,
               ),
-            ),
-            if (widget.gateway is SchoolCalendarRuntimeGateway)
+              if (canEdit)
+                ThudoIconButton(
+                  tooltip: '添加课程安排',
+                  icon: const Icon(Icons.add),
+                  onPressed: openAddEvent,
+                ),
+              if (hasReport)
+                ThudoIconButton(
+                  tooltip: waiting ? '正在更新课表' : '刷新课表',
+                  onPressed: waiting ? null : _retry,
+                  icon: waiting
+                      ? const ThudoActivityIndicator(size: 18)
+                      : const Icon(Icons.refresh_rounded),
+                ),
+              if (compactMoreItems.isNotEmpty)
+                ThudoPopoverMenu<_ScheduleMoreAction>(
+                  key: const ValueKey('schedule-more-menu'),
+                  tooltip: '更多课表操作',
+                  icon: Icons.more_horiz,
+                  items: compactMoreItems,
+                  onSelected: (action) {
+                    switch (action) {
+                      case _ScheduleMoreAction.manage:
+                        if (canEdit) openManager();
+                      case _ScheduleMoreAction.exportIcs:
+                        if (_report != null) _exportScheduleIcs(_report!);
+                    }
+                  },
+                ),
+            ] else ...[
               _foruiButton(
                 context,
-                key: const ValueKey('schedule-school-calendar-btn'),
+                key: const ValueKey('schedule-semester-switcher'),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                onPress: () => showServicePage<void>(
-                  context: context,
-                  builder: (_) => SchoolCalendarPage(
-                    gateway: widget.gateway as SchoolCalendarRuntimeGateway,
-                    onSessionExpired: widget.onSessionExpired,
-                  ),
-                ),
-                prefix: const Icon(Icons.calendar_view_month_outlined, size: 16),
-                child: const Text('校历'),
+                onPress: _showSemesterSwitcherDialog,
+                prefix: const Icon(Icons.calendar_month_outlined, size: 16),
+                child: Text(semesterLabel),
               ),
-            if (widget.gateway is LearnCalendarRuntimeGateway)
-              Tooltip(
-                message: '学期时间线',
-                child: _foruiButton(
-                  context,
-                  key: const ValueKey('schedule-term-calendar-btn'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => showServicePage<void>(
-                    context: context,
-                    builder: (_) => LearnTermCalendarDialog(
-                      gateway: widget.gateway as LearnCalendarRuntimeGateway,
-                      onSessionExpired: widget.onSessionExpired,
-                    ),
-                  ),
-                  prefix: const Icon(Icons.date_range_outlined, size: 16),
-                  child: const Text('学期'),
+              if (canEdit) ...[
+                ThudoIconButton(
+                  tooltip: '课程与安排',
+                  icon: const Icon(Icons.manage_search),
+                  onPressed: openManager,
                 ),
-              ),
-            if (_workspace != null &&
-                widget.gateway is ScheduleEditingRuntimeGateway) ...[
-              ThudoIconButton(
-                tooltip: '课程与安排',
-                icon: const Icon(Icons.manage_search),
-                onPressed: () => showScheduleManager(
-                  context,
-                  workspace: _workspace!,
-                  gateway: widget.gateway as ScheduleEditingRuntimeGateway,
-                  runtime: widget.gateway,
-                  onChanged: _changed,
-                  onLogin: widget.onSessionExpired,
+                ThudoIconButton(
+                  tooltip: '添加课程安排',
+                  icon: const Icon(Icons.add),
+                  onPressed: openAddEvent,
                 ),
-              ),
-              ThudoIconButton(
-                tooltip: '添加课程安排',
-                icon: const Icon(Icons.add),
-                onPressed: () => editScheduleEvent(
-                  context,
-                  workspace: _workspace!,
-                  gateway: widget.gateway as ScheduleEditingRuntimeGateway,
-                  onChanged: _changed,
-                  selectedWeek: _selectedWeek,
+              ],
+              if (_report != null)
+                ThudoIconButton(
+                  tooltip: '导出课表 ICS',
+                  icon: const Icon(Icons.event_note_outlined),
+                  onPressed: () => _exportScheduleIcs(_report!),
                 ),
-              ),
+              if (hasReport)
+                ThudoIconButton(
+                  tooltip: waiting ? '正在更新课表' : '刷新课表',
+                  onPressed: waiting ? null : _retry,
+                  icon: waiting
+                      ? const ThudoActivityIndicator(size: 18)
+                      : const Icon(Icons.refresh_rounded),
+                ),
             ],
-            if (_report != null)
-              ThudoIconButton(
-                tooltip: '导出课表 ICS',
-                icon: const Icon(Icons.event_note_outlined),
-                onPressed: () => _exportScheduleIcs(_report!),
-              ),
-            if (snapshot.hasData || _report != null)
-              ThudoIconButton(
-                tooltip: snapshot.connectionState == ConnectionState.waiting
-                    ? '正在更新课表'
-                    : '刷新课表',
-                onPressed: snapshot.connectionState == ConnectionState.waiting
-                    ? null
-                    : _retry,
-                icon: snapshot.connectionState == ConnectionState.waiting
-                    ? const ThudoActivityIndicator(size: 18)
-                    : const Icon(Icons.refresh_rounded),
-              ),
           ],
           child: body(),
         );

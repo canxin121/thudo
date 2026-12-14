@@ -40,6 +40,106 @@ const _sampleNativeServices = [
   ),
 ];
 
+
+class _MockGlancePreview extends StatelessWidget
+    implements ServiceCardHeaderConsumer {
+  const _MockGlancePreview({
+    required this.headline,
+    required this.detail,
+    this.showTearOffBadge = false,
+  });
+
+  final String headline;
+  final String detail;
+  final bool showTearOffBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final header = ServiceCardHeaderContext.maybeOf(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              child: Icon(header.icon, size: 16, color: header.accent),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                header.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: header.compact
+                    ? theme.textTheme.titleSmall
+                    : theme.textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const SizedBox(width: 24, height: 24, child: Icon(Icons.refresh, size: 14)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (showTearOffBadge)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ThudoTearOffDateBadge(
+                topLabel: '12-14',
+                dayText: '通知',
+                accentColor: header.accent,
+                width: 46,
+                compact: true,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      headline,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          )
+        else ...[
+          Text(
+            headline,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 void main() {
   tearDown(() {
     AppWebViewBridge.instance.reset();
@@ -482,6 +582,193 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.widgetWithText(ServiceCard, '清华云盘'), findsOneWidget);
         expect(peerServiceById['extra_cloud']?.extraTabIndex, 5);
+      },
+    );
+  });
+
+  group('Responsive 2-column narrow layout', () {
+    test('serviceGridColumnCount uses 2 columns on narrow widths >= 320 and 3-4 on desktop', () {
+      expect(serviceGridColumnCount(300), 1);
+      expect(serviceGridColumnCount(320), 2);
+      expect(serviceGridColumnCount(360), 2);
+      expect(serviceGridColumnCount(390), 2);
+      expect(serviceGridColumnCount(430), 2);
+      expect(serviceGridColumnCount(760), 3);
+      expect(serviceGridColumnCount(1100), 4);
+    });
+
+    testWidgets(
+      'renders 2 columns without overflow on 390px narrow screen for glance and dense service grids',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+
+        const glanceServices = [
+          ServiceItem(
+            id: 'learn',
+            title: '网络学堂',
+            summary: '课程、公告与作业',
+            category: ServiceCategory.academics,
+            icon: ServiceIcon.grade,
+            status: ServiceStatus.available,
+            capabilities: ['read_courses'],
+          ),
+          ServiceItem(
+            id: 'registrar',
+            title: '教务系统',
+            summary: '研究生与本科生成绩',
+            category: ServiceCategory.academics,
+            icon: ServiceIcon.grade,
+            status: ServiceStatus.available,
+            capabilities: ['read_grades'],
+          ),
+          ServiceItem(
+            id: 'info',
+            title: '信息门户',
+            summary: '校内通知公告与新闻',
+            category: ServiceCategory.campus,
+            icon: ServiceIcon.news,
+            status: ServiceStatus.available,
+            capabilities: ['read_announcements'],
+          ),
+          ServiceItem(
+            id: 'classroom',
+            title: '教室查询',
+            summary: '教学楼空闲教室分布',
+            category: ServiceCategory.campus,
+            icon: ServiceIcon.classroom,
+            status: ServiceStatus.available,
+            capabilities: ['read_classrooms'],
+          ),
+        ];
+
+        await tester.pumpWidget(
+          _pageHost(
+            ServiceCatalogPage(
+              state: ServiceCatalogState.ready(glanceServices),
+              peerServices: buildPeerServiceItems(),
+              onServiceTap: (_) {},
+              previewBuilder: (context, service) {
+                if (const {'learn', 'registrar', 'info', 'classroom'}
+                    .contains(service.id)) {
+                  return _MockGlancePreview(
+                    headline: service.id == 'info'
+                        ? '关于2026年秋季学期期末考试安排的通知'
+                        : '9 门在修课程',
+                    detail: '工程硕士数学 · 中国式现代化的理论与实践',
+                    showTearOffBadge: service.id == 'info',
+                  );
+                }
+                return null;
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final learnCard = find.byKey(const ValueKey('learn'));
+        final registrarCard = find.byKey(const ValueKey('registrar'));
+        final infoCard = find.byKey(const ValueKey('info'));
+        final classroomCard = find.byKey(const ValueKey('classroom'));
+
+        final learnRect = tester.getRect(learnCard);
+        final registrarRect = tester.getRect(registrarCard);
+        final infoRect = tester.getRect(infoCard);
+        final classroomRect = tester.getRect(classroomCard);
+
+        // Row 1: learn & registrar side by side (2 columns)
+        expect(learnRect.top, closeTo(registrarRect.top, 0.5));
+        expect(registrarRect.left, greaterThan(learnRect.right));
+        // Row 2: info & classroom side by side below row 1
+        expect(infoRect.top, greaterThan(learnRect.bottom));
+        expect(infoRect.top, closeTo(classroomRect.top, 0.5));
+        expect(classroomRect.left, greaterThan(infoRect.right));
+        // Compact mode enabled on narrow 2-column cards
+        expect(tester.widget<ServiceCard>(learnCard).compact, isTrue);
+
+        // Dense tile grid below also uses 2 columns on 390px
+        final firstDense = find.byKey(const ValueKey('academic_course_selection'));
+        final secondDense = find.byKey(const ValueKey('academic_yuketang'));
+        if (firstDense.evaluate().isNotEmpty && secondDense.evaluate().isNotEmpty) {
+          final firstDenseRect = tester.getRect(firstDense);
+          final secondDenseRect = tester.getRect(secondDense);
+          expect(firstDenseRect.top, closeTo(secondDenseRect.top, 0.5));
+          expect(secondDenseRect.left, greaterThan(firstDenseRect.right));
+        }
+      },
+    );
+
+    testWidgets(
+      'keeps 4 columns on 1280px wide desktop screen for glance cards',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+
+        const glanceServices = [
+          ServiceItem(
+            id: 'learn',
+            title: '网络学堂',
+            category: ServiceCategory.academics,
+            icon: ServiceIcon.grade,
+            status: ServiceStatus.available,
+            capabilities: ['read_courses'],
+          ),
+          ServiceItem(
+            id: 'registrar',
+            title: '教务系统',
+            category: ServiceCategory.academics,
+            icon: ServiceIcon.grade,
+            status: ServiceStatus.available,
+            capabilities: ['read_grades'],
+          ),
+          ServiceItem(
+            id: 'info',
+            title: '信息门户',
+            category: ServiceCategory.campus,
+            icon: ServiceIcon.news,
+            status: ServiceStatus.available,
+            capabilities: ['read_announcements'],
+          ),
+          ServiceItem(
+            id: 'classroom',
+            title: '教室查询',
+            category: ServiceCategory.campus,
+            icon: ServiceIcon.classroom,
+            status: ServiceStatus.available,
+            capabilities: ['read_classrooms'],
+          ),
+        ];
+
+        await tester.pumpWidget(
+          _pageHost(
+            ServiceCatalogPage(
+              state: ServiceCatalogState.ready(glanceServices),
+              onServiceTap: (_) {},
+              previewBuilder: (context, service) => const _MockGlancePreview(
+                headline: '9 门在修课程',
+                detail: '工程硕士数学',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final learnRect = tester.getRect(find.byKey(const ValueKey('learn')));
+        final registrarRect = tester.getRect(find.byKey(const ValueKey('registrar')));
+        final infoRect = tester.getRect(find.byKey(const ValueKey('info')));
+        final classroomRect = tester.getRect(find.byKey(const ValueKey('classroom')));
+
+        expect(learnRect.top, closeTo(registrarRect.top, 0.5));
+        expect(learnRect.top, closeTo(infoRect.top, 0.5));
+        expect(learnRect.top, closeTo(classroomRect.top, 0.5));
+        expect(
+          tester.widget<ServiceCard>(find.byKey(const ValueKey('learn'))).compact,
+          isFalse,
+        );
       },
     );
   });

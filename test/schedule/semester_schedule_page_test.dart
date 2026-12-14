@@ -326,6 +326,101 @@ void main() {
     expect(gateway.calls, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'top bar omits external calendar links and fits 390px narrow screen cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final gateway = _FullCalendarGateway(_pageReport());
+      await tester.pumpWidget(
+        _toolbarHost(SemesterSchedulePage(gateway: gateway)),
+      );
+      await tester.pumpAndSettle();
+
+      // External navigation buttons must not appear in the schedule top bar.
+      expect(
+        find.byKey(const ValueKey('schedule-school-calendar-btn')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('schedule-term-calendar-btn')),
+        findsNothing,
+      );
+      expect(find.text('校历'), findsNothing);
+      expect(find.text('学期'), findsNothing);
+      expect(find.byTooltip('学期时间线'), findsNothing);
+
+      // Pure schedule actions remain available and stay inside the 390px bar.
+      final switcher = find.byKey(const ValueKey('schedule-semester-switcher'));
+      final refresh = find.byTooltip('刷新课表');
+      final moreMenu = find.byKey(const ValueKey('schedule-more-menu'));
+      expect(switcher, findsOneWidget);
+      expect(refresh, findsOneWidget);
+      expect(moreMenu, findsOneWidget);
+
+      expect(tester.getRect(switcher).right, lessThanOrEqualTo(390));
+      expect(tester.getRect(refresh).right, lessThanOrEqualTo(390));
+      expect(tester.getRect(moreMenu).right, lessThanOrEqualTo(390));
+
+      // Secondary schedule action (ICS export) lives in the compact more menu.
+      await tester.tap(moreMenu);
+      await tester.pumpAndSettle();
+      expect(find.text('导出课表 ICS'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'top bar keeps schedule actions on wide screen without external links',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final gateway = _FullCalendarGateway(_pageReport());
+      await tester.pumpWidget(
+        _toolbarHost(SemesterSchedulePage(gateway: gateway)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('schedule-school-calendar-btn')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('schedule-term-calendar-btn')),
+        findsNothing,
+      );
+      expect(find.text('校历'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('schedule-semester-switcher')),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('导出课表 ICS'), findsOneWidget);
+      expect(find.byTooltip('刷新课表'), findsOneWidget);
+      expect(find.byKey(const ValueKey('schedule-more-menu')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _FullCalendarGateway extends _FakeSemesterScheduleGateway
+    implements SchoolCalendarRuntimeGateway, LearnCalendarRuntimeGateway {
+  _FullCalendarGateway(super.response);
+
+  @override
+  Future<LearnTermCalendar> loadLearnTermCalendar() =>
+      throw UnimplementedError();
+
+  @override
+  Future<SchoolCalendar> loadSchoolCalendar({
+    int? year,
+    required String semester,
+    required String language,
+  }) => throw UnimplementedError();
 }
 
 /// A second read that stays in flight until the test releases it, so the

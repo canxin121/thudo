@@ -7,6 +7,7 @@ import 'package:thudo/app.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/learn_files/learn_course_files_dialog.dart';
 import 'package:thudo/features/learn_homework/learn_course_homework_dialog.dart';
+import 'package:thudo/features/learn_announcements/learn_announcements_page.dart';
 import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
@@ -245,6 +246,91 @@ void main() {
       expect(gateway.calls['semester-schedule'], 1);
       expect(find.byKey(const ValueKey('schedule-week-strip')), findsOneWidget);
       expect(gateway.calls['connect'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'tapping a course card on narrow screens opens course detail page with tabbed navigation',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final gateway = _Courses();
+      await _open(tester, gateway, GlobalKey());
+      await tester.binding.setSurfaceSize(const Size(430, 900));
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('course-card-fixture-c1'));
+      expect(card, findsOneWidget);
+
+      // Tap the course title on the card itself (not a quick action button).
+      await tester.tap(
+        find.descendant(of: card, matching: find.text('工程硕士数学')),
+      );
+      await tester.pumpAndSettle();
+
+      // Should open dedicated LearnCourseDetailPage titled with the course name,
+      // not the standalone "网络学堂公告" page.
+      expect(find.byType(LearnCourseDetailPage), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('course-detail-page-fixture-c1')),
+        findsOneWidget,
+      );
+      expect(find.text('工程硕士数学'), findsOneWidget);
+      expect(find.text('网络学堂公告'), findsNothing);
+
+      // All four secondary navigation tabs must be present.
+      for (final tab in [
+        ('announcements', '公告'),
+        ('homework', '作业'),
+        ('files', '文件'),
+        ('discussions', '讨论'),
+      ]) {
+        final tabFinder = find.byKey(ValueKey('course-detail-tab-${tab.$1}'));
+        expect(tabFinder, findsOneWidget);
+        expect(
+          find.descendant(of: tabFinder, matching: find.text(tab.$2)),
+          findsOneWidget,
+        );
+      }
+
+      // Default tab is announcements.
+      expect(find.byType(LearnAnnouncementsDialog), findsOneWidget);
+
+      // Switch to homework.
+      await tester.tap(find.byKey(const ValueKey('course-detail-tab-homework')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LearnCourseHomeworkDialog), findsOneWidget);
+      expect(gateway.selected['homework'], 'fixture-c1');
+
+      // Switch to files.
+      await tester.tap(find.byKey(const ValueKey('course-detail-tab-files')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LearnCourseFilesDialog), findsOneWidget);
+      expect(gateway.selected['files'], 'fixture-c1');
+
+      // Switch to discussions.
+      await tester.tap(
+        find.byKey(const ValueKey('course-detail-tab-discussions')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LearnCourseDiscussionsDialog), findsOneWidget);
+      expect(gateway.selected['discussions'], 'fixture-c1');
+
+      // Switch back to announcements.
+      await tester.tap(
+        find.byKey(const ValueKey('course-detail-tab-announcements')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LearnAnnouncementsDialog), findsOneWidget);
+
+      // Return to course list via back action.
+      await tester.tap(find.byType(FHeaderAction).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(LearnCourseDetailPage), findsNothing);
+      expect(
+        find.byKey(const ValueKey('course-card-fixture-c1')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
