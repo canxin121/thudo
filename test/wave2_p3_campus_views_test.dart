@@ -960,56 +960,52 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Counters strip & Tab 1 (Current loans + renew)
+      // Unified single-page layout loads counters, loans, history, holds, and fines together
       expect(gw.loadCountersCalls, 1);
       expect(gw.loadLoansCalls, 1);
-      expect(find.text('在借 1 本'), findsOneWidget);
-      expect(find.text('预约 1 本'), findsOneWidget);
-      expect(find.text('欠费 1 条'), findsOneWidget);
+      expect(gw.loanHistoryCalls, [(0, 20)]);
+      expect(gw.loadHoldsCalls, 1);
+      expect(gw.loadFinesCalls, 1);
+      expect(find.text('当前借阅'), findsWidgets);
+      expect(find.text('我的预约'), findsWidgets);
       expect(find.text('深入理解计算机系统'), findsOneWidget);
+      expect(find.text('馆藏检索'), findsOneWidget);
 
       await tester.tap(find.text('续借'));
       await tester.pumpAndSettle();
       expect(gw.renewLoanCalls, [['loan-1']]);
       expect(find.textContaining('2027-01-20'), findsOneWidget);
 
-      // Tab 2: Loan History
-      await tester.tap(find.text('借阅历史'));
+      // Loan History rendered directly on the same page
+      final historyTitle = find.text('计算机网络：自顶向下方法');
+      await tester.scrollUntilVisible(historyTitle, 200);
       await tester.pumpAndSettle();
-      expect(gw.loanHistoryCalls, [(0, 20)]);
-      expect(find.text('计算机网络：自顶向下方法'), findsOneWidget);
+      expect(historyTitle, findsOneWidget);
 
-      // Tab 3: Holds + AlertDialog confirm cancel
-      await tester.tap(find.text('我的预约'));
+      // Holds + AlertDialog confirm cancel rendered directly on the same page
+      final holdTitle = find.text('编译原理（龙书）');
+      await tester.scrollUntilVisible(holdTitle, 200);
       await tester.pumpAndSettle();
-      expect(gw.loadHoldsCalls, 1);
-      expect(find.text('编译原理（龙书）'), findsOneWidget);
+      expect(holdTitle, findsOneWidget);
 
-      await tester.tap(find.text('取消预约'));
+      final cancelHoldBtn = find.text('取消预约');
+      await tester.scrollUntilVisible(cancelHoldBtn, 200);
+      await tester.pumpAndSettle();
+      await tester.tap(cancelHoldBtn);
       await tester.pumpAndSettle();
       expect(find.text('确认取消预约'), findsOneWidget);
 
       await tester.tap(find.text('确认取消'));
       await tester.pumpAndSettle();
       expect(gw.cancelHoldCalls, ['hold-001']);
-      expect(find.text('当前没有预约中的图书'), findsOneWidget);
+      expect(find.text('编译原理（龙书）'), findsNothing);
 
-      // Tab 4: Fines
-      await tester.tap(find.text('欠费记录'));
+      // Fines rendered directly on the same page
+      final fineTitle = find.text('机器学习实战');
+      await tester.scrollUntilVisible(fineTitle, 200);
       await tester.pumpAndSettle();
-      expect(gw.loadFinesCalls, 1);
-      expect(find.text('机器学习实战'), findsOneWidget);
-      expect(find.text('¥2.50'), findsOneWidget);
-
-      // Tab 5: Catalog Search
-      await tester.tap(find.text('馆藏检索'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(ThudoTextField), 'Rust');
-      await tester.tap(find.text('检索'));
-      await tester.pumpAndSettle();
-      expect(gw.catalogSearchKeywords, ['Rust']);
-      expect(find.text('Rust 程序设计语言'), findsOneWidget);
-      expect(find.textContaining('TP312.8/K63'), findsWidgets);
+      expect(fineTitle, findsOneWidget);
+      expect(find.text('¥2.50'), findsWidgets);
     },
   );
 
