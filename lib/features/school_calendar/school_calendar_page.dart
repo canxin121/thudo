@@ -31,12 +31,16 @@ class SchoolCalendarPage extends StatefulWidget {
   State<SchoolCalendarPage> createState() => _SchoolCalendarPageState();
 }
 
-class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
+class _SchoolCalendarPageState extends State<SchoolCalendarPage>
+    with SingleTickerProviderStateMixin {
   final _scope = RuntimeReadScope(
     priority: RuntimeOperationPriority.foreground,
   );
   final TransformationController _transformController =
       TransformationController();
+  late final AnimationController _zoomController;
+  Animation<Matrix4>? _zoomAnimation;
+  Offset? _doubleTapLocalPosition;
   int? _year;
   int? _latestYear;
   String _semester = 'autumn';
@@ -49,29 +53,74 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
   @override
   void initState() {
     super.initState();
+    _zoomController = AnimationController(vsync: this)
+      ..addListener(() {
+        final anim = _zoomAnimation;
+        if (anim != null) {
+          _transformController.value = anim.value;
+        }
+      });
     Future<void>.microtask(_load);
   }
 
   @override
   void dispose() {
     _generation++;
+    _zoomController.dispose();
     _transformController.dispose();
     _scope.dispose();
     super.dispose();
   }
 
+  void _animateZoomTo(Matrix4 target) {
+    final duration = ThudoMotion.durationOf(context, ThudoMotion.medium);
+    _zoomController.stop();
+    if (duration == Duration.zero) {
+      _transformController.value = target;
+      return;
+    }
+    _zoomController.duration = duration;
+    _zoomAnimation = Matrix4Tween(
+      begin: _transformController.value.clone(),
+      end: target,
+    ).animate(
+      CurvedAnimation(
+        parent: _zoomController,
+        curve: ThudoMotion.standard,
+      ),
+    );
+    _zoomController.forward(from: 0);
+  }
+
   void _resetZoom() {
-    _transformController.value = Matrix4.identity();
+    _animateZoomTo(Matrix4.identity());
+  }
+
+  void _handleDoubleTap() {
+    final currentScale = _transformController.value.getMaxScaleOnAxis();
+    if (currentScale > 1.05) {
+      _animateZoomTo(Matrix4.identity());
+      return;
+    }
+    const targetScale = 2.5;
+    final tapPos = _doubleTapLocalPosition;
+    final target = Matrix4.identity()
+      ..setEntry(0, 0, targetScale)
+      ..setEntry(1, 1, targetScale);
+    if (tapPos != null) {
+      target
+        ..setEntry(0, 3, -tapPos.dx * (targetScale - 1))
+        ..setEntry(1, 3, -tapPos.dy * (targetScale - 1));
+    }
+    _animateZoomTo(target);
   }
 
   Future<void> _load() async {
     if (!mounted || (_loading && _generation != 0)) return;
     final generation = ++_generation;
-    _resetZoom();
     setState(() {
       _loading = true;
       _error = null;
-      _image = null;
     });
     try {
       final image = validateSchoolCalendar(
@@ -84,6 +133,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
         ),
       );
       if (!mounted || generation != _generation) return;
+      _resetZoom();
       setState(() {
         _image = image;
         _latestYear = image.latestYear;
@@ -223,7 +273,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
     );
 
     final zoomHint = Text(
-      '支持双指或滚轮放大查看日期细节，拖动可自由平移。',
+      '支持双击、双指或滚轮放大查看日期细节，拖动可自由平移。',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.bodySmall?.copyWith(
@@ -285,37 +335,65 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
               ),
             ),
             const SizedBox(height: 6),
+            ThudoFixedProgressSlot(active: _loading && _image != null),
             Expanded(
-              child: _loading
-                  ? const ServiceActionLoadingView(message: '正在读取学校校历…')
-                  : error != null
-                  ? ServiceActionErrorView(
-                      message: error.toString(),
-                      sessionExpired: sessionProblem,
-                      onRetry: _load,
-                    )
-                  : ThudoSurface(
-                      tone: ThudoSurfaceTone.subtle,
-                      child: ClipRRect(
-                        borderRadius: ThudoRadius.medium,
-                        child: InteractiveViewer(
-                          transformationController: _transformController,
-                          minScale: 0.5,
-                          maxScale: 5,
-                          boundaryMargin: const EdgeInsets.all(80),
-                          child: Center(
-                            child: Image.memory(
-                              _image!.imageBytes,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => ServiceActionErrorView(
-                                message: '学校校历图片无法解码，请重试',
-                                onRetry: _load,
+              child: ThudoAnimatedSwitcher(
+                duration: ThudoMotion.normal,
+                child: _loading && _image == null
+                    ? const KeyedSubtree(
+                        key: ValueKey<String>('school-calendar-loading'),
+                        child: ThudoCalendarImageSkeleton(),
+                      )
+                    : error != null
+                    ? KeyedSubtree(
+                        key: const ValueKey<String>('school-calendar-error'),
+                        child: ServiceActionErrorView(
+                          message: error.toString(),
+                          sessionExpired: sessionProblem,
+                          onRetry: _load,
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey<String>('school-calendar-ready'),
+                        child: ThudoStaleOverlay(
+                          stale: _loading,
+                          child: ThudoSurface(
+                            tone: ThudoSurfaceTone.subtle,
+                            child: ClipRRect(
+                              borderRadius: ThudoRadius.medium,
+                              child: GestureDetector(
+                                onDoubleTapDown: (details) =>
+                                    _doubleTapLocalPosition =
+                                        details.localPosition,
+                                onDoubleTap: _handleDoubleTap,
+                                child: InteractiveViewer(
+                                  transformationController:
+                                      _transformController,
+                                  onInteractionStart: (_) =>
+                                      _zoomController.stop(),
+                                  minScale: 0.5,
+                                  maxScale: 5,
+                                  boundaryMargin: const EdgeInsets.all(80),
+                                  child: Center(
+                                    child: Image.memory(
+                                      _image!.imageBytes,
+                                      fit: BoxFit.contain,
+                                      gaplessPlayback: true,
+                                      frameBuilder: thudoImageFrameBuilder(),
+                                      errorBuilder: (_, _, _) =>
+                                          ServiceActionErrorView(
+                                            message: '学校校历图片无法解码，请重试',
+                                            onRetry: _load,
+                                          ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+              ),
             ),
           ],
         ),

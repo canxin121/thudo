@@ -82,6 +82,19 @@ class _LearnCourseDiscussionsDialogState
   }
 
   @override
+  void didUpdateWidget(covariant LearnCourseDiscussionsDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.course.courseId != widget.course.courseId ||
+        oldWidget.gateway != widget.gateway) {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _inlineReplyCtrl.clear();
+      _inlineReplyError = null;
+      unawaited(_load());
+    }
+  }
+
+  @override
   void dispose() {
     _generation++;
     _searchCtrl.dispose();
@@ -93,9 +106,8 @@ class _LearnCourseDiscussionsDialogState
     final generation = ++_generation;
     final previousSelector = preserveSelection ? _selected?.selector : null;
     setState(() {
+      _loading = true;
       if (!preserveSelection) {
-        _loading = true;
-        _result = null;
         _selected = null;
       }
       _error = null;
@@ -166,15 +178,7 @@ class _LearnCourseDiscussionsDialogState
     }
   }
 
-  Future<void> _openCreatePostDialog() async {
-    if (!_canWrite) return;
-    final draft = await showThudoDialog<({String title, String content})>(
-      context: context,
-      builder: (_) => const _NewDiscussionDialog(),
-    );
-    if (draft == null || !mounted) return;
-    final title = draft.title;
-    final content = draft.content;
+  Future<String?> _submitCreatePost(String title, String content) async {
     try {
       final actions = widget.learnActions;
       final gateway = widget.gateway;
@@ -184,10 +188,6 @@ class _LearnCourseDiscussionsDialogState
           title: title,
           content: content,
         );
-        if (!mounted) return;
-        showThudoToast(context, '已发布讨论「$title」');
-        _localPostBodiesByTitle[title] = content;
-        await _load();
       } else if (gateway is SafeCampusActionsRuntimeGateway) {
         final result = await (gateway as SafeCampusActionsRuntimeGateway)
             .createLearnDiscussionPost(
@@ -195,47 +195,48 @@ class _LearnCourseDiscussionsDialogState
               title: title,
               content: content,
             );
-        if (!mounted) return;
-        showThudoToast(
-          context,
-          result.error == null ? '已发布讨论「$title」' : (result.error ?? '发布失败'),
-          isError: result.error != null,
-        );
-        if (result.error == null) {
-          _localPostBodiesByTitle[title] = content;
-          await _load();
+        if (result.error != null) {
+          return result.error!;
         }
       } else {
         final resolved = await _resolveLearnActions();
-        if (resolved == null || !mounted) return;
+        if (resolved == null) {
+          return '当前会话未启用发起讨论能力，请重新登录后重试';
+        }
         await resolved.createDiscussionPost(
           courseId: widget.course.courseId,
           title: title,
           content: content,
         );
-        if (!mounted) return;
-        showThudoToast(context, '已发布讨论「$title」');
-        _localPostBodiesByTitle[title] = content;
-        await _load();
       }
+      if (!mounted) return null;
+      _localPostBodiesByTitle[title] = content;
+      showThudoToast(context, '已发布讨论「$title」');
+      unawaited(_load());
+      return null;
     } on Object catch (error) {
-      if (!mounted) return;
-      showThudoToast(
-        context,
-        '发布讨论失败：${learnFailureMessage(error)}',
-        isError: true,
-      );
+      return '发布讨论失败：${learnFailureMessage(error)}';
     }
+  }
+
+  Future<void> _openCreatePostDialog() async {
+    if (!_canWrite) return;
+    await showThudoDialog<bool>(
+      context: context,
+      builder: (_) => _NewDiscussionDialog(onSubmit: _submitCreatePost),
+    );
   }
 
   Future<void> _openReplyDialog(LearnDiscussion item) async {
     if (!_canWrite) return;
-    final content = await showThudoDialog<String>(
+    await showThudoDialog<bool>(
       context: context,
-      builder: (_) => _ReplyDiscussionDialog(topicTitle: item.title),
+      builder: (_) => _ReplyDiscussionDialog(
+        topicTitle: item.title,
+        onSubmit: (content) =>
+            _submitReply(item, content, preserveDetail: _selected != null),
+      ),
     );
-    if (content == null || content.isEmpty || !mounted) return;
-    await _submitReply(item, content, preserveDetail: _selected != null);
   }
 
   Future<void> _submitInlineReply(LearnDiscussion item) async {
@@ -251,7 +252,7 @@ class _LearnCourseDiscussionsDialogState
       _inlineReplyError = null;
       _sendingInlineReply = true;
     });
-    final ok = await _submitReply(
+    final error = await _submitReply(
       item,
       content,
       preserveDetail: true,
@@ -259,14 +260,16 @@ class _LearnCourseDiscussionsDialogState
     if (!mounted) return;
     setState(() {
       _sendingInlineReply = false;
-      if (ok) {
+      if (error == null) {
         _inlineReplyCtrl.clear();
         _inlineReplyError = null;
+      } else {
+        _inlineReplyError = error;
       }
     });
   }
 
-  Future<bool> _submitReply(
+  Future<String?> _submitReply(
     LearnDiscussion item,
     String content, {
     required bool preserveDetail,
@@ -291,39 +294,31 @@ class _LearnCourseDiscussionsDialogState
         errorMsg = result.error;
       } else {
         final resolved = await _resolveLearnActions();
-        if (resolved == null) return false;
+        if (resolved == null) {
+          return '当前会话未启用讨论回复能力，请重新登录后重试';
+        }
         await resolved.replyDiscussion(
           courseId: widget.course.courseId,
           topicId: item.selector,
           content: content,
         );
       }
-      if (!mounted) return false;
-      showThudoToast(
-        context,
-        errorMsg ?? '已回复「${item.title}」',
-        isError: errorMsg != null,
-      );
-      if (errorMsg == null) {
-        final now = DateTime.now();
-        final ts =
-            '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-        (_localRepliesBySelector[item.selector] ??= <_LocalReplyEntry>[]).add(
-          _LocalReplyEntry(author: '我', content: content, sentAt: ts),
-        );
-        await _load(preserveSelection: preserveDetail);
-        return true;
+      if (errorMsg != null) {
+        return errorMsg;
       }
-      return false;
-    } on Object catch (error) {
-      if (!mounted) return false;
-      showThudoToast(
-        context,
-        '回复失败：${learnFailureMessage(error)}',
-        isError: true,
+      if (!mounted) return null;
+      final now = DateTime.now();
+      final ts =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+      (_localRepliesBySelector[item.selector] ??= <_LocalReplyEntry>[]).add(
+        _LocalReplyEntry(author: '我', content: content, sentAt: ts),
       );
-      return false;
+      showThudoToast(context, '已回复「${item.title}」');
+      unawaited(_load(preserveSelection: preserveDetail));
+      return null;
+    } on Object catch (error) {
+      return '回复失败：${learnFailureMessage(error)}';
     }
   }
 
@@ -441,9 +436,12 @@ class _LearnCourseDiscussionsDialogState
           ),
           const SizedBox(height: 8),
         ],
-        if (_loading)
-          const Expanded(child: Center(child: ThudoActivityIndicator()))
-        else if (_error != null)
+        ThudoFixedProgressSlot(active: _loading && _result != null),
+        if (_loading && _result == null)
+          const Expanded(
+            child: ThudoListSkeleton(itemCount: 5, showLeadingAccent: true),
+          )
+        else if (_error != null && _result == null)
           Expanded(
             child: Center(
               child: Column(
@@ -468,12 +466,37 @@ class _LearnCourseDiscussionsDialogState
               ),
             ),
           )
-        else if (_result != null)
+        else if (_result != null) ...[
+          if (_error != null) ...[
+            Text(
+              '更新未完成，正在显示上次读取的讨论：$_error',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            const SizedBox(height: 6),
+          ],
           Expanded(
-            child: _selected != null
-                ? _buildDetailView(context, _selected!)
-                : _buildListView(context),
+            child: ThudoStaleOverlay(
+              stale: _loading,
+              child: ThudoAnimatedSwitcher(
+                duration: ThudoMotion.normal,
+                slideOffset: _selected != null
+                    ? const Offset(0.06, 0)
+                    : const Offset(-0.06, 0),
+                child: _selected != null
+                    ? KeyedSubtree(
+                        key: ValueKey<String>(
+                          'learn-discussion-detail-${_selected!.selector}',
+                        ),
+                        child: _buildDetailView(context, _selected!),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey<String>('learn-discussion-list'),
+                        child: _buildListView(context),
+                      ),
+              ),
+            ),
           ),
+        ],
       ],
     );
 
@@ -639,7 +662,11 @@ class _LearnCourseDiscussionsDialogState
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     if (unread) ...[
-                      ThudoPulseDot(color: scheme.primary, size: 6),
+                      ThudoPulseDot(
+                        color: scheme.primary,
+                        size: 6,
+                        animate: false,
+                      ),
                       const SizedBox(width: 5),
                     ],
                     if (pinned) ...[
@@ -1081,7 +1108,9 @@ class _AuthorMonogramAvatar extends StatelessWidget {
 }
 
 class _NewDiscussionDialog extends StatefulWidget {
-  const _NewDiscussionDialog();
+  const _NewDiscussionDialog({required this.onSubmit});
+
+  final Future<String?> Function(String title, String content) onSubmit;
 
   @override
   State<_NewDiscussionDialog> createState() => _NewDiscussionDialogState();
@@ -1092,7 +1121,9 @@ class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
   final TextEditingController _contentCtrl = TextEditingController();
   String? _titleError;
   String? _contentError;
+  String? _submitError;
   bool _submittedOnce = false;
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -1109,13 +1140,27 @@ class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) return;
     _submittedOnce = true;
     final title = _titleCtrl.text.trim();
     final content = _contentCtrl.text.trim();
     _validate(force: true);
     if (title.isEmpty || content.isEmpty) return;
-    Navigator.of(context).pop((title: title, content: content));
+    setState(() {
+      _submitting = true;
+      _submitError = null;
+    });
+    final error = await widget.onSubmit(title, content);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() {
+        _submitting = false;
+        _submitError = error;
+      });
+    }
   }
 
   @override
@@ -1123,63 +1168,77 @@ class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
     final errorStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.error,
     );
-    return ThudoDialog(
-      title: const Text('发起课程讨论'),
-      body: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ThudoTextField(
-                controller: _titleCtrl,
-                label: const Text('讨论标题'),
-                onChanged: (_) => _validate(),
-              ),
-              if (_titleError != null) ...[
-                const SizedBox(height: 4),
-                Text(_titleError!, style: errorStyle),
+    return PopScope(
+      canPop: !_submitting,
+      child: ThudoDialog(
+        title: const Text('发起课程讨论'),
+        body: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ThudoTextField(
+                  controller: _titleCtrl,
+                  enabled: !_submitting,
+                  label: const Text('讨论标题'),
+                  onChanged: (_) => _validate(),
+                ),
+                if (_titleError != null) ...[
+                  const SizedBox(height: 4),
+                  Text(_titleError!, style: errorStyle),
+                ],
+                const SizedBox(height: 12),
+                ThudoTextField(
+                  controller: _contentCtrl,
+                  enabled: !_submitting,
+                  maxLines: 5,
+                  label: const Text('讨论正文'),
+                  onChanged: (_) => _validate(),
+                ),
+                if (_contentError != null) ...[
+                  const SizedBox(height: 4),
+                  Text(_contentError!, style: errorStyle),
+                ],
+                if (_submitError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(_submitError!, style: errorStyle),
+                ],
               ],
-              const SizedBox(height: 12),
-              ThudoTextField(
-                controller: _contentCtrl,
-                maxLines: 5,
-                label: const Text('讨论正文'),
-                onChanged: (_) => _validate(),
-              ),
-              if (_contentError != null) ...[
-                const SizedBox(height: 4),
-                Text(_contentError!, style: errorStyle),
-              ],
-            ],
+            ),
           ),
         ),
+        actions: [
+          _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _submitting ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          ThudoButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            loading: _submitting,
+            loadingLabel: '发布中…',
+            onPress: _submitting ? null : _submit,
+            child: const Text('发布'),
+          ),
+        ],
       ),
-      actions: [
-        _foruiButton(
-          context,
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          onPress: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        _foruiButton(
-          context,
-          variant: FButtonVariant.primary,
-          size: FButtonSizeVariant.sm,
-          onPress: _submit,
-          child: const Text('发布'),
-        ),
-      ],
     );
   }
 }
 
 class _ReplyDiscussionDialog extends StatefulWidget {
-  const _ReplyDiscussionDialog({required this.topicTitle});
+  const _ReplyDiscussionDialog({
+    required this.topicTitle,
+    required this.onSubmit,
+  });
 
   final String topicTitle;
+  final Future<String?> Function(String content) onSubmit;
 
   @override
   State<_ReplyDiscussionDialog> createState() => _ReplyDiscussionDialogState();
@@ -1188,7 +1247,9 @@ class _ReplyDiscussionDialog extends StatefulWidget {
 class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
   final TextEditingController _replyCtrl = TextEditingController();
   String? _replyError;
+  String? _submitError;
   bool _submittedOnce = false;
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -1203,12 +1264,26 @@ class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) return;
     _submittedOnce = true;
     final content = _replyCtrl.text.trim();
     _validate(force: true);
     if (content.isEmpty) return;
-    Navigator.of(context).pop(content);
+    setState(() {
+      _submitting = true;
+      _submitError = null;
+    });
+    final error = await widget.onSubmit(content);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() {
+        _submitting = false;
+        _submitError = error;
+      });
+    }
   }
 
   @override
@@ -1216,43 +1291,52 @@ class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
     final errorStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.error,
     );
-    return ThudoDialog(
-      title: Text('回复：${widget.topicTitle}'),
-      body: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ThudoTextField(
-              controller: _replyCtrl,
-              maxLines: 4,
-              label: const Text('回复内容'),
-              onChanged: (_) => _validate(),
-            ),
-            if (_replyError != null) ...[
-              const SizedBox(height: 4),
-              Text(_replyError!, style: errorStyle),
+    return PopScope(
+      canPop: !_submitting,
+      child: ThudoDialog(
+        title: Text('回复：${widget.topicTitle}'),
+        body: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ThudoTextField(
+                controller: _replyCtrl,
+                enabled: !_submitting,
+                maxLines: 4,
+                label: const Text('回复内容'),
+                onChanged: (_) => _validate(),
+              ),
+              if (_replyError != null) ...[
+                const SizedBox(height: 4),
+                Text(_replyError!, style: errorStyle),
+              ],
+              if (_submitError != null) ...[
+                const SizedBox(height: 10),
+                Text(_submitError!, style: errorStyle),
+              ],
             ],
-          ],
+          ),
         ),
+        actions: [
+          _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _submitting ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          ThudoButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            loading: _submitting,
+            loadingLabel: '发送中…',
+            onPress: _submitting ? null : _submit,
+            child: const Text('发送回复'),
+          ),
+        ],
       ),
-      actions: [
-        _foruiButton(
-          context,
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          onPress: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        _foruiButton(
-          context,
-          variant: FButtonVariant.primary,
-          size: FButtonSizeVariant.sm,
-          onPress: _submit,
-          child: const Text('发送回复'),
-        ),
-      ],
     );
   }
 }

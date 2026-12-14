@@ -62,6 +62,18 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   }
 
   @override
+  void didUpdateWidget(covariant LearnCourseHomeworkDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.course.courseId != widget.course.courseId ||
+        oldWidget.gateway != widget.gateway) {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _stateFilter = 'all';
+      unawaited(_loadList());
+    }
+  }
+
+  @override
   void dispose() {
     _listGeneration++;
     _detailGeneration++;
@@ -382,6 +394,24 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             child: const Text('返回作业列表'),
           );
 
+    final switchedBody = ThudoAnimatedSwitcher(
+      duration: ThudoMotion.normal,
+      slideOffset: _selected != null
+          ? const Offset(0.06, 0)
+          : const Offset(-0.06, 0),
+      child: _selected == null
+          ? KeyedSubtree(
+              key: const ValueKey<String>('learn-homework-list'),
+              child: _listBody(),
+            )
+          : KeyedSubtree(
+              key: ValueKey<String>(
+                'learn-homework-detail-${_selected!.selector}',
+              ),
+              child: _detailBody(),
+            ),
+    );
+
     if (widget.embedded) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
@@ -394,8 +424,9 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               minItemWidth: 120,
               children: [?backButton, ...actions],
             ),
-            const SizedBox(height: 8),
-            Expanded(child: _selected == null ? _listBody() : _detailBody()),
+            const SizedBox(height: 6),
+            ThudoFixedProgressSlot(active: _listLoading && _list != null),
+            Expanded(child: switchedBody),
           ],
         ),
       );
@@ -419,7 +450,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               ThudoEqualRow(children: [backButton]),
               const SizedBox(height: 6),
             ],
-            Expanded(child: _selected == null ? _listBody() : _detailBody()),
+            ThudoFixedProgressSlot(active: _listLoading && _list != null),
+            Expanded(child: switchedBody),
           ],
         ),
       ),
@@ -430,7 +462,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final list = _list;
     if (list == null) {
       if (_listLoading) {
-        return const Center(child: ThudoActivityIndicator());
+        return const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true);
       }
       if (_listError != null) {
         return _errorBody(_listError!, _loadList);
@@ -530,39 +562,42 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         ],
         const SizedBox(height: 8),
         Expanded(
-          child: list.items.isEmpty
-              ? const Center(child: Text('本课程暂无作业'))
-              : visible.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('没有符合筛选条件的作业'),
-                      const SizedBox(height: 8),
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        onPress: () {
-                          _searchCtrl.clear();
-                          setState(() {
-                            _searchQuery = '';
-                            _stateFilter = 'all';
-                          });
-                        },
-                        child: const Text('重置筛选'),
-                      ),
-                    ],
+          child: ThudoStaleOverlay(
+            stale: _listLoading,
+            child: list.items.isEmpty
+                ? const Center(child: Text('本课程暂无作业'))
+                : visible.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('没有符合筛选条件的作业'),
+                        const SizedBox(height: 8),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () {
+                            _searchCtrl.clear();
+                            setState(() {
+                              _searchQuery = '';
+                              _stateFilter = 'all';
+                            });
+                          },
+                          child: const Text('重置筛选'),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: visible.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final item = visible[index];
+                      return _buildHomeworkCard(context, item);
+                    },
                   ),
-                )
-              : ListView.separated(
-                  itemCount: visible.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (context, index) {
-                    final item = visible[index];
-                    return _buildHomeworkCard(context, item);
-                  },
-                ),
+          ),
         ),
       ],
     );
@@ -687,7 +722,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   }
 
   Widget _detailBody() {
-    if (_detailLoading) return const Center(child: ThudoActivityIndicator());
+    if (_detailLoading) return const ThudoDetailDialogSkeleton();
     if (_detailError != null) {
       return _errorBody(_detailError!, () => _openDetail(_selected!));
     }

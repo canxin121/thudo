@@ -134,6 +134,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   String? _errorMessage;
   String? _refreshError;
   bool _refreshing = false;
+  bool _switchingCourse = false;
   _LearnAnnouncementsPhase _phase = _LearnAnnouncementsPhase.loadingCourses;
   var _generation = 0;
   final TextEditingController _searchCtrl = TextEditingController();
@@ -157,7 +158,49 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   }
 
   @override
+  void didUpdateWidget(covariant LearnAnnouncementsDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gatewayFuture != widget.gatewayFuture) {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _filter = 'all';
+      unawaited(_loadCourses());
+      return;
+    }
+    final nextCourseId = widget.initialCourseId?.trim();
+    final prevCourseId = oldWidget.initialCourseId?.trim();
+    if (nextCourseId != prevCourseId &&
+        nextCourseId != null &&
+        nextCourseId.isNotEmpty &&
+        nextCourseId != _selectedCourseId) {
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _filter = 'all';
+      final hasExisting =
+          _phase == _LearnAnnouncementsPhase.ready ||
+          _phase == _LearnAnnouncementsPhase.emptyAnnouncements;
+      setState(() {
+        _selectedCourseId = nextCourseId;
+        _errorMessage = null;
+        _refreshError = null;
+        if (hasExisting) {
+          _switchingCourse = true;
+          _refreshing = true;
+        } else {
+          _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+        }
+      });
+      if (_gateway != null) {
+        unawaited(_loadSelectedAnnouncements(retainList: hasExisting));
+      } else {
+        unawaited(_loadCourses());
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _generation++;
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -375,6 +418,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     int? generation,
     bool forceRefresh = false,
     bool refreshCoursesInBackground = false,
+    bool retainList = false,
   }) async {
     final gateway = _gateway;
     final courseId = _selectedCourseId;
@@ -385,7 +429,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
 
     final requestGeneration = generation ?? ++_generation;
     final retainExisting =
-        forceRefresh &&
+        (forceRefresh || retainList) &&
         (_phase == _LearnAnnouncementsPhase.ready ||
             _phase == _LearnAnnouncementsPhase.emptyAnnouncements);
 
@@ -402,6 +446,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           _errorMessage = null;
           _refreshError = null;
           _refreshing = false;
+          _switchingCourse = false;
         });
       }
     }
@@ -428,6 +473,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
               ? _LearnAnnouncementsPhase.emptyAnnouncements
               : _LearnAnnouncementsPhase.ready;
           _refreshing = true;
+          _switchingCourse = false;
         });
         _recordAnnouncementsToWidget(
           courseId: courseId,
@@ -468,6 +514,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         _errorMessage = null;
         _refreshError = null;
         _refreshing = false;
+        _switchingCourse = false;
         _phase = fetched.announcements.isEmpty
             ? _LearnAnnouncementsPhase.emptyAnnouncements
             : _LearnAnnouncementsPhase.ready;
@@ -491,7 +538,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         );
       }
     } on Object catch (error) {
-      if (retainExisting) {
+      if (retainExisting && !retainList) {
         _reportRefreshError(error, requestGeneration);
       } else {
         _reportError(error, requestGeneration);
@@ -577,6 +624,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       _errorMessage = learnAnnouncementsErrorMessage(error);
       _refreshError = null;
       _refreshing = false;
+      _switchingCourse = false;
       _announcements = const [];
       _announcementSource = null;
       _announcementStatus = null;
@@ -595,15 +643,24 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     if (_isBusy || courseId == null || courseId == _selectedCourseId) {
       return;
     }
+    final hasExisting =
+        _phase == _LearnAnnouncementsPhase.ready ||
+        _phase == _LearnAnnouncementsPhase.emptyAnnouncements;
     setState(() {
       _selectedCourseId = courseId;
       _errorMessage = null;
-      _announcementSource = null;
-      _announcementStatus = null;
-      _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
-      _announcements = const [];
+      _refreshError = null;
+      if (hasExisting) {
+        _switchingCourse = true;
+        _refreshing = true;
+      } else {
+        _announcementSource = null;
+        _announcementStatus = null;
+        _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+        _announcements = const [];
+      }
     });
-    unawaited(_loadSelectedAnnouncements());
+    unawaited(_loadSelectedAnnouncements(retainList: hasExisting));
   }
 
   void _applyAnnouncementStateChange(
@@ -814,8 +871,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           ),
           const SizedBox(height: 6),
         ],
-        if (_isBusy || _refreshing) const LinearProgressIndicator(),
-        if (_isBusy || _refreshing) const SizedBox(height: 8),
+        ThudoFixedProgressSlot(active: _isBusy || _refreshing),
         if (_refreshError != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -900,11 +956,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   }
 
   Widget _buildBody() {
-    return switch (_phase) {
+    final child = switch (_phase) {
       _LearnAnnouncementsPhase.loadingCourses ||
       _LearnAnnouncementsPhase.loadingAnnouncements => const KeyedSubtree(
         key: ValueKey<String>('learn-announcements-loading'),
-        child: ServiceActionLoadingView(message: '正在读取网络学堂公告…'),
+        child: ThudoListSkeleton(itemCount: 5, showLeadingAccent: true),
       ),
       _LearnAnnouncementsPhase.error => KeyedSubtree(
         key: const ValueKey<String>('learn-announcements-error'),
@@ -923,15 +979,28 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           message: '当前账户没有可读取公告的课程',
         ),
       ),
-      _LearnAnnouncementsPhase.emptyAnnouncements => const KeyedSubtree(
-        key: ValueKey<String>('learn-announcements-empty'),
-        child: ServiceActionEmptyView(title: '当前课程暂无公告', message: '该课程暂无公告'),
+      _LearnAnnouncementsPhase.emptyAnnouncements => KeyedSubtree(
+        key: const ValueKey<String>('learn-announcements-empty'),
+        child: ThudoStaleOverlay(
+          stale: _switchingCourse || _refreshing,
+          child: const ServiceActionEmptyView(
+            title: '当前课程暂无公告',
+            message: '该课程暂无公告',
+          ),
+        ),
       ),
       _LearnAnnouncementsPhase.ready => KeyedSubtree(
         key: const ValueKey<String>('learn-announcements-ready'),
-        child: _announcementList(),
+        child: ThudoStaleOverlay(
+          stale: _switchingCourse || _refreshing,
+          child: _announcementList(),
+        ),
       ),
     };
+    return ThudoAnimatedSwitcher(
+      duration: ThudoMotion.normal,
+      child: child,
+    );
   }
 
   Widget _announcementList() {
@@ -1960,8 +2029,8 @@ class _LearnAnnouncementDetailDialogState
         children: [
           const Padding(
             key: ValueKey<String>('learn-announcement-detail-loading'),
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: ServiceActionLoadingView(message: '正在读取公告详情…'),
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: ThudoDetailDialogSkeleton(),
           ),
           if (fallbackAttachmentName.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -2022,10 +2091,7 @@ class _LearnAnnouncementDetailDialogState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_loadingDetail) ...[
-          const LinearProgressIndicator(),
-          const SizedBox(height: 12),
-        ],
+        ThudoFixedProgressSlot(active: _loadingDetail),
         if (_detailError != null) ...[
           _buildInlineErrorBanner(
             context,
@@ -2692,7 +2758,12 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
                       child: Center(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
-                          child: Image.memory(image.bytes, fit: BoxFit.contain),
+                          child: Image.memory(
+                            image.bytes,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            frameBuilder: thudoImageFrameBuilder(),
+                          ),
                         ),
                       ),
                     ),
@@ -2711,8 +2782,10 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
     final scheme = Theme.of(context).colorScheme;
     final alt = _trimmed(widget.alt);
 
+    final Widget content;
     if (_loading) {
-      return Container(
+      content = Container(
+        key: const ValueKey<String>('inline-image-loading'),
         height: 140,
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
@@ -2735,12 +2808,10 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
           ),
         ),
       );
-    }
-
-    final error = _error;
-    final image = _image;
-    if (error != null || image == null) {
-      return Container(
+    } else if (_error != null || _image == null) {
+      final error = _error;
+      content = Container(
+        key: const ValueKey<String>('inline-image-error'),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: scheme.errorContainer.withValues(alpha: 0.35),
@@ -2761,7 +2832,7 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
             ),
             const SizedBox(width: 8),
             _foruiButton(
-        context,
+              context,
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
               onPress: _load,
@@ -2771,98 +2842,108 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
           ],
         ),
       );
-    }
-
-    return Material(
-      color: Colors.transparent,
-      child: ThudoTappable(
-        onTap: () => _openZoomDialog(context, image),
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            borderRadius: ThudoRadius.medium,
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Clean white backdrop keeps transparent-background QR codes
-              // crisp and scannable even in dark theme.
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.all(10),
-                constraints: const BoxConstraints(maxHeight: 360),
-                child: Center(
-                  child: Image.memory(
-                    image.bytes,
-                    fit: BoxFit.contain,
-                    semanticLabel: alt.isEmpty ? '公告图片' : alt,
-                    errorBuilder: (_, _, _) => Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.broken_image_outlined,
-                          color: scheme.error,
-                          size: 24,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '图片无法解码，请重试',
-                          style: Theme.of(
+    } else {
+      final image = _image!;
+      content = Material(
+        key: const ValueKey<String>('inline-image-ready'),
+        color: Colors.transparent,
+        child: ThudoTappable(
+          onTap: () => _openZoomDialog(context, image),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: ThudoRadius.medium,
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Clean white backdrop keeps transparent-background QR codes
+                // crisp and scannable even in dark theme.
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(10),
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: Center(
+                    child: Image.memory(
+                      image.bytes,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      frameBuilder: thudoImageFrameBuilder(),
+                      semanticLabel: alt.isEmpty ? '公告图片' : alt,
+                      errorBuilder: (_, _, _) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.broken_image_outlined,
+                            color: scheme.error,
+                            size: 24,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '图片无法解码，请重试',
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodySmall?.copyWith(color: scheme.error),
+                          ),
+                          const SizedBox(height: 6),
+                          _foruiButton(
                             context,
-                          ).textTheme.bodySmall?.copyWith(color: scheme.error),
-                        ),
-                        const SizedBox(height: 6),
-                        _foruiButton(
-        context,
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          onPress: _load,
-                          child: const Text('重试'),
-                        ),
-                      ],
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _load,
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Container(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        alt.isEmpty ? '公告图片' : alt,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                Container(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          alt.isEmpty ? '公告图片' : alt,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.zoom_in_rounded,
-                      size: 14,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '点击放大',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.labelSmall?.copyWith(color: scheme.primary),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.zoom_in_rounded,
+                        size: 14,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '点击放大',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.labelSmall?.copyWith(color: scheme.primary),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
+      );
+    }
+
+    return AnimatedSize(
+      duration: ThudoMotion.durationOf(context, ThudoMotion.medium),
+      curve: ThudoMotion.standard,
+      alignment: Alignment.topCenter,
+      child: content,
     );
   }
 }

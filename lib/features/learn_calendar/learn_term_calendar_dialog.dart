@@ -420,10 +420,14 @@ class _TermIcsExportBar extends StatefulWidget {
   State<_TermIcsExportBar> createState() => _TermIcsExportBarState();
 }
 
+enum _IcsAction { exportFile, copyClipboard }
+
 class _TermIcsExportBarState extends State<_TermIcsExportBar> {
-  bool _busy = false;
+  _IcsAction? _activeAction;
   String? _statusMessage;
   bool _isError = false;
+
+  bool get _busy => _activeAction != null;
 
   Future<ThuKitLearnActions?> _resolveActions() async {
     if (widget.learnActions != null) return widget.learnActions;
@@ -483,7 +487,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
   Future<void> _exportToFile() async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _activeAction = _IcsAction.exportFile;
       _statusMessage = null;
       _isError = false;
     });
@@ -497,13 +501,13 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
           : (await getSaveLocation(suggestedName: suggestedName))?.path;
       if (!mounted) return;
       if (savePath == null || savePath.trim().isEmpty) {
-        setState(() => _busy = false);
+        setState(() => _activeAction = null);
         return;
       }
       await File(savePath).writeAsString(ics);
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _activeAction = null;
         _statusMessage = '已导出 .ics：$savePath';
         _isError = false;
       });
@@ -512,14 +516,14 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
       if (!mounted) return;
       final msg = learnFailureMessage(error);
       setState(() {
-        _busy = false;
+        _activeAction = null;
         _statusMessage = msg;
         _isError = true;
       });
       showThudoToast(context, msg, isError: true);
     } finally {
-      if (mounted && _busy) {
-        setState(() => _busy = false);
+      if (mounted && _activeAction == _IcsAction.exportFile) {
+        setState(() => _activeAction = null);
       }
     }
   }
@@ -527,7 +531,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
   Future<void> _copyToClipboard() async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _activeAction = _IcsAction.copyClipboard;
       _statusMessage = null;
       _isError = false;
     });
@@ -537,7 +541,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
       await Clipboard.setData(ClipboardData(text: ics));
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _activeAction = null;
         _statusMessage = '已复制 .ics 日历内容到剪贴板';
         _isError = false;
       });
@@ -546,14 +550,14 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
       if (!mounted) return;
       final msg = learnFailureMessage(error);
       setState(() {
-        _busy = false;
+        _activeAction = null;
         _statusMessage = msg;
         _isError = true;
       });
       showThudoToast(context, msg, isError: true);
     } finally {
-      if (mounted && _busy) {
-        setState(() => _busy = false);
+      if (mounted && _activeAction == _IcsAction.copyClipboard) {
+        setState(() => _activeAction = null);
       }
     }
   }
@@ -632,7 +636,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
                 variant: FButtonVariant.secondary,
                 expand: true,
                 onPress: _busy ? null : _exportToFile,
-                prefix: _busy
+                prefix: _activeAction == _IcsAction.exportFile
                     ? const ThudoActivityIndicator(size: 14)
                     : const Icon(Icons.download_outlined, size: 15),
                 child: const Text('导出 .ics'),
@@ -643,7 +647,9 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
                 variant: FButtonVariant.outline,
                 expand: true,
                 onPress: _busy ? null : _copyToClipboard,
-                prefix: const Icon(Icons.copy_outlined, size: 15),
+                prefix: _activeAction == _IcsAction.copyClipboard
+                    ? const ThudoActivityIndicator(size: 14)
+                    : const Icon(Icons.copy_outlined, size: 15),
                 child: const Text('复制 .ics'),
               ),
             ],

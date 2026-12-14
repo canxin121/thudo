@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -90,6 +91,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   int? _selectedWeek;
   ScheduleWorkspace? _workspace;
   late String _selectedSemester;
+  bool _switchingSemester = false;
 
   Future<SemesterScheduleReport> _load({
     RuntimeReadPolicy policy = RuntimeReadPolicy.preferFreshCache,
@@ -311,6 +313,9 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       },
     );
     if (picked == null || !mounted) return;
+    setState(() {
+      _switchingSemester = true;
+    });
     final container = _maybeProviderContainer();
     if (widget.gateway is P3CampusRuntimeGateway) {
       await syncSemesterToGateway(widget.gateway, picked);
@@ -328,7 +333,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       _selectedWeek = null;
     });
     widget.onSemesterChanged?.call(picked);
-    _retry();
+    _retry(switchingSemester: true);
   }
 
   @override
@@ -344,14 +349,20 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       _selectedWeek = null;
       _workspace = null;
       _report = null;
+      _switchingSemester = false;
       _future = _loadInitial(++_loadGeneration);
     }
   }
 
-  void _retry() {
-    ++_loadGeneration;
+  void _retry({bool switchingSemester = false}) {
+    final generation = ++_loadGeneration;
     setState(() {
-      _future = _load(policy: RuntimeReadPolicy.refresh);
+      _switchingSemester = switchingSemester;
+      _future = _load(policy: RuntimeReadPolicy.refresh).whenComplete(() {
+        if (mounted && generation == _loadGeneration && _switchingSemester) {
+          setState(() => _switchingSemester = false);
+        }
+      });
     });
   }
 
@@ -623,26 +634,45 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         // it failed; only a first load without any report shows the skeleton.
         final report = snapshot.data ?? _report;
         Widget body() {
+          final Widget content;
           if (report == null) {
-            if (waiting) return const _ScheduleLoading();
-            return _ScheduleError(
-              error: snapshot.error ?? StateError('学期课表响应未确认'),
-              onRetry: _retry,
-              onSessionExpired: widget.onSessionExpired,
+            if (waiting) {
+              content = const KeyedSubtree(
+                key: ValueKey<String>('schedule-loading'),
+                child: ThudoScheduleGridSkeleton(),
+              );
+            } else {
+              content = KeyedSubtree(
+                key: const ValueKey<String>('schedule-error'),
+                child: _ScheduleError(
+                  error: snapshot.error ?? StateError('学期课表响应未确认'),
+                  onRetry: _retry,
+                  onSessionExpired: widget.onSessionExpired,
+                ),
+              );
+            }
+          } else {
+            content = KeyedSubtree(
+              key: const ValueKey<String>('schedule-ready'),
+              child: _ScheduleReady(
+                report: report,
+                selectedSemester: _selectedSemester,
+                updating: waiting,
+                switchingSemester: _switchingSemester,
+                updateError: snapshot.hasError
+                    ? registrarErrorMessage(snapshot.error!)
+                    : null,
+                selectedWeek: _selectedWeek,
+                onWeekChanged: (value) => setState(() => _selectedWeek = value),
+                onSwitchSemester: _showSemesterSwitcherDialog,
+                onRetry: _retry,
+                onEventTap: _openEvent,
+              ),
             );
           }
-          return _ScheduleReady(
-            report: report,
-            selectedSemester: _selectedSemester,
-            updating: waiting,
-            updateError: snapshot.hasError
-                ? registrarErrorMessage(snapshot.error!)
-                : null,
-            selectedWeek: _selectedWeek,
-            onWeekChanged: (value) => setState(() => _selectedWeek = value),
-            onSwitchSemester: _showSemesterSwitcherDialog,
-            onRetry: _retry,
-            onEventTap: _openEvent,
+          return ThudoAnimatedSwitcher(
+            duration: ThudoMotion.normal,
+            child: content,
           );
         }
 
@@ -772,60 +802,6 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   }
 }
 
-class _ScheduleLoading extends StatelessWidget {
-  const _ScheduleLoading();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      padding: ThudoSpacing.screen,
-      children: [
-        _Skeleton(width: 230, height: 28, color: scheme.surfaceContainerHigh),
-        const SizedBox(height: 10),
-        _Skeleton(width: 180, height: 18, color: scheme.surfaceContainerHigh),
-        const SizedBox(height: 20),
-        ThudoSurface(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              _Skeleton(
-                height: _desktopHeaderHeight,
-                color: scheme.surfaceContainer,
-              ),
-              const SizedBox(height: 1),
-              for (var index = 0; index < 8; index++) ...[
-                _Skeleton(height: 68, color: scheme.surfaceContainerLow),
-                if (index != 7) const ThudoDivider(),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Skeleton extends StatelessWidget {
-  const _Skeleton({this.width, required this.height, required this.color});
-
-  final double? width;
-  final double height;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: ThudoRadius.small,
-      ),
-    );
-  }
-}
-
 class _ScheduleError extends StatelessWidget {
   const _ScheduleError({
     required this.error,
@@ -921,6 +897,7 @@ class _ScheduleReady extends StatefulWidget {
     required this.onRetry,
     required this.onEventTap,
     this.updating = false,
+    this.switchingSemester = false,
     this.updateError,
   });
 
@@ -934,6 +911,7 @@ class _ScheduleReady extends StatefulWidget {
 
   /// True while this board is being re-read; the board itself stays visible.
   final bool updating;
+  final bool switchingSemester;
   final String? updateError;
 
   @override
@@ -943,6 +921,8 @@ class _ScheduleReady extends StatefulWidget {
 class _ScheduleReadyState extends State<_ScheduleReady> {
   late final PageController _pageController;
   late int _week;
+  bool _programmaticAnimating = false;
+  int _pageAnimationToken = 0;
 
   @override
   void initState() {
@@ -1021,10 +1001,40 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
 
   void _setWeek(int value) {
     final week = _clampWeek(value, widget.report);
+    final previousWeek = _week;
     if (_week != week) setState(() => _week = week);
     widget.onWeekChanged(week);
     if (!_pageController.hasClients) return;
-    _pageController.jumpToPage(week - 1);
+    final targetPage = week - 1;
+    final currentPage = _pageController.page?.round() ?? (previousWeek - 1);
+    if (currentPage == targetPage) return;
+    final duration = ThudoMotion.durationOf(context, ThudoMotion.medium);
+    if (duration == Duration.zero) {
+      _pageController.jumpToPage(targetPage);
+      return;
+    }
+    final distance = (targetPage - currentPage).abs();
+    final token = ++_pageAnimationToken;
+    _programmaticAnimating = true;
+    if (distance > 3) {
+      final preJumpPage = targetPage > currentPage
+          ? targetPage - 1
+          : targetPage + 1;
+      _pageController.jumpToPage(preJumpPage);
+    }
+    unawaited(
+      _pageController
+          .animateToPage(
+            targetPage,
+            duration: duration,
+            curve: ThudoMotion.standard,
+          )
+          .whenComplete(() {
+            if (mounted && token == _pageAnimationToken) {
+              _programmaticAnimating = false;
+            }
+          }),
+    );
   }
 
   @override
@@ -1059,11 +1069,14 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
                       '${widget.updating ? ' · 正在更新' : ''}',
                   error: widget.updateError ?? widget.report.error,
                 ),
-              if (widget.updating || widget.updateError != null)
-                _ScheduleUpdateNotice(
+              ThudoAnimatedReveal(
+                visible: widget.updating || widget.updateError != null,
+                child: _ScheduleUpdateNotice(
                   updating: widget.updating,
                   error: widget.updateError,
                 ),
+              ),
+              ThudoFixedProgressSlot(active: widget.switchingSemester),
               _ScheduleWeekStrip(
                 report: widget.report,
                 week: week,
@@ -1074,37 +1087,42 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
               ),
               const SizedBox(height: 6),
               Expanded(
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: widget.report.weekCount,
-                  onPageChanged: (index) {
-                    setState(() => _week = index + 1);
-                    widget.onWeekChanged(index + 1);
-                  },
-                  itemBuilder: (context, index) {
-                    final pageWeek = index + 1;
-                    final pageStart = firstDay.add(
-                      Duration(days: (pageWeek - 1) * 7),
-                    );
-                    final pageEnd = _minDate(
-                      lastDay,
-                      pageStart.add(const Duration(days: 6)),
-                    );
-                    return _ScheduleWeekPage(
-                      days: [
-                        for (var day = 0; day < 7; day++)
-                          pageStart.add(Duration(days: day)),
-                      ],
-                      firstDay: firstDay,
-                      lastDay: lastDay,
-                      events: _eventsForWeek(
-                        widget.report.events,
-                        pageStart,
-                        pageEnd,
-                      ),
-                      onEventTap: widget.onEventTap,
-                    );
-                  },
+                child: ThudoStaleOverlay(
+                  stale: widget.switchingSemester,
+                  blockInteraction: true,
+                  child: PageView.builder(
+                    controller: _pageController,
+                    itemCount: widget.report.weekCount,
+                    onPageChanged: (index) {
+                      if (_programmaticAnimating) return;
+                      setState(() => _week = index + 1);
+                      widget.onWeekChanged(index + 1);
+                    },
+                    itemBuilder: (context, index) {
+                      final pageWeek = index + 1;
+                      final pageStart = firstDay.add(
+                        Duration(days: (pageWeek - 1) * 7),
+                      );
+                      final pageEnd = _minDate(
+                        lastDay,
+                        pageStart.add(const Duration(days: 6)),
+                      );
+                      return _ScheduleWeekPage(
+                        days: [
+                          for (var day = 0; day < 7; day++)
+                            pageStart.add(Duration(days: day)),
+                        ],
+                        firstDay: firstDay,
+                        lastDay: lastDay,
+                        events: _eventsForWeek(
+                          widget.report.events,
+                          pageStart,
+                          pageEnd,
+                        ),
+                        onEventTap: widget.onEventTap,
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -1184,18 +1202,18 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
   @override
   void initState() {
     super.initState();
-    _revealSelected();
+    _revealSelected(animate: false);
   }
 
   @override
   void didUpdateWidget(covariant _ScheduleWeekStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.week != widget.week || oldWidget.report != widget.report) {
-      _revealSelected();
+      _revealSelected(animate: true);
     }
   }
 
-  void _revealSelected() {
+  void _revealSelected({required bool animate}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients) return;
       final position = _controller.position;
@@ -1205,12 +1223,22 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
           right <= position.pixels + position.viewportDimension) {
         return;
       }
-      _controller.jumpTo(
-        (left - (position.viewportDimension - _itemExtent) / 2).clamp(
-          0.0,
-          position.maxScrollExtent,
-        ),
-      );
+      final target = (left - (position.viewportDimension - _itemExtent) / 2)
+          .clamp(0.0, position.maxScrollExtent);
+      final duration = animate
+          ? ThudoMotion.durationOf(context, const Duration(milliseconds: 240))
+          : Duration.zero;
+      if (duration == Duration.zero) {
+        _controller.jumpTo(target);
+      } else {
+        unawaited(
+          _controller.animateTo(
+            target,
+            duration: duration,
+            curve: ThudoMotion.standard,
+          ),
+        );
+      }
     });
   }
 
@@ -1260,7 +1288,12 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
                           '${_semesterLabel(widget.report.semester)} · '
                           '${_dateRangeLabel(start, end)}'
                           '${current ? ' · 本周' : ''}',
-                      child: Container(
+                      child: AnimatedContainer(
+                        duration: ThudoMotion.durationOf(
+                          context,
+                          ThudoMotion.fast,
+                        ),
+                        curve: ThudoMotion.standard,
                         decoration: BoxDecoration(
                           color: selected
                               ? scheme.primaryContainer

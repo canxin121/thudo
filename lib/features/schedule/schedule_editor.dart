@@ -415,186 +415,219 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                if (!_customTimeMode) ...[
-                  ThudoEqualRow(
-                    spacing: 6,
-                    runSpacing: 6,
-                    minItemWidth: 56,
-                    maxColumns: 7,
-                    children: [
-                      for (var day = 1; day <= 7; day++)
-                        ThudoFilterPill(
-                          label: _days[day - 1],
-                          selected: _date.weekday == day,
-                          expand: true,
-                          onPressed: _busy ? null : () => _selectWeekday(day),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ThudoSelect<int>(
+                ThudoAnimatedSwitcher(
+                  duration: ThudoMotion.normal,
+                  alignment: Alignment.topCenter,
+                  child: !_customTimeMode
+                      ? Column(
                           key: const ValueKey<String>(
-                            'schedule-editor-start-period',
+                            'schedule-editor-period-mode',
                           ),
-                          label: '开始节次',
-                          value: _startPeriod,
-                          enabled: !_busy,
-                          options: [
-                            for (final p in schedulePeriods)
-                              ThudoSelectOption<int>(
-                                value: p.number,
-                                label:
-                                    '第 ${p.number} 节 (${_time(_timeOfDayAsDateTime(p.beginMinute))})',
-                              ),
-                          ],
-                          onChanged: _busy
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    _applyPeriods(
-                                      value,
-                                      _endPeriod < value ? value : _endPeriod,
-                                    );
-                                  }
-                                },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ThudoSelect<int>(
-                          key: const ValueKey<String>(
-                            'schedule-editor-end-period',
-                          ),
-                          label: '结束节次',
-                          value: _endPeriod,
-                          enabled: !_busy,
-                          options: [
-                            for (final p in schedulePeriods)
-                              if (p.number >= _startPeriod)
-                                ThudoSelectOption<int>(
-                                  value: p.number,
-                                  label:
-                                      '第 ${p.number} 节 (${_time(_timeOfDayAsDateTime(p.endMinute))})',
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ThudoEqualRow(
+                              spacing: 6,
+                              runSpacing: 6,
+                              minItemWidth: 56,
+                              maxColumns: 7,
+                              children: [
+                                for (var day = 1; day <= 7; day++)
+                                  ThudoFilterPill(
+                                    label: _days[day - 1],
+                                    selected: _date.weekday == day,
+                                    expand: true,
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _selectWeekday(day),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ThudoSelect<int>(
+                                    key: const ValueKey<String>(
+                                      'schedule-editor-start-period',
+                                    ),
+                                    label: '开始节次',
+                                    value: _startPeriod,
+                                    enabled: !_busy,
+                                    options: [
+                                      for (final p in schedulePeriods)
+                                        ThudoSelectOption<int>(
+                                          value: p.number,
+                                          label:
+                                              '第 ${p.number} 节 (${_time(_timeOfDayAsDateTime(p.beginMinute))})',
+                                        ),
+                                    ],
+                                    onChanged: _busy
+                                        ? null
+                                        : (value) {
+                                            if (value != null) {
+                                              _applyPeriods(
+                                                value,
+                                                _endPeriod < value
+                                                    ? value
+                                                    : _endPeriod,
+                                              );
+                                            }
+                                          },
+                                  ),
                                 ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: ThudoSelect<int>(
+                                    key: const ValueKey<String>(
+                                      'schedule-editor-end-period',
+                                    ),
+                                    label: '结束节次',
+                                    value: _endPeriod,
+                                    enabled: !_busy,
+                                    options: [
+                                      for (final p in schedulePeriods)
+                                        if (p.number >= _startPeriod)
+                                          ThudoSelectOption<int>(
+                                            value: p.number,
+                                            label:
+                                                '第 ${p.number} 节 (${_time(_timeOfDayAsDateTime(p.endMinute))})',
+                                          ),
+                                    ],
+                                    onChanged: _busy
+                                        ? null
+                                        : (value) {
+                                            if (value != null) {
+                                              _applyPeriods(
+                                                _startPeriod,
+                                                value,
+                                              );
+                                            }
+                                          },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ThudoEqualRow(
+                              spacing: 6,
+                              runSpacing: 6,
+                              minItemWidth: 74,
+                              maxColumns: 5,
+                              children: [
+                                for (final preset in const [
+                                  (1, 2, '1–2节'),
+                                  (3, 4, '3–4节'),
+                                  (6, 7, '6–7节'),
+                                  (8, 9, '8–9节'),
+                                  (12, 13, '12–13节'),
+                                ])
+                                  ThudoFilterPill(
+                                    label: preset.$3,
+                                    selected:
+                                        _startPeriod == preset.$1 &&
+                                        _endPeriod == preset.$2,
+                                    expand: true,
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _applyPeriods(
+                                            preset.$1,
+                                            preset.$2,
+                                          ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${_date.year}/${_date.month}/${_date.day} ${_days[_date.weekday - 1]} · ${_periodRangeLabel(_startPeriod, _endPeriod)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
                           ],
-                          onChanged: _busy
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    _applyPeriods(_startPeriod, value);
-                                  }
-                                },
+                        )
+                      : Column(
+                          key: const ValueKey<String>(
+                            'schedule-editor-custom-mode',
+                          ),
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.outline,
+                              size: FButtonSizeVariant.sm,
+                              expand: true,
+                              prefix: const Icon(
+                                Icons.calendar_today,
+                                size: 16,
+                              ),
+                              onPress: _busy
+                                  ? null
+                                  : () async {
+                                      final day = await showDatePicker(
+                                        context: context,
+                                        initialDate: _date,
+                                        firstDate: _first,
+                                        lastDate: _last,
+                                      );
+                                      if (day != null && mounted) {
+                                        setState(() => _date = day);
+                                      }
+                                    },
+                              child: Text(
+                                '${_date.year}/${_date.month}/${_date.day} ${_days[_date.weekday - 1]}',
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _foruiButton(
+                                    context,
+                                    variant: FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    expand: true,
+                                    onPress: _busy
+                                        ? null
+                                        : () async {
+                                            final value = await showTimePicker(
+                                              context: context,
+                                              initialTime: _start,
+                                            );
+                                            if (value != null && mounted) {
+                                              setState(() => _start = value);
+                                            }
+                                          },
+                                    child: Text('开始 ${_start.format(context)}'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _foruiButton(
+                                    context,
+                                    variant: FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    expand: true,
+                                    onPress: _busy
+                                        ? null
+                                        : () async {
+                                            final value = await showTimePicker(
+                                              context: context,
+                                              initialTime: _end,
+                                            );
+                                            if (value != null && mounted) {
+                                              setState(() => _end = value);
+                                            }
+                                          },
+                                    child: Text('结束 ${_end.format(context)}'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ThudoEqualRow(
-                    spacing: 6,
-                    runSpacing: 6,
-                    minItemWidth: 74,
-                    maxColumns: 5,
-                    children: [
-                      for (final preset in const [
-                        (1, 2, '1–2节'),
-                        (3, 4, '3–4节'),
-                        (6, 7, '6–7节'),
-                        (8, 9, '8–9节'),
-                        (12, 13, '12–13节'),
-                      ])
-                        ThudoFilterPill(
-                          label: preset.$3,
-                          selected:
-                              _startPeriod == preset.$1 &&
-                              _endPeriod == preset.$2,
-                          expand: true,
-                          onPressed: _busy
-                              ? null
-                              : () => _applyPeriods(preset.$1, preset.$2),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${_date.year}/${_date.month}/${_date.day} ${_days[_date.weekday - 1]} · ${_periodRangeLabel(_startPeriod, _endPeriod)}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ] else ...[
-                  _foruiButton(
-                    context,
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    expand: true,
-                    prefix: const Icon(Icons.calendar_today, size: 16),
-                    onPress: _busy
-                        ? null
-                        : () async {
-                            final day = await showDatePicker(
-                              context: context,
-                              initialDate: _date,
-                              firstDate: _first,
-                              lastDate: _last,
-                            );
-                            if (day != null && mounted) {
-                              setState(() => _date = day);
-                            }
-                          },
-                    child: Text(
-                      '${_date.year}/${_date.month}/${_date.day} ${_days[_date.weekday - 1]}',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _foruiButton(
-                          context,
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          expand: true,
-                          onPress: _busy
-                              ? null
-                              : () async {
-                                  final value = await showTimePicker(
-                                    context: context,
-                                    initialTime: _start,
-                                  );
-                                  if (value != null && mounted) {
-                                    setState(() => _start = value);
-                                  }
-                                },
-                          child: Text('开始 ${_start.format(context)}'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _foruiButton(
-                          context,
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          expand: true,
-                          onPress: _busy
-                              ? null
-                              : () async {
-                                  final value = await showTimePicker(
-                                    context: context,
-                                    initialTime: _end,
-                                  );
-                                  if (value != null && mounted) {
-                                    setState(() => _end = value);
-                                  }
-                                },
-                          child: Text('结束 ${_end.format(context)}'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
                     ],
                   ),
                 ),
@@ -637,73 +670,84 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                 }
                               }),
                       ),
-                      if (_repeat) ...[
-                        ThudoEqualRow(
-                          spacing: 6,
-                          runSpacing: 6,
-                          minItemWidth: 64,
-                          maxColumns: 6,
+                      ThudoCollapsibleSection(
+                        expanded: _repeat,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final mode in [
-                              '每周',
-                              '单周',
-                              '双周',
-                              if (weekCount >= 16) ...['前8周', '后8周'],
-                              '清空',
-                            ])
-                              _foruiButton(
-                                context,
-                                key: ValueKey<String>(
-                                  'schedule-editor-week-preset-$mode',
-                                ),
-                                variant: FButtonVariant.ghost,
-                                size: FButtonSizeVariant.sm,
-                                expand: true,
-                                onPress: _busy
-                                    ? null
-                                    : () => setState(() {
-                                        _weeks.clear();
-                                        for (var i = 1; i <= weekCount; i++) {
-                                          if (mode == '每周' ||
-                                              (mode == '单周' && i.isOdd) ||
-                                              (mode == '双周' && i.isEven) ||
-                                              (mode == '前8周' && i <= 8) ||
-                                              (mode == '后8周' &&
-                                                  i >= 9 &&
-                                                  i <= 16)) {
-                                            _weeks.add(i);
-                                          }
-                                        }
-                                      }),
-                                child: Text(mode),
-                              ),
+                            ThudoEqualRow(
+                              spacing: 6,
+                              runSpacing: 6,
+                              minItemWidth: 64,
+                              maxColumns: 6,
+                              children: [
+                                for (final mode in [
+                                  '每周',
+                                  '单周',
+                                  '双周',
+                                  if (weekCount >= 16) ...['前8周', '后8周'],
+                                  '清空',
+                                ])
+                                  _foruiButton(
+                                    context,
+                                    key: ValueKey<String>(
+                                      'schedule-editor-week-preset-$mode',
+                                    ),
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    expand: true,
+                                    onPress: _busy
+                                        ? null
+                                        : () => setState(() {
+                                            _weeks.clear();
+                                            for (
+                                              var i = 1;
+                                              i <= weekCount;
+                                              i++
+                                            ) {
+                                              if (mode == '每周' ||
+                                                  (mode == '单周' && i.isOdd) ||
+                                                  (mode == '双周' && i.isEven) ||
+                                                  (mode == '前8周' && i <= 8) ||
+                                                  (mode == '后8周' &&
+                                                      i >= 9 &&
+                                                      i <= 16)) {
+                                                _weeks.add(i);
+                                              }
+                                            }
+                                          }),
+                                    child: Text(mode),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ThudoEqualRow(
+                              spacing: 6,
+                              runSpacing: 6,
+                              minItemWidth: 42,
+                              maxColumns: 8,
+                              children: [
+                                for (var week = 1; week <= weekCount; week++)
+                                  ThudoFilterPill(
+                                    label: '$week',
+                                    selected: _weeks.contains(week),
+                                    expand: true,
+                                    onPressed: _busy
+                                        ? null
+                                        : () => setState(() {
+                                            if (_weeks.contains(week)) {
+                                              _weeks.remove(week);
+                                            } else {
+                                              _weeks.add(week);
+                                            }
+                                          }),
+                                  ),
+                              ],
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        ThudoEqualRow(
-                          spacing: 6,
-                          runSpacing: 6,
-                          minItemWidth: 42,
-                          maxColumns: 8,
-                          children: [
-                            for (var week = 1; week <= weekCount; week++)
-                              ThudoFilterPill(
-                                label: '$week',
-                                selected: _weeks.contains(week),
-                                expand: true,
-                                onPressed: _busy
-                                    ? null
-                                    : () => setState(() {
-                                        if (_weeks.contains(week)) {
-                                          _weeks.remove(week);
-                                        } else {
-                                          _weeks.add(week);
-                                        }
-                                      }),
-                              ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
@@ -747,12 +791,13 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
             onPress: _busy ? null : () => Navigator.pop(context),
             child: const Text('取消'),
           ),
-          _foruiButton(
-            context,
+          ThudoButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
+            loading: _busy,
+            loadingLabel: '保存中…',
             onPress: _busy ? null : _save,
-            child: Text(_busy ? '保存中…' : '保存到我的课表'),
+            child: const Text('保存到我的课表'),
           ),
         ],
       ),
@@ -857,7 +902,7 @@ class _CourseMatcherState extends State<_CourseMatcher> {
                   ),
                 ),
               if (_message != null) Text(_message!),
-              if (_busy) const LinearProgressIndicator(),
+              ThudoFixedProgressSlot(active: _busy),
               Expanded(
                 child: courses.isEmpty
                     ? const Center(child: Text('没有符合条件的网络学堂课程'))
@@ -966,8 +1011,11 @@ class _ScheduleDetails extends StatefulWidget {
 
 class _ScheduleDetailsState extends State<_ScheduleDetails> {
   late ScheduleWorkspace _workspace = widget.workspace;
-  bool _busy = false;
+  String? _busyAction;
   String? _message;
+
+  bool get _busy => _busyAction != null;
+
   void _changed(ScheduleWorkspace value) {
     if (mounted) setState(() => _workspace = value);
     widget.onChanged(value);
@@ -1012,7 +1060,11 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
   }
 
   Future<void> _change(String action, String scope) async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    setState(() {
+      _busyAction = action;
+      _message = null;
+    });
     try {
       final value = await widget.gateway.changeScheduleEvent(
         eventId: widget.event.id,
@@ -1024,7 +1076,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
     } catch (error) {
       if (mounted) setState(() => _message = _error(error));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
@@ -1301,11 +1353,12 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                   ),
                   if (link?.locallyEdited == true &&
                       !event.id.startsWith('local:'))
-                    _foruiButton(
-                      context,
+                    ThudoButton(
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
-                      expand: true,
+                      mainAxisSize: MainAxisSize.max,
+                      loading: _busyAction == 'reset',
+                      loadingLabel: '恢复中…',
                       onPress: _busy ? null : () => _change('reset', 'single'),
                       child: const Text('恢复教务安排'),
                     ),
@@ -1336,6 +1389,8 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                           variant: FButtonVariant.ghost,
                           size: FButtonSizeVariant.sm,
                           mainAxisSize: MainAxisSize.max,
+                          loading: _busyAction == 'delete',
+                          loadingLabel: '删除中…',
                           onPress: _busy ? null : toggle,
                           child: const Text('删除'),
                         ),
@@ -1461,9 +1516,11 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
   late ScheduleWorkspace _workspace = widget.workspace;
   String _query = '';
   bool _removed = false;
-  bool _busy = false;
+  String? _restoringEventId;
   String? _message;
   final Set<String> _expandedCourses = <String>{};
+
+  bool get _busy => _restoringEventId != null;
 
   void _changed(ScheduleWorkspace value) {
     if (mounted) setState(() => _workspace = value);
@@ -1471,7 +1528,11 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
   }
 
   Future<void> _restoreEvent(CampusScheduleDto event) async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    setState(() {
+      _restoringEventId = event.id;
+      _message = null;
+    });
     try {
       _changed(
         await widget.gateway.changeScheduleEvent(
@@ -1485,7 +1546,9 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
         setState(() => _message = _error(error));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _restoringEventId == event.id) {
+        setState(() => _restoringEventId = null);
+      }
     }
   }
 
@@ -1580,7 +1643,8 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
+            ThudoFixedProgressSlot(active: _busy),
             if (_message != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -1676,53 +1740,63 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
                                           ],
                                         ),
                                       ),
-                                      Icon(
-                                        expanded
-                                            ? Icons.expand_less_rounded
-                                            : Icons.expand_more_rounded,
+                                      ThudoExpandChevron(
+                                        expanded: expanded,
                                         color: scheme.onSurfaceVariant,
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
-                              if (expanded) ...[
-                                const ThudoDivider(),
-                                for (final event in groupEvents)
-                                  ThudoTile(
-                                    title: Text(scheduleEventWhen(event)),
-                                    subtitle:
-                                        event.location?.trim().isNotEmpty ==
-                                            true
-                                        ? Text(event.location!.trim())
-                                        : null,
-                                    suffix: _removed
-                                        ? _foruiButton(
-                                            context,
-                                            variant: FButtonVariant.ghost,
-                                            size: FButtonSizeVariant.sm,
-                                            onPress: _busy
-                                                ? null
-                                                : () => _restoreEvent(event),
-                                            child: const Text('恢复'),
-                                          )
-                                        : const Icon(
-                                            Icons.chevron_right,
-                                            size: 18,
-                                          ),
-                                    onTap: _removed
-                                        ? null
-                                        : () => showEditableScheduleDetails(
-                                            context,
-                                            event: event,
-                                            workspace: _workspace,
-                                            gateway: widget.gateway,
-                                            runtime: widget.runtime,
-                                            onChanged: _changed,
-                                            onLogin: widget.onLogin,
-                                          ),
-                                  ),
-                              ],
+                              ThudoCollapsibleSection(
+                                expanded: expanded,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const ThudoDivider(),
+                                    for (final event in groupEvents)
+                                      ThudoTile(
+                                        title: Text(scheduleEventWhen(event)),
+                                        subtitle:
+                                            event.location?.trim().isNotEmpty ==
+                                                true
+                                            ? Text(event.location!.trim())
+                                            : null,
+                                        suffix: _removed
+                                            ? ThudoButton(
+                                                variant: FButtonVariant.ghost,
+                                                size: FButtonSizeVariant.sm,
+                                                loading:
+                                                    _restoringEventId ==
+                                                    event.id,
+                                                loadingLabel: '恢复中…',
+                                                onPress: _busy
+                                                    ? null
+                                                    : () =>
+                                                          _restoreEvent(event),
+                                                child: const Text('恢复'),
+                                              )
+                                            : const Icon(
+                                                Icons.chevron_right,
+                                                size: 18,
+                                              ),
+                                        onTap: _removed
+                                            ? null
+                                            : () => showEditableScheduleDetails(
+                                                context,
+                                                event: event,
+                                                workspace: _workspace,
+                                                gateway: widget.gateway,
+                                                runtime: widget.runtime,
+                                                onChanged: _changed,
+                                                onLogin: widget.onLogin,
+                                              ),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         );
