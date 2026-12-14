@@ -104,14 +104,25 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
 
     try {
       final gateway = await ref.read(thuKitInfoPortalProvider.future);
-      final page = await gateway.serviceHallList(
-        currentPage: targetPage,
-        perPageNum: _defaultPerPage,
-        keyword: keyword.isEmpty ? null : keyword,
-        roleCode: _selectedRoleCode,
-        handlingModeCode: _selectedHandlingModeCode,
-        departmentCode: _selectedDepartmentCode,
-      );
+      final useKeywordSearch =
+          keyword.isNotEmpty &&
+          _selectedRoleCode == null &&
+          _selectedHandlingModeCode == null &&
+          _selectedDepartmentCode == null;
+      final page = useKeywordSearch
+          ? await gateway.searchServiceHall(
+              keyword,
+              page: targetPage,
+              rows: _defaultPerPage,
+            )
+          : await gateway.serviceHallList(
+              currentPage: targetPage,
+              perPageNum: _defaultPerPage,
+              keyword: keyword.isEmpty ? null : keyword,
+              roleCode: _selectedRoleCode,
+              handlingModeCode: _selectedHandlingModeCode,
+              departmentCode: _selectedDepartmentCode,
+            );
       if (!mounted || generation != _listGeneration) return;
       setState(() {
         _items = reset
@@ -235,6 +246,18 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     if (sxid.isEmpty || _openingGuideIds.contains(sxid)) return;
     setState(() => _openingGuideIds.add(sxid));
     try {
+      InfoServiceHallDetail? nativeDetail;
+      try {
+        final gateway = await ref.read(thuKitInfoPortalProvider.future);
+        nativeDetail = await gateway.serviceHallDetail(sxid);
+      } catch (_) {
+        nativeDetail = null;
+      }
+      if (!mounted) return;
+      if (nativeDetail != null) {
+        await _showServiceDetailDialog(item, nativeDetail);
+        return;
+      }
       String? targetUrl;
       try {
         final gateway = await ref.read(thuKitInfoPortalProvider.future);
@@ -259,6 +282,265 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
         setState(() => _openingGuideIds.remove(sxid));
       }
     }
+  }
+
+  Future<void> _showServiceDetailDialog(
+    InfoServiceHallItem item,
+    InfoServiceHallDetail detail,
+  ) async {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogMaxWidth = (screenSize.width - 32).clamp(300.0, 620.0);
+    final dialogMinWidth = (screenSize.width - 32).clamp(280.0, 340.0);
+    final bodyMaxHeight = (screenSize.height * 0.65).clamp(240.0, 540.0);
+    var isFavorited = detail.isFavorited;
+    var togglingFav = false;
+
+    await showThudoDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => ThudoDialog(
+          title: Text(detail.title.isNotEmpty ? detail.title : item.name),
+          subtitle: detail.departmentName != null &&
+                  detail.departmentName!.trim().isNotEmpty
+              ? Text(detail.departmentName!.trim())
+              : (item.department != null && item.department!.isNotEmpty
+                    ? Text(item.department!)
+                    : null),
+          constraints: BoxConstraints(
+            minWidth: dialogMinWidth,
+            maxWidth: dialogMaxWidth,
+          ),
+          body: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: bodyMaxHeight),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (detail.handlingMode != null &&
+                            detail.handlingMode!.trim().isNotEmpty)
+                          Text(
+                            '办理方式：${detail.handlingMode!.trim()}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        if (detail.contactLocation != null &&
+                            detail.contactLocation!.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '办理地点：${detail.contactLocation!.trim()}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        if (detail.workingHours != null &&
+                            detail.workingHours!.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '办公时间：${detail.workingHours!.trim()}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        if (detail.contactPhone != null &&
+                            detail.contactPhone!.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '联系电话：${detail.contactPhone!.trim()}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (detail.description != null &&
+                      detail.description!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '服务简介',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      detail.description!.trim(),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.ink,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                  if (detail.materials != null &&
+                      detail.materials!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '申请材料',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      detail.materials!.trim(),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.ink,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                  if (detail.steps.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '办理流程',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final step in detail.steps)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ThudoStatusPill(
+                              label: '${step.stepOrder}',
+                              tone: ThudoStatusTone.info,
+                              compact: true,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    step.title,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.ink,
+                                    ),
+                                  ),
+                                  if (step.description != null &&
+                                      step.description!.trim().isNotEmpty)
+                                    Text(
+                                      step.description!.trim(),
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: colors.muted,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            ThudoButton(
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: togglingFav
+                  ? null
+                  : () async {
+                      final next = !isFavorited;
+                      setDialogState(() {
+                        togglingFav = true;
+                        isFavorited = next;
+                      });
+                      try {
+                        final gateway = await ref.read(
+                          thuKitInfoPortalProvider.future,
+                        );
+                        await gateway.setServiceHallFavorite(
+                          item.sxid,
+                          favorite: next,
+                        );
+                        ref.invalidate(infoServiceHallFavoritesListProvider);
+                        if (dialogContext.mounted) {
+                          showThudoToast(
+                            dialogContext,
+                            next ? '已收藏该服务事项' : '已取消收藏',
+                          );
+                        }
+                      } catch (error) {
+                        setDialogState(() => isFavorited = !next);
+                        if (dialogContext.mounted) {
+                          showThudoToast(
+                            dialogContext,
+                            infoPortalFailureMessage(error),
+                            isError: true,
+                          );
+                        }
+                      } finally {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => togglingFav = false);
+                        }
+                      }
+                    },
+              prefix: Icon(
+                isFavorited ? Icons.star_rounded : Icons.star_border_rounded,
+                size: 16,
+              ),
+              child: Text(isFavorited ? '已收藏' : '收藏'),
+            ),
+            if (_normalizePortalUrl(detail.onlineUrl ?? item.detailUrl) != null)
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () {
+                  final url = _normalizePortalUrl(
+                    detail.onlineUrl ?? item.detailUrl,
+                  )!;
+                  Navigator.of(dialogContext).pop();
+                  unawaited(
+                    _openWebView(
+                      title: item.name.isNotEmpty
+                          ? '${item.name} · 办事指南'
+                          : '办事指南',
+                      url: url,
+                      subtitle: item.department,
+                    ),
+                  );
+                },
+                child: const Text('网页打开'),
+              ),
+            ThudoButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () => Navigator.of(dialogContext).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _openApply(InfoServiceHallItem item) async {

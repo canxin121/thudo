@@ -4437,6 +4437,12 @@ final zhjwGraduationClearanceStatusProvider =
       return client.infoPortal.graduationClearanceStatus();
     });
 
+final zhjwDegreeApplicationChecklistProvider =
+    FutureProvider.autoDispose<DegreeApplicationChecklist>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.degreeApplicationChecklist();
+    });
+
 class _ZhjwAcademicServicesTab extends StatelessWidget {
   const _ZhjwAcademicServicesTab();
 
@@ -4553,7 +4559,120 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
               ref.invalidate(zhjwGraduationClearanceStatusProvider),
           bodyBuilder: (_) => const _ZhjwGraduationClearanceBody(),
         ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-degree-application-checklist'),
+          icon: Icons.school_outlined,
+          title: '学位申报检查单（只读）',
+          subtitle: '查看学位申报资格核验与各项材料完成状态',
+          onRefresh: (ref) =>
+              ref.invalidate(zhjwDegreeApplicationChecklistProvider),
+          bodyBuilder: (_) => const _ZhjwDegreeChecklistBody(),
+        ),
       ],
+    );
+  }
+}
+
+class _ZhjwDegreeChecklistBody extends ConsumerWidget {
+  const _ZhjwDegreeChecklistBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    final async = ref.watch(zhjwDegreeApplicationChecklistProvider);
+    return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: ThudoFixedProgressSlot(active: true),
+      ),
+      error: (error, _) => ThudoErrorStateCard(
+        title: '学位申报检查单读取失败',
+        subtitle: error.toString(),
+        actionLabel: '重试',
+        onAction: () => ref.invalidate(zhjwDegreeApplicationChecklistProvider),
+      ),
+      data: (checklist) {
+        if (checklist.items.isEmpty) {
+          return const ThudoEmptyStateCard(
+            icon: Icons.school_outlined,
+            title: '暂无学位申报检查项',
+            subtitle: '当前账号未处于学位申报阶段或教务系统暂无检查单数据。',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                ThudoStatusPill(
+                  label:
+                      '已完成 ${checklist.completedCount} / ${checklist.totalCount}',
+                  tone: checklist.completedCount == checklist.totalCount
+                      ? ThudoStatusTone.success
+                      : ThudoStatusTone.info,
+                  compact: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (final item in checklist.items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.itemName,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colors.ink,
+                              ),
+                            ),
+                            if (item.detail != null &&
+                                item.detail!.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  item.detail!.trim(),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ThudoStatusPill(
+                        label: item.status.isNotEmpty
+                            ? item.status
+                            : (item.completed ? '已完成' : '待处理'),
+                        tone: item.completed
+                            ? ThudoStatusTone.success
+                            : ThudoStatusTone.warning,
+                        compact: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

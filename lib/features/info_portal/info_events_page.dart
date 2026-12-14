@@ -1356,6 +1356,9 @@ class _EventDetailDialogBodyState
   bool _exportingIcs = false;
   bool _togglingFavorite = false;
   bool _togglingLike = false;
+  bool _translating = false;
+  String? _translatedText;
+  String? _translateError;
   late bool _favorited;
   late bool _liked;
 
@@ -1375,9 +1378,18 @@ class _EventDetailDialogBodyState
     try {
       final client = await ref.read(thuKitInfoPortalProvider.future);
       final detail = await client.eventDetail(widget.event.id);
+      bool? liveLiked;
+      try {
+        liveLiked = await client.eventIsLike(widget.event.id);
+      } catch (_) {
+        liveLiked = null;
+      }
       if (!mounted) return;
       setState(() {
         _detail = detail;
+        if (liveLiked != null) {
+          _liked = liveLiked;
+        }
         _loading = false;
       });
     } catch (error) {
@@ -1385,6 +1397,29 @@ class _EventDetailDialogBodyState
       setState(() {
         _loading = false;
         _errorMessage = infoPortalFailureMessage(error);
+      });
+    }
+  }
+
+  Future<void> _translateEvent() async {
+    if (_translating) return;
+    setState(() {
+      _translating = true;
+      _translateError = null;
+    });
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      final text = await client.eventAiTranslate(widget.event.id);
+      if (!mounted) return;
+      setState(() {
+        _translatedText = text;
+        _translating = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _translating = false;
+        _translateError = infoPortalFailureMessage(error);
       });
     }
   }
@@ -1613,6 +1648,58 @@ class _EventDetailDialogBodyState
                   ),
                 ),
                 const SizedBox(height: 14),
+                Row(
+                  children: [
+                    ThudoButton(
+                      key: const Key('info_event_ai_translate_button'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _translating ? null : _translateEvent,
+                      prefix: const Icon(Icons.translate_rounded, size: 15),
+                      child: Text(
+                        _translating
+                            ? 'AI 翻译中…'
+                            : (_translatedText == null ? 'AI 英文翻译' : '重新翻译'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_translateError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _translateError!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.danger,
+                    ),
+                  ),
+                ],
+                if (_translatedText != null &&
+                    _translatedText!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ThudoStatusPill(
+                          label: 'AI Translation',
+                          tone: ThudoStatusTone.info,
+                          compact: true,
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          _translatedText!.trim(),
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colors.ink,
+                            height: 1.55,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
                 if (_loading)
                   const ThudoDetailDialogSkeleton(minHeight: 180)
                 else if (_errorMessage != null)

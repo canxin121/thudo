@@ -81,8 +81,30 @@ abstract final class CampusWebViewRegistry {
   static const String flowArchiveDestinationQuery = 'archive_destination_query';
   static const String flowCareerProcedures = 'career_procedures';
   static const String flowDegreeApplication = 'degree_application';
+  static const String flowInfoAiAssistant = 'info_ai_assistant';
+  static const String flowServiceHallOfflineMap = 'service_hall_offline_map';
+  static const String flowGraduateCourseSelection = 'graduate_course_selection';
+  static const String flowGraduateStatusChange = 'graduate_status_change';
+  static const String flowScholarshipAidApply = 'scholarship_aid_apply';
+  static const String flowFinanceReimbursement = 'finance_reimbursement';
+  static const String flowFinanceTravelPlatform = 'finance_travel_platform';
+  static const String flowFinanceApprovalSystem = 'finance_approval_system';
+  static const String flowProcurementPlatform = 'procurement_platform';
+  static const String flowResearchManagementSystem =
+      'research_management_system';
+  static const String flowTechTransferSystem = 'tech_transfer_system';
+  static const String flowLabSafetySystem = 'lab_safety_system';
+  static const String flowEquipmentSharingPlatform =
+      'equipment_sharing_platform';
+  static const String flowCampusFacilityBooking = 'campus_facility_booking';
+  static const String flowForeignAffairsSystem = 'foreign_affairs_system';
+  static const String flowDeepSeekCampusService = 'deepseek_campus_service';
+  static const String flowCampusComputePlatform = 'campus_compute_platform';
+  static const String flowStudentActivityApply = 'student_activity_apply';
+  static const String flowSecondTranscriptPortal = 'second_transcript_portal';
+  static const String flowElectronicBillDownload = 'electronic_bill_download';
 
-  /// All 26 canonical high-risk/approval flow keys backed by
+  /// All 46 canonical high-risk/approval flow keys backed by
   /// [CampusWebViewCatalog].
   static const List<String> allCanonicalFlowKeys = <String>[
     flowElectricityRecharge,
@@ -111,6 +133,26 @@ abstract final class CampusWebViewRegistry {
     flowArchiveDestinationQuery,
     flowCareerProcedures,
     flowDegreeApplication,
+    flowInfoAiAssistant,
+    flowServiceHallOfflineMap,
+    flowGraduateCourseSelection,
+    flowGraduateStatusChange,
+    flowScholarshipAidApply,
+    flowFinanceReimbursement,
+    flowFinanceTravelPlatform,
+    flowFinanceApprovalSystem,
+    flowProcurementPlatform,
+    flowResearchManagementSystem,
+    flowTechTransferSystem,
+    flowLabSafetySystem,
+    flowEquipmentSharingPlatform,
+    flowCampusFacilityBooking,
+    flowForeignAffairsSystem,
+    flowDeepSeekCampusService,
+    flowCampusComputePlatform,
+    flowStudentActivityApply,
+    flowSecondTranscriptPortal,
+    flowElectronicBillDownload,
   ];
 
   /// Direct fallback URLs for canonical finance WebView portals.

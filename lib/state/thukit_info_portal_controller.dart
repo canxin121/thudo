@@ -1086,7 +1086,8 @@ final class ClientInfoPortalGateway
     implements
         ThuKitInfoPortalServiceHallGateway,
         ThuKitInfoPortalEventFiltersGateway,
-        ThuKitInfoPortalRichGateway {
+        ThuKitInfoPortalRichGateway,
+        ThuKitInfoPortalWave2Gateway {
   const ClientInfoPortalGateway(this._client);
 
   final ThuKitClient _client;
@@ -1561,6 +1562,180 @@ final class ClientInfoPortalGateway
       ThuKitFailure.guard(
         () => _client.infoPortal.removeDepartmentFavorite(code),
       );
+
+  // Wave 2 INFO Portal P1 endpoints
+
+  @override
+  Future<InfoServiceHallDetail> serviceHallDetail(String sxid) =>
+      ThuKitFailure.guard(() => _client.infoPortal.serviceHallDetail(sxid));
+
+  @override
+  Future<InfoServiceHallPage> searchServiceHall(
+    String keyword, {
+    int page = 1,
+    int rows = 20,
+  }) => ThuKitFailure.guard(
+    () => _client.infoPortal.searchServiceHall(keyword, page: page, rows: rows),
+  );
+
+  @override
+  Future<void> setServiceHallFavorite(String sxid, {required bool favorite}) =>
+      ThuKitFailure.guard(
+        () => _client.infoPortal.setServiceHallFavorite(
+          sxid,
+          favorite: favorite,
+        ),
+      );
+
+  @override
+  Future<InfoDownloadedFile> downloadServiceHallFile(String wjid) =>
+      ThuKitFailure.guard(
+        () => _client.infoPortal.downloadServiceHallFile(wjid),
+      );
+
+  @override
+  Future<InfoDownloadedFile> icCardPictureBytes() =>
+      ThuKitFailure.guard(() => _client.infoPortal.icCardPictureBytes());
+
+  @override
+  Future<bool> eventIsLike(String eventId) =>
+      ThuKitFailure.guard(() => _client.infoPortal.eventIsLike(eventId));
+
+  @override
+  Future<String> eventAiTranslate(String eventId) =>
+      ThuKitFailure.guard(() => _client.infoPortal.eventAiTranslate(eventId));
+
+  @override
+  Future<List<Map<String, dynamic>>> newsSubcategoryChildren(
+    String parentId,
+  ) => ThuKitFailure.guard(
+    () => _client.infoPortal.newsSubcategoryChildren(parentId),
+  );
+
+  @override
+  Future<List<DepartmentDirectoryEntry>> departmentDirectory() =>
+      ThuKitFailure.guard(() => _client.infoPortal.departmentDirectory());
+}
+
+/// Optional Wave 2 INFO portal gateway exposing structured service hall detail,
+/// keyword search, favorites, event AI translation/like check, IC card photo,
+/// news subcategory children, and the 72-unit Tsinghua department directory.
+abstract class ThuKitInfoPortalWave2Gateway implements ThuKitInfoPortalGateway {
+  Future<InfoServiceHallDetail> serviceHallDetail(String sxid);
+
+  Future<InfoServiceHallPage> searchServiceHall(
+    String keyword, {
+    int page = 1,
+    int rows = 20,
+  });
+
+  Future<void> setServiceHallFavorite(String sxid, {required bool favorite});
+
+  Future<InfoDownloadedFile> downloadServiceHallFile(String wjid);
+
+  Future<InfoDownloadedFile> icCardPictureBytes();
+
+  Future<bool> eventIsLike(String eventId);
+
+  Future<String> eventAiTranslate(String eventId);
+
+  Future<List<Map<String, dynamic>>> newsSubcategoryChildren(String parentId);
+
+  Future<List<DepartmentDirectoryEntry>> departmentDirectory();
+}
+
+extension ThuKitInfoPortalWave2Extension on ThuKitInfoPortalGateway {
+  Future<InfoServiceHallDetail> serviceHallDetail(String sxid) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.serviceHallDetail(sxid);
+    }
+    return Future<InfoServiceHallDetail>.error(
+      UnsupportedError('serviceHallDetail is not supported by this gateway'),
+    );
+  }
+
+  Future<InfoServiceHallPage> searchServiceHall(
+    String keyword, {
+    int page = 1,
+    int rows = 20,
+  }) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.searchServiceHall(keyword, page: page, rows: rows);
+    }
+    return serviceHallList(
+      currentPage: page,
+      perPageNum: rows,
+      keyword: keyword,
+    );
+  }
+
+  Future<void> setServiceHallFavorite(String sxid, {required bool favorite}) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.setServiceHallFavorite(sxid, favorite: favorite);
+    }
+    return Future<void>.value();
+  }
+
+  Future<InfoDownloadedFile> downloadServiceHallFile(String wjid) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.downloadServiceHallFile(wjid);
+    }
+    return Future<InfoDownloadedFile>.error(
+      UnsupportedError('downloadServiceHallFile is not supported'),
+    );
+  }
+
+  Future<InfoDownloadedFile> icCardPictureBytes() {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.icCardPictureBytes();
+    }
+    return Future<InfoDownloadedFile>.error(
+      UnsupportedError('icCardPictureBytes is not supported'),
+    );
+  }
+
+  Future<bool> eventIsLike(String eventId) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.eventIsLike(eventId);
+    }
+    return Future<bool>.value(false);
+  }
+
+  Future<String> eventAiTranslate(String eventId) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.eventAiTranslate(eventId);
+    }
+    return Future<String>.error(
+      UnsupportedError('eventAiTranslate is not supported'),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> newsSubcategoryChildren(String parentId) {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.newsSubcategoryChildren(parentId);
+    }
+    return Future<List<Map<String, dynamic>>>.value(
+      const <Map<String, dynamic>>[],
+    );
+  }
+
+  Future<List<DepartmentDirectoryEntry>> departmentDirectory() {
+    final self = this;
+    if (self is ThuKitInfoPortalWave2Gateway) {
+      return self.departmentDirectory();
+    }
+    return Future<List<DepartmentDirectoryEntry>>.value(
+      const <DepartmentDirectoryEntry>[],
+    );
+  }
 }
 
 /// App-scope INFO portal gateway resolved from [thuKitClientProvider].
@@ -1915,6 +2090,30 @@ final infoIsDepartmentFavoriteProvider =
     FutureProvider.autoDispose.family<bool, String>((ref, code) async {
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.isDepartmentFavorite(code);
+    }, retry: (_, _) => null);
+
+/// Structured 师生综合服务大厅 guide detail keyed by `sxid`.
+final infoServiceHallDetailProvider =
+    FutureProvider.autoDispose.family<InfoServiceHallDetail, String>((
+      ref,
+      sxid,
+    ) async {
+      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+      return gateway.serviceHallDetail(sxid);
+    }, retry: (_, _) => null);
+
+/// Canonical 72-unit Tsinghua department directory from INFO.
+final infoDepartmentDirectoryProvider =
+    FutureProvider.autoDispose<List<DepartmentDirectoryEntry>>((ref) async {
+      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+      return gateway.departmentDirectory();
+    }, retry: (_, _) => null);
+
+/// Authenticated user's IC card photo bytes from INFO workbench.
+final infoIcCardPictureProvider =
+    FutureProvider.autoDispose<InfoDownloadedFile>((ref) async {
+      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+      return gateway.icCardPictureBytes();
     }, retry: (_, _) => null);
 
 /// Message mapping for INFO portal failures shown to the user. Only the SDK's

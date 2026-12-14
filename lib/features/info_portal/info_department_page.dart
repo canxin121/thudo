@@ -58,6 +58,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
 
   Future<void> _refreshCurrent() async {
     ref.invalidate(infoDepartmentGuideUnitsProvider);
+    ref.invalidate(infoDepartmentDirectoryProvider);
     if (_activeCode.isEmpty) return;
     setState(() => _favoriteOverride = null);
     ref.invalidate(infoDepartmentInfoProvider(_activeCode));
@@ -103,7 +104,16 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final unitsAsync = ref.watch(infoDepartmentGuideUnitsProvider);
+    final directoryAsync = ref.watch(infoDepartmentDirectoryProvider);
     final units = unitsAsync.value ?? const <DepartmentGuideUnit>[];
+    final directory =
+        directoryAsync.value ?? const <DepartmentDirectoryEntry>[];
+    final mergedUnits = <({String code, String name})>[
+      for (final unit in units) (code: unit.code, name: unit.name),
+      for (final entry in directory)
+        if (!units.any((u) => u.code == entry.code))
+          (code: entry.code, name: entry.name),
+    ];
 
     return ThudoPageScaffold(
       title: const Text('部门子站'),
@@ -153,7 +163,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                         ),
                       ],
                     ),
-                    if (units.isNotEmpty) ...[
+                    if (mergedUnits.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       ThudoEqualRow(
                         key: const Key('info_department_unit_chips'),
@@ -162,7 +172,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                         minItemWidth: 120,
                         maxColumns: 6,
                         children: [
-                          for (final unit in units.take(24))
+                          for (final unit in mergedUnits.take(36))
                             ThudoFilterPill(
                               key: Key('info_department_unit_${unit.code}'),
                               label: unit.name.isNotEmpty

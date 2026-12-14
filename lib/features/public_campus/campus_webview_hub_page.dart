@@ -31,7 +31,7 @@ class CampusWebViewHubPage extends ConsumerStatefulWidget {
     this.onOpenUrl,
   });
 
-  /// Loads all 26 canonical high-risk & approval WebView-only campus entries.
+  /// Loads all 46 canonical high-risk & approval WebView-only campus entries.
   /// Defaults to [CampusWebViewCatalog.entries].
   final Future<List<CampusWebViewEntry>> Function()? webviewEntriesLoader;
 
@@ -895,8 +895,26 @@ String _categoryLabelForEntry(CampusWebViewEntry entry) {
       key.contains('tuition') ||
       key.contains('payment') ||
       key.contains('electronic_fee') ||
-      key.contains('invoice')) {
+      key.contains('electronic_bill') ||
+      key.contains('finance_') ||
+      key.contains('procurement') ||
+      key.contains('scholarship') ||
+      key.contains('invoice') ||
+      category.contains('finance')) {
     return '缴费与财务';
+  }
+  if (key.contains('research') ||
+      key.contains('tech_transfer') ||
+      key.contains('lab_safety') ||
+      key.contains('equipment_sharing') ||
+      category.contains('research')) {
+    return '科研与实验';
+  }
+  if (key.contains('deepseek') ||
+      key.contains('compute') ||
+      key.contains('ai_assistant') ||
+      category.contains('ai')) {
+    return 'AI 与算力服务';
   }
   if (key.contains('hospital') || key.contains('health_checkup')) {
     return '校医院与健康';
@@ -904,18 +922,24 @@ String _categoryLabelForEntry(CampusWebViewEntry entry) {
   if (key.contains('logistics') ||
       key.contains('repair') ||
       key.contains('dining') ||
-      key.contains('hotel')) {
-    return '93001 后勤服务';
+      key.contains('hotel') ||
+      key.contains('facility_booking')) {
+    return '93001 后勤与场馆';
   }
   if (key.contains('visitor') ||
       key.contains('hukou') ||
       key.contains('complaint') ||
+      key.contains('foreign_affairs') ||
+      key.contains('student_activity') ||
+      key.contains('service_hall_offline') ||
       key.contains('archive_destination')) {
     return '访客与校园事务';
   }
   if (key.contains('learning') ||
       key.contains('teaching_building') ||
       key.contains('degree_application') ||
+      key.contains('graduate_') ||
+      key.contains('second_transcript') ||
       category.contains('learning') ||
       category.contains('academic')) {
     return '学习与教务';
