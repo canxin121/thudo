@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart' show ThudoActivityIndicator, ThudoDialog, ThudoIconButton, ThudoMenuItem, ThudoPopoverMenu, showThudoDialog, thudoEnsureForuiTheme;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+import 'package:intl/intl.dart';
+import 'package:thukit/thukit.dart' as sdk;
+import '../../core/course_color.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_catalog_page.dart';
@@ -25,7 +28,6 @@ import 'overview_data.dart';
 import 'overview_theme.dart';
 import 'pages/overview_destination_pages.dart';
 import 'widgets/overview_cards.dart';
-import 'widgets/overview_hero_card.dart';
 import 'widgets/overview_components.dart';
 import 'widgets/overview_freshness.dart';
 import 'widgets/overview_navigation.dart';
@@ -957,9 +959,13 @@ class _OverviewContent extends StatelessWidget {
     final dayCourses = recordDate == null
         ? upcomingCourses(data.courses)
         : data.courses;
-    final schedule = TodayCoursesCard(
+    Widget buildScheduleCard(List<Course> tomorrowCourses) => TodayCoursesCard(
       recordDate: recordDate,
-      courses: preferences.compact ? dayCourses.take(3).toList() : dayCourses,
+      courses: dayCourses,
+      tomorrowCourses: tomorrowCourses,
+      maxVisibleItems: recordDate == null
+          ? TodayCoursesCard.defaultPreviewLimit
+          : null,
       totalCount: recordDate == null ? data.courses.length : null,
       completedCount: recordDate == null
           ? (data.courses.length - dayCourses.length).clamp(
@@ -980,13 +986,29 @@ class _OverviewContent extends StatelessWidget {
       onViewAll: onSchedule,
       onCourseTap: onCourseTap,
     );
+    final hasProviderScope =
+        context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+        null;
+    final Widget schedule = recordDate != null
+        ? buildScheduleCard(const <Course>[])
+        : data.tomorrowCourses.isNotEmpty || !hasProviderScope
+        ? buildScheduleCard(data.tomorrowCourses)
+        : Consumer(
+            builder: (context, ref, _) {
+              final scheduleAsync = ref.watch(thuKitSemesterScheduleProvider);
+              final semesterSchedule = scheduleAsync.asData?.value.data;
+              final tomorrow = semesterSchedule == null
+                  ? const <Course>[]
+                  : tomorrowCoursesFromSemesterSchedule(semesterSchedule);
+              return buildScheduleCard(tomorrow);
+            },
+          );
     final todos =
         todosSection ??
         TodoCard(
-          items: preferences.compact ? data.todos.take(4).toList() : data.todos,
-          completed: preferences.compact
-              ? todoCompletion.take(4).toList()
-              : todoCompletion,
+          items: data.todos,
+          completed: todoCompletion,
+          maxVisibleItems: TodoCard.defaultPreviewLimit,
           source: data.source,
           freshness: data.freshness,
           generatedAt: data.generatedAt,
@@ -1119,13 +1141,6 @@ class _OverviewContent extends StatelessWidget {
                           ),
                         ),
                       ),
-                    SizedBox(height: spacing),
-                    OverviewHeroCard(
-                      data: data,
-                      todoCompletion: todoCompletion,
-                      onOpenSchedule: onSchedule,
-                      onOpenTodos: onTodos,
-                    ),
                     SizedBox(height: spacing),
                     for (var index = 0; index < sections.length; index++) ...[
                       if (index > 0) SizedBox(height: spacing),
@@ -1482,4 +1497,48 @@ class _WeekChip extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Extracts tomorrow's courses/exams from [schedule] in campus wall-clock order.
+List<Course> tomorrowCoursesFromSemesterSchedule(
+  sdk.SemesterSchedule schedule, {
+  DateTime? now,
+}) {
+  final reference = now ?? DateTime.now();
+  final tomorrowDate = campusDate(reference.add(const Duration(days: 1)));
+  final matching = schedule.events
+      .where(
+        (event) =>
+            (event.kind == sdk.ScheduleEventKind.course ||
+                event.kind == sdk.ScheduleEventKind.exam) &&
+            campusDate(event.startsAtUtc) == tomorrowDate,
+      )
+      .toList(growable: false)
+    ..sort((a, b) => a.startsAtUtc.compareTo(b.startsAtUtc));
+  return matching
+      .map((event) {
+        final start = campusWallTime(event.startsAtUtc);
+        final end = event.endsAtUtc == null
+            ? null
+            : campusWallTime(event.endsAtUtc!);
+        final isExam =
+            event.kind == sdk.ScheduleEventKind.exam ||
+            isExamScheduleEvent(kind: event.kind.name, title: event.title);
+        return Course(
+          startTime: DateFormat('HH:mm').format(start),
+          endTime: end == null
+              ? '待确认'
+              : '${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${DateFormat('HH:mm').format(end)}',
+          title: event.title,
+          location: event.location ?? '待确认地点',
+          accent: isExam
+              ? const Color(0xFFC62828)
+              : courseAccentColor(title: event.title),
+          isCurrent: false,
+          isExam: isExam,
+          description: event.description,
+          endsAt: end,
+        );
+      })
+      .toList(growable: false);
 }

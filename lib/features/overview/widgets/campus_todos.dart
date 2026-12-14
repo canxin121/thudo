@@ -736,9 +736,7 @@ class CampusTodoCard extends ConsumerStatefulWidget {
     this.now,
   });
 
-  static const _homeworkPreviewLimit = 5;
-  static const _hallPreviewLimit = 5;
-  static const _customPreviewLimit = 5;
+  static const previewTotalLimit = 3;
 
   static const Key overdueCountBadgeKey = Key('campus_todos_overdue_badge');
   static const Key overdueSectionToggleKey = Key('campus_todos_overdue_toggle');
@@ -859,28 +857,31 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       CampusTodoSourceFilter.custom => customTodos.isEmpty,
     };
 
-    final homeworkRows = showHomework && homeworkError == null
-        ? (widget.preview
-              ? upcomingHomework
-                    .take(CampusTodoCard._homeworkPreviewLimit)
-                    .toList(growable: false)
-              : upcomingHomework)
+    final eligibleCustom = showCustom ? customTodos : const <CustomTodoItem>[];
+    final eligibleHomework = showHomework && homeworkError == null
+        ? upcomingHomework
         : const <TodoItem>[];
+    final eligibleHall = showHall && hallError == null
+        ? hall
+        : const <ThosTask>[];
+    var remainingPreviewSlots = widget.preview
+        ? CampusTodoCard.previewTotalLimit
+        : null;
+    List<T> slicePreview<T>(List<T> items) {
+      final limit = remainingPreviewSlots;
+      if (limit == null) return items;
+      if (limit <= 0) return const [];
+      final taken = items.take(limit).toList(growable: false);
+      remainingPreviewSlots = limit - taken.length;
+      return taken;
+    }
+
+    final customRows = slicePreview(eligibleCustom);
+    final homeworkRows = slicePreview(eligibleHomework);
+    final hallRows = slicePreview(eligibleHall);
     final visibleOverdueHomework = showHomework && homeworkError == null
         ? overdueHomework
         : const <TodoItem>[];
-    final hallRows = showHall && hallError == null
-        ? (widget.preview
-              ? hall.take(CampusTodoCard._hallPreviewLimit).toList(growable: false)
-              : hall)
-        : const <ThosTask>[];
-    final customRows = showCustom
-        ? (widget.preview
-              ? customTodos
-                    .take(CampusTodoCard._customPreviewLimit)
-                    .toList(growable: false)
-              : customTodos)
-        : const <CustomTodoItem>[];
 
     final hallTap = widget.onHallTap ?? widget.onViewAll;
     final refreshing = (data?.isRefreshing ?? false) || thos.isLoading;
@@ -1163,27 +1164,15 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                 onHomeworkTap: widget.onHomeworkTap,
               ),
             ...() {
-              final hiddenCount =
-                  (widget.preview &&
-                          showHomework &&
-                          homeworkError == null &&
-                          upcomingHomework.length >
-                              CampusTodoCard._homeworkPreviewLimit
-                      ? upcomingHomework.length -
-                            CampusTodoCard._homeworkPreviewLimit
-                      : 0) +
-                  (widget.preview &&
-                          showHall &&
-                          hallError == null &&
-                          hall.length > CampusTodoCard._hallPreviewLimit
-                      ? hall.length - CampusTodoCard._hallPreviewLimit
-                      : 0) +
-                  (widget.preview &&
-                          showCustom &&
-                          customTodos.length >
-                              CampusTodoCard._customPreviewLimit
-                      ? customTodos.length - CampusTodoCard._customPreviewLimit
-                      : 0);
+              final totalEligible =
+                  eligibleCustom.length +
+                  eligibleHomework.length +
+                  eligibleHall.length;
+              final shownCount =
+                  customRows.length + homeworkRows.length + hallRows.length;
+              final hiddenCount = widget.preview
+                  ? (totalEligible - shownCount).clamp(0, totalEligible)
+                  : 0;
               final statusParts = <String>[
                 if (showHomework && data?.isRefreshing == true) '正在同步…',
                 if (showHomework && data?.refreshError != null)

@@ -35,6 +35,8 @@ class TodayCoursesCard extends StatelessWidget {
   const TodayCoursesCard({
     super.key,
     required this.courses,
+    this.tomorrowCourses = const <Course>[],
+    this.maxVisibleItems,
     this.recordDate,
     this.totalCount,
     this.completedCount,
@@ -51,7 +53,11 @@ class TodayCoursesCard extends StatelessWidget {
     this.onCourseTap,
   });
 
+  static const defaultPreviewLimit = 3;
+
   final List<Course> courses;
+  final List<Course> tomorrowCourses;
+  final int? maxVisibleItems;
   final String? recordDate;
   final int? totalCount;
   final int? completedCount;
@@ -75,12 +81,15 @@ class TodayCoursesCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
+    final effectiveTomorrow = recordDate == null
+        ? tomorrowCourses
+        : const <Course>[];
     final effectiveError =
         errorMessage ??
         (!isLoading && source == OverviewSource.unknown ? '概览数据未确认' : null);
     final status = resolveOverviewSectionStatus(
       isLoading: isLoading,
-      isEmpty: courses.isEmpty,
+      isEmpty: courses.isEmpty && effectiveTomorrow.isEmpty,
       errorMessage: effectiveError,
     );
     final emptyState = recordDate != null
@@ -113,13 +122,49 @@ class TodayCoursesCard extends StatelessWidget {
                   : (totalCount! - courses.length).clamp(0, totalCount!)))
         : 0;
 
+    final limit = maxVisibleItems;
+    final List<Course> visibleToday;
+    final List<Course> visibleTomorrow;
+    if (limit != null && limit > 0) {
+      visibleToday = courses.take(limit).toList(growable: false);
+      final remaining = limit - visibleToday.length;
+      visibleTomorrow = remaining > 0
+          ? effectiveTomorrow.take(remaining).toList(growable: false)
+          : const <Course>[];
+    } else {
+      visibleToday = courses;
+      visibleTomorrow = effectiveTomorrow;
+    }
+    final totalAvailable = courses.length + effectiveTomorrow.length;
+    final visibleTotal = visibleToday.length + visibleTomorrow.length;
+    final hiddenCount = (totalAvailable - visibleTotal).clamp(
+      0,
+      totalAvailable,
+    );
+    final hiddenTomorrowCount =
+        (effectiveTomorrow.length - visibleTomorrow.length).clamp(
+          0,
+          effectiveTomorrow.length,
+        );
+    final showTodayHeader =
+        recordDate == null &&
+        visibleToday.isNotEmpty &&
+        effectiveTomorrow.isNotEmpty;
+    final showTomorrowHeader =
+        recordDate == null && visibleTomorrow.isNotEmpty;
+    final headerTitle = recordDate != null
+        ? '$recordDate 课程记录'
+        : effectiveTomorrow.isNotEmpty
+        ? '今明课程'
+        : '今日课程';
+
     return ThudoSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ThudoSectionHeader(
-            title: recordDate == null ? '今日课程' : '$recordDate 课程记录',
+            title: headerTitle,
             actionLabel: '查看课表',
             onAction: onViewAll,
             statusBuilder: (compact) => OverviewFreshnessBadge(
@@ -155,18 +200,168 @@ class TodayCoursesCard extends StatelessWidget {
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
             )
-          else
+          else ...[
+            if (showTodayHeader)
+              const _CourseDayDivider(
+                key: Key('overview_courses_day_today'),
+                label: '今天',
+                isTomorrow: false,
+              ),
             ...List.generate(
-              courses.length,
+              visibleToday.length,
               (index) => _CourseTile(
-                course: courses[index],
-                isLast: index == courses.length - 1,
+                course: visibleToday[index],
+                isLast:
+                    index == visibleToday.length - 1 &&
+                    visibleTomorrow.isEmpty,
                 onTap: onCourseTap == null
                     ? null
-                    : () => onCourseTap!(courses[index]),
+                    : () => onCourseTap!(visibleToday[index]),
               ),
             ),
+            if (showTomorrowHeader)
+              _CourseDayDivider(
+                key: const Key('overview_courses_day_tomorrow'),
+                label: '明天',
+                isTomorrow: true,
+                topPadding: visibleToday.isEmpty ? 8 : 10,
+              ),
+            ...List.generate(
+              visibleTomorrow.length,
+              (index) => _CourseTile(
+                course: visibleTomorrow[index],
+                isTomorrow: true,
+                isLast: index == visibleTomorrow.length - 1,
+                onTap: onCourseTap == null
+                    ? null
+                    : () => onCourseTap!(visibleTomorrow[index]),
+              ),
+            ),
+            if (hiddenCount > 0) ...[
+              const SizedBox(height: 8),
+              _OverviewMoreFooter(
+                label: hiddenTomorrowCount > 0 && visibleTomorrow.isEmpty
+                    ? '另有 $hiddenCount 节课程未展开（含明日 $hiddenTomorrowCount 节）'
+                    : '另有 $hiddenCount 节课程未展开',
+                onTap: onViewAll,
+              ),
+            ],
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _CourseDayDivider extends StatelessWidget {
+  const _CourseDayDivider({
+    super.key,
+    required this.label,
+    required this.isTomorrow,
+    this.topPadding = 8,
+  });
+
+  final String label;
+  final bool isTomorrow;
+  final double topPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = isTomorrow ? tokens.info : scheme.primary;
+    return Padding(
+      padding: EdgeInsets.only(top: topPadding),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: accent.withValues(alpha: isDark ? 0.34 : 0.22),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 5.5,
+                  height: 5.5,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              height: 1,
+              color: accent.withValues(alpha: isDark ? 0.20 : 0.14),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OverviewMoreFooter extends StatelessWidget {
+  const _OverviewMoreFooter({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: ThudoTappable(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 15,
+                  color: scheme.primary,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -226,11 +421,13 @@ class _CourseTile extends StatelessWidget {
   const _CourseTile({
     required this.course,
     required this.isLast,
+    this.isTomorrow = false,
     this.onTap,
   });
 
   final Course course;
   final bool isLast;
+  final bool isTomorrow;
   final VoidCallback? onTap;
 
   static int? _parseMinutesOfDay(String raw) {
@@ -351,6 +548,26 @@ class _CourseTile extends StatelessWidget {
                   label: '考试',
                   tone: ThudoStatusTone.danger,
                   compact: true,
+                ),
+              ] else if (isTomorrow) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.info.withValues(alpha: isDark ? 0.18 : 0.10),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '明天',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: tokens.info,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10,
+                    ),
+                  ),
                 ),
               ],
               if (onTap != null)
@@ -474,7 +691,11 @@ class _CourseTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: course.isCurrent ? accent : scheme.onSurface,
+                        color: course.isCurrent
+                            ? accent
+                            : isTomorrow
+                            ? scheme.onSurfaceVariant
+                            : scheme.onSurface,
                         fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -527,6 +748,7 @@ class TodoCard extends StatelessWidget {
     super.key,
     required this.items,
     required this.completed,
+    this.maxVisibleItems,
     this.title = '待办',
     this.emptyMessage = '今天没有待办',
     this.source = OverviewSource.unknown,
@@ -541,8 +763,11 @@ class TodoCard extends StatelessWidget {
     this.onViewAll,
   });
 
+  static const defaultPreviewLimit = 3;
+
   final List<TodoItem> items;
   final List<bool> completed;
+  final int? maxVisibleItems;
   final String title;
   final String emptyMessage;
   final OverviewSource source;
@@ -601,20 +826,38 @@ class TodoCard extends StatelessWidget {
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
             )
-          else
-            ...List.generate(
+          else ...() {
+            final visibleCount =
+                maxVisibleItems != null && maxVisibleItems! > 0
+                ? items.length.clamp(0, maxVisibleItems!)
+                : items.length;
+            final hiddenCount = (items.length - visibleCount).clamp(
+              0,
               items.length,
-              (index) => _TodoTile(
-                item: items[index],
-                completed: index < completed.length
-                    ? completed[index]
-                    : items[index].isCompleted,
-                isLast: index == items.length - 1,
-                onChanged: onChanged == null
-                    ? null
-                    : (value) => onChanged!(index, value),
+            );
+            return <Widget>[
+              ...List.generate(
+                visibleCount,
+                (index) => _TodoTile(
+                  item: items[index],
+                  completed: index < completed.length
+                      ? completed[index]
+                      : items[index].isCompleted,
+                  isLast: index == visibleCount - 1,
+                  onChanged: onChanged == null
+                      ? null
+                      : (value) => onChanged!(index, value),
+                ),
               ),
-            ),
+              if (hiddenCount > 0) ...[
+                const SizedBox(height: 8),
+                _OverviewMoreFooter(
+                  label: '另有 $hiddenCount 项待办未展开',
+                  onTap: onViewAll,
+                ),
+              ],
+            ];
+          }(),
         ],
       ),
     );

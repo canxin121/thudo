@@ -160,6 +160,7 @@ class OverviewData {
     this.source = OverviewSource.unknown,
     this.freshness = OverviewFreshness.ready,
     this.courses = const [],
+    this.tomorrowCourses = const [],
     this.todos = const [],
     this.sectionErrors = const OverviewSectionErrors(),
   });
@@ -180,6 +181,7 @@ class OverviewData {
   final OverviewSource source;
   final OverviewFreshness freshness;
   final List<Course> courses;
+  final List<Course> tomorrowCourses;
   final List<TodoItem> todos;
   final OverviewSectionErrors sectionErrors;
 
@@ -196,7 +198,10 @@ class OverviewData {
         semesterLabel: semesterLabel,
         source: source,
         freshness: freshness,
+        currentWeek: currentWeek,
+        weekCount: weekCount,
         courses: courses,
+        tomorrowCourses: tomorrowCourses,
         todos: todos,
         sectionErrors: sectionErrors,
       );
