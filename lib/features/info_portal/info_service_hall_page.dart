@@ -10,9 +10,6 @@ import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
-const String _roamingAppBaseUrl =
-    'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=';
-
 const int _defaultPerPage = 10;
 
 /// Callback signature for opening a service hall guide or application URL in
@@ -265,15 +262,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     if (appId.isEmpty || _openingApplyIds.contains(item.sxid)) return;
     setState(() => _openingApplyIds.add(item.sxid));
     try {
-      String? targetUrl;
-      try {
-        final gateway = await ref.read(thuKitInfoPortalProvider.future);
-        final resolved = await gateway.resolveAppRedirectUrl(appId);
-        targetUrl = _normalizePortalUrl(resolved);
-      } catch (_) {
-        targetUrl = null;
-      }
-      targetUrl ??= '$_roamingAppBaseUrl${Uri.encodeQueryComponent(appId)}';
+      final targetUrl = CampusWebViewRegistry.infoRoamingUrl(appId);
       if (!mounted) return;
       await _openWebView(
         title: item.name.isNotEmpty ? item.name : '立即办理',

@@ -445,13 +445,50 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
 
   Uri? get _resolvedUri => Uri.tryParse(_currentUrl) ?? Uri.tryParse(widget.url);
 
-  String _formatDomainSubtitle() {
+  static bool _isIdentityTwoFactorUrl(Uri? uri) {
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    if (host != 'id.tsinghua.edu.cn') return false;
+    final path = uri.path.toLowerCase();
+    return path.contains('/doubleauth/') ||
+        path.contains('/twofactor') ||
+        path.contains('/secondauth') ||
+        path.contains('/2fa');
+  }
+
+  static bool _isCampusLoginUrl(Uri? uri) {
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+    if (host == 'id.tsinghua.edu.cn') {
+      return path.contains('/auth/') ||
+          path.contains('/login') ||
+          path.contains('/doubleauth/') ||
+          path.contains('/checksingle');
+    }
+    if (host == 'webvpn.tsinghua.edu.cn') {
+      return path == '/login' || path.startsWith('/login/');
+    }
+    return false;
+  }
+
+  String _formatDomainSubtitle({
+    required bool isOnTwoFactorPage,
+    required bool isOnLoginPage,
+    required bool isAuthenticated,
+  }) {
+    final uri = _resolvedUri;
+    final host = (uri != null && uri.host.isNotEmpty) ? uri.host : widget.url;
+    if (isOnTwoFactorPage) {
+      return '$host · 需要完成二次验证';
+    }
+    if (isOnLoginPage) {
+      return '$host · 需要页内登录';
+    }
     if (widget.subtitle != null && widget.subtitle!.trim().isNotEmpty) {
       return widget.subtitle!.trim();
     }
-    final uri = Uri.tryParse(_currentUrl) ?? Uri.tryParse(widget.url);
-    final host = (uri != null && uri.host.isNotEmpty) ? uri.host : widget.url;
-    final suffix = (_session?.authenticated ?? false) ? '免登录安全页' : '校园网页';
+    final suffix = isAuthenticated ? '免登录安全页' : '校园网页';
     return '$host · $suffix';
   }
 
@@ -469,7 +506,13 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         : scheme.onSurfaceVariant;
     final uri = _resolvedUri;
     final isHttps = (uri?.scheme.toLowerCase() ?? 'https') == 'https';
-    final isAuthenticated = _session?.authenticated ?? false;
+    final isOnTwoFactorPage = _isIdentityTwoFactorUrl(uri);
+    final isOnLoginPage = _isCampusLoginUrl(uri);
+    final isAuthenticated =
+        (_session?.authenticated ?? false) &&
+        !isOnLoginPage &&
+        !isOnTwoFactorPage;
+    final sessionNote = _session?.note?.trim();
     final showProgressBar = _isPreparingSession || _progress < 1.0;
 
     return PopScope(
@@ -522,7 +565,11 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
-                    _formatDomainSubtitle(),
+                    _formatDomainSubtitle(
+                      isOnTwoFactorPage: isOnTwoFactorPage,
+                      isOnLoginPage: isOnLoginPage,
+                      isAuthenticated: isAuthenticated,
+                    ),
                     key: const Key('webview_domain_subtitle'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -539,6 +586,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           _SessionStatusBadge(
             isPreparing: _isPreparingSession,
             authenticated: isAuthenticated,
+            requiresTwoFactor: isOnTwoFactorPage,
             brandColor: brandColor,
             successColor: successColor,
             warningColor: warningColor,
@@ -596,6 +644,51 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
                     )
             else
               const ThudoDivider(),
+            if (!_isPreparingSession &&
+                _loadError == null &&
+                sessionNote != null &&
+                sessionNote.isNotEmpty)
+              Container(
+                key: const Key('webview_session_note_banner'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: (isAuthenticated ? brandColor : warningColor)
+                      .withValues(alpha: 0.09),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: (isAuthenticated ? brandColor : warningColor)
+                          .withValues(alpha: 0.22),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isAuthenticated
+                          ? Icons.info_outline_rounded
+                          : Icons.shield_outlined,
+                      size: 15,
+                      color: isAuthenticated ? brandColor : warningColor,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        sessionNote,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: isAuthenticated ? mutedColor : warningColor,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(child: _buildBody(context, brandColor)),
           ],
         ),
@@ -742,6 +835,7 @@ class _SessionStatusBadge extends StatelessWidget {
   const _SessionStatusBadge({
     required this.isPreparing,
     required this.authenticated,
+    required this.requiresTwoFactor,
     required this.brandColor,
     required this.successColor,
     required this.warningColor,
@@ -749,6 +843,7 @@ class _SessionStatusBadge extends StatelessWidget {
 
   final bool isPreparing;
   final bool authenticated;
+  final bool requiresTwoFactor;
   final Color brandColor;
   final Color successColor;
   final Color warningColor;
@@ -765,6 +860,11 @@ class _SessionStatusBadge extends StatelessWidget {
       icon = Icons.sync;
       foreground = brandColor;
       background = brandColor.withValues(alpha: 0.10);
+    } else if (requiresTwoFactor) {
+      label = '需要二次验证';
+      icon = Icons.security_rounded;
+      foreground = warningColor;
+      background = warningColor.withValues(alpha: 0.12);
     } else if (authenticated) {
       label = '已同步校园登录态';
       icon = Icons.verified_user_outlined;

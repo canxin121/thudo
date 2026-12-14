@@ -187,12 +187,38 @@ class CampusWebViewService {
     _debugCookieInjector = null;
   }
 
+  static bool _isTsinghuaCampusUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.host.isEmpty) return false;
+    final host = uri.host.toLowerCase();
+    if (host == 'tsinghua.edu.cn' || host.endsWith('.tsinghua.edu.cn')) {
+      return true;
+    }
+    return uri.scheme == 'http' &&
+        host == '166.111.5.254' &&
+        uri.port == 8080 &&
+        uri.path.startsWith('/pdfReport/');
+  }
+
   /// Prepares a [CampusWebViewSession] for [targetUrl], gracefully falling back
   /// to an unauthenticated session if no loader is registered or preparation fails.
+  ///
+  /// External non-`tsinghua.edu.cn` URLs (e.g. Rain Classroom, journal
+  /// publishers, or external event registration pages) bypass campus cookie
+  /// handoff cleanly so campus cookies are never leaked and the page still opens.
   Future<CampusWebViewSession> prepareSession(
     String targetUrl, {
     CampusWebViewSessionLoader? overrideLoader,
   }) async {
+    final parsed = Uri.tryParse(targetUrl.trim());
+    if (parsed != null &&
+        (parsed.scheme == 'https' || parsed.scheme == 'http') &&
+        !_isTsinghuaCampusUrl(targetUrl)) {
+      return CampusWebViewSession.unauthenticated(
+        targetUrl,
+        note: '外部站点 · 未注入清华校园登录态',
+      );
+    }
     final loader = overrideLoader ?? _sessionLoader;
     if (loader == null) {
       return CampusWebViewSession.unauthenticated(

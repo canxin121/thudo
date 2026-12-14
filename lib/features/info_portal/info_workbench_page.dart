@@ -11,11 +11,6 @@ import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
 const String _kInfoPortalOrigin = 'https://info.tsinghua.edu.cn';
-const String _kRoamingAppBaseUrl =
-    'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp';
-
-String _buildRoamingAppUrl(String yyfwId) =>
-    '$_kRoamingAppBaseUrl?yyfwid=${Uri.encodeQueryComponent(yyfwId.trim())}';
 
 String? _resolvePortalUrl(String rawUrl) {
   final trimmed = rawUrl.trim();
@@ -53,14 +48,7 @@ Future<void> _launchResolvedAppWebView(
   final trimmedId = yyfwId?.trim() ?? '';
   String? targetUrl;
   if (trimmedId.isNotEmpty) {
-    try {
-      final gateway = await ref.read(thuKitInfoPortalProvider.future);
-      final resolved = await gateway.resolveAppRedirectUrl(trimmedId);
-      targetUrl = _resolvePortalUrl(resolved);
-    } catch (_) {
-      targetUrl = null;
-    }
-    targetUrl ??= _buildRoamingAppUrl(trimmedId);
+    targetUrl = CampusWebViewRegistry.infoRoamingUrl(trimmedId);
   } else if (fallbackUrl != null) {
     targetUrl = _resolvePortalUrl(fallbackUrl);
   }

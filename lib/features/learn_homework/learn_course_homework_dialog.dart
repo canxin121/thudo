@@ -702,6 +702,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     );
 
     void openHomeworkWebView({String? attachmentName}) {
+      final isGraded = item.state.trim().toLowerCase() == 'graded';
       openAuthenticatedWebView(
         context,
         title: attachmentName == null
@@ -710,9 +711,10 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         url: CampusWebViewRegistry.learnHomeworkUrl(
           widget.course.courseId,
           item.selector,
+          state: item.state,
         ),
         subtitle: attachmentName == null
-            ? '网络学堂 · 作业提交页'
+            ? (isGraded ? '网络学堂 · 作业批阅与成绩' : '网络学堂 · 作业提交页')
             : '网络学堂 · 作业附件查看与下载',
         onClosed: () => unawaited(_refreshAfterWebView(item)),
       );

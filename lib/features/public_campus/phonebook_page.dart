@@ -11,7 +11,7 @@ import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
-const String _phonebookWebUrl = 'https://93001.tsinghua.edu.cn/';
+const String _phonebookWebUrl = CampusWebViewRegistry.phoneDirectoryUrl;
 
 typedef PhonebookTopUnitsLoader = Future<List<PhonebookTopUnit>> Function();
 typedef PhonebookSubUnitsLoader =

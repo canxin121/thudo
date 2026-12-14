@@ -193,12 +193,16 @@ abstract final class CampusWebViewRegistry {
     return (await canonicalFlowUrl(flowKey)) ?? fallbackUrl;
   }
 
-  /// Resolves the best URL for [destinationId], preferring the canonical
-  /// [CampusWebViewCatalog] URL for high-risk flows and falling back to the
+  /// Resolves the best URL for [destinationId], preferring official INFO SSO
+  /// roaming (`yyfwid`) when available so the native runtime can mint a
+  /// one-time SSO ticket, and falling back to [CampusWebViewCatalog] or the
   /// static destination URL.
   static Future<String?> resolveDestinationUrl(String destinationId) async {
     final destination = findById(destinationId);
     if (destination == null) return null;
+    if (destination.yyfwid != null && destination.yyfwid!.trim().isNotEmpty) {
+      return destination.url;
+    }
     final flowKey = destination.canonicalFlowKey;
     if (flowKey == null || flowKey.isEmpty) return destination.url;
     return resolveHighRiskUrl(flowKey, fallbackUrl: destination.url);
@@ -229,13 +233,47 @@ abstract final class CampusWebViewRegistry {
       'https://learn.tsinghua.edu.cn/f/wlxt/index/course/student/';
 
   /// Exact Learn homework submission / detail page.
-  static String learnHomeworkUrl(String courseId, String homeworkId) {
+  ///
+  /// Defaults to the official Learn submission page (`tijiao?wlkcid=...&xszyid=...`).
+  /// When [state] is `'graded'`, routes to the graded/score review page (`viewCj`).
+  static String learnHomeworkUrl(
+    String courseId,
+    String homeworkId, {
+    String? state,
+  }) {
+    final path = state == 'graded'
+        ? '/f/wlxt/kczy/zy/student/viewCj'
+        : '/f/wlxt/kczy/zy/student/tijiao';
+    return Uri.https(
+      'learn.tsinghua.edu.cn',
+      path,
+      <String, String>{
+        'wlkcid': courseId.trim(),
+        'xszyid': homeworkId.trim(),
+      },
+    ).toString();
+  }
+
+  /// Learn homework detail page (作业说明与附件).
+  static String learnHomeworkDetailUrl(String courseId, String homeworkId) {
+    return Uri.https(
+      'learn.tsinghua.edu.cn',
+      '/f/wlxt/kczy/zy/student/viewZy',
+      <String, String>{
+        'wlkcid': courseId.trim(),
+        'xszyid': homeworkId.trim(),
+      },
+    ).toString();
+  }
+
+  /// Learn graded homework / score review page (查看批阅与成绩).
+  static String learnHomeworkGradeUrl(String courseId, String homeworkId) {
     return Uri.https(
       'learn.tsinghua.edu.cn',
       '/f/wlxt/kczy/zy/student/viewCj',
       <String, String>{
         'wlkcid': courseId.trim(),
-        'zyid': homeworkId.trim(),
+        'xszyid': homeworkId.trim(),
       },
     ).toString();
   }
@@ -298,10 +336,13 @@ abstract final class CampusWebViewRegistry {
   static const String campusCardAccessAuthUrl =
       '$infoRoamingBaseUrl?yyfwid=1282AA8C302795B03F2300DBAE6A9195';
 
-  /// Dorm electricity purchase & campus home network password reset
-  /// via Info Portal SSO roaming into "我们的家园" (myhome.tsinghua.edu.cn).
+  /// Dorm electricity purchase page on "我们的家园" (myhome.tsinghua.edu.cn).
+  ///
+  /// Note: INFO `yyfwid=C20D4771C54C52C878E4911F3ABC2F43` redirects to the
+  /// network repair form (`Netweb_baoxiu_add2.aspx`), not electricity recharge,
+  /// so electricity recharge opens the verified recharge page directly.
   static const String dormElectricityPurchaseUrl =
-      '$infoRoamingBaseUrl?yyfwid=C20D4771C54C52C878E4911F3ABC2F43';
+      'https://myhome.tsinghua.edu.cn/netweb_user/recharge_ele.aspx';
   static const String homePasswordResetUrl =
       '$infoRoamingBaseUrl?yyfwid=C20D4771C54C52C878E4911F3ABC2F43';
 
@@ -359,6 +400,7 @@ abstract final class CampusWebViewRegistry {
       '$infoRoamingBaseUrl?yyfwid=EE0A498108F887D7B236F7A3BF66F581';
   static const String seminarRoomBookingUrl =
       '$infoRoamingBaseUrl?yyfwid=764E8808EA090B2727B8A9C9E374B469';
+  static const String libraryStudyRoomUrl = 'https://cab.lib.tsinghua.edu.cn/';
   static const String paperClaimUrl =
       '$infoRoamingBaseUrl?yyfwid=5DE9624C25DEFE7D4E155067B8ADBA71';
 
@@ -888,11 +930,16 @@ abstract final class CampusWebViewRegistry {
         ),
         CampusWebViewDestination(
           id: 'dorm_electricity_purchase',
-          title: '宿舍电费购电 / 家园网密码',
+          title: '宿舍电费购电',
           url: dormElectricityPurchaseUrl,
           category: CampusWebViewCategory.campusLife,
-          yyfwid: 'C20D4771C54C52C878E4911F3ABC2F43',
           canonicalFlowKey: flowElectricityRecharge,
+        ),
+        CampusWebViewDestination(
+          id: 'library_study_room',
+          title: '图书馆研讨间预约',
+          url: libraryStudyRoomUrl,
+          category: CampusWebViewCategory.campusLife,
         ),
 
         // Campus Card & Digital Services

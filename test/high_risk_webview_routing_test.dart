@@ -63,11 +63,19 @@ void main() {
     );
     expect(
       CampusWebViewRegistry.dormElectricityPurchaseUrl,
-      contains('yyfwid=C20D4771C54C52C878E4911F3ABC2F43'),
+      'https://myhome.tsinghua.edu.cn/netweb_user/recharge_ele.aspx',
     );
     expect(
       CampusWebViewRegistry.learnHomeworkUrl('c_123', 'hw_456'),
-      'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/viewCj?wlkcid=c_123&zyid=hw_456',
+      'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_123&xszyid=hw_456',
+    );
+    expect(
+      CampusWebViewRegistry.learnHomeworkUrl(
+        'c_123',
+        'hw_456',
+        state: 'graded',
+      ),
+      'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/viewCj?wlkcid=c_123&xszyid=hw_456',
     );
     expect(
       CampusWebViewRegistry.thosServiceUrl('svc_789'),

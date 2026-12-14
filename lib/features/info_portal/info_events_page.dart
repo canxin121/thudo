@@ -2462,7 +2462,7 @@ class _EventWeekCalendarSheetState
                 openAuthenticatedWebView(
                   context,
                   title: '校内活动日程',
-                  url: 'https://info.tsinghua.edu.cn/f/info/hdrc_fg/hdrc/index',
+                  url: CampusWebViewRegistry.campusEventsUrl,
                   subtitle: 'INFO 活动日程网页版',
                 ),
               ),

@@ -1267,8 +1267,8 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                 onPress: () => openAuthenticatedWebView(
                   context,
                   title: '研讨间预约 · ${kind.kindName}',
-                  url: CampusWebViewRegistry.seminarRoomBookingUrl,
-                  subtitle: '免登录安全预约页',
+                  url: CampusWebViewRegistry.libraryStudyRoomUrl,
+                  subtitle: '图书馆空间预约系统',
                   onClosed: () {
                     ref.invalidate(libraryRoomRecordsProvider);
                     ref.invalidate(libraryRoomCatalogProvider);

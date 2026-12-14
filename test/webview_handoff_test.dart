@@ -62,6 +62,25 @@ void main() {
       expect(onError.authenticated, isFalse);
       expect(onError.note, contains('network offline'));
     });
+
+    test('prepareSession bypasses campus session injection for external hosts', () async {
+      var loaderCalled = false;
+      AppWebViewBridge.instance.registerSessionLoader((_) async {
+        loaderCalled = true;
+        return const CampusWebViewSession(
+          targetUrl: 'https://pro.yuketang.cn/',
+          authenticated: true,
+        );
+      });
+
+      final session = await AppWebViewBridge.instance.prepareSession(
+        'https://pro.yuketang.cn/',
+      );
+      expect(loaderCalled, isFalse);
+      expect(session.authenticated, isFalse);
+      expect(session.cookies, isEmpty);
+      expect(session.note, contains('外部站点'));
+    });
   });
 
   group('CampusWebViewRegistry', () {
@@ -76,7 +95,19 @@ void main() {
       );
       expect(
         CampusWebViewRegistry.learnHomeworkUrl('2026-CS101', 'hw-42'),
-        'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/viewCj?wlkcid=2026-CS101&zyid=hw-42',
+        'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=2026-CS101&xszyid=hw-42',
+      );
+      expect(
+        CampusWebViewRegistry.learnHomeworkUrl(
+          '2026-CS101',
+          'hw-42',
+          state: 'graded',
+        ),
+        'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/viewCj?wlkcid=2026-CS101&xszyid=hw-42',
+      );
+      expect(
+        CampusWebViewRegistry.libraryStudyRoomUrl,
+        'https://cab.lib.tsinghua.edu.cn/',
       );
       expect(
         CampusWebViewRegistry.learnCourseHomeworkListUrl('2026-CS101'),
@@ -108,7 +139,7 @@ void main() {
       );
       expect(
         CampusWebViewRegistry.dormElectricityPurchaseUrl,
-        'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=C20D4771C54C52C878E4911F3ABC2F43',
+        'https://myhome.tsinghua.edu.cn/netweb_user/recharge_ele.aspx',
       );
       expect(
         CampusWebViewRegistry.homePasswordResetUrl,
@@ -372,6 +403,64 @@ void main() {
 
         expect(find.text('打开办事大厅'), findsOneWidget);
         expect(closedCount, 1);
+      },
+    );
+
+    testWidgets(
+      'switches badge to 2FA prompt and shows session note banner when redirected to id.tsinghua.edu.cn',
+      (WidgetTester tester) async {
+        AuthenticatedWebViewBuildContext? capturedContext;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThudoTheme.light(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () {
+                    openAuthenticatedWebView(
+                      context,
+                      title: '网上报修',
+                      subtitle: '信息门户 · 免登录直达',
+                      url: CampusWebViewRegistry.dormRepairUrl,
+                      sessionLoader: (_) async => const CampusWebViewSession(
+                        targetUrl: 'https://93001.tsinghua.edu.cn/',
+                        authenticated: true,
+                        note: '如触发二次验证，请在页内完成验证',
+                      ),
+                      webViewBuilder: (_, ctx) {
+                        capturedContext = ctx;
+                        return Text('URL:${ctx.currentUrl}');
+                      },
+                    );
+                  },
+                  child: const Text('打开网上报修'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('打开网上报修'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('已同步校园登录态'), findsOneWidget);
+        expect(
+          find.byKey(const Key('webview_session_note_banner')),
+          findsOneWidget,
+        );
+
+        capturedContext!.updateNavigationState(
+          canGoBack: true,
+          canGoForward: false,
+          progress: 1.0,
+          currentUrl: 'https://id.tsinghua.edu.cn/do/off/ui/auth/doubleauth/check',
+        );
+        await tester.pump();
+
+        expect(find.text('需要二次验证'), findsOneWidget);
+        expect(find.text('已同步校园登录态'), findsNothing);
+        expect(find.text('信息门户 · 免登录直达'), findsNothing);
       },
     );
   });
