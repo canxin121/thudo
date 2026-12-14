@@ -22,38 +22,69 @@ class SessionRecoveryNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (recovering)
-          const ThudoActivityIndicator(label: '正在恢复登录连接')
-        else
-          const Icon(Icons.cloud_off_outlined, size: 18),
-        if (!recovering) ...[
-          Tooltip(
-            message: error ?? (scheduled ? '稍后自动恢复连接' : '连接恢复尚未完成'),
-            triggerMode: TooltipTriggerMode.tap,
-            child: Text(
-              scheduled ? '稍后自动恢复连接' : '连接恢复尚未完成',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+    child: recovering
+        ? const Row(
+            children: [ThudoActivityIndicator(label: '正在恢复登录连接')],
+          )
+        : LayoutBuilder(
+            builder: (context, constraints) {
+              final statusRow = Row(
+                children: [
+                  const Icon(Icons.cloud_off_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Tooltip(
+                      message: error ?? (scheduled ? '稍后自动恢复连接' : '连接恢复尚未完成'),
+                      triggerMode: TooltipTriggerMode.tap,
+                      child: Text(
+                        scheduled ? '稍后自动恢复连接' : '连接恢复尚未完成',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ),
+                  ThudoIconButton(
+                    tooltip: '重试连接',
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh, size: 18),
+                  ),
+                ],
+              );
+              if (scheduled) {
+                return statusRow;
+              }
+              if (constraints.maxWidth < 420) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    statusRow,
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: onLogin,
+                        child: const Text('重新登录'),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: statusRow),
+                  const SizedBox(width: 8),
+                  FButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: onLogin,
+                    child: const Text('重新登录'),
+                  ),
+                ],
+              );
+            },
           ),
-          ThudoIconButton(
-            tooltip: '重试连接',
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh, size: 18),
-          ),
-          if (!scheduled)
-            FButton(
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              onPress: onLogin,
-              child: const Text('重新登录'),
-            ),
-        ],
-      ],
-    ),
   );
 }

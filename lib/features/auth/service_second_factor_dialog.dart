@@ -259,14 +259,16 @@ class _ServiceSecondFactorDialogState
               ),
             ],
             const SizedBox(height: 16),
-            Wrap(
+            ThudoEqualRow(
               spacing: 8,
               runSpacing: 8,
+              minItemWidth: 96,
               children: [
                 for (final method in _availableMethods)
                   ThudoFilterPill(
                     label: _serviceSecondFactorMethodLabel(method),
                     selected: _selectedMethod == method,
+                    expand: true,
                     onPressed: _busy
                         ? null
                         : () {
@@ -282,12 +284,13 @@ class _ServiceSecondFactorDialogState
             ),
             if (!_isTotp) ...[
               const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
+              SizedBox(
+                width: double.infinity,
                 child: ThudoButton(
                   key: const ValueKey('service-second-factor-send-button'),
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
                   onPress: _busy || _cooldownSeconds > 0
                       ? null
                       : () => unawaited(_sendCode()),
@@ -331,12 +334,14 @@ class _ServiceSecondFactorDialogState
         ThudoButton(
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           onPress: _busy ? null : () => Navigator.of(context).pop(false),
           child: const Text('取消'),
         ),
         ThudoButton(
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           onPress: _busy ? null : () => unawaited(_submitVerification()),
           child: _submitting
               ? const ThudoActivityIndicator(

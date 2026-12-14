@@ -85,9 +85,7 @@ class ThudoErrorState extends StatelessWidget {
                           FButton(
                             onPress: onRetry,
                             size: .lg,
-                            mainAxisSize: compact
-                                ? MainAxisSize.max
-                                : MainAxisSize.min,
+                            mainAxisSize: MainAxisSize.max,
                             prefix: const Icon(Icons.refresh_rounded),
                             child: const Text('重新加载'),
                           ),

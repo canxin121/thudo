@@ -263,14 +263,12 @@ class _ResidenceSettingsDialogState
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
           FButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : () => _save(directory),
             child: Text(
               _saving
@@ -509,12 +507,12 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
           ),
         ],
         if (widget.selectedId != null)
-          Align(
-            alignment: Alignment.centerRight,
+          SizedBox(
+            width: double.infinity,
             child: FButton(
-              variant: FButtonVariant.ghost,
+              variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: MainAxisSize.max,
               onPress: () {
                 setState(() {
                   _area = null;

@@ -384,10 +384,12 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       ),
                     ],
                     const SizedBox(height: ThudoSpacing.sm),
-                    Center(
+                    SizedBox(
+                      width: double.infinity,
                       child: FButton(
-                        variant: FButtonVariant.ghost,
+                        variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
                         onPress: _busy ? null : widget.onLogout,
                         child: const Text('返回登录'),
                       ),

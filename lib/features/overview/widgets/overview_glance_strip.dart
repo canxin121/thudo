@@ -118,41 +118,81 @@ class OverviewGlanceStrip extends StatelessWidget {
             isOtherDay)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Icon(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final infoIcon = Icon(
                   Icons.info_outline,
                   size: 16,
                   color: scheme.onSurfaceVariant,
-                ),
-                Text(
+                );
+                final message = Text(
                   cacheOnly
                       ? '当前为离线缓存，登录后可更新'
                       : isOtherDay
                       ? '正在显示 ${data.date} 的记录，请更新今日内容'
                       : data.refreshError ?? '正在显示上次记录，内容可能已有变化',
                   style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (cacheOnly && onLogin != null)
-                  FButton(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: onLogin,
-                    child: const Text('登录更新'),
-                  )
-                else if (onRefresh != null)
-                  FButton(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: data.isRefreshing ? null : onRefresh,
-                    child: const Text('更新'),
-                  ),
-              ],
+                );
+                Widget? buildAction(bool fullWidth) {
+                  if (cacheOnly && onLogin != null) {
+                    return FButton(
+                      variant: fullWidth
+                          ? FButtonVariant.outline
+                          : FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize:
+                          fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                      onPress: onLogin,
+                      child: const Text('登录更新'),
+                    );
+                  }
+                  if (onRefresh != null) {
+                    return FButton(
+                      variant: fullWidth
+                          ? FButtonVariant.outline
+                          : FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize:
+                          fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                      onPress: data.isRefreshing ? null : onRefresh,
+                      child: const Text('更新'),
+                    );
+                  }
+                  return null;
+                }
+
+                if (constraints.maxWidth < 420) {
+                  final action = buildAction(true);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          infoIcon,
+                          const SizedBox(width: 8),
+                          Expanded(child: message),
+                        ],
+                      ),
+                      if (action != null) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(width: double.infinity, child: action),
+                      ],
+                    ],
+                  );
+                }
+                final action = buildAction(false);
+                return Row(
+                  children: [
+                    infoIcon,
+                    const SizedBox(width: 8),
+                    Expanded(child: message),
+                    if (action != null) ...[
+                      const SizedBox(width: 8),
+                      action,
+                    ],
+                  ],
+                );
+              },
             ),
           ),
       ],

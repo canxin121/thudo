@@ -1120,12 +1120,12 @@ class _OverviewContent extends StatelessWidget {
                     if (recoveryNotice != null)
                       recoveryNotice!
                     else if (cacheOnly && onLogin != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
+                      SizedBox(
+                        width: double.infinity,
                         child: FButton(
-                          variant: FButtonVariant.ghost,
+                          variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: MainAxisSize.max,
                           onPress: onLogin,
                           prefix: const Icon(Icons.login, size: 16),
                           child: const Text('登录'),
@@ -1215,7 +1215,6 @@ class _OverviewHeader extends StatelessWidget {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: () => Navigator.of(context).pop(),
             child: const Text('关闭'),
           ),

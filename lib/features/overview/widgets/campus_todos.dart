@@ -11,6 +11,7 @@ import '../../../core/core.dart'
         ThudoCheckbox,
         ThudoDialog,
         ThudoDivider,
+        ThudoEqualRow,
         ThudoFilterPill,
         ThudoIconButton,
         ThudoMenuItem,
@@ -591,15 +592,17 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
               ),
             ),
             const SizedBox(height: 6),
-            Wrap(
+            ThudoEqualRow(
               spacing: 6,
               runSpacing: 6,
+              minItemWidth: 88,
               children: [
                 ThudoFilterPill(
                   key: const ValueKey('custom-todo-quick-today'),
                   label: '今天',
                   icon: Icons.today_rounded,
                   selected: _isSameCalendarDay(_dueAt, today),
+                  expand: true,
                   onPressed: () => _applyQuickDueDate(today),
                 ),
                 ThudoFilterPill(
@@ -607,6 +610,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                   label: '明天',
                   icon: Icons.wb_sunny_outlined,
                   selected: _isSameCalendarDay(_dueAt, tomorrow),
+                  expand: true,
                   onPressed: () => _applyQuickDueDate(tomorrow),
                 ),
                 ThudoFilterPill(
@@ -614,6 +618,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                   label: '本周日',
                   icon: Icons.weekend_outlined,
                   selected: _isSameCalendarDay(_dueAt, thisSunday),
+                  expand: true,
                   onPressed: () => _applyQuickDueDate(thisSunday),
                 ),
               ],
@@ -628,25 +633,35 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                       key: CampusTodoCard.customTodoDueDateButtonKey,
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: MainAxisSize.max,
                       onPress: _pickDueDate,
                       prefix: const Icon(Icons.event_outlined, size: 16),
-                      child: Text(dueLabel),
+                      child: Text(
+                        dueLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ),
                 if (_dueAt != null) ...[
                   const SizedBox(width: 6),
-                  _foruiSafe(
-                    context,
-                    FButton(
-                      key: CampusTodoCard.customTodoDueTimeButtonKey,
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      onPress: _pickDueTime,
-                      prefix: const Icon(Icons.schedule_outlined, size: 15),
-                      child: Text(timeLabel),
+                  Expanded(
+                    child: _foruiSafe(
+                      context,
+                      FButton(
+                        key: CampusTodoCard.customTodoDueTimeButtonKey,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: _pickDueTime,
+                        prefix: const Icon(Icons.schedule_outlined, size: 15),
+                        child: Text(
+                          timeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 2),
@@ -676,7 +691,6 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
@@ -687,7 +701,6 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
             key: CampusTodoCard.customTodoSubmitButtonKey,
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: _submit,
             child: const Text('保存'),
           ),
@@ -1360,10 +1373,11 @@ class _TodoToolbar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Wrap(
+                child: ThudoEqualRow(
                   spacing: 5,
                   runSpacing: 5,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  minItemWidth: 36,
+                  maxColumns: 4,
                   children: [
                     for (final filter in CampusTodoSourceFilter.values)
                       _FilterPill(
@@ -1415,10 +1429,11 @@ class _FilterPill extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
           ),
           child: Center(
-            widthFactor: 1,
             heightFactor: 1,
             child: Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: selected
                     ? scheme.onSecondaryContainer
@@ -2093,15 +2108,21 @@ class _TodoSourceMessage extends StatelessWidget {
           ),
           if (onAction != null) ...[
             const SizedBox(height: 8),
-            _foruiSafe(
-              context,
-              FButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                onPress: onAction,
-                prefix: Icon(needsLogin ? Icons.login : Icons.refresh, size: 16),
-                child: Text(actionLabel),
+            SizedBox(
+              width: double.infinity,
+              child: _foruiSafe(
+                context,
+                FButton(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress: onAction,
+                  prefix: Icon(
+                    needsLogin ? Icons.login : Icons.refresh,
+                    size: 16,
+                  ),
+                  child: Text(actionLabel),
+                ),
               ),
             ),
           ],

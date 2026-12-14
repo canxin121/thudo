@@ -439,19 +439,22 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              FButton(
-                                key: const ValueKey(
-                                  'dormitory-onboarding-skip',
+                              Expanded(
+                                child: FButton(
+                                  key: const ValueKey(
+                                    'dormitory-onboarding-skip',
+                                  ),
+                                  variant: FButtonVariant.outline,
+                                  size: compact || tightVertical ? .md : .lg,
+                                  mainAxisSize: MainAxisSize.max,
+                                  onPress: _busy ? null : _skip,
+                                  child: _skipping
+                                      ? const ThudoActivityIndicator(
+                                          size: 16,
+                                          label: '正在跳过',
+                                        )
+                                      : const Text('跳过'),
                                 ),
-                                variant: FButtonVariant.ghost,
-                                size: FButtonSizeVariant.sm,
-                                onPress: _busy ? null : _skip,
-                                child: _skipping
-                                    ? const ThudoActivityIndicator(
-                                        size: 16,
-                                        label: '正在跳过',
-                                      )
-                                    : const Text('跳过'),
                               ),
                               const SizedBox(width: ThudoSpacing.sm),
                               Expanded(
@@ -463,6 +466,7 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                                       ? null
                                       : _save,
                                   size: compact || tightVertical ? .md : .lg,
+                                  mainAxisSize: MainAxisSize.max,
                                   child: _saving
                                       ? const ThudoActivityIndicator(
                                           size: 20,

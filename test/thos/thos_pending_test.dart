@@ -118,7 +118,7 @@ void main() {
       // and the merged card never reports a confirmed empty result.
       expect(find.text('大厅事项 0'), findsOneWidget);
       expect(find.text('大厅事项 5'), findsNothing);
-      expect(find.byIcon(Icons.pending_actions_outlined), findsNWidgets(4));
+      expect(find.byIcon(Icons.pending_actions_outlined), findsNWidgets(2));
       expect(find.byIcon(Icons.assignment_return_outlined), findsOneWidget);
       expect(find.byIcon(Icons.assignment_outlined), findsNothing);
       expect(

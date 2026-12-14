@@ -609,46 +609,46 @@ class _LoginPageState extends State<LoginPage> {
                             if (widget.onRetry != null ||
                                 widget.onResetLocalData != null) ...[
                               const SizedBox(height: ThudoSpacing.sm),
-                              Center(
-                                child: Wrap(
-                                  alignment: WrapAlignment.center,
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [
-                                    if (widget.onRetry != null)
-                                      FButton(
-                                        variant: FButtonVariant.ghost,
-                                        size: FButtonSizeVariant.sm,
-                                        onPress: _busy ? null : widget.onRetry,
-                                        child: const Text('重试连接'),
+                              ThudoEqualRow(
+                                spacing: 8,
+                                runSpacing: 8,
+                                minItemWidth: 140,
+                                children: [
+                                  if (widget.onRetry != null)
+                                    FButton(
+                                      variant: FButtonVariant.outline,
+                                      size: FButtonSizeVariant.sm,
+                                      mainAxisSize: MainAxisSize.max,
+                                      onPress: _busy ? null : widget.onRetry,
+                                      child: const Text('重试连接'),
+                                    ),
+                                  if (widget.onResetLocalData != null)
+                                    FButton(
+                                      key: const ValueKey(
+                                        'login-reset-local-data',
                                       ),
-                                    if (widget.onResetLocalData != null)
-                                      FButton(
-                                        key: const ValueKey(
-                                          'login-reset-local-data',
-                                        ),
-                                        variant: widget.onRetry != null
-                                            ? FButtonVariant.outline
-                                            : FButtonVariant.ghost,
-                                        size: FButtonSizeVariant.sm,
-                                        onPress: _busy ? null : _resetLocalData,
-                                        prefix: _resettingLocalData
-                                            ? const ThudoActivityIndicator(
-                                                size: 14,
-                                                label: '正在清除本地数据',
-                                              )
-                                            : const Icon(
-                                                Icons.restore_rounded,
-                                                size: 15,
-                                              ),
-                                        child: Text(
-                                          _resettingLocalData
-                                              ? '正在清除数据…'
-                                              : '清除本地数据并恢复',
-                                        ),
+                                      variant: FButtonVariant.outline,
+                                      size: FButtonSizeVariant.sm,
+                                      mainAxisSize: MainAxisSize.max,
+                                      onPress: _busy ? null : _resetLocalData,
+                                      prefix: _resettingLocalData
+                                          ? const ThudoActivityIndicator(
+                                              size: 14,
+                                              label: '正在清除本地数据',
+                                            )
+                                          : const Icon(
+                                              Icons.restore_rounded,
+                                              size: 15,
+                                            ),
+                                      child: Text(
+                                        _resettingLocalData
+                                            ? '正在清除数据…'
+                                            : '清除本地数据并恢复',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                  ],
-                                ),
+                                    ),
+                                ],
                               ),
                             ],
                           ],

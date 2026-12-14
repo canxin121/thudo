@@ -258,11 +258,12 @@ class _AccountManagementPanelState
           if (sessions.isLoading) const LinearProgressIndicator(minHeight: 2),
           if (sessions.hasError) ...[
             Text('登录状态暂时无法读取，请重试。', style: TextStyle(color: scheme.error)),
-            Align(
-              alignment: Alignment.centerLeft,
+            SizedBox(
+              width: double.infinity,
               child: FButton(
-                variant: FButtonVariant.ghost,
+                variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: busy
                     ? null
                     : () => ref.invalidate(campusAccountSessionsProvider),
@@ -315,8 +316,8 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
+          SizedBox(
+            width: double.infinity,
             child: SegmentedButton<ThemeMode>(
               key: const ValueKey<String>('settings-theme-mode'),
               showSelectedIcon: false,
@@ -369,8 +370,8 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
+          SizedBox(
+            width: double.infinity,
             child: SegmentedButton<AcademicStage>(
               key: const ValueKey<String>('settings-academic-stage'),
               showSelectedIcon: false,
@@ -405,12 +406,13 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
+          SizedBox(
+            width: double.infinity,
             child: FButton(
               key: const ValueKey<String>('settings-widget-center-button'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
               onPress: () => unawaited(showThudoWidgetCenterDialog(context)),
               child: const Text('管理桌面小组件'),
             ),
@@ -425,12 +427,13 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
+          SizedBox(
+            width: double.infinity,
             child: FButton(
               key: const ValueKey<String>('account-check-update'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
               prefix: const Icon(Icons.system_update_alt_rounded, size: 16),
               onPress: () => unawaited(showAppUpdateDialog(context)),
               child: const Text('检查更新'),
@@ -451,23 +454,25 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Wrap(
+          ThudoEqualRow(
             spacing: 8,
             runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            minItemWidth: 150,
             children: [
               FButton(
                 key: const ValueKey<String>('settings-cloud-sync-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: () => unawaited(showCloudSyncDialog(context, ref)),
                 prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
-                child: const Text('云盘同步'),
+                child: const Text('云盘同步', overflow: TextOverflow.ellipsis),
               ),
               FButton(
                 key: const ValueKey<String>('settings-clear-cache-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: _clearingCache || _resettingAllData
                     ? null
                     : _clearCache,
@@ -477,12 +482,16 @@ class _AccountManagementPanelState
                         label: '正在清除缓存',
                       )
                     : const Icon(Icons.cleaning_services_outlined, size: 16),
-                child: Text(_clearingCache ? '正在清除…' : '清除本地缓存'),
+                child: Text(
+                  _clearingCache ? '正在清除…' : '清除本地缓存',
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               FButton(
                 key: const ValueKey<String>('settings-reset-all-data-button'),
                 variant: FButtonVariant.destructive,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: _resettingAllData || _clearingCache || busy
                     ? null
                     : _resetAllData,
@@ -492,19 +501,24 @@ class _AccountManagementPanelState
                         label: '正在重置全部本地数据',
                       )
                     : const Icon(Icons.restore_rounded, size: 16),
-                child: Text(_resettingAllData ? '正在重置…' : '清除全部数据并重置'),
-              ),
-              if (_statusNotice != null)
-                Text(
-                  _statusNotice!,
-                  key: const ValueKey<String>('settings-status-notice'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child: Text(
+                  _resettingAllData ? '正在重置…' : '清除全部数据并重置',
+                  overflow: TextOverflow.ellipsis,
                 ),
+              ),
             ],
           ),
+          if (_statusNotice != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _statusNotice!,
+              key: const ValueKey<String>('settings-status-notice'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
           const ThudoDivider(),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
@@ -602,20 +616,10 @@ class _AccountManagementPanelState
                         ),
                       ),
                     ];
-                    if (constraints.maxWidth >= 480) {
-                      return Row(
-                        children: [
-                          Expanded(child: buttons[0]),
-                          const SizedBox(width: 8),
-                          Expanded(child: buttons[1]),
-                          const SizedBox(width: 8),
-                          Expanded(child: buttons[2]),
-                        ],
-                      );
-                    }
-                    return Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                    return ThudoEqualRow(
+                      spacing: 8,
+                      runSpacing: 8,
+                      minItemWidth: 150,
                       children: buttons,
                     );
                   },
@@ -767,14 +771,16 @@ class _AccountRow extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 8,
+            minItemWidth: 120,
             children: [
               FButton(
                 key: ValueKey('$id-login'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: busy ? null : onLogin,
                 prefix: const Icon(Icons.login, size: 16),
                 child: Text(loginLabel ?? (selected ? '重新登录' : '登录')),
@@ -784,6 +790,7 @@ class _AccountRow extends StatelessWidget {
                   key: ValueKey('$id-logout'),
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
                   onPress: busy ? null : onLogout,
                   child: const Text('退出此账号'),
                 ),

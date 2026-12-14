@@ -1,7 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoFilterPill, ThudoIconButton, ThudoTappable, ThudoTextField, showThudoDialog;
+import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoEqualRow, ThudoFilterPill, ThudoIconButton, ThudoTappable, ThudoTextField, showThudoDialog;
 
 import '../../../data/experience_preferences.dart';
 import '../../services/peer_service_registry.dart';
@@ -205,33 +205,29 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                     ),
             ),
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ThudoFilterPill(
-                      key: const ValueKey('picker-category-all'),
-                      label: '全部',
-                      selected: _selectedCategory == null,
-                      onPressed: () =>
-                          setState(() => _selectedCategory = null),
-                    ),
+            ThudoEqualRow(
+              spacing: 6,
+              runSpacing: 6,
+              minItemWidth: 88,
+              maxColumns: 4,
+              children: [
+                ThudoFilterPill(
+                  key: const ValueKey('picker-category-all'),
+                  label: '全部',
+                  selected: _selectedCategory == null,
+                  expand: true,
+                  onPressed: () => setState(() => _selectedCategory = null),
+                ),
+                for (final category in categories)
+                  ThudoFilterPill(
+                    key: ValueKey('picker-category-${category.name}'),
+                    label: category.label,
+                    selected: _selectedCategory == category,
+                    expand: true,
+                    onPressed: () =>
+                        setState(() => _selectedCategory = category),
                   ),
-                  for (final category in categories)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ThudoFilterPill(
-                        key: ValueKey('picker-category-${category.name}'),
-                        label: category.label,
-                        selected: _selectedCategory == category,
-                        onPressed: () =>
-                            setState(() => _selectedCategory = category),
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -406,7 +402,6 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
         FButton(
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          mainAxisSize: MainAxisSize.min,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
@@ -414,7 +409,6 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
           key: const ValueKey('confirm-add-services'),
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
-          mainAxisSize: MainAxisSize.min,
           onPress: _selectedIds.isEmpty
               ? null
               : () => Navigator.of(
@@ -510,7 +504,6 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: () => Navigator.of(dialogContext).pop(false),
             child: const Text('取消'),
           ),
@@ -518,7 +511,6 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
             key: const ValueKey('confirm-reset-overview-defaults'),
             variant: FButtonVariant.destructive,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: () => Navigator.of(dialogContext).pop(true),
             child: const Text('恢复默认'),
           ),
@@ -849,21 +841,18 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : _confirmResetDefaults,
             child: const Text('恢复默认'),
           ),
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
           FButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : _save,
             child: Text(_saving ? '正在保存…' : '保存'),
           ),

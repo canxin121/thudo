@@ -82,7 +82,6 @@ class SchedulePage extends StatelessWidget {
             FButton(
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
               onPress: () => Navigator.of(dialogContext).pop(),
               child: const Text('取消'),
             ),
@@ -413,7 +412,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
           _SettingsCardHeader(
             title: '宿舍位置',
             description: '选择常住宿舍和默认洗衣楼栋。',
-            actions: [
+            actionsBuilder: (fullWidth) => [
               if (onOpenLaundry != null)
                 core.ThudoIconButton(
                   variant: FButtonVariant.secondary,
@@ -424,7 +423,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
                 onPress: ready ? onEdit : null,
                 prefix: const Icon(Icons.edit_location_alt_outlined, size: 16),
                 child: Text(ready ? '设置位置' : '正在读取'),
@@ -563,11 +562,11 @@ class _HomePreferencesCard extends StatelessWidget {
           _SettingsCardHeader(
             title: '首页与常用服务',
             description: '已启用内容会直接显示在首页入口卡片中。',
-            actions: [
+            actionsBuilder: (fullWidth) => [
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
                 onPress: ready ? onCustomize : null,
                 prefix: const Icon(Icons.tune_rounded, size: 16),
                 child: Text(error == null ? '定制首页' : '重新设置'),
@@ -673,12 +672,12 @@ class _SettingsCardHeader extends StatelessWidget {
   const _SettingsCardHeader({
     required this.title,
     required this.description,
-    required this.actions,
+    required this.actionsBuilder,
   });
 
   final String title;
   final String description;
-  final List<Widget> actions;
+  final List<Widget> Function(bool fullWidth) actionsBuilder;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -701,11 +700,19 @@ class _SettingsCardHeader extends StatelessWidget {
           ),
         ],
       );
-      final buttons = Wrap(spacing: 6, runSpacing: 6, children: actions);
       if (constraints.maxWidth < 560) {
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [heading, const SizedBox(height: 8), buttons],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            heading,
+            const SizedBox(height: 8),
+            core.ThudoEqualRow(
+              spacing: 8,
+              runSpacing: 8,
+              minItemWidth: 120,
+              children: actionsBuilder(true),
+            ),
+          ],
         );
       }
       return Row(
@@ -713,7 +720,7 @@ class _SettingsCardHeader extends StatelessWidget {
         children: [
           Expanded(child: heading),
           const SizedBox(width: 12),
-          buttons,
+          Wrap(spacing: 6, runSpacing: 6, children: actionsBuilder(false)),
         ],
       );
     },
