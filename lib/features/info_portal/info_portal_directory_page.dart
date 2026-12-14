@@ -447,27 +447,42 @@ class _InfoPortalDirectoryPageState
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
-        child: catalogState.when(
-          loading: () => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-            children: const [
-              _DirectoryStatusCard(
-                icon: Icons.apps_rounded,
-                title: '正在加载全部学生应用目录…',
-                loading: true,
-              ),
-            ],
-          ),
-          error: (error, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(infoPortalAppsCatalogProvider);
+            await ref.read(infoPortalAppsCatalogProvider.future).then<void>(
+              (_) {},
+              onError: (_) {},
+            );
+          },
+          child: Column(
             children: [
-              _DirectoryErrorCard(
-                message: infoPortalFailureMessage(error),
-                onRetry: () => ref.invalidate(infoPortalAppsCatalogProvider),
+              ThudoFixedProgressSlot(
+                active: catalogState.isLoading && catalogState.hasValue,
               ),
-            ],
-          ),
-          data: (groups) {
+              Expanded(
+                child: catalogState.when(
+                  skipLoadingOnRefresh: true,
+                  skipLoadingOnReload: true,
+                  loading: () => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    children: const [
+                      ThudoListSkeleton(itemCount: 6, showLeadingAccent: true),
+                    ],
+                  ),
+                  error: (error, _) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    children: [
+                      _DirectoryErrorCard(
+                        message: infoPortalFailureMessage(error),
+                        onRetry: () =>
+                            ref.invalidate(infoPortalAppsCatalogProvider),
+                      ),
+                    ],
+                  ),
+                  data: (groups) {
             final filterTree = ref.watch(infoPortalFilterTreeProvider).value;
             final searchHistory =
                 ref.watch(infoPortalSearchHistoryProvider).value;
@@ -852,6 +867,10 @@ class _InfoPortalDirectoryPageState
               ],
             );
           },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -926,41 +945,63 @@ class _InfoPortalDirectoryPageState
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
-        child: unitsState.when(
-          loading: () => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-            children: const [
-              _DirectoryStatusCard(
-                icon: Icons.contact_phone_outlined,
-                title: '正在加载院系与部门列表…',
-                loading: true,
-              ),
-            ],
-          ),
-          error: (error, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(infoDepartmentGuideUnitsProvider);
+            await ref.read(infoDepartmentGuideUnitsProvider.future).then<void>(
+              (_) {},
+              onError: (_) {},
+            );
+          },
+          child: Column(
             children: [
-              _DirectoryErrorCard(
-                message: infoPortalFailureMessage(error),
-                onRetry: () => ref.invalidate(infoDepartmentGuideUnitsProvider),
+              ThudoFixedProgressSlot(
+                active: unitsState.isLoading && unitsState.hasValue,
               ),
-            ],
-          ),
-          data: (units) {
-            final normalizedQuery = _deptQuery.trim().toLowerCase();
-            final filteredUnits = normalizedQuery.isEmpty
-                ? units
-                : units
-                      .where(
-                        (unit) =>
-                            unit.name.toLowerCase().contains(normalizedQuery) ||
-                            unit.code.toLowerCase().contains(normalizedQuery),
-                      )
-                      .toList(growable: false);
+              Expanded(
+                child: unitsState.when(
+                  skipLoadingOnRefresh: true,
+                  skipLoadingOnReload: true,
+                  loading: () => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    children: const [
+                      ThudoListSkeleton(itemCount: 6, showLeadingAccent: true),
+                    ],
+                  ),
+                  error: (error, _) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    children: [
+                      _DirectoryErrorCard(
+                        message: infoPortalFailureMessage(error),
+                        onRetry: () =>
+                            ref.invalidate(infoDepartmentGuideUnitsProvider),
+                      ),
+                    ],
+                  ),
+                  data: (units) {
+                    final normalizedQuery = _deptQuery.trim().toLowerCase();
+                    final filteredUnits = normalizedQuery.isEmpty
+                        ? units
+                        : units
+                              .where(
+                                (unit) =>
+                                    unit.name.toLowerCase().contains(
+                                      normalizedQuery,
+                                    ) ||
+                                    unit.code.toLowerCase().contains(
+                                      normalizedQuery,
+                                    ),
+                              )
+                              .toList(growable: false);
 
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-              children: [
+                    return ThudoStaleOverlay(
+                      stale: unitsState.isLoading,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+                        children: [
                 ThudoSurface(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
@@ -1176,8 +1217,13 @@ class _InfoPortalDirectoryPageState
                     ],
                   ),
               ],
+            ),
             );
           },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1355,13 +1401,9 @@ class _InfoPortalDirectoryPageState
                 title: '全站联合搜索',
                 subtitle: '输入关键词一次性检索信息门户的新闻公告、校内活动、业务应用及个人事项。',
               )
-            else if (_loadingUnified)
-              const _DirectoryStatusCard(
-                icon: Icons.travel_explore_rounded,
-                title: '正在全站检索…',
-                loading: true,
-              )
-            else if (_unifiedError != null)
+            else if (_loadingUnified && _unifiedItems.isEmpty)
+              const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true)
+            else if (_unifiedError != null && _unifiedItems.isEmpty)
               _DirectoryErrorCard(
                 message: _unifiedError!,
                 onRetry: () => _runUnifiedSearch(reset: true),
@@ -1373,19 +1415,29 @@ class _InfoPortalDirectoryPageState
                 subtitle: '尝试更换关键词或切换全站分类筛选。',
               )
             else ...[
-              for (final item in filteredItems) ...[
-                _UnifiedSearchResultCard(
-                  item: item,
-                  onTap: item.url == null || item.url!.trim().isEmpty
-                      ? null
-                      : () => _openWebUrl(
-                          item.title,
-                          item.url!,
-                          subtitle: item.department ?? item.category,
-                        ),
+              ThudoFixedProgressSlot(active: _loadingUnified),
+              const SizedBox(height: 6),
+              ThudoStaleOverlay(
+                stale: _loadingUnified,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final item in filteredItems) ...[
+                      _UnifiedSearchResultCard(
+                        item: item,
+                        onTap: item.url == null || item.url!.trim().isEmpty
+                            ? null
+                            : () => _openWebUrl(
+                                item.title,
+                                item.url!,
+                                subtitle: item.department ?? item.category,
+                              ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 10),
-              ],
+              ),
               if (_unifiedHasMore && _unifiedKindFilter == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -1395,19 +1447,16 @@ class _InfoPortalDirectoryPageState
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
                         mainAxisSize: MainAxisSize.max,
+                        loading: _loadingMoreUnified,
+                        loadingLabel: '正在加载更多…',
                         onPress: _loadingMoreUnified
                             ? null
                             : () => _runUnifiedSearch(reset: false),
-                        prefix: _loadingMoreUnified
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: ThudoActivityIndicator(size: 14),
-                              )
-                            : const Icon(Icons.expand_more_rounded, size: 16),
-                        child: Text(
-                          _loadingMoreUnified ? '正在加载更多…' : '加载更多结果',
+                        prefix: const Icon(
+                          Icons.expand_more_rounded,
+                          size: 16,
                         ),
+                        child: const Text('加载更多结果'),
                       ),
                     ],
                   ),
@@ -1634,20 +1683,24 @@ class _DepartmentUnitCard extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(width: 6),
-                  Icon(
-                    expanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
+                  ThudoExpandChevron(
+                    expanded: expanded,
                     color: expanded ? colors.primary : colors.muted,
                   ),
                 ],
               ),
             ),
           ),
-          if (expanded) ...[
-            const ThudoDivider(),
-            _DepartmentPhonebookSection(unitCode: unit.code),
-          ],
+          ThudoCollapsibleSection(
+            expanded: expanded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const ThudoDivider(),
+                _DepartmentPhonebookSection(unitCode: unit.code),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1671,18 +1724,11 @@ class _DepartmentPhonebookSection extends ConsumerWidget {
     final colors = ThudoColors.of(context);
 
     return phonebookState.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const Padding(
-        padding: EdgeInsets.all(18),
-        child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ThudoActivityIndicator(size: 18),
-              SizedBox(width: 10),
-              Text('正在查询电话与办公信息…'),
-            ],
-          ),
-        ),
+        padding: EdgeInsets.all(14),
+        child: ThudoListSkeleton(itemCount: 2, dense: true),
       ),
       error: (error, _) => Padding(
         padding: const EdgeInsets.all(16),

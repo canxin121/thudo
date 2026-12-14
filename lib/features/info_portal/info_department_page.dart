@@ -31,6 +31,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
   String _activeCode = '';
   bool? _favoriteOverride;
   bool _togglingFavorite = false;
+  bool _rotationsExpanded = true;
 
   @override
   void initState() {
@@ -55,7 +56,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
     });
   }
 
-  void _refreshCurrent() {
+  Future<void> _refreshCurrent() async {
     ref.invalidate(infoDepartmentGuideUnitsProvider);
     if (_activeCode.isEmpty) return;
     setState(() => _favoriteOverride = null);
@@ -63,6 +64,10 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
     ref.invalidate(infoDepartmentRotationsProvider(_activeCode));
     ref.invalidate(infoDepartmentColumnsProvider(_activeCode));
     ref.invalidate(infoIsDepartmentFavoriteProvider(_activeCode));
+    await ref.read(infoDepartmentInfoProvider(_activeCode).future).then<void>(
+      (_) {},
+      onError: (_) {},
+    );
   }
 
   Future<void> _toggleFavorite(bool currentFavorited) async {
@@ -112,9 +117,12 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1440),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-            children: [
+          child: RefreshIndicator(
+            onRefresh: _refreshCurrent,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              children: [
               ThudoSurface(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: Column(
@@ -180,6 +188,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
               else
                 _buildDepartmentContent(context, colors),
             ],
+            ),
           ),
         ),
       ),
@@ -197,6 +206,9 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
     final dwh = _pickDeptText(infoMap, const ['dwh', 'deptCode', 'code']);
     final effectiveDwh = dwh.isNotEmpty ? dwh : _activeCode;
     final columnsAsync = ref.watch(infoDepartmentColumnsProvider(effectiveDwh));
+    final refreshing =
+        (infoAsync.isLoading && infoAsync.hasValue) ||
+        (columnsAsync.isLoading && columnsAsync.hasValue);
 
     final favorited = _favoriteOverride ?? (isFavAsync.value ?? false);
     final deptName = _pickDeptText(infoMap, const [
@@ -222,11 +234,15 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ThudoFixedProgressSlot(active: refreshing),
+        const SizedBox(height: 6),
         // 1. Department Info Header
         infoAsync.when(
-          loading: () => const ThudoSurface(
-            padding: EdgeInsets.all(20),
-            child: Center(child: ThudoActivityIndicator()),
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
+          loading: () => const ThudoMetricGridSkeleton(
+            metricCount: 2,
+            listItemCount: 1,
           ),
           error: (error, _) => ThudoSurface(
             padding: const EdgeInsets.all(16),
@@ -244,108 +260,112 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
               ],
             ),
           ),
-          data: (_) => ThudoSurface(
-            key: const Key('info_department_info_header'),
-            tone: ThudoSurfaceTone.subtle,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.account_balance_rounded,
-                      size: 20,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            deptName.isNotEmpty
-                                ? deptName
-                                : (widget.initialName?.isNotEmpty == true
-                                      ? widget.initialName!
-                                      : '部门 $_activeCode'),
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.ink,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '部门代码：$_activeCode${effectiveDwh != _activeCode ? ' · 单位号：$effectiveDwh' : ''}',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ThudoButton(
-                      key: const Key('info_department_favorite_button'),
-                      variant: favorited
-                          ? FButtonVariant.primary
-                          : FButtonVariant.secondary,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _togglingFavorite
-                          ? null
-                          : () => unawaited(_toggleFavorite(favorited)),
-                      prefix: _togglingFavorite
-                          ? const ThudoActivityIndicator(size: 14)
-                          : Icon(
-                              favorited
-                                  ? Icons.star_rounded
-                                  : Icons.star_border_rounded,
-                              size: 16,
-                            ),
-                      child: Text(favorited ? '已收藏' : '收藏部门'),
-                    ),
-                  ],
-                ),
-                if (deptDesc.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    deptDesc,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: colors.ink),
-                  ),
-                ],
-                if (deptUrl.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  ThudoEqualRow(
+          data: (_) => ThudoStaleOverlay(
+            stale: infoAsync.isLoading,
+            child: ThudoSurface(
+              key: const Key('info_department_info_header'),
+              tone: ThudoSurfaceTone.subtle,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
+                      Icon(
+                        Icons.account_balance_rounded,
+                        size: 20,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              deptName.isNotEmpty
+                                  ? deptName
+                                  : (widget.initialName?.isNotEmpty == true
+                                        ? widget.initialName!
+                                        : '部门 $_activeCode'),
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.ink,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '部门代码：$_activeCode${effectiveDwh != _activeCode ? ' · 单位号：$effectiveDwh' : ''}',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                          ],
+                        ),
+                      ),
                       ThudoButton(
-                        variant: FButtonVariant.outline,
+                        key: const Key('info_department_favorite_button'),
+                        variant: favorited
+                            ? FButtonVariant.primary
+                            : FButtonVariant.secondary,
                         size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.max,
-                        onPress: () => unawaited(
-                          openAuthenticatedWebView(
-                            context,
-                            title: deptName.isNotEmpty ? deptName : _activeCode,
-                            url: deptUrl,
-                            subtitle: 'INFO 部门子站',
-                          ),
+                        loading: _togglingFavorite,
+                        onPress: _togglingFavorite
+                            ? null
+                            : () => unawaited(_toggleFavorite(favorited)),
+                        prefix: Icon(
+                          favorited
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: 16,
                         ),
-                        prefix: const Icon(
-                          Icons.open_in_browser_rounded,
-                          size: 15,
-                        ),
-                        child: const Text('在内置浏览器中打开部门主页'),
+                        child: Text(favorited ? '已收藏' : '收藏部门'),
                       ),
                     ],
                   ),
+                  if (deptDesc.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      deptDesc,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: colors.ink),
+                    ),
+                  ],
+                  if (deptUrl.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ThudoEqualRow(
+                      children: [
+                        ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
+                          onPress: () => unawaited(
+                            openAuthenticatedWebView(
+                              context,
+                              title: deptName.isNotEmpty ? deptName : _activeCode,
+                              url: deptUrl,
+                              subtitle: 'INFO 部门子站',
+                            ),
+                          ),
+                          prefix: const Icon(
+                            Icons.open_in_browser_rounded,
+                            size: 15,
+                          ),
+                          child: const Text('在内置浏览器中打开部门主页'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
         const SizedBox(height: 14),
         // 2. Rotation Cards
         rotationsAsync.when(
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
           loading: () => const SizedBox.shrink(),
           error: (_, _) => const SizedBox.shrink(),
           data: (rotations) {
@@ -354,88 +374,121 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
               key: const Key('info_department_rotations_section'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  '部门轮播（${rotations.length}）',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 92,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: rotations.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (context, index) {
-                      final item = rotations[index];
-                      final title = _pickDeptText(item, const [
-                        'bt',
-                        'title',
-                        'name',
-                        'mc',
-                      ]);
-                      final subtitle = _pickDeptText(item, const [
-                        'subtitle',
-                        'desc',
-                        'fbsj',
-                        'date',
-                      ]);
-                      final url = _pickDeptText(item, const [
-                        'url',
-                        'link',
-                        'href',
-                      ]);
-                      return ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: 220,
-                          maxWidth: 320,
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: url.isEmpty
-                              ? null
-                              : () => unawaited(
-                                  openAuthenticatedWebView(
-                                    context,
-                                    title: title.isNotEmpty ? title : '部门轮播',
-                                    url: url,
-                                    subtitle: 'INFO 部门子站',
-                                  ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () =>
+                      setState(() => _rotationsExpanded = !_rotationsExpanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '部门轮播（${rotations.length}）',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.ink,
                                 ),
-                          child: ThudoSurface(
-                            tone: ThudoSurfaceTone.raised,
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  title.isNotEmpty
-                                      ? title
-                                      : '轮播卡片 ${index + 1}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w600),
-                                ),
-                                if (subtitle.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: colors.muted),
-                                  ),
-                                ],
-                              ],
-                            ),
                           ),
                         ),
-                      );
-                    },
+                        ThudoExpandChevron(
+                          expanded: _rotationsExpanded,
+                          size: 18,
+                          color: colors.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                ThudoCollapsibleSection(
+                  expanded: _rotationsExpanded,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SizedBox(
+                      height: 92,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: rotations.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (context, index) {
+                          final item = rotations[index];
+                          final title = _pickDeptText(item, const [
+                            'bt',
+                            'title',
+                            'name',
+                            'mc',
+                          ]);
+                          final subtitle = _pickDeptText(item, const [
+                            'subtitle',
+                            'desc',
+                            'fbsj',
+                            'date',
+                          ]);
+                          final url = _pickDeptText(item, const [
+                            'url',
+                            'link',
+                            'href',
+                          ]);
+                          return ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 220,
+                              maxWidth: 320,
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: url.isEmpty
+                                  ? null
+                                  : () => unawaited(
+                                      openAuthenticatedWebView(
+                                        context,
+                                        title: title.isNotEmpty
+                                            ? title
+                                            : '部门轮播',
+                                        url: url,
+                                        subtitle: 'INFO 部门子站',
+                                      ),
+                                    ),
+                              child: ThudoSurface(
+                                tone: ThudoSurfaceTone.raised,
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      title.isNotEmpty
+                                          ? title
+                                          : '轮播卡片 ${index + 1}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    if (subtitle.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(color: colors.muted),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -445,10 +498,9 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
         ),
         // 3. Department Columns List
         columnsAsync.when(
-          loading: () => const ThudoSurface(
-            padding: EdgeInsets.all(20),
-            child: Center(child: ThudoActivityIndicator()),
-          ),
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
+          loading: () => const ThudoListSkeleton(itemCount: 4, dense: true),
           error: (error, _) => ThudoSurface(
             padding: const EdgeInsets.all(16),
             child: Text(infoPortalFailureMessage(error)),
@@ -462,10 +514,12 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                 compact: true,
               );
             }
-            return Column(
-              key: const Key('info_department_columns_section'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+            return ThudoStaleOverlay(
+              stale: columnsAsync.isLoading,
+              child: Column(
+                key: const Key('info_department_columns_section'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 Text(
                   '部门栏目（${columns.length}）',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -564,6 +618,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                   ),
                 ],
               ],
+            ),
             );
           },
         ),

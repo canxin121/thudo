@@ -83,13 +83,11 @@ class _ThosContents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (value.isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(minHeight: 2, semanticsLabel: '正在加载待办'),
-      );
+    final data = value.value;
+    if (value.isLoading && data == null) {
+      return const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true);
     }
-    if (value.hasError) {
+    if (value.hasError && data == null) {
       final needsLogin = isServiceSessionProblem(value.error.toString());
       return ThudoErrorStateCard(
         icon: needsLogin
@@ -101,46 +99,48 @@ class _ThosContents extends StatelessWidget {
         onAction: needsLogin && onLogin != null ? onLogin : onRefresh,
       );
     }
-    final data = value.requireValue;
+    final resolved = data ?? value.requireValue;
     final time = DateFormat(
       'M月d日 HH:mm',
-    ).format(campusWallTime(DateTime.parse(data.generatedAt)));
+    ).format(campusWallTime(DateTime.parse(resolved.generatedAt)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ThudoFixedProgressSlot(active: value.isLoading),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
               child: Text(
-                data.complete
-                    ? '${data.items.length} 项待处理'
-                    : '已读取 ${data.items.length} 项',
+                resolved.complete
+                    ? '${resolved.items.length} 项待处理'
+                    : '已读取 ${resolved.items.length} 项',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
             Tooltip(
               message:
-                  '${data.source == 'cache' ? '上次读取' : '更新于'} $time'
-                  '${data.error == null ? '' : '\n${data.error}'}',
+                  '${resolved.source == 'cache' ? '上次读取' : '更新于'} $time'
+                  '${resolved.error == null ? '' : '\n${resolved.error}'}',
               triggerMode: TooltipTriggerMode.tap,
               child: Icon(
-                data.error == null ? Icons.info_outline : Icons.error_outline,
+                resolved.error == null ? Icons.info_outline : Icons.error_outline,
                 size: 16,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
         ),
-        if (data.items.isEmpty && !data.complete)
+        if (resolved.items.isEmpty && !resolved.complete)
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: ThudoErrorStateCard(
-              title: data.error ?? '待办暂时无法加载',
+              title: resolved.error ?? '待办暂时无法加载',
               actionLabel: '重试',
               onAction: onRefresh,
             ),
           ),
-        if (data.items.isEmpty && data.complete)
+        if (resolved.items.isEmpty && resolved.complete)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
             child: Column(
@@ -172,7 +172,8 @@ class _ThosContents extends StatelessWidget {
               ],
             ),
           ),
-        for (final task in data.items) _TaskTile(task: task, onRefresh: onRefresh),
+        for (final task in resolved.items)
+          _TaskTile(task: task, onRefresh: onRefresh),
         const SizedBox(height: 16),
         overview.ThudoSurface(
           key: const ValueKey('thos-pending-other-tasks-card'),
@@ -232,13 +233,22 @@ class _ThosContents extends StatelessWidget {
   }
 }
 
-class _TaskTile extends StatelessWidget {
+class _TaskTile extends StatefulWidget {
   const _TaskTile({required this.task, this.onRefresh});
   final ThosTask task;
   final VoidCallback? onRefresh;
 
   @override
+  State<_TaskTile> createState() => _TaskTileState();
+}
+
+class _TaskTileState extends State<_TaskTile> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final task = widget.task;
+    final onRefresh = widget.onRefresh;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
@@ -263,6 +273,9 @@ class _TaskTile extends StatelessWidget {
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             key: ValueKey(task.id),
+            onExpansionChanged: (expanded) {
+              setState(() => _expanded = expanded);
+            },
             visualDensity: VisualDensity.compact,
             tilePadding: const EdgeInsets.symmetric(
               horizontal: 14,
@@ -350,14 +363,18 @@ class _TaskTile extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Icon(
-                        Icons.expand_more_rounded,
+                      ThudoExpandChevron(
+                        expanded: _expanded,
                         size: 18,
                         color: scheme.onSurfaceVariant,
                       ),
                     ],
                   )
-                : null,
+                : ThudoExpandChevron(
+                    expanded: _expanded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
             childrenPadding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

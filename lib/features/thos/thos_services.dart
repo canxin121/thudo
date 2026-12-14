@@ -194,10 +194,11 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   }
 
   Widget _body(BuildContext context, AsyncValue<ThosServices> value) {
-    if (value.isLoading) {
-      return const Center(child: ThudoActivityIndicator());
+    final cached = value.value;
+    if (value.isLoading && cached == null) {
+      return const ThudoListSkeleton(itemCount: 6, showLeadingAccent: true);
     }
-    if (value.hasError) {
+    if (value.hasError && cached == null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -220,7 +221,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
         ),
       );
     }
-    final result = value.requireValue;
+    final result = cached ?? value.requireValue;
     final query = _query.trim().toLowerCase();
     final openCount = result.items
         .where((item) => item.inOpenPeriod == true)
@@ -242,6 +243,8 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ThudoFixedProgressSlot(active: value.isLoading || _searchingServer),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(

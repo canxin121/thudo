@@ -273,10 +273,20 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1440),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-            children: [
-              const ThudoAlertBanner(
+          child: RefreshIndicator(
+            onRefresh: _loadAll,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              children: [
+                ThudoFixedProgressSlot(
+                  active:
+                      (_loadingEntries && _entries.isNotEmpty) ||
+                      (_loadingNotices && _notices.isNotEmpty) ||
+                      (_loadingPortalLinks && _portalLinks.isNotEmpty),
+                ),
+                const SizedBox(height: 4),
+                const ThudoAlertBanner(
                 icon: Icon(Icons.verified_user_rounded, size: 17),
                 title: Text('WebView 安全跳转保护'),
                 subtitle: Text(
@@ -364,13 +374,9 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                 ),
                 const SizedBox(height: 10),
               ],
-              if (_loadingEntries)
-                const _HubStatusCard(
-                  icon: Icons.security_rounded,
-                  title: '正在加载官方高危业务入口…',
-                  loading: true,
-                )
-              else if (_entriesError != null)
+              if (_loadingEntries && _entries.isEmpty)
+                const ThudoListSkeleton(itemCount: 4, dense: true)
+              else if (_entriesError != null && _entries.isEmpty)
                 _HubErrorCard(
                   message: '无法加载高危业务目录：$_entriesError',
                   onRetry: () => unawaited(_loadWebViewEntries()),
@@ -471,6 +477,7 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
             ],
           ),
         ),
+        ),
       ),
     );
   }
@@ -481,14 +488,10 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    if (_loadingPortalLinks) {
-      return const _HubStatusCard(
-        icon: Icons.link_rounded,
-        title: '正在加载 93001 门户快捷链接…',
-        loading: true,
-      );
+    if (_loadingPortalLinks && _portalLinks.isEmpty) {
+      return const ThudoListSkeleton(itemCount: 2, dense: true);
     }
-    if (_portalLinksError != null) {
+    if (_portalLinksError != null && _portalLinks.isEmpty) {
       return _HubErrorCard(
         message: '93001 门户链接加载失败：$_portalLinksError',
         onRetry: () => unawaited(_loadLogisticsPortalLinks()),
@@ -628,14 +631,10 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    if (_loadingNotices) {
-      return const _HubStatusCard(
-        icon: Icons.campaign_rounded,
-        title: '正在加载 93001 后勤公告…',
-        loading: true,
-      );
+    if (_loadingNotices && _notices.isEmpty) {
+      return const ThudoListSkeleton(itemCount: 3, dense: true);
     }
-    if (_noticesError != null) {
+    if (_noticesError != null && _notices.isEmpty) {
       return _HubErrorCard(
         message: '93001 后勤公告加载失败：$_noticesError',
         onRetry: () => unawaited(_loadLogisticsNotices()),
@@ -1001,21 +1000,18 @@ class _HubStatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final accent = loading ? tokens.info : colors.borderStrong;
+    final accent = colors.borderStrong;
 
     return overview.ThudoSurface(
       leadingAccentColor: accent,
@@ -1035,9 +1031,7 @@ class _HubStatusCard extends StatelessWidget {
               ),
             ),
             alignment: Alignment.center,
-            child: loading
-                ? const ThudoActivityIndicator(size: 20)
-                : Icon(icon, size: 22, color: colors.muted),
+            child: Icon(icon, size: 22, color: colors.muted),
           ),
           const SizedBox(height: 10),
           Text(

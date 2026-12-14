@@ -376,16 +376,20 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
     final summaryData = summaryAsync.value;
 
     final Widget todosOrStatus = summaryAsync.when(
-      loading: () => const _StatusCard(
-        icon: Icons.dashboard_customize_outlined,
-        title: '正在加载信息门户工作台…',
-        loading: true,
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const ThudoMetricGridSkeleton(
+        metricCount: 3,
+        listItemCount: 3,
       ),
       error: (error, _) => _ErrorCard(
         message: infoPortalFailureMessage(error),
         onRetry: () => ref.invalidate(infoWorkbenchSummaryProvider),
       ),
-      data: _buildTodosColumn,
+      data: (summary) => ThudoStaleOverlay(
+        stale: summaryAsync.isLoading,
+        child: _buildTodosColumn(summary),
+      ),
     );
 
     final Widget? secondaryColumn = summaryData == null
@@ -407,6 +411,10 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                ThudoFixedProgressSlot(
+                  active: summaryAsync.isLoading && summaryAsync.hasValue,
+                ),
+                const SizedBox(height: 6),
                 if (summaryData?.calendar != null) ...[
                   _AcademicCalendarBanner(
                     calendar: summaryData!.calendar!,
@@ -724,11 +732,9 @@ class _DoneTodosSection extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return doneAsync.when(
-      loading: () => const _StatusCard(
-        icon: Icons.task_alt_rounded,
-        title: '正在加载已办事项…',
-        loading: true,
-      ),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const ThudoListSkeleton(itemCount: 4, dense: true),
       error: (error, _) => _ErrorCard(
         message: infoPortalFailureMessage(error),
         onRetry: () => ref.invalidate(infoWorkbenchTodosDoneProvider(page)),
@@ -1408,22 +1414,23 @@ class _LoginSecuritySection extends ConsumerWidget {
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
                 onPress: onToggleExpanded,
-                suffix: Icon(
-                  expanded
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
-                  size: 16,
-                ),
+                suffix: ThudoExpandChevron(expanded: expanded, size: 16),
                 child: Text(expanded ? '收起记录' : '最近登录'),
               ),
             ],
           ),
-          if (expanded) ...[
-            const SizedBox(height: 12),
-            const ThudoDivider(),
-            const SizedBox(height: 12),
-            const _LoginLogsList(),
-          ],
+          ThudoCollapsibleSection(
+            expanded: expanded,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: 12),
+                ThudoDivider(),
+                SizedBox(height: 12),
+                _LoginLogsList(),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1440,16 +1447,9 @@ class _LoginLogsList extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return logsAsync.when(
-      loading: () => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            ThudoActivityIndicator(size: 18),
-            SizedBox(width: 10),
-            Text('正在加载登录日志…'),
-          ],
-        ),
-      ),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const ThudoListSkeleton(itemCount: 3, dense: true),
       error: (error, _) => _ErrorCard(
         message: infoPortalFailureMessage(error),
         onRetry: () => ref.invalidate(infoLoginLogsProvider),
@@ -1603,13 +1603,15 @@ class _MessagesSectionState extends ConsumerState<_MessagesSection> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
+        ThudoFixedProgressSlot(
+          active: messagesAsync.isLoading && messagesAsync.hasValue,
+        ),
+        const SizedBox(height: 4),
         messagesAsync.when(
-          loading: () => const _StatusCard(
-            icon: Icons.mail_outline_rounded,
-            title: '正在加载站内消息…',
-            loading: true,
-          ),
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
+          loading: () => const ThudoListSkeleton(itemCount: 4, dense: true),
           error: (error, _) => _ErrorCard(
             message: infoPortalFailureMessage(error),
             onRetry: () =>
@@ -1911,16 +1913,7 @@ class _MessageDetailSheetState extends ConsumerState<_MessageDetailSheet> {
         const SizedBox(height: 12),
         Expanded(
           child: _loading
-              ? const Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ThudoActivityIndicator(),
-                      SizedBox(height: 10),
-                      Text('正在加载消息正文…'),
-                    ],
-                  ),
-                )
+              ? const ThudoDetailDialogSkeleton()
               : _error != null
               ? Center(
                   child: _ErrorCard(
@@ -2067,11 +2060,9 @@ class _WorkbenchAppsSectionState extends ConsumerState<_WorkbenchAppsSection> {
     final appsAsync = ref.watch(infoWorkbenchAppsProvider);
 
     return appsAsync.when(
-      loading: () => const _StatusCard(
-        icon: Icons.apps_rounded,
-        title: '正在加载常用应用…',
-        loading: true,
-      ),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const ThudoListSkeleton(itemCount: 4, dense: true),
       error: (error, _) => _ErrorCard(
         message: infoPortalFailureMessage(error),
         onRetry: () => ref.invalidate(infoWorkbenchAppsProvider),
@@ -2561,13 +2552,11 @@ class _StatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -2579,10 +2568,7 @@ class _StatusCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (loading)
-            const ThudoActivityIndicator()
-          else
-            Icon(icon, size: 28, color: colors.muted),
+          Icon(icon, size: 28, color: colors.muted),
           const SizedBox(height: 10),
           Text(
             title,

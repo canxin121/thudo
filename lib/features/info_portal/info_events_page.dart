@@ -609,9 +609,16 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
               }
               return false;
             },
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
+            child: RefreshIndicator(
+              onRefresh: () => _loadEvents(reset: true),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                children: [
+                  ThudoFixedProgressSlot(
+                    active: _loading && _groups.isNotEmpty,
+                  ),
+                  const SizedBox(height: 4),
                 ThudoSurface(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: Column(
@@ -849,41 +856,45 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                         ),
                       ],
                     ),
-                    if (dynamicDepartments.isNotEmpty &&
-                        !_selectedFilter.isFavorites &&
-                        !_selectedFilter.isSubscribed &&
-                        (_departmentFilterExpanded ||
-                            _selectedDepartmentCode != null ||
-                            _selectedDynamicCategoryCode != null)) ...[
-                      const SizedBox(height: 8),
-                      ThudoEqualRow(
-                        spacing: 6,
-                        runSpacing: 6,
-                        minItemWidth: 120,
-                        maxColumns: 6,
-                        children: [
-                          ThudoFilterPill(
-                            key: const Key('info_events_department_all'),
-                            label: '全部部门',
-                            selected: _selectedDepartmentCode == null,
-                            expand: true,
-                            onPressed: () => _selectDepartment(null),
-                          ),
-                          for (final dept in dynamicDepartments)
+                    ThudoCollapsibleSection(
+                      expanded:
+                          dynamicDepartments.isNotEmpty &&
+                          !_selectedFilter.isFavorites &&
+                          !_selectedFilter.isSubscribed &&
+                          (_departmentFilterExpanded ||
+                              _selectedDepartmentCode != null ||
+                              _selectedDynamicCategoryCode != null),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ThudoEqualRow(
+                          spacing: 6,
+                          runSpacing: 6,
+                          minItemWidth: 120,
+                          maxColumns: 6,
+                          children: [
                             ThudoFilterPill(
-                              key: Key('info_events_department_${dept.code}'),
-                              label: dept.name,
-                              selected: _selectedDepartmentCode == dept.code,
+                              key: const Key('info_events_department_all'),
+                              label: '全部部门',
+                              selected: _selectedDepartmentCode == null,
                               expand: true,
-                              onPressed: () => _selectDepartment(
-                                _selectedDepartmentCode == dept.code
-                                    ? null
-                                    : dept.code,
-                              ),
+                              onPressed: () => _selectDepartment(null),
                             ),
-                        ],
+                            for (final dept in dynamicDepartments)
+                              ThudoFilterPill(
+                                key: Key('info_events_department_${dept.code}'),
+                                label: dept.name,
+                                selected: _selectedDepartmentCode == dept.code,
+                                expand: true,
+                                onPressed: () => _selectDepartment(
+                                  _selectedDepartmentCode == dept.code
+                                      ? null
+                                      : dept.code,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                     if (_selectedDate != null) ...[
                       const SizedBox(height: 10),
                       Row(
@@ -943,13 +954,9 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                 ),
               ),
               const SizedBox(height: 14),
-              if (_loading)
-                const _EventsStatusCard(
-                  icon: Icons.event_note_rounded,
-                  title: '正在加载校内活动…',
-                  loading: true,
-                )
-              else if (_errorMessage != null)
+              if (_loading && _groups.isEmpty)
+                const ThudoNewsFeedSkeleton(showBanner: false)
+              else if (_errorMessage != null && _groups.isEmpty)
                 _EventsErrorCard(
                   message: _errorMessage!,
                   onRetry: () => _loadEvents(reset: true),
@@ -1036,17 +1043,16 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
                           mainAxisSize: MainAxisSize.max,
+                          loading: _loadingMore,
+                          loadingLabel: '正在加载更多…',
                           onPress: _loadingMore
                               ? null
                               : () => _loadEvents(reset: false),
-                          prefix: _loadingMore
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: ThudoActivityIndicator(size: 14),
-                                )
-                              : const Icon(Icons.expand_more_rounded, size: 16),
-                          child: Text(_loadingMore ? '正在加载更多…' : '加载更多活动'),
+                          prefix: const Icon(
+                            Icons.expand_more_rounded,
+                            size: 16,
+                          ),
+                          child: const Text('加载更多活动'),
                         ),
                       ],
                     ),
@@ -1054,6 +1060,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
               ],
             ],
           ),
+            ),
           ),
         ),
       ),
@@ -1607,18 +1614,7 @@ class _EventDetailDialogBodyState
                 ),
                 const SizedBox(height: 14),
                 if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 28),
-                    child: Center(
-                      child: Column(
-                        children: [
-                          ThudoActivityIndicator(size: 24),
-                          SizedBox(height: 8),
-                          Text('正在加载活动详情…'),
-                        ],
-                      ),
-                    ),
-                  )
+                  const ThudoDetailDialogSkeleton(minHeight: 180)
                 else if (_errorMessage != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1845,13 +1841,11 @@ class _EventsStatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -1860,10 +1854,7 @@ class _EventsStatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          if (loading)
-            const ThudoActivityIndicator(size: 28)
-          else
-            Icon(icon, size: 30, color: colors.muted),
+          Icon(icon, size: 30, color: colors.muted),
           const SizedBox(height: 10),
           Text(
             title,
@@ -2636,6 +2627,7 @@ class _EventMediaThumbnail extends StatelessWidget {
             Image.network(
               imageUrl,
               fit: BoxFit.cover,
+              frameBuilder: thudoImageFrameBuilder(),
               errorBuilder: (_, _, _) => DecoratedBox(
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),

@@ -291,12 +291,15 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                 ),
                 const SizedBox(height: 14),
                 Expanded(
-                  child: switch (_tab) {
-                    _NewsTab.feed => _buildFeedTab(),
-                    _NewsTab.recent => _buildRecentTab(),
-                    _NewsTab.favorites => _buildFavoritesTab(),
-                    _NewsTab.subscriptions => _buildSubscriptionsTab(),
-                  },
+                  child: IndexedStack(
+                    index: _tab.index,
+                    children: [
+                      _buildFeedTab(),
+                      _buildRecentTab(),
+                      _buildFavoritesTab(),
+                      _buildSubscriptionsTab(),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -324,13 +327,28 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
             ?.value ??
         const <Map<String, dynamic>>[];
 
-    return asyncFeed.when(
-      loading: () => const Center(child: ThudoActivityIndicator()),
-      error: (error, _) => _ErrorRetry(
-        message: newsFailureMessage(error),
-        onRetry: () => ref.read(thuKitNewsFeedProvider.notifier).refresh(),
-      ),
-      data: (result) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoFixedProgressSlot(
+          active: asyncFeed.isLoading && asyncFeed.hasValue,
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => ref.read(thuKitNewsFeedProvider.notifier).refresh(),
+            child: asyncFeed.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                child: ThudoNewsFeedSkeleton(showBanner: true),
+              ),
+              error: (error, _) => _ErrorRetry(
+                message: newsFailureMessage(error),
+                onRetry: () =>
+                    ref.read(thuKitNewsFeedProvider.notifier).refresh(),
+              ),
+              data: (result) {
         final allArticles = result.data.articles;
         final filtered = allArticles.where((article) {
           if (_selectedDepartmentFilter != null &&
@@ -510,24 +528,38 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
             ],
             Expanded(
               child: filtered.isEmpty
-                  ? const Center(
-                      child: ThudoEmptyStateCard(
-                        icon: Icons.campaign_outlined,
-                        title: '暂无通知公告',
-                        subtitle: '当前筛选条件下没有可展示的信息门户公告，可清除筛选或刷新重试。',
-                        compact: true,
-                      ),
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: const [
+                        SizedBox(height: 60),
+                        Center(
+                          child: ThudoEmptyStateCard(
+                            icon: Icons.campaign_outlined,
+                            title: '暂无通知公告',
+                            subtitle: '当前筛选条件下没有可展示的信息门户公告，可清除筛选或刷新重试。',
+                            compact: true,
+                          ),
+                        ),
+                      ],
                     )
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) =>
-                          _buildArticleCard(filtered[index], index),
+                  : ThudoStaleOverlay(
+                      stale: asyncFeed.isLoading,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) =>
+                            _buildArticleCard(filtered[index], index),
+                      ),
                     ),
             ),
           ],
         );
       },
+    ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -564,138 +596,162 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
           ],
         ),
         const SizedBox(height: 10),
+        ThudoFixedProgressSlot(
+          active: asyncRecent.isLoading && asyncRecent.hasValue,
+        ),
         Expanded(
-          child: asyncRecent.when(
-            loading: () => const Center(child: ThudoActivityIndicator()),
-            error: (error, _) => _ErrorRetry(
-              message: infoPortalFailureMessage(error),
-              onRetry: () => ref.invalidate(infoRecentNewsProvider(args)),
-            ),
-            data: (payload) {
-              final items = _extractRecentNewsItems(payload);
-              if (items.isEmpty) {
-                return const Center(
-                  child: ThudoEmptyStateCard(
-                    icon: Icons.bolt_outlined,
-                    title: '暂无最新动态',
-                    subtitle: '当前分类下没有最新门户动态。',
-                    compact: true,
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(infoRecentNewsProvider(args));
+              await ref.read(infoRecentNewsProvider(args).future).catchError((_) => const <String, dynamic>{});
+            },
+            child: asyncRecent.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                child: ThudoNewsFeedSkeleton(showBanner: false),
+              ),
+              error: (error, _) => _ErrorRetry(
+                message: infoPortalFailureMessage(error),
+                onRetry: () => ref.invalidate(infoRecentNewsProvider(args)),
+              ),
+              data: (payload) {
+                final items = _extractRecentNewsItems(payload);
+                if (items.isEmpty) {
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 60),
+                      Center(
+                        child: ThudoEmptyStateCard(
+                          icon: Icons.bolt_outlined,
+                          title: '暂无最新动态',
+                          subtitle: '当前分类下没有最新门户动态。',
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                _schedulePrefetchNewsMedia(
+                  items.map(
+                    (item) => _pickMapText(item, const ['xxid', 'id', 'newsId']),
                   ),
                 );
-              }
-              _schedulePrefetchNewsMedia(
-                items.map(
-                  (item) => _pickMapText(item, const ['xxid', 'id', 'newsId']),
-                ),
-              );
-              return ListView.separated(
-                key: const ValueKey('news-recent-list'),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final xxid = _pickMapText(item, const ['xxid', 'id', 'newsId']);
-                  final media = xxid.isEmpty ? null : _newsMediaById[xxid];
-                  final mediaInfo = _extractInfoMediaPreview(media);
-                  final title = _pickMapText(item, const [
-                    'bt',
-                    'title',
-                    'xxbt',
-                    'name',
-                  ]);
-                  final dept = _pickMapText(item, const [
-                    'dwmc',
-                    'source',
-                    'fbdw',
-                  ]);
-                  final time = _pickMapText(item, const [
-                    'fbsj',
-                    'publishedAt',
-                    'time',
-                    'date',
-                  ]);
-                  final channel = _pickMapText(item, const [
-                    'lmmc',
-                    'channel',
-                    'type',
-                  ]);
-                  final scheme = Theme.of(context).colorScheme;
-                  return overview.ThudoSurface(
-                    tone: overview.ThudoSurfaceTone.raised,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title.isEmpty ? '未命名动态' : title,
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+                return ThudoStaleOverlay(
+                  stale: asyncRecent.isLoading,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    key: const ValueKey('news-recent-list'),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      final xxid = _pickMapText(item, const ['xxid', 'id', 'newsId']);
+                      final media = xxid.isEmpty ? null : _newsMediaById[xxid];
+                      final mediaInfo = _extractInfoMediaPreview(media);
+                      final title = _pickMapText(item, const [
+                        'bt',
+                        'title',
+                        'xxbt',
+                        'name',
+                      ]);
+                      final dept = _pickMapText(item, const [
+                        'dwmc',
+                        'source',
+                        'fbdw',
+                      ]);
+                      final time = _pickMapText(item, const [
+                        'fbsj',
+                        'publishedAt',
+                        'time',
+                        'date',
+                      ]);
+                      final channel = _pickMapText(item, const [
+                        'lmmc',
+                        'channel',
+                        'type',
+                      ]);
+                      final scheme = Theme.of(context).colorScheme;
+                      return overview.ThudoSurface(
+                        tone: overview.ThudoSurfaceTone.raised,
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (channel.isNotEmpty)
-                                    ThudoStatusPill(
-                                      label: channel,
-                                      tone: ThudoStatusTone.primary,
-                                      compact: true,
-                                    ),
-                                  if (dept.isNotEmpty)
-                                    ThudoStatusPill(
-                                      icon: Icons.apartment_rounded,
-                                      label: dept,
-                                      tone: ThudoStatusTone.neutral,
-                                      compact: true,
-                                    ),
-                                  if (mediaInfo != null &&
-                                      mediaInfo.imageUrl.isEmpty)
-                                    ThudoStatusPill(
-                                      key: ValueKey('news-media-pill-$xxid'),
-                                      icon: mediaInfo.isVideo
-                                          ? Icons.play_circle_outline_rounded
-                                          : Icons.image_outlined,
-                                      label: mediaInfo.badgeLabel,
-                                      tone: ThudoStatusTone.info,
-                                      compact: true,
-                                    ),
-                                  if (time.isNotEmpty)
-                                    Text(
-                                      time,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                    ),
+                                  Text(
+                                    title.isEmpty ? '未命名动态' : title,
+                                    style: Theme.of(context).textTheme.titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      if (channel.isNotEmpty)
+                                        ThudoStatusPill(
+                                          label: channel,
+                                          tone: ThudoStatusTone.primary,
+                                          compact: true,
+                                        ),
+                                      if (dept.isNotEmpty)
+                                        ThudoStatusPill(
+                                          icon: Icons.apartment_rounded,
+                                          label: dept,
+                                          tone: ThudoStatusTone.neutral,
+                                          compact: true,
+                                        ),
+                                      if (mediaInfo != null &&
+                                          mediaInfo.imageUrl.isEmpty)
+                                        ThudoStatusPill(
+                                          key: ValueKey('news-media-pill-$xxid'),
+                                          icon: mediaInfo.isVideo
+                                              ? Icons.play_circle_outline_rounded
+                                              : Icons.image_outlined,
+                                          label: mediaInfo.badgeLabel,
+                                          tone: ThudoStatusTone.info,
+                                          compact: true,
+                                        ),
+                                      if (time.isNotEmpty)
+                                        Text(
+                                          time,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
                                 ],
                               ),
+                            ),
+                            if (mediaInfo != null &&
+                                mediaInfo.imageUrl.isNotEmpty) ...[
+                              const SizedBox(width: 10),
+                              _InfoMediaThumbnail(
+                                key: ValueKey('news-media-thumb-$xxid'),
+                                imageUrl: mediaInfo.imageUrl,
+                                isVideo: mediaInfo.isVideo,
+                                badgeLabel: mediaInfo.badgeLabel,
+                              ),
                             ],
-                          ),
+                          ],
                         ),
-                        if (mediaInfo != null &&
-                            mediaInfo.imageUrl.isNotEmpty) ...[
-                          const SizedBox(width: 10),
-                          _InfoMediaThumbnail(
-                            key: ValueKey('news-media-thumb-$xxid'),
-                            imageUrl: mediaInfo.imageUrl,
-                            isVideo: mediaInfo.isVideo,
-                            badgeLabel: mediaInfo.badgeLabel,
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -704,59 +760,122 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
 
   Widget _buildFavoritesTab() {
     final asyncFavs = ref.watch(thuKitNewsFavoritesProvider);
-    return asyncFavs.when(
-      loading: () => const Center(child: ThudoActivityIndicator()),
-      error: (error, _) => _ErrorRetry(
-        message: newsFailureMessage(error),
-        onRetry: () => ref.invalidate(thuKitNewsFavoritesProvider),
-      ),
-      data: (result) {
-        final articles = result.data.articles;
-        if (articles.isEmpty) {
-          return const Center(
-            child: ThudoEmptyStateCard(
-              icon: Icons.star_outline_rounded,
-              title: '暂无收藏通知',
-              subtitle: '点击任意公告右侧星标即可加入收藏列表。',
-              compact: true,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoFixedProgressSlot(
+          active: asyncFavs.isLoading && asyncFavs.hasValue,
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(thuKitNewsFavoritesProvider);
+              await ref.read(thuKitNewsFavoritesProvider.future).catchError(
+                (_) => throw StateError('refresh'),
+              ).then<void>((_) {}, onError: (_) {});
+            },
+            child: asyncFavs.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                child: ThudoNewsFeedSkeleton(showBanner: false),
+              ),
+              error: (error, _) => _ErrorRetry(
+                message: newsFailureMessage(error),
+                onRetry: () => ref.invalidate(thuKitNewsFavoritesProvider),
+              ),
+              data: (result) {
+                final articles = result.data.articles;
+                if (articles.isEmpty) {
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 60),
+                      Center(
+                        child: ThudoEmptyStateCard(
+                          icon: Icons.star_outline_rounded,
+                          title: '暂无收藏通知',
+                          subtitle: '点击任意公告右侧星标即可加入收藏列表。',
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return ThudoStaleOverlay(
+                  stale: asyncFavs.isLoading,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: articles.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) =>
+                        _buildArticleCard(articles[index], index),
+                  ),
+                );
+              },
             ),
-          );
-        }
-        return ListView.separated(
-          itemCount: articles.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (context, index) => _buildArticleCard(articles[index], index),
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildSubscriptionsTab() {
     final asyncSubs = ref.watch(thuKitNewsSubscriptionsProvider);
     final scheme = Theme.of(context).colorScheme;
-    return asyncSubs.when(
-      loading: () => const Center(child: ThudoActivityIndicator()),
-      error: (error, _) => _ErrorRetry(
-        message: newsFailureMessage(error),
-        onRetry: () => ref.invalidate(thuKitNewsSubscriptionsProvider),
-      ),
-      data: (result) {
-        final rules = result.data.rules;
-        if (rules.isEmpty) {
-          return Center(
-            child: ThudoEmptyStateCard(
-              icon: Icons.notifications_active_outlined,
-              title: '尚未配置订阅规则',
-              subtitle: '按栏目、发布单位或关键词定制你的信息门户通知提醒。',
-              actionLabel: '添加订阅',
-              onAction: _openAddSubscriptionDialog,
-              compact: true,
-            ),
-          );
-        }
-        return ListView.separated(
-          itemCount: rules.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoFixedProgressSlot(
+          active: asyncSubs.isLoading && asyncSubs.hasValue,
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(thuKitNewsSubscriptionsProvider);
+              await ref.read(thuKitNewsSubscriptionsProvider.future).then<void>(
+                (_) {},
+                onError: (_) {},
+              );
+            },
+            child: asyncSubs.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                child: ThudoListSkeleton(itemCount: 4, showLeadingAccent: true),
+              ),
+              error: (error, _) => _ErrorRetry(
+                message: newsFailureMessage(error),
+                onRetry: () => ref.invalidate(thuKitNewsSubscriptionsProvider),
+              ),
+              data: (result) {
+                final rules = result.data.rules;
+                if (rules.isEmpty) {
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 60),
+                      Center(
+                        child: ThudoEmptyStateCard(
+                          icon: Icons.notifications_active_outlined,
+                          title: '尚未配置订阅规则',
+                          subtitle: '按栏目、发布单位或关键词定制你的信息门户通知提醒。',
+                          actionLabel: '添加订阅',
+                          onAction: _openAddSubscriptionDialog,
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return ThudoStaleOverlay(
+                  stale: asyncSubs.isLoading,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: rules.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             final rule = rules[index];
             final busy = _busySubscriptionHashes.contains(
@@ -844,11 +963,16 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                           ),
                   ),
                 ],
-              ),
-            );
-          },
-        );
-      },
+                  ),
+                );
+              },
+            ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -895,7 +1019,11 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     if (isRecent) ...[
-                      ThudoPulseDot(color: accentColor, size: 6),
+                      ThudoPulseDot(
+                        color: accentColor,
+                        size: 6,
+                        animate: false,
+                      ),
                       const SizedBox(width: 6),
                     ],
                     Expanded(
@@ -1268,7 +1396,7 @@ class _ThuKitNewsDetailDialogState
             width: dialogWidth,
             height: dialogHeight,
         child: _loading
-            ? const Center(child: ThudoActivityIndicator())
+            ? const ThudoDetailDialogSkeleton()
             : _error != null
             ? _ErrorRetry(message: _error!, onRetry: _load)
             : SingleChildScrollView(
@@ -1345,88 +1473,182 @@ class _ThuKitNewsDetailDialogState
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (_aiTranslation != null) ...[
-                      Builder(
-                        builder: (context) {
-                          final translatedTitle = _extractTranslationField(
-                            _aiTranslation!,
-                            const ['title', 'translatedTitle', 'enTitle', 'bt'],
-                          );
-                          final translatedBody = _extractTranslationField(
-                            _aiTranslation!,
-                            const [
-                              'content',
-                              'translatedContent',
-                              'enContent',
-                              'translation',
-                              'text',
-                              'nr',
-                            ],
-                          );
-                          return overview.ThudoSurface(
-                            key: const ValueKey(
-                              'news-detail-ai-translation-card',
-                            ),
-                            tone: overview.ThudoSurfaceTone.subtle,
-                            leadingAccentColor: scheme.primary,
-                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.translate_rounded,
-                                      size: 16,
-                                      color: scheme.primary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'AI 翻译',
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: scheme.primary,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                                if (translatedTitle.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  SelectableText(
-                                    translatedTitle,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                                if (translatedBody.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  SelectableText(
-                                    translatedBody.replaceAll(
-                                      RegExp(r'<[^>]*>'),
-                                      '',
-                                    ),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      height: 1.55,
-                                    ),
-                                  ),
-                                ] else if (translatedTitle.isEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    '暂无可展示的翻译内容',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        },
+                    AnimatedSize(
+                      duration: ThudoMotion.durationOf(
+                        context,
+                        ThudoMotion.normal,
                       ),
-                      const SizedBox(height: 12),
-                    ],
+                      curve: ThudoMotion.standard,
+                      alignment: Alignment.topCenter,
+                      child: ThudoAnimatedSwitcher(
+                        child: _translating
+                            ? Padding(
+                                key: const ValueKey(
+                                  'news-detail-ai-translation-loading',
+                                ),
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: ThudoShimmerScope(
+                                  child: overview.ThudoSurface(
+                                    tone: overview.ThudoSurfaceTone.subtle,
+                                    leadingAccentColor: scheme.primary,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      12,
+                                      14,
+                                      12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.translate_rounded,
+                                              size: 16,
+                                              color: scheme.primary,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'AI 翻译中…',
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: scheme.primary,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        const ThudoSkeletonLine(
+                                          widthFactor: 0.72,
+                                          height: 13,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const ThudoSkeletonLine(
+                                          widthFactor: 0.96,
+                                          height: 12,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const ThudoSkeletonLine(
+                                          widthFactor: 0.84,
+                                          height: 12,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : _aiTranslation != null
+                            ? Padding(
+                                key: const ValueKey(
+                                  'news-detail-ai-translation-ready',
+                                ),
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Builder(
+                                  builder: (context) {
+                                    final translatedTitle =
+                                        _extractTranslationField(
+                                          _aiTranslation!,
+                                          const [
+                                            'title',
+                                            'translatedTitle',
+                                            'enTitle',
+                                            'bt',
+                                          ],
+                                        );
+                                    final translatedBody =
+                                        _extractTranslationField(
+                                          _aiTranslation!,
+                                          const [
+                                            'content',
+                                            'translatedContent',
+                                            'enContent',
+                                            'translation',
+                                            'text',
+                                            'nr',
+                                          ],
+                                        );
+                                    return overview.ThudoSurface(
+                                      key: const ValueKey(
+                                        'news-detail-ai-translation-card',
+                                      ),
+                                      tone: overview.ThudoSurfaceTone.subtle,
+                                      leadingAccentColor: scheme.primary,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        12,
+                                        14,
+                                        12,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                Icons.translate_rounded,
+                                                size: 16,
+                                                color: scheme.primary,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'AI 翻译',
+                                                style: theme
+                                                    .textTheme
+                                                    .titleSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: scheme.primary,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (translatedTitle.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            SelectableText(
+                                              translatedTitle,
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ],
+                                          if (translatedBody.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            SelectableText(
+                                              translatedBody.replaceAll(
+                                                RegExp(r'<[^>]*>'),
+                                                '',
+                                              ),
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(height: 1.55),
+                                            ),
+                                          ] else if (translatedTitle
+                                              .isEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              '暂无可展示的翻译内容',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              )
+                            : const SizedBox.shrink(
+                                key: ValueKey('news-detail-ai-translation-empty'),
+                              ),
+                      ),
+                    ),
                     overview.ThudoSurface(
                       tone: overview.ThudoSurfaceTone.raised,
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -2019,6 +2241,7 @@ class _InfoMediaThumbnail extends StatelessWidget {
             Image.network(
               imageUrl,
               fit: BoxFit.cover,
+              frameBuilder: thudoImageFrameBuilder(),
               errorBuilder: (_, _, _) => DecoratedBox(
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),

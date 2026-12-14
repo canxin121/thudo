@@ -225,20 +225,35 @@ class _GraduateIncomeTab extends ConsumerWidget {
 
     return RefreshIndicator(
       onRefresh: notifier.refresh,
-      child: asyncResult.when(
-        loading: () => const _FinanceLoadingView(label: '正在读取研究生补助…'),
-        error: (error, _) => _FinanceErrorView(
-          message: financeFailureMessage(error),
-          onRetry: notifier.refresh,
-        ),
-        data: (result) => _GraduateIncomeBody(
-          result: result,
-          onRefresh: notifier.refresh,
-          onSelectRange: (begin, end) =>
-              notifier.setDateRange(begin: begin, end: end),
-          currentBegin: notifier.begin,
-          currentEnd: notifier.end,
-        ),
+      child: Column(
+        children: [
+          ThudoFixedProgressSlot(
+            active: asyncResult.isLoading && asyncResult.hasValue,
+          ),
+          Expanded(
+            child: asyncResult.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: ThudoFinanceTabSkeleton(),
+              ),
+              error: (error, _) => _FinanceErrorView(
+                message: financeFailureMessage(error),
+                onRetry: notifier.refresh,
+              ),
+              data: (result) => _GraduateIncomeBody(
+                result: result,
+                onRefresh: notifier.refresh,
+                onSelectRange: (begin, end) =>
+                    notifier.setDateRange(begin: begin, end: end),
+                currentBegin: notifier.begin,
+                currentEnd: notifier.end,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -635,18 +650,33 @@ class _BankLedgerTab extends ConsumerWidget {
 
     return RefreshIndicator(
       onRefresh: notifier.refresh,
-      child: asyncResult.when(
-        loading: () => const _FinanceLoadingView(label: '正在读取银行缴费流水…'),
-        error: (error, _) => _FinanceErrorView(
-          message: financeFailureMessage(error),
-          onRetry: notifier.refresh,
-        ),
-        data: (result) => _BankLedgerBody(
-          result: result,
-          selectedLedger: notifier.selectedLedger,
-          onSelectLedger: notifier.selectLedger,
-          onRefresh: notifier.refresh,
-        ),
+      child: Column(
+        children: [
+          ThudoFixedProgressSlot(
+            active: asyncResult.isLoading && asyncResult.hasValue,
+          ),
+          Expanded(
+            child: asyncResult.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: ThudoFinanceTabSkeleton(),
+              ),
+              error: (error, _) => _FinanceErrorView(
+                message: financeFailureMessage(error),
+                onRetry: notifier.refresh,
+              ),
+              data: (result) => _BankLedgerBody(
+                result: result,
+                selectedLedger: notifier.selectedLedger,
+                onSelectLedger: notifier.selectLedger,
+                onRefresh: notifier.refresh,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1323,30 +1353,45 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
 
     return RefreshIndicator(
       onRefresh: notifier.refresh,
-      child: asyncResult.when(
-        loading: () => const _FinanceLoadingView(label: '正在读取电子发票…'),
-        error: (error, _) => _FinanceErrorView(
-          message: financeFailureMessage(error),
-          onRetry: notifier.refresh,
-        ),
-        data: (result) => _InvoiceListBody(
-          result: result,
-          currentPage: notifier.currentPage,
-          onLoadPage: notifier.loadPage,
-          onRefresh: notifier.refresh,
-          downloadingKeys: _downloadingKeys,
-          savedPdfs: _savedPdfs,
-          downloadErrors: _downloadErrors,
-          onDownloadPdf: (record) =>
-              _downloadInvoicePdf(record, notifier.currentPage),
-          onOpenSavedPdf: _openSavedPdf,
-          onCopySavedPdfPath: _copySavedPdfPath,
-          onOpenWebView: () => _openInvoiceWebView(context),
-          onOpenInvoice: (record) => showThudoDialog<void>(
-            context: context,
-            builder: (_) => _InvoiceDetailDialog(record: record),
+      child: Column(
+        children: [
+          ThudoFixedProgressSlot(
+            active: asyncResult.isLoading && asyncResult.hasValue,
           ),
-        ),
+          Expanded(
+            child: asyncResult.when(
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(
+                physics: AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: ThudoListSkeleton(itemCount: 5, showLeadingAccent: true),
+              ),
+              error: (error, _) => _FinanceErrorView(
+                message: financeFailureMessage(error),
+                onRetry: notifier.refresh,
+              ),
+              data: (result) => _InvoiceListBody(
+                result: result,
+                currentPage: notifier.currentPage,
+                onLoadPage: notifier.loadPage,
+                onRefresh: notifier.refresh,
+                downloadingKeys: _downloadingKeys,
+                savedPdfs: _savedPdfs,
+                downloadErrors: _downloadErrors,
+                onDownloadPdf: (record) =>
+                    _downloadInvoicePdf(record, notifier.currentPage),
+                onOpenSavedPdf: _openSavedPdf,
+                onCopySavedPdfPath: _copySavedPdfPath,
+                onOpenWebView: () => _openInvoiceWebView(context),
+                onOpenInvoice: (record) => showThudoDialog<void>(
+                  context: context,
+                  builder: (_) => _InvoiceDetailDialog(record: record),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1666,49 +1711,59 @@ class _InvoiceRecordCard extends StatelessWidget {
               ],
             ),
           ],
-          if (savedPdf != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              '已保存 PDF（${_formatBytes(savedPdf!.bytesWritten)}）',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.primary,
-                fontFeatures: _tabularFigures,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ThudoEqualRow(
-              spacing: 8,
-              runSpacing: 6,
-              minItemWidth: 120,
+          ThudoAnimatedReveal(
+            visible: savedPdf != null || downloadError != null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _foruiButton(
-                  context,
-                  key: ValueKey<String>('invoice-open-pdf-$recordKey'),
-                  variant: FButtonVariant.secondary,
-                  expand: true,
-                  onPress: onOpenSavedPdf,
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                  child: const Text('打开 PDF'),
-                ),
-                _foruiButton(
-                  context,
-                  key: ValueKey<String>('invoice-copy-path-$recordKey'),
-                  variant: FButtonVariant.outline,
-                  expand: true,
-                  onPress: onCopySavedPdfPath,
-                  prefix: const Icon(Icons.copy_rounded, size: 16),
-                  child: const Text('复制路径'),
-                ),
+                if (savedPdf != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '已保存 PDF（${_formatBytes(savedPdf!.bytesWritten)}）',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.primary,
+                      fontFeatures: _tabularFigures,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ThudoEqualRow(
+                    spacing: 8,
+                    runSpacing: 6,
+                    minItemWidth: 120,
+                    children: [
+                      _foruiButton(
+                        context,
+                        key: ValueKey<String>('invoice-open-pdf-$recordKey'),
+                        variant: FButtonVariant.secondary,
+                        expand: true,
+                        onPress: onOpenSavedPdf,
+                        prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                        child: const Text('打开 PDF'),
+                      ),
+                      _foruiButton(
+                        context,
+                        key: ValueKey<String>('invoice-copy-path-$recordKey'),
+                        variant: FButtonVariant.outline,
+                        expand: true,
+                        onPress: onCopySavedPdfPath,
+                        prefix: const Icon(Icons.copy_rounded, size: 16),
+                        child: const Text('复制路径'),
+                      ),
+                    ],
+                  ),
+                ],
+                if (downloadError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    downloadError!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.danger,
+                    ),
+                  ),
+                ],
               ],
             ),
-          ],
-          if (downloadError != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              downloadError!,
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
-            ),
-          ],
+          ),
         ],
       ),
     );
@@ -2221,14 +2276,20 @@ class _MonthlyStackedBarChart extends StatelessWidget {
           const SizedBox(height: 6),
           SizedBox(
             height: 108,
-            child: CustomPaint(
-              painter: _MonthlyStackedBarPainter(
-                points: points,
-                netColor: colors.primary,
-                taxColor: tokens.warning,
-                gridColor: colors.border.withValues(alpha: 0.65),
-                labelColor: colors.muted,
-                valueColor: colors.ink,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: ThudoMotion.durationOf(context, ThudoMotion.slow),
+              curve: ThudoMotion.standard,
+              builder: (context, progress, _) => CustomPaint(
+                painter: _MonthlyStackedBarPainter(
+                  points: points,
+                  netColor: colors.primary,
+                  taxColor: tokens.warning,
+                  gridColor: colors.border.withValues(alpha: 0.65),
+                  labelColor: colors.muted,
+                  valueColor: colors.ink,
+                  progress: progress,
+                ),
               ),
             ),
           ),
@@ -2278,6 +2339,7 @@ class _MonthlyStackedBarPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.valueColor,
+    this.progress = 1.0,
   });
 
   final List<_MonthlyFinancePoint> points;
@@ -2286,6 +2348,7 @@ class _MonthlyStackedBarPainter extends CustomPainter {
   final Color gridColor;
   final Color labelColor;
   final Color valueColor;
+  final double progress;
 
   String _compactYuan(double v) {
     if (v >= 10000) {
@@ -2336,8 +2399,10 @@ class _MonthlyStackedBarPainter extends CustomPainter {
       final cx = horizontalPad + slotWidth * (i + 0.5);
       final left = cx - barWidth / 2;
 
-      final totalH = (p.totalYuan / maxTotal).clamp(0.0, 1.0) * chartHeight;
-      final netH = (p.netYuan / maxTotal).clamp(0.0, 1.0) * chartHeight;
+      final totalH =
+          (p.totalYuan / maxTotal).clamp(0.0, 1.0) * chartHeight * progress;
+      final netH =
+          (p.netYuan / maxTotal).clamp(0.0, 1.0) * chartHeight * progress;
       final taxH = math.max(0.0, totalH - netH);
 
       if (netH > 0) {
@@ -2409,7 +2474,8 @@ class _MonthlyStackedBarPainter extends CustomPainter {
         oldDelegate.taxColor != taxColor ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.labelColor != labelColor ||
-        oldDelegate.valueColor != valueColor;
+        oldDelegate.valueColor != valueColor ||
+        oldDelegate.progress != progress;
   }
 }
 
@@ -2629,35 +2695,6 @@ class _DetailRow extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _FinanceLoadingView extends StatelessWidget {
-  const _FinanceLoadingView({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return _FinanceScrollFrame(
-      children: [
-        const SizedBox(height: 64),
-        Center(
-          child: Column(
-            children: [
-              const ThudoActivityIndicator(),
-              const SizedBox(height: 14),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: ThudoColors.of(context).muted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -3640,22 +3677,15 @@ class _ExtendedFinanceSectionCard extends StatelessWidget {
               ?trailingAction,
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          ThudoFixedProgressSlot(
+            active: asyncValue.isLoading && asyncValue.hasValue,
+          ),
+          const SizedBox(height: 4),
           asyncValue.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  SizedBox(width: 8),
-                  Text('正在加载…'),
-                ],
-              ),
-            ),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () => const ThudoListSkeleton(itemCount: 3, dense: true),
             error: (error, _) => Row(
               children: [
                 Expanded(

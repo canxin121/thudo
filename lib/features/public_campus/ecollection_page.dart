@@ -182,13 +182,14 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
 
   // Database tab state
   List<EcollectionDatabaseType> _databaseTypes = const [];
-  bool _loadingDatabaseTypes = true;
+  bool _loadingDatabaseTypes = false;
   String? _selectedDatabaseTypeId;
   String? _selectedDatabaseLetter;
   String _databaseKeyword = '';
   int _databasePageNum = 1;
   EcollectionDatabasePage? _databasePage;
-  bool _loadingDatabases = true;
+  bool _loadingDatabases = false;
+  bool _databasesInitialized = false;
   Object? _databasesError;
   int _databaseRequestToken = 0;
 
@@ -200,7 +201,11 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
         _SdkEcollectionDataSource(
           () => ref.read(thuKitClientProvider.future),
         );
-    unawaited(_loadAll());
+    final initialTab = widget.initialTabIndex.clamp(0, 1).toInt();
+    unawaited(_loadJournalTab());
+    if (initialTab == 1) {
+      unawaited(_ensureDatabasesLoaded());
+    }
   }
 
   @override
@@ -210,13 +215,34 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
     super.dispose();
   }
 
-  Future<void> _loadAll() async {
+  Future<void> _loadJournalTab() async {
     await Future.wait<void>([
       _loadJournalSubjects(),
       _loadJournals(pageNum: 1),
+    ]);
+  }
+
+  Future<void> _ensureDatabasesLoaded() async {
+    if (_databasesInitialized) return;
+    _databasesInitialized = true;
+    await Future.wait<void>([
       _loadDatabaseTypes(),
       _loadDatabases(pageNum: 1),
     ]);
+  }
+
+  Future<void> _loadAll() async {
+    final futures = <Future<void>>[
+      _loadJournalSubjects(),
+      _loadJournals(pageNum: 1),
+    ];
+    if (_databasesInitialized) {
+      futures.addAll([
+        _loadDatabaseTypes(),
+        _loadDatabases(pageNum: 1),
+      ]);
+    }
+    await Future.wait<void>(futures);
   }
 
   Future<void> _loadJournalSubjects() async {
@@ -374,6 +400,11 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
               initialIndex: widget.initialTabIndex.clamp(0, 1).toInt(),
               scrollable: false,
               expands: true,
+              onChanged: (index) {
+                if (index == 1) {
+                  unawaited(_ensureDatabasesLoaded());
+                }
+              },
               tabs: [
                 ThudoTabItem(
                   label: '期刊导航',
@@ -401,10 +432,15 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-          children: [
-            ThudoSurface(
+        child: RefreshIndicator(
+          onRefresh: () => _loadJournals(pageNum: _journalPageNum),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+            children: [
+              ThudoFixedProgressSlot(active: _loadingJournals),
+              const SizedBox(height: 6),
+              ThudoSurface(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -519,13 +555,9 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
               ),
             ),
             const SizedBox(height: 10),
-            if (_loadingJournals)
-              const _StatusCard(
-                icon: Icons.menu_book_rounded,
-                title: '正在加载电子期刊目录…',
-                loading: true,
-              )
-            else if (_journalsError != null)
+            if (_loadingJournals && items.isEmpty)
+              const ThudoListSkeleton(itemCount: 5, dense: true)
+            else if (_journalsError != null && items.isEmpty)
               _ErrorCard(
                 message: '电子期刊加载失败：$_journalsError',
                 onRetry: () =>
@@ -537,31 +569,41 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                 title: '未找到匹配的电子期刊',
                 subtitle: '请调整检索关键词、首字母或学科筛选条件。',
               )
-            else ...[
-              for (final journal in items) ...[
-                _JournalCard(
-                  journal: journal,
-                  onOpen: journal.url == null || journal.url!.trim().isEmpty
-                      ? null
-                      : () => unawaited(
-                          _openUrl(
-                            title: journal.title,
-                            url: journal.url!,
-                            subtitle: journal.publisher ?? journal.subject,
-                          ),
-                        ),
+            else
+              ThudoStaleOverlay(
+                stale: _loadingJournals,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final journal in items) ...[
+                      _JournalCard(
+                        journal: journal,
+                        onOpen:
+                            journal.url == null || journal.url!.trim().isEmpty
+                            ? null
+                            : () => unawaited(
+                                _openUrl(
+                                  title: journal.title,
+                                  url: journal.url!,
+                                  subtitle:
+                                      journal.publisher ?? journal.subject,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (totalPages > 1)
+                      _PaginationBar(
+                        pageNum: _journalPageNum,
+                        totalPages: totalPages,
+                        onPageChanged: (nextPage) =>
+                            unawaited(_loadJournals(pageNum: nextPage)),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-              ],
-              if (totalPages > 1)
-                _PaginationBar(
-                  pageNum: _journalPageNum,
-                  totalPages: totalPages,
-                  onPageChanged: (nextPage) =>
-                      unawaited(_loadJournals(pageNum: nextPage)),
-                ),
-            ],
+              ),
           ],
+        ),
         ),
       ),
     );
@@ -577,10 +619,15 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-          children: [
-            ThudoSurface(
+        child: RefreshIndicator(
+          onRefresh: () => _loadDatabases(pageNum: _databasePageNum),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+            children: [
+              ThudoFixedProgressSlot(active: _loadingDatabases),
+              const SizedBox(height: 6),
+              ThudoSurface(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -694,13 +741,9 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
               ),
             ),
             const SizedBox(height: 10),
-            if (_loadingDatabases)
-              const _StatusCard(
-                icon: Icons.storage_rounded,
-                title: '正在加载电子数据库导航…',
-                loading: true,
-              )
-            else if (_databasesError != null)
+            if (_loadingDatabases && items.isEmpty)
+              const ThudoListSkeleton(itemCount: 5, dense: true)
+            else if (_databasesError != null && items.isEmpty)
               _ErrorCard(
                 message: '数据库导航加载失败：$_databasesError',
                 onRetry: () =>
@@ -712,33 +755,43 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                 title: '未找到匹配的数据库',
                 subtitle: '请切换 A–Z 首字母、数据库类型或检索关键词。',
               )
-            else ...[
-              for (final db in items) ...[
-                _DatabaseCard(
-                  database: db,
-                  onViewDetail: () => unawaited(_showDatabaseDetailModal(db)),
-                  onOpen:
-                      db.accessUrl == null || db.accessUrl!.trim().isEmpty
-                      ? null
-                      : () => unawaited(
-                          _openUrl(
-                            title: db.title,
-                            url: db.accessUrl!,
-                            subtitle: db.databaseType ?? db.subject,
-                          ),
-                        ),
+            else
+              ThudoStaleOverlay(
+                stale: _loadingDatabases,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final db in items) ...[
+                      _DatabaseCard(
+                        database: db,
+                        onViewDetail: () =>
+                            unawaited(_showDatabaseDetailModal(db)),
+                        onOpen:
+                            db.accessUrl == null ||
+                                db.accessUrl!.trim().isEmpty
+                            ? null
+                            : () => unawaited(
+                                _openUrl(
+                                  title: db.title,
+                                  url: db.accessUrl!,
+                                  subtitle: db.databaseType ?? db.subject,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (totalPages > 1)
+                      _PaginationBar(
+                        pageNum: _databasePageNum,
+                        totalPages: totalPages,
+                        onPageChanged: (nextPage) =>
+                            unawaited(_loadDatabases(pageNum: nextPage)),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-              ],
-              if (totalPages > 1)
-                _PaginationBar(
-                  pageNum: _databasePageNum,
-                  totalPages: totalPages,
-                  onPageChanged: (nextPage) =>
-                      unawaited(_loadDatabases(pageNum: nextPage)),
-                ),
-            ],
+              ),
           ],
+        ),
         ),
       ),
     );
@@ -803,40 +856,43 @@ class _LetterCapsule extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return Material(
-      color: selected
-          ? colors.primary
-          : colors.surfaceSubtle.withValues(alpha: isDark ? 0.65 : 0.9),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-        side: BorderSide(
-          color: selected
-              ? colors.primary
-              : colors.border.withValues(alpha: 0.85),
-          width: 0.75,
-        ),
-      ),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: ConstrainedBox(
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+          curve: ThudoMotion.standard,
           constraints: BoxConstraints(
             minWidth: isWide ? 42 : 28,
             minHeight: 26,
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isWide ? 10 : 7,
-              vertical: 4,
+          padding: EdgeInsets.symmetric(
+            horizontal: isWide ? 10 : 7,
+            vertical: 4,
+          ),
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.primary
+                : colors.surfaceSubtle.withValues(alpha: isDark ? 0.65 : 0.9),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? colors.primary
+                  : colors.border.withValues(alpha: 0.85),
+              width: 0.75,
             ),
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: selected ? Colors.white : colors.ink,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  height: 1.1,
-                ),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              maxLines: 1,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: selected ? Colors.white : colors.ink,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                height: 1.1,
               ),
             ),
           ),
@@ -1244,10 +1300,7 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
         maxWidth: dialogMaxWidth,
       ),
       body: _loading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: ThudoActivityIndicator()),
-            )
+          ? const ThudoDetailDialogSkeleton(minHeight: 160)
           : _error != null
           ? Column(
               mainAxisSize: MainAxisSize.min,
@@ -1471,13 +1524,11 @@ class _StatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -1488,10 +1539,7 @@ class _StatusCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (loading)
-            const ThudoActivityIndicator()
-          else
-            Icon(icon, size: 28, color: colors.muted),
+          Icon(icon, size: 28, color: colors.muted),
           const SizedBox(height: 12),
           Text(
             title,

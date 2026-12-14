@@ -280,14 +280,26 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1440),
-          child: ListView(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-            children: [
-              _buildSearchAndCategoryCard(context, colors),
-              const SizedBox(height: 10),
-              _buildResultsArea(context, colors),
-            ],
+          child: RefreshIndicator(
+            onRefresh: () async {
+              if (_activeQuery.isNotEmpty) {
+                await _runSearch(reset: true);
+              }
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              children: [
+                ThudoFixedProgressSlot(
+                  active: _loading && _items.isNotEmpty,
+                ),
+                const SizedBox(height: 4),
+                _buildSearchAndCategoryCard(context, colors),
+                const SizedBox(height: 10),
+                _buildResultsArea(context, colors),
+              ],
+            ),
           ),
         ),
       ),
@@ -521,14 +533,10 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
   }
 
   Widget _buildResultsArea(BuildContext context, OverviewColors colors) {
-    if (_loading) {
-      return const _HospitalStatusCard(
-        icon: Icons.medication_outlined,
-        title: '正在查询校医院药品目录…',
-        loading: true,
-      );
+    if (_loading && _items.isEmpty) {
+      return const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true);
     }
-    if (_errorMessage != null) {
+    if (_errorMessage != null && _items.isEmpty) {
       return ThudoSurface(
         padding: const EdgeInsets.all(22),
         child: Column(
@@ -563,40 +571,43 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final item in _items) ...[
-          _MedicineItemCard(item: item, colors: colors),
-          const SizedBox(height: 8),
-        ],
-        const SizedBox(height: 4),
-        if (_hasMore)
-          ThudoEqualRow(
-            children: [
-              ThudoButton(
-                key: const Key('hospital_medicine_load_more'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
-                onPress: _loadingMore ? null : () => _runSearch(reset: false),
-                prefix: _loadingMore
-                    ? const ThudoActivityIndicator(size: 16)
-                    : const Icon(Icons.expand_more_rounded, size: 18),
-                child: Text(_loadingMore ? '正在加载更多…' : '加载更多'),
-              ),
-            ],
-          )
-        else
-          Center(
-            child: Text(
-              '已显示全部查询结果',
-              style: Theme.of(
-                context,
-                  ).textTheme.bodySmall?.copyWith(color: colors.muted),
+    return ThudoStaleOverlay(
+      stale: _loading,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final item in _items) ...[
+            _MedicineItemCard(item: item, colors: colors),
+            const SizedBox(height: 8),
+          ],
+          const SizedBox(height: 4),
+          if (_hasMore)
+            ThudoEqualRow(
+              children: [
+                ThudoButton(
+                  key: const Key('hospital_medicine_load_more'),
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  loading: _loadingMore,
+                  loadingLabel: '正在加载更多…',
+                  onPress: _loadingMore ? null : () => _runSearch(reset: false),
+                  prefix: const Icon(Icons.expand_more_rounded, size: 18),
+                  child: const Text('加载更多'),
                 ),
-        ),
-      ],
+              ],
+            )
+          else
+            Center(
+              child: Text(
+                '已显示全部查询结果',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: colors.muted),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -852,13 +863,11 @@ class _HospitalStatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -867,10 +876,7 @@ class _HospitalStatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          if (loading)
-            const ThudoActivityIndicator(size: 24)
-          else
-            Icon(icon, size: 30, color: colors.muted),
+          Icon(icon, size: 30, color: colors.muted),
           const SizedBox(height: 10),
           Text(
             title,

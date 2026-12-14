@@ -49,6 +49,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   bool _deptFiltersExpanded = false;
   List<Map<String, dynamic>> _searchTips = const <Map<String, dynamic>>[];
   int _tipsGeneration = 0;
+  Timer? _tipsDebounce;
 
   bool _loadingList = false;
   bool _loadingMore = false;
@@ -72,6 +73,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
 
   @override
   void dispose() {
+    _tipsDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -399,9 +401,16 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             }
             return false;
           },
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-            children: [
+          child: RefreshIndicator(
+            onRefresh: () => _loadServiceList(reset: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+              children: [
+                ThudoFixedProgressSlot(
+                  active: _loadingList && _items.isNotEmpty,
+                ),
+                const SizedBox(height: 4),
               ThudoSurface(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Column(
@@ -430,7 +439,18 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                                 ),
                           onChanged: (value) {
                             setState(() {});
-                            unawaited(_fetchSearchTips(value));
+                            _tipsDebounce?.cancel();
+                            if (_searchController.value.composing.isValid) {
+                              return;
+                            }
+                            if (value.trim().isEmpty) {
+                              unawaited(_fetchSearchTips(value));
+                              return;
+                            }
+                            _tipsDebounce = Timer(
+                              const Duration(milliseconds: 280),
+                              () => unawaited(_fetchSearchTips(value)),
+                            );
                           },
                           onSubmitted: (_) => _submitSearch(),
                         ),
@@ -644,13 +664,9 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   ).textTheme.bodySmall?.copyWith(color: colors.muted),
                 ),
               ),
-            if (_loadingList)
-              const _ServiceHallStatusCard(
-                icon: Icons.account_balance_outlined,
-                title: '正在加载办事事项…',
-                loading: true,
-              )
-            else if (_listError != null)
+            if (_loadingList && _items.isEmpty)
+              const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true)
+            else if (_listError != null && _items.isEmpty)
               _ServiceHallErrorCard(
                 message: _listError!,
                 onRetry: () => _loadServiceList(reset: true),
@@ -666,18 +682,26 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     : '服务大厅当前暂无可展示的事项',
               )
             else ...[
-              for (var i = 0; i < _items.length; i++) ...[
-                _ServiceHallItemCard(
-                  item: _items[i],
-                  openingGuide: _openingGuideIds.contains(_items[i].sxid),
-                  openingApply: _openingApplyIds.contains(_items[i].sxid),
-                  onOpenGuide: () => _openGuide(_items[i]),
-                  onOpenApply: (_items[i].appId?.trim() ?? '').isNotEmpty
-                      ? () => _openApply(_items[i])
-                      : null,
+              ThudoStaleOverlay(
+                stale: _loadingList,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < _items.length; i++) ...[
+                      _ServiceHallItemCard(
+                        item: _items[i],
+                        openingGuide: _openingGuideIds.contains(_items[i].sxid),
+                        openingApply: _openingApplyIds.contains(_items[i].sxid),
+                        onOpenGuide: () => _openGuide(_items[i]),
+                        onOpenApply: (_items[i].appId?.trim() ?? '').isNotEmpty
+                            ? () => _openApply(_items[i])
+                            : null,
+                      ),
+                      if (i != _items.length - 1) const SizedBox(height: 8),
+                    ],
+                  ],
                 ),
-                if (i != _items.length - 1) const SizedBox(height: 8),
-              ],
+              ),
               if (hasMore) ...[
                 const SizedBox(height: 12),
                 ThudoEqualRow(
@@ -687,10 +711,12 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.sm,
                       mainAxisSize: MainAxisSize.max,
+                      loading: _loadingMore,
+                      loadingLabel: '正在加载更多…',
                       onPress: _loadingMore
                           ? null
                           : () => _loadServiceList(reset: false),
-                      child: Text(_loadingMore ? '正在加载更多…' : '加载更多'),
+                      child: const Text('加载更多'),
                     ),
                   ],
                 ),
@@ -698,6 +724,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             ],
           ],
         ),
+          ),
         ),
       ),
     );
@@ -818,33 +845,36 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
               ),
           ],
         ),
-        if (showModeRow) ...[
-          const SizedBox(height: 6),
-          ThudoEqualRow(
-            spacing: 6,
-            runSpacing: 6,
-            minItemWidth: 110,
-            maxColumns: 6,
-            children: [
-              ThudoFilterPill(
-                label: '全部办理方式',
-                selected: _selectedHandlingModeCode == null,
-                expand: true,
-                onPressed: () => _selectHandlingMode(null),
-              ),
-              for (final mode in codes.handlingModes)
+        ThudoCollapsibleSection(
+          expanded: showModeRow,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: ThudoEqualRow(
+              spacing: 6,
+              runSpacing: 6,
+              minItemWidth: 110,
+              maxColumns: 6,
+              children: [
                 ThudoFilterPill(
-                  key: Key('info_service_hall_mode_${mode.code}'),
-                  label: mode.name,
-                  selected: _selectedHandlingModeCode == mode.code,
+                  label: '全部办理方式',
+                  selected: _selectedHandlingModeCode == null,
                   expand: true,
-                  onPressed: () => _selectHandlingMode(
-                    _selectedHandlingModeCode == mode.code ? null : mode.code,
-                  ),
+                  onPressed: () => _selectHandlingMode(null),
                 ),
-            ],
+                for (final mode in codes.handlingModes)
+                  ThudoFilterPill(
+                    key: Key('info_service_hall_mode_${mode.code}'),
+                    label: mode.name,
+                    selected: _selectedHandlingModeCode == mode.code,
+                    expand: true,
+                    onPressed: () => _selectHandlingMode(
+                      _selectedHandlingModeCode == mode.code ? null : mode.code,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -860,57 +890,77 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
-        child: state.when(
-          loading: () => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(provider);
+            await ref.read(provider.future).catchError((_) => const <InfoServiceHallItem>[]);
+          },
+          child: Column(
             children: [
-              _ServiceHallStatusCard(
-                icon: Icons.account_balance_outlined,
-                title: loadingLabel,
-                loading: true,
+              ThudoFixedProgressSlot(
+                active: state.isLoading && state.hasValue,
               ),
-            ],
-          ),
-          error: (error, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            children: [
-              _ServiceHallErrorCard(
-                message: infoPortalFailureMessage(error),
-                onRetry: () => ref.invalidate(provider),
-              ),
-            ],
-          ),
-          data: (items) {
-            if (items.isEmpty) {
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                children: [
-                  _ServiceHallStatusCard(
-                    icon: Icons.inbox_outlined,
+              Expanded(
+                child: state.when(
+                  skipLoadingOnRefresh: true,
+                  skipLoadingOnReload: true,
+                  loading: () => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                    children: const [
+                      ThudoListSkeleton(itemCount: 5, showLeadingAccent: true),
+                    ],
+                  ),
+                  error: (error, _) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                    children: [
+                      _ServiceHallErrorCard(
+                        message: infoPortalFailureMessage(error),
+                        onRetry: () => ref.invalidate(provider),
+                      ),
+                    ],
+                  ),
+                  data: (items) {
+                    if (items.isEmpty) {
+                      return ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                        children: [
+                          _ServiceHallStatusCard(
+                            icon: Icons.inbox_outlined,
                     title: emptyTitle,
                     subtitle: emptySubtitle,
                   ),
                 ],
               );
             }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final item = items[index];
-                return _ServiceHallItemCard(
-                  item: item,
-                  openingGuide: _openingGuideIds.contains(item.sxid),
-                  openingApply: _openingApplyIds.contains(item.sxid),
-                  onOpenGuide: () => _openGuide(item),
-                  onOpenApply: (item.appId?.trim() ?? '').isNotEmpty
-                      ? () => _openApply(item)
-                      : null,
-                );
-              },
+            return ThudoStaleOverlay(
+              stale: state.isLoading,
+              child: ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  return _ServiceHallItemCard(
+                    item: item,
+                    openingGuide: _openingGuideIds.contains(item.sxid),
+                    openingApply: _openingApplyIds.contains(item.sxid),
+                    onOpenGuide: () => _openGuide(item),
+                    onOpenApply: (item.appId?.trim() ?? '').isNotEmpty
+                        ? () => _openApply(item)
+                        : null,
+                  );
+                },
+              ),
             );
           },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1071,7 +1121,11 @@ class _ServiceHallItemCard extends StatelessWidget {
               if (isOnline)
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: ThudoPulseDot(color: tokens.success, size: 6),
+                  child: ThudoPulseDot(
+                    color: tokens.success,
+                    size: 6,
+                    animate: false,
+                  ),
                 ),
               Expanded(
                 child: Text(
@@ -1143,9 +1197,11 @@ class _ServiceHallItemCard extends StatelessWidget {
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.xs,
                 mainAxisSize: MainAxisSize.max,
+                loading: openingGuide,
+                loadingLabel: '打开中…',
                 onPress: openingGuide ? null : onOpenGuide,
                 prefix: const Icon(Icons.menu_book_outlined, size: 14),
-                child: Text(openingGuide ? '打开中…' : '办事指南'),
+                child: const Text('办事指南'),
               ),
               if (onOpenApply != null)
                 ThudoButton(
@@ -1153,9 +1209,11 @@ class _ServiceHallItemCard extends StatelessWidget {
                   variant: FButtonVariant.primary,
                   size: FButtonSizeVariant.xs,
                   mainAxisSize: MainAxisSize.max,
+                  loading: openingApply,
+                  loadingLabel: '跳转中…',
                   onPress: openingApply ? null : onOpenApply,
                   prefix: const Icon(Icons.open_in_new_rounded, size: 14),
-                  child: Text(openingApply ? '跳转中…' : '立即办理'),
+                  child: const Text('立即办理'),
                 ),
             ],
           ),
@@ -1201,13 +1259,11 @@ class _ServiceHallStatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -1216,10 +1272,7 @@ class _ServiceHallStatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          if (loading)
-            const ThudoActivityIndicator(size: 28)
-          else
-            Icon(icon, size: 30, color: colors.muted),
+          Icon(icon, size: 30, color: colors.muted),
           const SizedBox(height: 10),
           Text(
             title,

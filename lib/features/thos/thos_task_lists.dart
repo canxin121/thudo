@@ -86,7 +86,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
             child: allInitialLoading
-                ? const Center(child: ThudoActivityIndicator())
+                ? const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true)
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -125,11 +125,9 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                           ],
                         ),
                       ],
-                      if (anyLoading) ...[
-                        const SizedBox(height: 8),
-                        const LinearProgressIndicator(minHeight: 2),
-                      ],
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
+                      ThudoFixedProgressSlot(active: anyLoading),
+                      const SizedBox(height: 6),
                       Expanded(
                         child: _buildUnifiedBody(
                           context,
@@ -347,7 +345,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
         const SizedBox(height: 8),
         for (final task in result.items)
           _TaskRow(
-            key: ValueKey('${result.generatedAt}:${task.id}'),
+            key: ValueKey(task.id),
             task: task,
             loadSteps: result.kind == 'phases' && result.complete,
           ),

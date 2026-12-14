@@ -326,18 +326,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     if (trimmed.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: trimmed));
     if (!mounted) return;
-    if (Scaffold.maybeOf(context) != null) {
-      ScaffoldMessenger.maybeOf(context)
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('已复制号码：$trimmed'),
-            duration: const Duration(seconds: 2),
-          ),
-        );
-    } else {
-      showThudoToast(context, '已复制号码：$trimmed');
-    }
+    showThudoToast(context, '已复制号码：$trimmed');
   }
 
   void _openWebPortal() {
@@ -432,18 +421,22 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     return palette[hash.abs() % palette.length];
   }
 
-  void _refreshCurrentView() {
+  Future<void> _refreshCurrentViewAsync() async {
     if (_activeKeyword.isNotEmpty) {
-      unawaited(_submitSearch());
+      await _submitSearch();
     } else if (_selectedTopUnit != null) {
       if (_selectedSubUnitName != null || _showingAllEntriesForTopUnit) {
-        unawaited(_selectSubUnit(_selectedSubUnitName));
+        await _selectSubUnit(_selectedSubUnitName);
       } else {
-        unawaited(_selectTopUnit(_selectedTopUnit!));
+        await _selectTopUnit(_selectedTopUnit!);
       }
     } else {
-      unawaited(_fetchTopUnits());
+      await _fetchTopUnits();
     }
+  }
+
+  void _refreshCurrentView() {
+    unawaited(_refreshCurrentViewAsync());
   }
 
   @override
@@ -479,34 +472,65 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1440),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-            children: [
-              _buildSearchAndFilterHeader(context, colors),
-              const SizedBox(height: 10),
-              if (!isSearching && _selectedTopUnit != null) ...[
-                _buildBreadcrumbBar(context, colors, inEntriesView),
-                const SizedBox(height: 8),
+          child: RefreshIndicator(
+            onRefresh: _refreshCurrentViewAsync,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              children: [
+                ThudoFixedProgressSlot(
+                  active:
+                      (_loadingTopUnits && _topUnits.isNotEmpty) ||
+                      (_loadingDetail &&
+                          (_subUnits.isNotEmpty || _entries.isNotEmpty)),
+                ),
+                const SizedBox(height: 4),
+                _buildSearchAndFilterHeader(context, colors),
+                const SizedBox(height: 10),
+                if (!isSearching && _selectedTopUnit != null) ...[
+                  _buildBreadcrumbBar(context, colors, inEntriesView),
+                  const SizedBox(height: 8),
+                ],
+                ThudoAnimatedSwitcher(
+                  slideOffset: isSearching || inEntriesView || inSubUnitsView
+                      ? const Offset(0.04, 0)
+                      : const Offset(-0.04, 0),
+                  child: isSearching
+                      ? KeyedSubtree(
+                          key: ValueKey('phonebook-search-$_activeKeyword'),
+                          child: _buildEntriesSection(
+                            context,
+                            colors,
+                            emptyTitle: '未找到“$_activeKeyword”相关的校内电话',
+                            emptySubtitle: '可尝试缩短关键词或通过下方单位目录逐级查找',
+                          ),
+                        )
+                      : inSubUnitsView
+                      ? KeyedSubtree(
+                          key: ValueKey(
+                            'phonebook-subunits-${_selectedTopUnit!.name}',
+                          ),
+                          child: _buildSubUnitsSection(context, colors),
+                        )
+                      : inEntriesView
+                      ? KeyedSubtree(
+                          key: ValueKey(
+                            'phonebook-entries-${_selectedTopUnit!.name}-${_selectedSubUnitName ?? 'all'}',
+                          ),
+                          child: _buildEntriesSection(
+                            context,
+                            colors,
+                            emptyTitle: '该单位暂无公开电话记录',
+                            emptySubtitle: '可返回上级单位或切换关键词搜索',
+                          ),
+                        )
+                      : KeyedSubtree(
+                          key: const ValueKey('phonebook-top-units'),
+                          child: _buildTopUnitsSection(context, colors),
+                        ),
+                ),
               ],
-              if (isSearching)
-                _buildEntriesSection(
-                  context,
-                  colors,
-                  emptyTitle: '未找到“$_activeKeyword”相关的校内电话',
-                  emptySubtitle: '可尝试缩短关键词或通过下方单位目录逐级查找',
-                )
-              else if (inSubUnitsView)
-                _buildSubUnitsSection(context, colors)
-              else if (inEntriesView)
-                _buildEntriesSection(
-                  context,
-                  colors,
-                  emptyTitle: '该单位暂无公开电话记录',
-                  emptySubtitle: '可返回上级单位或切换关键词搜索',
-                )
-              else
-                _buildTopUnitsSection(context, colors),
-            ],
+            ),
           ),
         ),
       ),
@@ -695,14 +719,10 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
   }
 
   Widget _buildTopUnitsSection(BuildContext context, OverviewColors colors) {
-    if (_loadingTopUnits) {
-      return const _PhonebookStatusCard(
-        icon: Icons.contact_phone_outlined,
-        title: '正在加载校内单位目录…',
-        loading: true,
-      );
+    if (_loadingTopUnits && _topUnits.isEmpty) {
+      return const ThudoListSkeleton(itemCount: 6, showLeadingAccent: true);
     }
-    if (_topUnitsError != null) {
+    if (_topUnitsError != null && _topUnits.isEmpty) {
       return _PhonebookErrorCard(
         message: _topUnitsError!,
         onRetry: _fetchTopUnits,
@@ -814,14 +834,10 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
   }
 
   Widget _buildSubUnitsSection(BuildContext context, OverviewColors colors) {
-    if (_loadingDetail) {
-      return const _PhonebookStatusCard(
-        icon: Icons.account_tree_outlined,
-        title: '正在加载下属科室…',
-        loading: true,
-      );
+    if (_loadingDetail && _subUnits.isEmpty) {
+      return const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true);
     }
-    if (_detailError != null) {
+    if (_detailError != null && _subUnits.isEmpty) {
       return _PhonebookErrorCard(
         message: _detailError!,
         onRetry: () => _selectTopUnit(_selectedTopUnit!),
@@ -969,14 +985,10 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     required String emptyTitle,
     required String emptySubtitle,
   }) {
-    if (_loadingDetail) {
-      return const _PhonebookStatusCard(
-        icon: Icons.phone_in_talk_outlined,
-        title: '正在查询电话条目…',
-        loading: true,
-      );
+    if (_loadingDetail && _entries.isEmpty) {
+      return const ThudoListSkeleton(itemCount: 5, dense: true);
     }
-    if (_detailError != null) {
+    if (_detailError != null && _entries.isEmpty) {
       return _PhonebookErrorCard(
         message: _detailError!,
         onRetry: _refreshCurrentView,
@@ -991,18 +1003,21 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final entry in _entries) ...[
-          _PhonebookEntryCard(
-            entry: entry,
-            colors: colors,
-            onCopyPhone: _copyPhone,
-          ),
-          const SizedBox(height: 8),
+    return ThudoStaleOverlay(
+      stale: _loadingDetail,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final entry in _entries) ...[
+            _PhonebookEntryCard(
+              entry: entry,
+              colors: colors,
+              onCopyPhone: _copyPhone,
+            ),
+            const SizedBox(height: 8),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1337,20 +1352,17 @@ class _PhonebookStatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    final tokens = ThudoThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = loading ? tokens.info : colors.borderStrong;
+    final accent = colors.borderStrong;
 
     return overview.ThudoSurface(
       leadingAccentColor: accent,
@@ -1369,9 +1381,7 @@ class _PhonebookStatusCard extends StatelessWidget {
               ),
             ),
             alignment: Alignment.center,
-            child: loading
-                ? const ThudoActivityIndicator(size: 20)
-                : Icon(icon, size: 22, color: colors.muted),
+            child: Icon(icon, size: 22, color: colors.muted),
           ),
           const SizedBox(height: 10),
           Text(

@@ -255,7 +255,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     String? errorText;
     bool submitting = false;
     try {
-      final updated = await showDialog<bool>(
+      final updated = await showThudoDialog<bool>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => ThudoDialog(
@@ -348,7 +348,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   }
 
   Future<void> _cancelVenueHistoryRecord(sdk.VenueHistoryRecord record) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showThudoDialog<bool>(
       context: context,
       builder: (dialogContext) => ThudoDialog(
         key: const ValueKey('sports-venue-cancel-dialog'),
@@ -523,12 +523,14 @@ class _SportsPageState extends ConsumerState<SportsPage> {
           onPickDate: _pickDate,
         ),
         const SizedBox(height: 8),
+        ThudoFixedProgressSlot(
+          active: resourcesAsync.isLoading && resourcesAsync.hasValue,
+        ),
+        const SizedBox(height: 4),
         resourcesAsync.when(
-          loading: () => const _StatusCard(
-            loading: true,
-            title: '正在查询场馆余量…',
-            subtitle: '正在从体育场馆预约系统读取实时场地时段。',
-          ),
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
+          loading: () => const ThudoClassroomMatrixSkeleton(),
           error: (error, _) => _StatusCard(
             icon: Icons.error_outline_rounded,
             title: '场馆余量读取失败',
@@ -553,51 +555,62 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                       .where((slot) => slot.bookable != null)
                       .toList(growable: false)
                 : resources.data;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _VenueSummaryCard(
-                  resources: resources,
-                  bookableCount: bookableCount,
-                  onlyBookable: _onlyBookable,
-                  onToggleOnlyBookable: () =>
-                      setState(() => _onlyBookable = !_onlyBookable),
-                  matrixView: _matrixView,
-                  onToggleView: (isMatrix) =>
-                      setState(() => _matrixView = isMatrix),
-                  onUpdatePhone: _openUpdatePhoneDialog,
-                ),
-                const SizedBox(height: 8),
-                if (visibleSlots.isEmpty)
-                  _StatusCard(
-                    icon: Icons.filter_alt_off_outlined,
-                    title: '当前筛选下暂无可预约时段',
-                    subtitle: '当日暂无剩余可约场地，可关闭筛选查看全部时段或切换日期。',
-                    actionLabel: '显示全部时段',
-                    onAction: () => setState(() => _onlyBookable = false),
-                  )
-                else if (_matrixView)
-                  _VenueHeatmapMatrix(
-                    slots: visibleSlots,
-                    onBook: _openBookingDialog,
-                  )
-                else
-                  ThudoCardGrid(
-                    minCardWidth: 272,
-                    maxColumns: 3,
-                    gap: 8,
-                    equalHeights: true,
-                    children: [
-                      for (final slot in visibleSlots)
-                        _SlotCard(
-                          slot: slot,
-                          onBook: slot.bookable == null
-                              ? null
-                              : () => _openBookingDialog(slot),
-                        ),
-                    ],
+            return ThudoStaleOverlay(
+              stale: resourcesAsync.isLoading,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _VenueSummaryCard(
+                    resources: resources,
+                    bookableCount: bookableCount,
+                    onlyBookable: _onlyBookable,
+                    onToggleOnlyBookable: () =>
+                        setState(() => _onlyBookable = !_onlyBookable),
+                    matrixView: _matrixView,
+                    onToggleView: (isMatrix) =>
+                        setState(() => _matrixView = isMatrix),
+                    onUpdatePhone: _openUpdatePhoneDialog,
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  if (visibleSlots.isEmpty)
+                    _StatusCard(
+                      icon: Icons.filter_alt_off_outlined,
+                      title: '当前筛选下暂无可预约时段',
+                      subtitle: '当日暂无剩余可约场地，可关闭筛选查看全部时段或切换日期。',
+                      actionLabel: '显示全部时段',
+                      onAction: () => setState(() => _onlyBookable = false),
+                    )
+                  else
+                    ThudoAnimatedSwitcher(
+                      child: _matrixView
+                          ? KeyedSubtree(
+                              key: const ValueKey('sports-view-mode-matrix'),
+                              child: _VenueHeatmapMatrix(
+                                slots: visibleSlots,
+                                onBook: _openBookingDialog,
+                              ),
+                            )
+                          : KeyedSubtree(
+                              key: const ValueKey('sports-view-mode-list'),
+                              child: ThudoCardGrid(
+                                minCardWidth: 272,
+                                maxColumns: 3,
+                                gap: 8,
+                                equalHeights: true,
+                                children: [
+                                  for (final slot in visibleSlots)
+                                    _SlotCard(
+                                      slot: slot,
+                                      onBook: slot.bookable == null
+                                          ? null
+                                          : () => _openBookingDialog(slot),
+                                    ),
+                                ],
+                              ),
+                            ),
+                    ),
+                ],
+              ),
             );
           },
         ),
@@ -744,10 +757,8 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                       ],
                     ),
                   ),
-                  Icon(
-                    _mobileSummaryExpanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
+                  ThudoExpandChevron(
+                    expanded: _mobileSummaryExpanded,
                     size: 20,
                     color: colors.muted,
                   ),
@@ -756,14 +767,17 @@ class _SportsPageState extends ConsumerState<SportsPage> {
             ),
           ),
         ),
-        if (_mobileSummaryExpanded) ...[
-          const SizedBox(height: 8),
-          _buildSidebarSections(
-            recordsAsync: recordsAsync,
-            creditAsync: creditAsync,
-            historyAsync: historyAsync,
+        ThudoCollapsibleSection(
+          expanded: _mobileSummaryExpanded,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _buildSidebarSections(
+              recordsAsync: recordsAsync,
+              creditAsync: creditAsync,
+              historyAsync: historyAsync,
+            ),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -877,66 +891,64 @@ class _QueryControlsCard extends StatelessWidget {
                 size: FButtonSizeVariant.sm,
                 expand: true,
                 onPress: onToggleCustomIds,
-                prefix: Icon(
-                  showCustomIds
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.tune_rounded,
-                  size: 15,
-                ),
+                prefix: ThudoExpandChevron(expanded: showCustomIds, size: 15),
                 child: Text(showCustomIds ? '收起编号' : '自定义编号'),
               ),
             ],
           ),
-          if (showCustomIds) ...[
-            const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final gymField = ThudoTextField(
-                  controller: gymIdController,
-                  keyboardType: TextInputType.number,
-                  label: const Text('场馆编号 (gymId)'),
-                );
-                final itemField = ThudoTextField(
-                  controller: itemIdController,
-                  keyboardType: TextInputType.number,
-                  label: const Text('项目编号 (itemId)'),
-                );
-                final applyButton = _foruiButton(
-                  context,
-                  variant: FButtonVariant.primary,
-                  expand: true,
-                  onPress: onApplyCustomIds,
-                  child: const Text('查询'),
-                );
-                if (constraints.maxWidth < 420) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          ThudoCollapsibleSection(
+            expanded: showCustomIds,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final gymField = ThudoTextField(
+                    controller: gymIdController,
+                    keyboardType: TextInputType.number,
+                    label: const Text('场馆编号 (gymId)'),
+                  );
+                  final itemField = ThudoTextField(
+                    controller: itemIdController,
+                    keyboardType: TextInputType.number,
+                    label: const Text('项目编号 (itemId)'),
+                  );
+                  final applyButton = _foruiButton(
+                    context,
+                    variant: FButtonVariant.primary,
+                    expand: true,
+                    onPress: onApplyCustomIds,
+                    child: const Text('查询'),
+                  );
+                  if (constraints.maxWidth < 420) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: gymField),
+                            const SizedBox(width: 8),
+                            Expanded(child: itemField),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(width: double.infinity, child: applyButton),
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(child: gymField),
-                          const SizedBox(width: 8),
-                          Expanded(child: itemField),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(width: double.infinity, child: applyButton),
+                      Expanded(child: gymField),
+                      const SizedBox(width: 8),
+                      Expanded(child: itemField),
+                      const SizedBox(width: 8),
+                      applyButton,
                     ],
                   );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: gymField),
-                    const SizedBox(width: 8),
-                    Expanded(child: itemField),
-                    const SizedBox(width: 8),
-                    applyButton,
-                  ],
-                );
-              },
+                },
+              ),
             ),
-          ],
+          ),
           const SizedBox(height: 7),
           Row(
             children: [
@@ -1669,143 +1681,146 @@ class _RecordsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
-    return recordsAsync.when(
-      loading: () => ThudoSurface(
-        tone: ThudoSurfaceTone.subtle,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            const ThudoActivityIndicator(size: 16),
-            const SizedBox(width: 10),
-            Text(
-              '正在读取我的预约…',
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoFixedProgressSlot(
+          active: recordsAsync.isLoading && recordsAsync.hasValue,
         ),
-      ),
-      error: (error, _) => ThudoSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline_rounded, size: 20, color: colors.danger),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '预约记录读取失败',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: colors.ink,
-                    ),
+        recordsAsync.when(
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
+          loading: () => const ThudoListSkeleton(itemCount: 3, dense: true),
+          error: (error, _) => ThudoSurface(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline_rounded, size: 20, color: colors.danger),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '预约记录读取失败',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: colors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        sportsFailureMessage(error),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    sportsFailureMessage(error),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
+                ),
+                const SizedBox(width: 8),
+                _foruiButton(
+                  context,
+                  variant: FButtonVariant.outline,
+                  onPress: onRetry,
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+          ),
+          data: (result) {
+            final records = result.data;
+            if (records.isEmpty) {
+              return ThudoSurface(
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.event_available_outlined,
+                      size: 18,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '我的预约',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.ink,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '暂无场馆预约记录',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return ThudoStaleOverlay(
+              stale: recordsAsync.isLoading,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.event_available_outlined,
+                        size: 18,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        '我的预约',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _StatusBadge(
+                        label: '${records.length} 条',
+                        foreground: colors.primary,
+                        background: colors.primarySoft,
+                      ),
+                      const Spacer(),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.ghost,
+                        onPress: onToggleExpanded,
+                        prefix: ThudoExpandChevron(expanded: expanded, size: 18),
+                        child: Text(expanded ? '收起' : '展开'),
+                      ),
+                    ],
+                  ),
+                  ThudoCollapsibleSection(
+                    expanded: expanded,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < records.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 8),
+                            _ReservationRecordCard(
+                              record: records[i],
+                              onCancel: records[i].withdrawable == null
+                                  ? null
+                                  : () => onCancelRecord(records[i]),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            _foruiButton(
-              context,
-              variant: FButtonVariant.outline,
-              onPress: onRetry,
-              child: const Text('重试'),
-            ),
-          ],
+            );
+          },
         ),
-      ),
-      data: (result) {
-        final records = result.data;
-        if (records.isEmpty) {
-          return ThudoSurface(
-            tone: ThudoSurfaceTone.subtle,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.event_available_outlined,
-                  size: 18,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '我的预约',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '暂无场馆预约记录',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.event_available_outlined,
-                  size: 18,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  '我的预约',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colors.ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _StatusBadge(
-                  label: '${records.length} 条',
-                  foreground: colors.primary,
-                  background: colors.primarySoft,
-                ),
-                const Spacer(),
-                _foruiButton(
-                  context,
-                  variant: FButtonVariant.ghost,
-                  onPress: onToggleExpanded,
-                  prefix: Icon(
-                    expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                  ),
-                  child: Text(expanded ? '收起' : '展开'),
-                ),
-              ],
-            ),
-            if (expanded) ...[
-              const SizedBox(height: 8),
-              for (var i = 0; i < records.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
-                _ReservationRecordCard(
-                  record: records[i],
-                  onCancel: records[i].withdrawable == null
-                      ? null
-                      : () => onCancelRecord(records[i]),
-                ),
-              ],
-            ],
-          ],
-        );
-      },
+      ],
     );
   }
 }
@@ -1904,7 +1919,6 @@ class _ReservationRecordCard extends StatelessWidget {
 
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
-    this.loading = false,
     this.icon,
     required this.title,
     required this.subtitle,
@@ -1912,7 +1926,6 @@ class _StatusCard extends StatelessWidget {
     this.onAction,
   });
 
-  final bool loading;
   final IconData? icon;
   final String title;
   final String subtitle;
@@ -1928,10 +1941,7 @@ class _StatusCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (loading)
-            const ThudoActivityIndicator(size: 28)
-          else if (icon != null)
-            Icon(icon, size: 34, color: colors.muted),
+          if (icon != null) Icon(icon, size: 34, color: colors.muted),
           const SizedBox(height: 12),
           Text(title, style: theme.textTheme.titleMedium),
           const SizedBox(height: 6),
@@ -2080,153 +2090,147 @@ class _SportsCreditSection extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
 
-    return creditAsync.when(
-      loading: () => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: ThudoSurface(
-          tone: ThudoSurfaceTone.subtle,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              const ThudoActivityIndicator(size: 16),
-              const SizedBox(width: 10),
-              Text(
-                '正在读取体育信用分与违约记录…',
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-              ),
-            ],
-          ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoFixedProgressSlot(
+          active: creditAsync.isLoading && creditAsync.hasValue,
         ),
-      ),
-      error: (error, _) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: ThudoSurface(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Icon(Icons.error_outline_rounded, size: 20, color: colors.danger),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '体育信用分读取失败',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      sportsFailureMessage(error),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _foruiButton(
-                context,
-                key: const ValueKey('sports-credit-retry'),
-                variant: FButtonVariant.outline,
-                onPress: onRefresh,
-                child: const Text('重试'),
-              ),
-            ],
+        creditAsync.when(
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
+          loading: () => const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: ThudoMetricGridSkeleton(metricCount: 3, listItemCount: 2),
           ),
-        ),
-      ),
-      data: (records) {
-        if (records == null) return const SizedBox.shrink();
-        final tokens = ThudoThemeExtension.of(context);
-        final currentScore = _computeCreditScore(records);
-        final activeCount = records.where((r) => r.active).length;
-        final scoreColor = currentScore >= 90
-            ? tokens.success
-            : currentScore >= 70
-            ? tokens.warning
-            : tokens.danger;
-        final scoreBg = scoreColor.withValues(alpha: 0.12);
-
-        return Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Column(
-            key: const ValueKey('sports-credit-section'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+          error: (error, _) => Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: ThudoSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
                 children: [
-                  Icon(
-                    Icons.verified_user_outlined,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      '体育信用分与违约记录',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colors.ink,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  Icon(Icons.error_outline_rounded, size: 20, color: colors.danger),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '体育信用分读取失败',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          sportsFailureMessage(error),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  _StatusBadge(
-                    label: '$currentScore 分',
-                    foreground: scoreColor,
-                    background: scoreBg,
-                  ),
-                  const SizedBox(width: 4),
-                  ThudoIconButton(
-                    key: const ValueKey('sports-credit-refresh'),
-                    tooltip: '刷新信用分',
-                    onPressed: onRefresh,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                  ),
                   _foruiButton(
                     context,
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    onPress: onToggleExpanded,
-                    prefix: Icon(
-                      expanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                    ),
-                    child: Text(expanded ? '收起' : '展开'),
+                    key: const ValueKey('sports-credit-retry'),
+                    variant: FButtonVariant.outline,
+                    onPress: onRefresh,
+                    child: const Text('重试'),
                   ),
                 ],
               ),
-              if (expanded) ...[
-                const SizedBox(height: 8),
-                ThudoSurface(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          ThudoProgressRing(
-                            value: (currentScore / 100).clamp(0.0, 1.0),
-                            size: 64,
-                            strokeWidth: 6,
-                            activeColor: scoreColor,
-                            center: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '$currentScore',
-                                  style: theme.textTheme.titleMedium?.copyWith(
+            ),
+          ),
+          data: (records) {
+            if (records == null) return const SizedBox.shrink();
+            final tokens = ThudoThemeExtension.of(context);
+            final currentScore = _computeCreditScore(records);
+            final activeCount = records.where((r) => r.active).length;
+            final scoreColor = currentScore >= 90
+                ? tokens.success
+                : currentScore >= 70
+                ? tokens.warning
+                : tokens.danger;
+            final scoreBg = scoreColor.withValues(alpha: 0.12);
+
+            return ThudoStaleOverlay(
+              stale: creditAsync.isLoading,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Column(
+                  key: const ValueKey('sports-credit-section'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            '体育信用分与违约记录',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: colors.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _StatusBadge(
+                          label: '$currentScore 分',
+                          foreground: scoreColor,
+                          background: scoreBg,
+                        ),
+                        const SizedBox(width: 4),
+                        ThudoIconButton(
+                          key: const ValueKey('sports-credit-refresh'),
+                          tooltip: '刷新信用分',
+                          onPressed: onRefresh,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                        ),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: onToggleExpanded,
+                          prefix: ThudoExpandChevron(expanded: expanded, size: 16),
+                          child: Text(expanded ? '收起' : '展开'),
+                        ),
+                      ],
+                    ),
+                    ThudoCollapsibleSection(
+                      expanded: expanded,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ThudoSurface(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  ThudoProgressRing(
+                                    value: (currentScore / 100).clamp(0.0, 1.0),
+                                    size: 64,
+                                    strokeWidth: 6,
+                                    activeColor: scoreColor,
+                                    center: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '$currentScore',
+                                          style: theme.textTheme.titleMedium?.copyWith(
                                     color: scoreColor,
                                     fontWeight: FontWeight.w800,
                                     height: 1.0,
@@ -2315,11 +2319,15 @@ class _SportsCreditSection extends StatelessWidget {
                     ],
                   ),
                 ),
-              ],
-            ],
-          ),
-        );
-      },
+              ),
+            ),
+                ],
+              ),
+            ),
+          );
+          },
+        ),
+      ],
     );
   }
 }
@@ -2477,177 +2485,176 @@ class _SportsHistorySection extends StatelessWidget {
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
                 onPress: onToggleExpanded,
-                prefix: Icon(
-                  expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                ),
+                prefix: ThudoExpandChevron(expanded: expanded, size: 16),
                 child: Text(expanded ? '收起' : '展开'),
               ),
             ],
           ),
-          if (expanded) ...[
-            const SizedBox(height: 8),
-            ThudoEqualRow(
-              spacing: 8,
-              runSpacing: 6,
-              minItemWidth: 84,
-              maxColumns: 4,
-              children: [
-                for (final year in yearOptions)
-                  ThudoFilterPill(
-                    key: ValueKey<String>('sports-history-year-$year'),
-                    label: '$year 年',
-                    selected: year == selectedYear,
-                    expand: true,
-                    onPressed: () => onSelectYear(year),
+          ThudoCollapsibleSection(
+            expanded: expanded,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ThudoEqualRow(
+                    spacing: 8,
+                    runSpacing: 6,
+                    minItemWidth: 84,
+                    maxColumns: 4,
+                    children: [
+                      for (final year in yearOptions)
+                        ThudoFilterPill(
+                          key: ValueKey<String>('sports-history-year-$year'),
+                          label: '$year 年',
+                          selected: year == selectedYear,
+                          expand: true,
+                          onPressed: () => onSelectYear(year),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            historyAsync.when(
-              loading: () => ThudoSurface(
-                tone: ThudoSurfaceTone.subtle,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 11,
-                ),
-                child: Row(
-                  children: [
-                    const ThudoActivityIndicator(size: 16),
-                    const SizedBox(width: 10),
-                    Text(
-                      '正在读取 $selectedYear 年历史预约…',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
+                  const SizedBox(height: 6),
+                  ThudoFixedProgressSlot(
+                    active: historyAsync.isLoading && historyAsync.hasValue,
+                  ),
+                  const SizedBox(height: 4),
+                  historyAsync.when(
+                    skipLoadingOnRefresh: true,
+                    skipLoadingOnReload: true,
+                    loading: () =>
+                        const ThudoListSkeleton(itemCount: 3, dense: true),
+                    error: (error, _) => ThudoSurface(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              error: (error, _) => ThudoSurface(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      size: 20,
-                      color: colors.danger,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Text(
-                            '历史预约读取失败',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.ink,
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 20,
+                            color: colors.danger,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '历史预约读取失败',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  sportsFailureMessage(error),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            sportsFailureMessage(error),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.muted,
-                            ),
+                          const SizedBox(width: 8),
+                          _foruiButton(
+                            context,
+                            key: const ValueKey('sports-history-retry'),
+                            variant: FButtonVariant.outline,
+                            onPress: onRefresh,
+                            child: const Text('重试'),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _foruiButton(
-                      context,
-                      key: const ValueKey('sports-history-retry'),
-                      variant: FButtonVariant.outline,
-                      onPress: onRefresh,
-                      child: const Text('重试'),
-                    ),
-                  ],
-                ),
-              ),
-              data: (records) {
-                if (records == null) return const SizedBox.shrink();
-                if (records.isEmpty) {
-                  return ThudoSurface(
-                    tone: ThudoSurfaceTone.subtle,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Text(
-                      '$selectedYear 年暂无新系统场馆历史预约记录',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
-                      ),
-                    ),
-                  );
-                }
-                const pageSize = 20;
-                final hasNextPage = records.length >= pageSize;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < records.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 8),
-                      _SportsHistoryRecordCard(
-                        record: records[i],
-                        onCancel: onCancelVenueReserve,
-                      ),
-                    ],
-                    if (pageNum > 1 || hasNextPage) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _foruiButton(
-                              context,
-                              key: const ValueKey('sports-history-prev-page'),
-                              variant: FButtonVariant.outline,
-                              expand: true,
-                              onPress: pageNum > 1
-                                  ? () => onChangePage(pageNum - 1)
-                                  : null,
-                              prefix: const Icon(
-                                Icons.chevron_left_rounded,
-                                size: 16,
+                    data: (records) {
+                      if (records == null) return const SizedBox.shrink();
+                      if (records.isEmpty) {
+                        return ThudoSurface(
+                          tone: ThudoSurfaceTone.subtle,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Text(
+                            '$selectedYear 年暂无新系统场馆历史预约记录',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                        );
+                      }
+                      const pageSize = 20;
+                      final hasNextPage = records.length >= pageSize;
+                      return ThudoStaleOverlay(
+                        stale: historyAsync.isLoading,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < records.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 8),
+                              _SportsHistoryRecordCard(
+                                record: records[i],
+                                onCancel: onCancelVenueReserve,
                               ),
-                              child: const Text('上一页'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '第 $pageNum 页',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.muted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _foruiButton(
-                              context,
-                              key: const ValueKey('sports-history-next-page'),
-                              variant: FButtonVariant.outline,
-                              expand: true,
-                              onPress: hasNextPage
-                                  ? () => onChangePage(pageNum + 1)
-                                  : null,
-                              child: const Text('下一页'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                );
-              },
+                            ],
+                            if (pageNum > 1 || hasNextPage) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _foruiButton(
+                                      context,
+                                      key: const ValueKey(
+                                        'sports-history-prev-page',
+                                      ),
+                                      variant: FButtonVariant.outline,
+                                      expand: true,
+                                      onPress: pageNum > 1
+                                          ? () => onChangePage(pageNum - 1)
+                                          : null,
+                                      prefix: const Icon(
+                                        Icons.chevron_left_rounded,
+                                        size: 16,
+                                      ),
+                                      child: const Text('上一页'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '第 $pageNum 页',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.muted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _foruiButton(
+                                      context,
+                                      key: const ValueKey(
+                                        'sports-history-next-page',
+                                      ),
+                                      variant: FButtonVariant.outline,
+                                      expand: true,
+                                      onPress: hasNextPage
+                                          ? () => onChangePage(pageNum + 1)
+                                          : null,
+                                      child: const Text('下一页'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -3045,7 +3052,7 @@ class _SportsPeriodAvailabilityDialogState
     final siteUuid = (_showAdvancedUuid && customSite.isNotEmpty)
         ? customSite
         : entry.siteUuid;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showThudoDialog<bool>(
       context: context,
       builder: (dialogContext) => ThudoDialog(
         key: const ValueKey('sports-venue-add-reserve-dialog'),
@@ -3425,53 +3432,54 @@ class _SportsPeriodAvailabilityDialogState
                   expand: true,
                   onPress: () =>
                       setState(() => _showAdvancedUuid = !_showAdvancedUuid),
-                  prefix: Icon(
-                    _showAdvancedUuid
-                        ? Icons.expand_less_rounded
-                        : Icons.tune_rounded,
-                    size: 15,
+                  prefix: ThudoExpandChevron(
+                    expanded: _showAdvancedUuid,
+                    size: 16,
                   ),
                   child: Text(
                     _showAdvancedUuid ? '收起高级 UUID 设置' : '高级：手动指定场馆/场地 UUID',
                   ),
                 ),
               ),
-              if (_showAdvancedUuid) ...[
-                const SizedBox(height: 6),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final sceneField = ThudoTextField(
-                      key: const ValueKey('sports-period-scene-field'),
-                      controller: _customSceneUuidController,
-                      enabled: !_loading,
-                      label: const Text('自定义 sceneUuid（留空使用目录）'),
-                    );
-                    final siteField = ThudoTextField(
-                      key: const ValueKey('sports-period-site-field'),
-                      controller: _customSiteUuidController,
-                      enabled: !_loading,
-                      label: const Text('自定义 siteUuid（留空使用目录）'),
-                    );
-                    if (constraints.maxWidth < 400) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+              ThudoCollapsibleSection(
+                expanded: _showAdvancedUuid,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final sceneField = ThudoTextField(
+                        key: const ValueKey('sports-period-scene-field'),
+                        controller: _customSceneUuidController,
+                        enabled: !_loading,
+                        label: const Text('自定义 sceneUuid（留空使用目录）'),
+                      );
+                      final siteField = ThudoTextField(
+                        key: const ValueKey('sports-period-site-field'),
+                        controller: _customSiteUuidController,
+                        enabled: !_loading,
+                        label: const Text('自定义 siteUuid（留空使用目录）'),
+                      );
+                      if (constraints.maxWidth < 400) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            sceneField,
+                            const SizedBox(height: 10),
+                            siteField,
+                          ],
+                        );
+                      }
+                      return Row(
                         children: [
-                          sceneField,
-                          const SizedBox(height: 10),
-                          siteField,
+                          Expanded(child: sceneField),
+                          const SizedBox(width: 10),
+                          Expanded(child: siteField),
                         ],
                       );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: sceneField),
-                        const SizedBox(width: 10),
-                        Expanded(child: siteField),
-                      ],
-                    );
-                  },
+                    },
+                  ),
                 ),
-              ],
+              ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 12),
                 ThudoSurface(
