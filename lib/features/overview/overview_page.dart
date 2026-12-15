@@ -1597,7 +1597,8 @@ List<Course> tomorrowCoursesFromSemesterSchedule(
       .where(
         (event) =>
             (event.kind == sdk.ScheduleEventKind.course ||
-                event.kind == sdk.ScheduleEventKind.exam) &&
+                event.kind == sdk.ScheduleEventKind.exam ||
+                event.kind == sdk.ScheduleEventKind.event) &&
             campusDate(event.startsAtUtc) == tomorrowDate,
       )
       .toList(growable: false)

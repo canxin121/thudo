@@ -205,4 +205,25 @@ class OverviewData {
         todos: todos,
         sectionErrors: sectionErrors,
       );
+
+  OverviewData withTomorrowCourses(List<Course> tomorrowCourses) =>
+      OverviewData(
+        isLoading: isLoading,
+        isRefreshing: isRefreshing,
+        refreshError: refreshError,
+        generatedAt: generatedAt,
+        date: date,
+        pendingTodoCount: pendingTodoCount,
+        nextSchedule: nextSchedule,
+        greeting: greeting,
+        semesterLabel: semesterLabel,
+        source: source,
+        freshness: freshness,
+        currentWeek: currentWeek,
+        weekCount: weekCount,
+        courses: courses,
+        tomorrowCourses: List<Course>.unmodifiable(tomorrowCourses),
+        todos: todos,
+        sectionErrors: sectionErrors,
+      );
 }

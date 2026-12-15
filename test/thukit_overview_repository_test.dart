@@ -105,4 +105,76 @@ void main() {
     );
     await expectLater(repository.load(), throwsStateError);
   });
+
+  test(
+    'includes cached event and exam schedule records while filtering out reminders and deadlines',
+    () async {
+      final repository = ThuKitOverviewRepository(
+        clock: () => now,
+        read: ({required date, required policy}) async => sdk.ReadResult(
+          data: sdk.DailyOverview(
+            date: '2026-09-26',
+            semester: '2026-2027-1',
+            courseCount: 2,
+            pendingTodoCount: 0,
+            completedTodoCount: 0,
+            todaySchedule: [
+              sdk.OverviewSchedule(
+                title: '操作系统',
+                kind: sdk.OverviewScheduleKind.event,
+                startsAtUtc: DateTime.utc(2026, 9, 26, 11, 20),
+                endsAtUtc: DateTime.utc(2026, 9, 26, 12, 55),
+                allDay: false,
+                location: '三教 2102',
+              ),
+              sdk.OverviewSchedule(
+                title: '数据结构期中考试',
+                kind: sdk.OverviewScheduleKind.exam,
+                startsAtUtc: DateTime.utc(2026, 9, 26, 6, 0),
+                endsAtUtc: DateTime.utc(2026, 9, 26, 8, 0),
+                allDay: false,
+                location: '六教 6A201',
+              ),
+              sdk.OverviewSchedule(
+                title: '作业截止',
+                kind: sdk.OverviewScheduleKind.deadline,
+                startsAtUtc: DateTime.utc(2026, 9, 26, 15, 59),
+                endsAtUtc: null,
+                allDay: false,
+                location: null,
+              ),
+              sdk.OverviewSchedule(
+                title: '带校园卡',
+                kind: sdk.OverviewScheduleKind.reminder,
+                startsAtUtc: DateTime.utc(2026, 9, 26, 5, 0),
+                endsAtUtc: null,
+                allDay: false,
+                location: null,
+              ),
+            ],
+            upcomingTodos: const [],
+            nextSchedule: null,
+            sectionFailures: const sdk.OverviewSectionFailures(
+              courses: false,
+              schedule: false,
+              todos: false,
+              services: false,
+              updates: false,
+            ),
+          ),
+          metadata: provenance.ReadMetadata(
+            source: provenance.ReadSource.persistentCache,
+            freshness: provenance.CacheFreshness.fresh,
+            observedAt: now,
+            coverage: provenance.ReadCoverage.complete,
+          ),
+        ),
+      );
+
+      final cached = await repository.loadCached();
+      expect(cached, isNotNull);
+      expect(cached!.courses.map((c) => c.title), ['操作系统', '数据结构期中考试']);
+      expect(cached.courses.last.isExam, isTrue);
+    },
+  );
 }

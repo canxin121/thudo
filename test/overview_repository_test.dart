@@ -362,4 +362,131 @@ void main() {
       ),
     );
   });
+
+  test(
+    'cached overview keeps registrar event classes while excluding deadlines and reminders',
+    () async {
+      final now = DateTime.utc(2026, 12, 15, 4); // 2026-12-15 12:00 CST
+      const today = '2026-12-15';
+      const tomorrow = '2026-12-16';
+      final repository = OverviewRepository(
+        clock: () => now,
+        peekLoader: ({required date}) async {
+          expect(date, today);
+          return campus_api.CampusOverviewFacadeDto(
+            requestedDate: today,
+            source: 'cache',
+            status: 'ready',
+            overview: campus_api.CampusOverviewDto(
+              date: today,
+              generatedAt: '${today}T03:30:00Z',
+              semester: '2026-2027-1',
+              courseCount: 9,
+              pendingTodoCount: 0,
+              completedTodoCount: 0,
+              todaySchedule: const [
+                campus_api.CampusScheduleDto(
+                  id: 'reg-morning',
+                  title: '软件工程',
+                  kind: 'event',
+                  startsAt: '${today}T00:00:00Z',
+                  endsAt: '${today}T01:35:00Z',
+                  allDay: false,
+                  location: '六教 6A201',
+                ),
+                campus_api.CampusScheduleDto(
+                  id: 'reg-evening',
+                  title: '编译原理',
+                  kind: 'event',
+                  startsAt: '${today}T11:20:00Z',
+                  endsAt: '${today}T12:55:00Z',
+                  allDay: false,
+                  location: '三教 2102',
+                ),
+                campus_api.CampusScheduleDto(
+                  id: 'exam-1',
+                  title: '期中考试',
+                  kind: 'exam',
+                  startsAt: '${today}T06:00:00Z',
+                  endsAt: '${today}T08:00:00Z',
+                  allDay: false,
+                  location: '一教 101',
+                ),
+                campus_api.CampusScheduleDto(
+                  id: 'deadline-1',
+                  title: '实验报告截止',
+                  kind: 'deadline',
+                  startsAt: '${today}T15:59:00Z',
+                  allDay: false,
+                ),
+                campus_api.CampusScheduleDto(
+                  id: 'reminder-1',
+                  title: '带学生证',
+                  kind: 'reminder',
+                  startsAt: '${today}T05:00:00Z',
+                  allDay: false,
+                ),
+              ],
+              upcomingTodos: const [],
+              nextSchedule: null,
+            ),
+          );
+        },
+        cachedScheduleLoader: () async =>
+            const campus_api.CampusSemesterScheduleDto(
+              semester: '2026-2027-1',
+              stage: 'undergraduate',
+              firstDay: '2026-09-14',
+              lastDay: '2027-01-17',
+              weekCount: 18,
+              currentWeek: 14,
+              source: 'cache',
+              status: 'ready',
+              generatedAt: '${today}T03:30:00Z',
+              events: [
+                campus_api.CampusScheduleDto(
+                  id: 'tmr-evening',
+                  title: '明天晚课',
+                  kind: 'event',
+                  startsAt: '${tomorrow}T11:20:00Z',
+                  endsAt: '${tomorrow}T12:55:00Z',
+                  allDay: false,
+                  location: '六教 6B301',
+                ),
+                campus_api.CampusScheduleDto(
+                  id: 'tmr-morning',
+                  title: '明天早课',
+                  kind: 'course',
+                  startsAt: '${tomorrow}T00:00:00Z',
+                  endsAt: '${tomorrow}T01:35:00Z',
+                  allDay: false,
+                  location: '一教 205',
+                ),
+                campus_api.CampusScheduleDto(
+                  id: 'tmr-reminder',
+                  title: '明天提醒',
+                  kind: 'reminder',
+                  startsAt: '${tomorrow}T04:00:00Z',
+                  allDay: false,
+                ),
+              ],
+            ),
+      );
+
+      final cached = await repository.loadCached();
+      expect(cached, isNotNull);
+      expect(cached!.source, OverviewSource.cache);
+      expect(cached.courses.map((c) => c.title), ['软件工程', '编译原理', '期中考试']);
+      expect(
+        upcomingCourses(cached.courses, now: now).map((c) => c.title),
+        ['编译原理', '期中考试'],
+      );
+      expect(cached.courses[2].isExam, isTrue);
+
+      final tomorrowCourses = await repository.loadCachedTomorrowCourses();
+      expect(tomorrowCourses.map((c) => c.title), ['明天早课', '明天晚课']);
+      expect(tomorrowCourses.first.startTime, '08:00');
+      expect(tomorrowCourses.last.startTime, '19:20');
+    },
+  );
 }

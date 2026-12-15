@@ -395,6 +395,15 @@ void main() {
           description: null,
         ),
         sdk.ScheduleEvent(
+          title: '明天晚课',
+          kind: sdk.ScheduleEventKind.event,
+          startsAtUtc: DateTime.utc(2026, 10, 20, 11, 20), // 19:20 CST
+          endsAtUtc: DateTime.utc(2026, 10, 20, 12, 55),
+          isAllDay: false,
+          location: '四教4301',
+          description: null,
+        ),
+        sdk.ScheduleEvent(
           title: '明天提醒',
           kind: sdk.ScheduleEventKind.reminder,
           startsAtUtc: DateTime.utc(2026, 10, 20, 4, 0),
@@ -407,8 +416,9 @@ void main() {
     );
 
     final tomorrow = tomorrowCoursesFromSemesterSchedule(schedule, now: now);
-    expect(tomorrow.map((c) => c.title), ['明天早课', '明天下午课']);
+    expect(tomorrow.map((c) => c.title), ['明天早课', '明天下午课', '明天晚课']);
     expect(tomorrow.first.startTime, '08:00');
-    expect(tomorrow.last.startTime, '15:20');
+    expect(tomorrow[1].startTime, '15:20');
+    expect(tomorrow.last.startTime, '19:20');
   });
 }

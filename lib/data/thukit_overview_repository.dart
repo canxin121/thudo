@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:thudo/core/course_color.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/overview_repository.dart' show OverviewReader;
 import 'package:thudo/features/overview/overview_data.dart' as ui;
@@ -91,7 +92,12 @@ class ThuKitOverviewRepository implements OverviewReader {
     final failures = value.sectionFailures;
     const sectionUnavailable = '请稍后再试';
     final courses = value.todaySchedule
-        .where((event) => event.kind == sdk.OverviewScheduleKind.course)
+        .where(
+          (event) =>
+              event.kind == sdk.OverviewScheduleKind.course ||
+              event.kind == sdk.OverviewScheduleKind.exam ||
+              event.kind == sdk.OverviewScheduleKind.event,
+        )
         .map(_course)
         .toList(growable: false);
     return ui.OverviewData(
@@ -138,6 +144,9 @@ class ThuKitOverviewRepository implements OverviewReader {
         ? null
         : campusWallTime(event.endsAtUtc!);
     final now = campusWallTime(_now);
+    final isExam =
+        event.kind == sdk.OverviewScheduleKind.exam ||
+        isExamScheduleEvent(kind: event.kind.name, title: event.title);
     return ui.Course(
       startTime: DateFormat('HH:mm').format(start),
       endTime: end == null
@@ -145,13 +154,15 @@ class ThuKitOverviewRepository implements OverviewReader {
           : '${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${DateFormat('HH:mm').format(end)}',
       title: event.title,
       location: event.location ?? '待确认地点',
-      accent:
-          _courseAccents[event.title.runes.fold<int>(
-                0,
-                (sum, rune) => sum + rune,
-              ) %
-              _courseAccents.length],
+      accent: isExam
+          ? const Color(0xFFC62828)
+          : _courseAccents[event.title.runes.fold<int>(
+                  0,
+                  (sum, rune) => sum + rune,
+                ) %
+                _courseAccents.length],
       isCurrent: end != null && !now.isBefore(start) && now.isBefore(end),
+      isExam: isExam,
       endsAt: end,
     );
   }

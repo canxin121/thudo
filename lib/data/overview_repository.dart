@@ -27,17 +27,34 @@ enum OverviewRepositoryFailure {
   dateMismatch,
 }
 
+/// Whether a schedule record [kind] represents a timetabled class, exam, or
+/// calendar event that should appear in the homepage course card.
+///
+/// Tsinghua's registrar calendar emits regular classes as `'event'` in raw
+/// disk caches (`overview-v1` / `registrar-semester-schedule-v1`) before
+/// `schedule_editor::overlay_overview` links them to Learn courses, and
+/// unlinked classes or custom timetable entries also keep `'event'`.
+/// Deadlines and reminders belong in Todos instead.
+bool isOverviewScheduleCourseKind(String kind) =>
+    kind == 'course' || kind == 'exam' || kind == 'event';
+
 abstract interface class OverviewReader {
   Future<OverviewData?> loadCached();
   Future<OverviewData> load();
   Future<OverviewData> refresh();
 }
 
-class OverviewRepository implements OverviewReader {
+abstract interface class OverviewTomorrowCacheReader {
+  Future<List<Course>> loadCachedTomorrowCourses();
+}
+
+class OverviewRepository
+    implements OverviewReader, OverviewTomorrowCacheReader {
   const OverviewRepository({
     this.loader,
     this.peekLoader,
     this.refreshLoader,
+    this.cachedScheduleLoader,
     this.clock,
   });
 
@@ -47,9 +64,44 @@ class OverviewRepository implements OverviewReader {
   })?
   peekLoader;
   final CampusOverviewLoader? refreshLoader;
+  final Future<campus_api.CampusSemesterScheduleDto?> Function()?
+  cachedScheduleLoader;
   final DateTime Function()? clock;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
+
+  @override
+  Future<List<Course>> loadCachedTomorrowCourses() async {
+    final peekSchedule = cachedScheduleLoader;
+    if (peekSchedule == null) return const <Course>[];
+    try {
+      final schedule = await peekSchedule();
+      if (schedule == null) return const <Course>[];
+      return extractTomorrowCourses(schedule);
+    } on Object {
+      return const <Course>[];
+    }
+  }
+
+  /// Extracts tomorrow's timetabled classes/exams/events from a Rust semester
+  /// schedule snapshot in campus wall-clock order.
+  List<Course> extractTomorrowCourses(
+    campus_api.CampusSemesterScheduleDto schedule,
+  ) {
+    final tomorrowDate = campusDate(_now.add(const Duration(days: 1)));
+    final matching = <({DateTime startUtc, campus_api.CampusScheduleDto item})>[];
+    for (final item in schedule.events) {
+      if (!isOverviewScheduleCourseKind(item.kind)) continue;
+      final start = _parseTimestamp(item.startsAt);
+      if (start == null) continue;
+      if (campusDate(start) != tomorrowDate) continue;
+      matching.add((startUtc: start.toUtc(), item: item));
+    }
+    matching.sort((a, b) => a.startUtc.compareTo(b.startUtc));
+    return matching
+        .map((entry) => _courseFromSchedule(entry.item, isTomorrow: true))
+        .toList(growable: false);
+  }
 
   @override
   Future<OverviewData?> loadCached() async {
@@ -319,7 +371,7 @@ class OverviewRepository implements OverviewReader {
     OverviewSectionErrors sectionErrors = const OverviewSectionErrors(),
   }) {
     final schedule = payload.todaySchedule
-        .where((item) => item.kind == 'course' || item.kind == 'exam')
+        .where((item) => isOverviewScheduleCourseKind(item.kind))
         .map(_courseFromSchedule)
         .toList(growable: false);
     final todos = payload.upcomingTodos
@@ -367,7 +419,10 @@ class OverviewRepository implements OverviewReader {
     return code == null ? null : '请稍后再试';
   }
 
-  Course _courseFromSchedule(campus_api.CampusScheduleDto item) {
+  Course _courseFromSchedule(
+    campus_api.CampusScheduleDto item, {
+    bool isTomorrow = false,
+  }) {
     final start = campusWallTime(DateTime.parse(item.startsAt));
     final end = item.endsAt == null
         ? null
@@ -383,7 +438,7 @@ class OverviewRepository implements OverviewReader {
       accent: isExam
           ? const Color(0xFFC62828)
           : courseAccentColor(title: item.title, courseId: item.courseId),
-      isCurrent: end != null && _isCurrent(start, end),
+      isCurrent: !isTomorrow && end != null && _isCurrent(start, end),
       isExam: isExam,
       courseId: item.courseId,
       description: item.description,

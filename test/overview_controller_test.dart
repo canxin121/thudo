@@ -145,4 +145,85 @@ void main() {
     expect(loaded.courses.single.title, '来自 Rust runtime');
     expect(loaded.courses.single.location, '六教 315');
   });
+
+  test(
+    'overview controller shows cached registrar event courses immediately and hydrates cached tomorrow courses',
+    () async {
+      final now = DateTime.now();
+      final today = DateFormat('yyyy-MM-dd').format(now);
+      final tomorrow = DateFormat(
+        'yyyy-MM-dd',
+      ).format(now.add(const Duration(days: 1)));
+      final repository = OverviewRepository(
+        clock: () => now,
+        peekLoader: ({required date}) async =>
+            campus_api.CampusOverviewFacadeDto(
+              requestedDate: today,
+              source: 'cache',
+              status: 'ready',
+              overview: campus_api.CampusOverviewDto(
+                date: today,
+                generatedAt: '${today}T00:10:00Z',
+                semester: '2026-2027-1',
+                courseCount: 1,
+                pendingTodoCount: 0,
+                completedTodoCount: 0,
+                todaySchedule: [
+                  campus_api.CampusScheduleDto(
+                    id: 'cached-event-course',
+                    title: '数值分析',
+                    kind: 'event',
+                    startsAt: '${today}T11:20:00Z',
+                    endsAt: '${today}T12:55:00Z',
+                    allDay: false,
+                    location: '六教 6A102',
+                  ),
+                ],
+                upcomingTodos: const [],
+                nextSchedule: null,
+              ),
+            ),
+        cachedScheduleLoader: () async =>
+            campus_api.CampusSemesterScheduleDto(
+              semester: '2026-2027-1',
+              stage: 'undergraduate',
+              firstDay: '2026-09-14',
+              lastDay: '2027-01-17',
+              weekCount: 18,
+              currentWeek: 14,
+              source: 'cache',
+              status: 'ready',
+              generatedAt: '${today}T00:10:00Z',
+              events: [
+                campus_api.CampusScheduleDto(
+                  id: 'cached-tmr-course',
+                  title: '计算机网络',
+                  kind: 'event',
+                  startsAt: '${tomorrow}T00:00:00Z',
+                  endsAt: '${tomorrow}T01:35:00Z',
+                  allDay: false,
+                  location: '三教 1101',
+                ),
+              ],
+            ),
+      );
+      final container = ProviderContainer(
+        overrides: [overviewRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+
+      // Keep the autoDispose provider alive while microtask hydration finishes.
+      final sub = container.listen(overviewProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      final initial = await container.read(overviewProvider.future);
+      expect(initial.source, OverviewSource.cache);
+      expect(initial.courses.single.title, '数值分析');
+
+      await Future<void>.delayed(Duration.zero);
+      final hydrated = container.read(overviewProvider).value;
+      expect(hydrated, isNotNull);
+      expect(hydrated!.tomorrowCourses.single.title, '计算机网络');
+    },
+  );
 }

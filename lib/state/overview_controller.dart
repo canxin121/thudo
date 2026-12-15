@@ -25,6 +25,25 @@ final overviewRepositoryProvider = Provider<OverviewReader>((ref) {
             )
           : gateway.loadOverview(date: date);
     },
+    cachedScheduleLoader: () async {
+      final gateway = await runtime;
+      if (gateway is! SwrPolicyRuntimeGateway) return null;
+      final swr = gateway as SwrPolicyRuntimeGateway;
+      try {
+        final workspace = await swr.loadScheduleWorkspaceWithPolicy(
+          RuntimeReadPolicy.cacheOnly,
+        );
+        return workspace.schedule;
+      } on Object {
+        try {
+          return await swr.loadSemesterScheduleWithPolicy(
+            RuntimeReadPolicy.cacheOnly,
+          );
+        } on Object {
+          return null;
+        }
+      }
+    },
     loader: ({required date}) async {
       final gateway = await runtime;
       try {
@@ -62,8 +81,40 @@ class OverviewController extends AsyncNotifier<OverviewData> {
       if (!ref.mounted || generation != _generation) {
         throw StateError('概览会话已改变');
       }
-      return cached ?? await repository.load();
+      final result = cached ?? await repository.load();
+      if (!ref.mounted || generation != _generation) {
+        throw StateError('概览会话已改变');
+      }
+      if (result.tomorrowCourses.isEmpty) {
+        Future<void>.microtask(
+          () => _hydrateCachedTomorrowCourses(repository, generation),
+        );
+      }
+      return result;
     }();
+  }
+
+  Future<void> _hydrateCachedTomorrowCourses(
+    OverviewReader repository,
+    int generation, {
+    bool allowReplace = false,
+  }) async {
+    if (repository is! OverviewTomorrowCacheReader) return;
+    final tomorrowReader = repository as OverviewTomorrowCacheReader;
+    final tomorrow = await tomorrowReader.loadCachedTomorrowCourses();
+    if (!ref.mounted || generation != _generation || tomorrow.isEmpty) {
+      return;
+    }
+    if (state.value == null && _initial != null) {
+      await _initial!.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    }
+    if (!ref.mounted || generation != _generation) return;
+    final current = state.value;
+    if (current == null ||
+        (!allowReplace && current.tomorrowCourses.isNotEmpty)) {
+      return;
+    }
+    state = AsyncData(current.withTomorrowCourses(tomorrow));
   }
 
   Future<void> refresh({bool force = true}) {
@@ -82,14 +133,33 @@ class OverviewController extends AsyncNotifier<OverviewData> {
     final repository = ref.read(overviewRepositoryProvider);
     final work = () async {
       try {
-        final result = await (force ? repository.refresh() : repository.load());
+        final rawResult = await (force
+            ? repository.refresh()
+            : repository.load());
+        final result =
+            rawResult.tomorrowCourses.isEmpty &&
+                previous != null &&
+                previous.tomorrowCourses.isNotEmpty
+            ? rawResult.withTomorrowCourses(previous.tomorrowCourses)
+            : rawResult;
         if (result.source == OverviewSource.live) {
           ServiceRefreshCoordinator.instance.recordSuccess(
             'overview',
             at: result.generatedAt,
           );
         }
-        if (ref.mounted && generation == _generation) state = AsyncData(result);
+        if (ref.mounted && generation == _generation) {
+          state = AsyncData(result);
+          if (rawResult.tomorrowCourses.isEmpty) {
+            unawaited(
+              _hydrateCachedTomorrowCourses(
+                repository,
+                generation,
+                allowReplace: true,
+              ),
+            );
+          }
+        }
       } on Object catch (error, stack) {
         ServiceRefreshCoordinator.instance.recordFailure('overview');
         if (!ref.mounted || generation != _generation) return;
