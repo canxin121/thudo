@@ -1,31 +1,117 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:thukit/auth.dart' show AccountState;
 import 'package:thukit/core.dart';
 
 import '../data/app_storage_layout.dart';
 
+typedef ThuKitClientCreator =
+    Future<ThuKitClient> Function({
+      required ClientCachePersistence cache,
+      required AuthCredentialPersistence authCredentials,
+      required IdentitySessionPersistence identitySession,
+      required NetworkProfilePersistence networkProfiles,
+    });
+
+/// Resolves the Identity session persistence policy for [thuKitClientProvider].
+///
+/// `CampusRuntime` (which owns the login/2FA/session-restore lifecycle in
+/// `campusAuthProvider`) persists `campus-session-v1.json`,
+/// `campus-account-v1.json`, and `campus-auth-authority-v1.json` directly into
+/// [AppStorageLayout.resolveRustApplicationDataDir]. Sharing that exact directory
+/// lets [ThuKitClient] reuse the active authenticated Identity session instead
+/// of starting signed-out in an isolated empty directory.
+IdentitySessionPersistence resolveSharedIdentitySessionPersistence(
+  AppStorageLayout layout, {
+  Directory? rustSessionDirectory,
+}) {
+  final sharedDir =
+      rustSessionDirectory ?? AppStorageLayout.resolveRustApplicationDataDir();
+  if (sharedDir != null) {
+    return IdentitySessionPersistence.sharedDirectory(root: sharedDir.path);
+  }
+  return IdentitySessionPersistence.jsonDirectory(
+    root: layout.vaultSessionDir.path,
+    namespace: 'io.github.canxin121.thudo',
+  );
+}
+
+/// Promotes a restored-unverified Identity session on [client] to verified
+/// authenticated state so SDK domain calls do not fail with `session_required`.
+///
+/// Failures are swallowed so offline mode or expired sessions never break
+/// account-independent domains (e.g. laundry) or crash the provider.
+Future<void> revalidateThuKitClientIdentityIfNeeded(ThuKitClient client) async {
+  try {
+    final status = await client.auth.status();
+    if (status.identity.state == AccountState.restoredUnverified) {
+      await client.auth.identity.revalidateRestoredSession();
+    }
+  } on Object {
+    // Best-effort: offline or expired sessions must not crash the provider.
+  }
+}
+
+/// Injectable factory for [thuKitClientProvider] so unit tests can verify
+/// shared session wiring and revalidation without loading native libraries.
+@visibleForTesting
+final thuKitClientCreatorProvider = Provider<ThuKitClientCreator>(
+  (ref) => ({
+    required ClientCachePersistence cache,
+    required AuthCredentialPersistence authCredentials,
+    required IdentitySessionPersistence identitySession,
+    required NetworkProfilePersistence networkProfiles,
+  }) => ThuKit.createClient(
+    cache: cache,
+    authCredentials: authCredentials,
+    identitySession: identitySession,
+    networkProfiles: networkProfiles,
+  ),
+);
+
+/// Injectable application support directory resolver for [thuKitClientProvider].
+@visibleForTesting
+final thuKitSupportDirectoryProvider = Provider<Future<Directory> Function()>(
+  (ref) => getApplicationSupportDirectory,
+);
+
+/// Injectable Rust session directory resolver for [thuKitClientProvider].
+@visibleForTesting
+final thuKitRustSessionDirectoryProvider = Provider<Directory? Function()>(
+  (ref) => AppStorageLayout.resolveRustApplicationDataDir,
+);
+
 /// One app-scoped SDK Client shared by the new domain controllers.
 ///
-/// During the route migration, campus-account-bound authentication and reads
-/// still use only the legacy CampusRuntime. Account-independent domains such as
-/// laundry may use this Client without opening or duplicating a campus session.
-/// Reading this provider creates one Rust runtime; callers must share it and
-/// must never invalidate it to retry a routine service read. Auth lifecycle
-/// transitions (login, 2FA completion, session recovery, logout) invalidate it
-/// so the shared SDK client reloads the persisted identity session.
-final thuKitClientProvider = FutureProvider<ThuKitClient>((
-  ref,
-) async {
+/// Reading this provider creates one Rust SDK client whose Identity session
+/// directory is shared directly with [CampusRuntime]. When a persisted session
+/// from [CampusRuntime] is present (`restoredUnverified`), this provider
+/// immediately revalidates it so authenticated SDK domains (sports credit,
+/// venue history, INFO portal, finance, academic extras, etc.) share the live
+/// login state. Auth lifecycle transitions (login, 2FA completion, session
+/// recovery, logout) invalidate this provider so it reloads the updated
+/// persisted Identity session.
+final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
   ThuKitClient? client;
   ref.onDispose(() => client?.dispose());
 
-  final appDirectory = await getApplicationSupportDirectory();
+  final resolveSupportDir = ref.read(thuKitSupportDirectoryProvider);
+  final appDirectory = await resolveSupportDir();
   if (!ref.mounted) throw StateError('ThuKit client owner was released');
   final layout = AppStorageLayout(appDirectory);
   await AppStorageLayout.migrateLegacyMacOsNonSecretDataIfNeeded(layout);
   if (!ref.mounted) throw StateError('ThuKit client owner was released');
 
-  final created = await ThuKit.createClient(
+  final rustSessionDir = ref.read(thuKitRustSessionDirectoryProvider)();
+  final identitySession = resolveSharedIdentitySessionPersistence(
+    layout,
+    rustSessionDirectory: rustSessionDir,
+  );
+  final createClient = ref.read(thuKitClientCreatorProvider);
+  final created = await createClient(
     cache: ClientCachePersistence.directory(
       root: layout.thukitClientCacheDir.path,
     ),
@@ -33,16 +119,18 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((
       root: layout.vaultCredentialsDir.path,
       namespace: 'io.github.canxin121.thudo',
     ),
-    identitySession: IdentitySessionPersistence.jsonDirectory(
-      root: layout.vaultSessionDir.path,
-      namespace: 'io.github.canxin121.thudo',
-    ),
+    identitySession: identitySession,
     networkProfiles: NetworkProfilePersistence.jsonDirectory(
       root: layout.vaultNetworkDir.path,
       namespace: 'io.github.canxin121.thudo',
     ),
   );
   client = created;
+  if (!ref.mounted) {
+    created.dispose();
+    throw StateError('ThuKit client owner was released');
+  }
+  await revalidateThuKitClientIdentityIfNeeded(created);
   if (!ref.mounted) {
     created.dispose();
     throw StateError('ThuKit client owner was released');
