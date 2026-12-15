@@ -42,7 +42,8 @@ void main() {
       expect(summary.status, 'ready');
       expect(summary.generatedAt, '2026-10-03T02:00:00Z');
       expect(runtime.gradeReads, 1);
-      expect(runtime.statusReads, 1);
+      expect(runtime.examReads, 1);
+      expect(runtime.statusReads, 2);
     },
   );
 
@@ -67,7 +68,8 @@ void main() {
     expect(summary.source, 'cache');
     expect(summary.status, 'stale');
     expect(runtime.gradeReads, 1);
-    expect(runtime.statusReads, 1);
+    expect(runtime.examReads, 1);
+    expect(runtime.statusReads, 2);
   });
 }
 
@@ -76,6 +78,7 @@ class _GradesRuntime extends Fake implements runtime_api.CampusRuntime {
 
   final academic_api.CampusGradeReportDto report;
   int gradeReads = 0;
+  int examReads = 0;
   int statusReads = 0;
 
   @override
@@ -88,6 +91,23 @@ class _GradesRuntime extends Fake implements runtime_api.CampusRuntime {
   Future<academic_api.CampusGradeReportDto> loadGradesWithPolicy({
     required runtime_api.RuntimeReadPolicy policy,
   }) => loadGrades();
+
+  @override
+  Future<runtime_api.CampusExamReportDto> loadExamsWithPolicy({
+    required String startDate,
+    required String endDate,
+    required runtime_api.RuntimeReadPolicy policy,
+  }) async {
+    examReads++;
+    return const runtime_api.CampusExamReportDto(
+      stage: 'undergraduate',
+      examCount: 0,
+      exams: [],
+      generatedAt: '2026-10-03T02:00:00Z',
+      source: 'cache',
+      status: 'ready',
+    );
+  }
 
   @override
   Future<runtime_api.CampusRuntimeStatusDto> status() async {
