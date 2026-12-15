@@ -29,6 +29,10 @@ abstract interface class ThuKitLearnRead {
     sdk.LearnHomeworkReference homework,
   );
 
+  Future<provenance.ReadResult<sdk.LearnHomeworkGradeReport>> homeworkGrades(
+    sdk.LearnCourseReference course,
+  );
+
   Future<provenance.ReadResult<sdk.LearnCourseFiles>> files(
     sdk.LearnCourseReference course,
   );
@@ -75,6 +79,11 @@ final class ClientLearnRead implements ThuKitLearnRead {
   Future<provenance.ReadResult<sdk.LearnHomeworkDetail>> homeworkDetail(
     sdk.LearnHomeworkReference homework,
   ) => ThuKitFailure.guard(() => _client.learn.homeworkDetail(homework));
+
+  @override
+  Future<provenance.ReadResult<sdk.LearnHomeworkGradeReport>> homeworkGrades(
+    sdk.LearnCourseReference course,
+  ) => ThuKitFailure.guard(() => _client.learn.homeworkGrades(course));
 
   @override
   Future<provenance.ReadResult<sdk.LearnCourseFiles>> files(

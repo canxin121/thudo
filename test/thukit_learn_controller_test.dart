@@ -48,6 +48,12 @@ class _FakeLearnRead implements ThuKitLearnRead {
       throw UnimplementedError('homework references come from a real read');
 
   @override
+  Future<provenance.ReadResult<sdk.LearnHomeworkGradeReport>> homeworkGrades(
+    sdk.LearnCourseReference course,
+  ) =>
+      throw UnimplementedError('course references come from a real read');
+
+  @override
   Future<provenance.ReadResult<sdk.LearnCourseFiles>> files(
     sdk.LearnCourseReference course,
   ) =>
