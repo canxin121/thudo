@@ -2503,18 +2503,10 @@ class _HallEventDetailDialogState
         }
         final m = await hall.eventDetail(parsedId);
         res = runtime_api.HallEventDetailResultDto(
-          detail: runtime_api.HallEventDetailDto(
-            id: (m['id'] ?? widget.eventId).toString(),
-            title: (m['title'] ?? widget.title).toString(),
-            showTime: (m['show_time'] ?? m['showTime'] ?? '').toString(),
-            venue: (m['venue'] ?? '').toString(),
-            ticketPrice: _p2OptStr(m['ticket_price'] ?? m['ticketPrice']),
-            saleTime: _p2OptStr(m['sale_time'] ?? m['saleTime']),
-            ticketStatus: (m['ticket_status'] ?? m['ticketStatus'] ?? '').toString(),
-            warmNotice: _p2OptStr(m['warm_notice'] ?? m['warmNotice']),
-            posterUrl: _p2OptStr(m['poster_url'] ?? m['posterUrl']),
-            detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? '').toString(),
-            description: (m['description'] ?? '').toString(),
+          detail: parseHallEventDetailJson(
+            m,
+            fallbackId: widget.eventId,
+            fallbackTitle: widget.title,
           ),
           generatedAt: DateTime.now().toUtc().toIso8601String(),
           source: 'live',
@@ -3982,4 +3974,26 @@ String? _p2OptStr(dynamic value) {
   if (value == null) return null;
   final s = value.toString().trim();
   return s.isEmpty ? null : s;
+}
+
+@visibleForTesting
+runtime_api.HallEventDetailDto parseHallEventDetailJson(
+  Map<String, dynamic> m, {
+  String fallbackId = '',
+  String fallbackTitle = '',
+}) {
+  return runtime_api.HallEventDetailDto(
+    id: (m['id'] ?? fallbackId).toString(),
+    title: (m['title'] ?? fallbackTitle).toString(),
+    showTime: (m['show_time'] ?? m['showTime'] ?? '').toString(),
+    venue: (m['venue'] ?? '').toString(),
+    ticketPrice: _p2OptStr(m['ticket_price'] ?? m['ticketPrice']),
+    saleTime: _p2OptStr(m['sale_time'] ?? m['saleTime']),
+    ticketStatus: (m['status'] ?? m['ticket_status'] ?? m['ticketStatus'] ?? '')
+        .toString(),
+    warmNotice: _p2OptStr(m['warm_notice'] ?? m['warmNotice']),
+    posterUrl: _p2OptStr(m['poster_url'] ?? m['posterUrl']),
+    detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? '').toString(),
+    description: (m['description'] ?? '').toString(),
+  );
 }

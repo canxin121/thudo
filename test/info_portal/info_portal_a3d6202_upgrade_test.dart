@@ -152,15 +152,25 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
   Future<Map<String, dynamic>> aiTranslateNews(String xxid) async {
     translatedXxids.add(xxid);
     return <String, dynamic>{
+      'xxid': xxid,
       'title': 'Translated Notice Title',
-      'content': 'This is the AI translated body content.',
+      'content_text': 'This is the AI translated body content.',
+      'content_html': '<p>This is the AI translated body content.</p>',
+      'source_language': 'zh',
+      'target_language': 'en',
     };
   }
 
   @override
   Future<List<Map<String, dynamic>>> newsBanner({String? lmid}) async =>
       const <Map<String, dynamic>>[
-        {'bt': '门户置顶横幅通知', 'dwmc': '党办校办'},
+        {
+          'id': 'banner-1',
+          'title': '门户置顶横幅通知',
+          'image_url': 'https://info.tsinghua.edu.cn/uploads/banner-1.jpg',
+          'link_url': 'https://info.tsinghua.edu.cn/f/info/banner-1',
+          'sort_order': 1,
+        },
       ];
 
   @override
@@ -182,7 +192,10 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
         .map(
           (id) => <String, dynamic>{
             'xxid': id,
-            'mediaType': 'video',
+            'media_type': 'video',
+            'url': '',
+            'cover_url': null,
+            'title': '新闻媒体 $id',
           },
         )
         .toList(growable: false);
@@ -194,8 +207,11 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
     return hdrcIds
         .map(
           (id) => <String, dynamic>{
-            'hdrcId': id,
-            'mediaType': 'video',
+            'hdrc_id': id,
+            'media_type': 'video',
+            'url': '',
+            'cover_url': null,
+            'title': '活动媒体 $id',
           },
         )
         .toList(growable: false);
@@ -207,8 +223,19 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
     int page = 1,
     int pageSize = 20,
   }) async => <String, dynamic>{
-    'list': <Map<String, dynamic>>[
-      {'xxid': 'recent-1', 'bt': '最新动态测试通知', 'dwmc': '信息办', 'fbsj': '2026-12-14', 'lmmc': '综合'},
+    'feed': 'recent',
+    'items': <Map<String, dynamic>>[
+      {
+        'id': 'recent-1',
+        'title': '最新动态测试通知',
+        'link': 'https://info.tsinghua.edu.cn/f/info/recent-1',
+        'published_at': '2026-12-14',
+        'source': '信息办',
+        'topped': false,
+        'channel': 'all',
+        'favorited': false,
+        'category_name': '综合',
+      },
     ],
   };
 
@@ -216,7 +243,30 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
   Future<List<Map<String, dynamic>>> eventWeekCalendar(String dateStr) async {
     weekCalendarDates.add(dateStr);
     return const <Map<String, dynamic>>[
-      {'hdmc': '周视图学术讲座', 'rq': '2026-12-15', 'hddd': '主楼后厅'},
+      {
+        'date': '2026-12-14',
+        'count': 0,
+        'weekday': '周一',
+        'events': <Map<String, dynamic>>[],
+      },
+      {
+        'date': '2026-12-15',
+        'count': 1,
+        'weekday': '周二',
+        'events': <Map<String, dynamic>>[
+          {
+            'id': 'evt-week-1',
+            'title': '周视图学术讲座',
+            'date': '2026-12-15',
+            'start_time': '14:00',
+            'end_time': '16:00',
+            'location': '主楼后厅',
+            'organizer': '计算机系',
+            'tags': <String>[],
+            'is_favorited': false,
+          },
+        ],
+      },
     ];
   }
 
@@ -562,7 +612,9 @@ void main() {
 
     // Verify AI translate gateway endpoint directly via provider
     final translated = await gateway.aiTranslateNews('NEWS_42');
-    expect(translated['title'], 'Translated Notice Title');
+    final extracted = extractNewsTranslationFields(translated);
+    expect(extracted.title, 'Translated Notice Title');
+    expect(extracted.body, 'This is the AI translated body content.');
     expect(gateway.translatedXxids, ['NEWS_42']);
   });
 
@@ -586,7 +638,9 @@ void main() {
     await tester.tap(find.byKey(const Key('info_events_week_view_pill')));
     await tester.pumpAndSettle();
     expect(gateway.weekCalendarDates, isNotEmpty);
+    expect(find.text('2026-12-15 · 周二'), findsOneWidget);
     expect(find.text('周视图学术讲座'), findsOneWidget);
+    expect(find.text('校园活动 1'), findsNothing);
     await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
 

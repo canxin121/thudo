@@ -462,28 +462,11 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   separatorBuilder: (_, _) => const SizedBox(width: 10),
                   itemBuilder: (context, index) {
                     final item = banners[index];
-                    final title = _pickMapText(item, const [
-                      'bt',
-                      'title',
-                      'name',
-                      'mc',
-                    ]);
-                    final subtitle = _pickMapText(item, const [
-                      'dwmc',
-                      'source',
-                      'lmmc',
-                      'fbsj',
-                    ]);
-                    final bannerExternalUrl = _normalizeInfoUrl(
-                      _pickMapText(item, const [
-                        'externalUrl',
-                        'external_url',
-                        'zxurl',
-                        'url',
-                        'linkUrl',
-                        'href',
-                      ]),
-                    );
+                    final parsedBanner = parseNewsBannerItemJson(item);
+                    final title = parsedBanner.title;
+                    final subtitle = parsedBanner.subtitle;
+                    final bannerExternalUrl = parsedBanner.linkUrl;
+                    final bannerImageUrl = parsedBanner.imageUrl;
                     final scheme = Theme.of(context).colorScheme;
                     return ConstrainedBox(
                       constraints: const BoxConstraints(
@@ -506,27 +489,53 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                           horizontal: 12,
                           vertical: 10,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        child: Row(
                           children: [
-                            Text(
-                              title.isEmpty ? '门户横幅公告' : title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            if (subtitle.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                            if (bannerImageUrl.isNotEmpty) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: Image.network(
+                                  bannerImageUrl,
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                ),
                               ),
+                              const SizedBox(width: 10),
                             ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    title.isEmpty ? '门户横幅公告' : title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  if (subtitle.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -780,38 +789,12 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                       final xxid = _pickMapText(item, const ['xxid', 'id', 'newsId']);
                       final media = xxid.isEmpty ? null : _newsMediaById[xxid];
                       final mediaInfo = _extractInfoMediaPreview(media);
-                      final title = _pickMapText(item, const [
-                        'bt',
-                        'title',
-                        'xxbt',
-                        'name',
-                      ]);
-                      final dept = _pickMapText(item, const [
-                        'dwmc',
-                        'source',
-                        'fbdw',
-                      ]);
-                      final time = _pickMapText(item, const [
-                        'fbsj',
-                        'publishedAt',
-                        'time',
-                        'date',
-                      ]);
-                      final channel = _pickMapText(item, const [
-                        'lmmc',
-                        'channel',
-                        'type',
-                      ]);
-                      final externalUrl = _normalizeInfoUrl(
-                        _pickMapText(item, const [
-                          'externalUrl',
-                          'external_url',
-                          'zxurl',
-                          'url',
-                          'linkUrl',
-                          'href',
-                        ]),
-                      );
+                      final parsedRecent = parseRecentNewsItemJson(item);
+                      final title = parsedRecent.title;
+                      final dept = parsedRecent.department;
+                      final time = parsedRecent.publishedAt;
+                      final channel = parsedRecent.channel;
+                      final externalUrl = parsedRecent.externalUrl;
                       final isPdf =
                           externalUrl.isNotEmpty && _isPdfUrl(externalUrl);
                       final scheme = Theme.of(context).colorScheme;
@@ -2008,28 +1991,12 @@ class _ThuKitNewsDetailDialogState
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: Builder(
                                   builder: (context) {
-                                    final translatedTitle =
-                                        _extractTranslationField(
+                                    final translated =
+                                        extractNewsTranslationFields(
                                           _aiTranslation!,
-                                          const [
-                                            'title',
-                                            'translatedTitle',
-                                            'enTitle',
-                                            'bt',
-                                          ],
                                         );
-                                    final translatedBody =
-                                        _extractTranslationField(
-                                          _aiTranslation!,
-                                          const [
-                                            'content',
-                                            'translatedContent',
-                                            'enContent',
-                                            'translation',
-                                            'text',
-                                            'nr',
-                                          ],
-                                        );
+                                    final translatedTitle = translated.title;
+                                    final translatedBody = translated.body;
                                     return overview.ThudoSurface(
                                       key: const ValueKey(
                                         'news-detail-ai-translation-card',
@@ -3420,6 +3387,121 @@ class _InfoMediaPreview {
   final String badgeLabel;
 }
 
+@visibleForTesting
+({String title, String body}) extractNewsTranslationFields(
+  Map<String, dynamic> payload,
+) {
+  final title = _extractTranslationField(payload, const [
+    'title',
+    'translatedTitle',
+    'enTitle',
+    'bt',
+  ]);
+  final body = _extractTranslationField(payload, const [
+    'content_text',
+    'content_html',
+    'content',
+    'translatedContent',
+    'enContent',
+    'translation',
+    'text',
+    'nr',
+  ]);
+  return (title: title, body: body);
+}
+
+@visibleForTesting
+({String title, String subtitle, String linkUrl, String imageUrl})
+parseNewsBannerItemJson(Map<String, dynamic> item) {
+  final title = _pickMapText(item, const ['title', 'bt', 'name', 'mc']);
+  final subtitle = _pickMapText(item, const ['dwmc', 'source', 'lmmc', 'fbsj']);
+  final linkUrl = _normalizeInfoUrl(
+    _pickMapText(item, const [
+      'link_url',
+      'externalUrl',
+      'external_url',
+      'zxurl',
+      'url',
+      'linkUrl',
+      'href',
+    ]),
+  );
+  final imageUrl = _normalizeInfoUrl(
+    _pickMapText(item, const [
+      'image_url',
+      'imageUrl',
+      'cover_url',
+      'coverUrl',
+      'picUrl',
+      'imgUrl',
+    ]),
+  );
+  return (
+    title: title,
+    subtitle: subtitle,
+    linkUrl: linkUrl,
+    imageUrl: imageUrl,
+  );
+}
+
+@visibleForTesting
+({
+  String title,
+  String department,
+  String publishedAt,
+  String channel,
+  String externalUrl,
+})
+parseRecentNewsItemJson(Map<String, dynamic> item) {
+  final title = _pickMapText(item, const ['title', 'bt', 'xxbt', 'name']);
+  final department = _pickMapText(item, const ['source', 'dwmc', 'fbdw']);
+  final publishedAt = _pickMapText(item, const [
+    'published_at',
+    'fbsj',
+    'publishedAt',
+    'time',
+    'date',
+  ]);
+  final channel = _pickMapText(item, const [
+    'category_name',
+    'lmmc',
+    'channel',
+    'type',
+  ]);
+  final externalUrl = _normalizeInfoUrl(
+    _pickMapText(item, const [
+      'externalUrl',
+      'external_url',
+      'link',
+      'link_url',
+      'zxurl',
+      'url',
+      'linkUrl',
+      'href',
+    ]),
+  );
+  return (
+    title: title,
+    department: department,
+    publishedAt: publishedAt,
+    channel: channel,
+    externalUrl: externalUrl,
+  );
+}
+
+@visibleForTesting
+({String imageUrl, bool isVideo, String badgeLabel})? extractInfoMediaPreview(
+  Map<String, dynamic>? row,
+) {
+  final preview = _extractInfoMediaPreview(row);
+  if (preview == null) return null;
+  return (
+    imageUrl: preview.imageUrl,
+    isVideo: preview.isVideo,
+    badgeLabel: preview.badgeLabel,
+  );
+}
+
 _InfoMediaPreview? _extractInfoMediaPreview(Map<String, dynamic>? row) {
   if (row == null || row.isEmpty) return null;
   String pickUrl(Map<String, dynamic> map, List<String> keys) {
@@ -3431,21 +3513,34 @@ _InfoMediaPreview? _extractInfoMediaPreview(Map<String, dynamic>? row) {
   }
 
   var imageUrl = pickUrl(row, const [
+    'cover_url',
     'coverUrl',
+    'image_url',
+    'pic_url',
     'picUrl',
     'imgUrl',
     'imageUrl',
+    'thumb_url',
     'thumbUrl',
     'tpUrl',
     'tp',
     'url',
+    'file_url',
     'fileUrl',
+    'media_url',
     'mediaUrl',
     'src',
   ]);
-  final videoUrl = pickUrl(row, const ['videoUrl', 'spUrl', 'playUrl']);
+  final videoUrl = pickUrl(row, const [
+    'video_url',
+    'videoUrl',
+    'spUrl',
+    'play_url',
+    'playUrl',
+  ]);
   final typeText =
-      '${row['mediaType'] ?? row['type'] ?? row['lx'] ?? ''}'.toLowerCase();
+      '${row['media_type'] ?? row['mediaType'] ?? row['type'] ?? row['lx'] ?? ''}'
+          .toLowerCase();
   final isVideo =
       videoUrl.isNotEmpty ||
       typeText.contains('video') ||
@@ -3463,7 +3558,9 @@ _InfoMediaPreview? _extractInfoMediaPreview(Map<String, dynamic>? row) {
           imageUrl = first.trim();
         } else if (first is Map) {
           imageUrl = pickUrl(Map<String, dynamic>.from(first), const [
+            'cover_url',
             'coverUrl',
+            'image_url',
             'picUrl',
             'imgUrl',
             'imageUrl',

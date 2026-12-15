@@ -4230,10 +4230,21 @@ List<String> _exStrList(dynamic value) {
   return value.map((e) => e.toString()).where((s) => s.isNotEmpty).toList(growable: false);
 }
 
-Future<LibraryTrafficDto> _loadLibraryTrafficFromSdk(
-  extra_sdk.LibraryTrafficClient client,
-) async {
-  final snapshot = await client.snapshot();
+String _exFirstNonEmptyStr(List<dynamic> candidates) {
+  for (final c in candidates) {
+    if (c == null) continue;
+    final text = c.toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return '';
+}
+
+@visibleForTesting
+LibraryTrafficDto parseLibraryTrafficFromJson({
+  required Map<String, dynamic> snapshot,
+  int? fallbackInsideCount,
+  List<Map<String, dynamic>>? fallbackOverview,
+}) {
   var inLibrary = _exInt(
     snapshot['in_library_count'] ??
         snapshot['inLibraryCount'] ??
@@ -4248,34 +4259,34 @@ Future<LibraryTrafficDto> _loadLibraryTrafficFromSdk(
   );
 
   if (inLibrary < 0) {
-    try {
-      inLibrary = await client.insideCount();
-    } on Object {
-      inLibrary = 0;
+    inLibrary = fallbackInsideCount ?? 0;
+  }
+  if ((totalSeats < 0 || usedSeats < 0) && fallbackOverview != null) {
+    var sumUsed = 0;
+    var sumTotal = 0;
+    var sumAvail = 0;
+    for (final row in fallbackOverview) {
+      sumUsed += _exInt(
+        row['occupied_seats'] ??
+            row['occupiedSeats'] ??
+            row['used'] ??
+            row['used_seats'],
+      );
+      sumTotal += _exInt(row['total_seats'] ?? row['totalSeats'] ?? row['total']);
+      sumAvail += _exInt(
+        row['available_seats'] ?? row['availableSeats'] ?? row['available'],
+      );
+    }
+    if (totalSeats < 0) totalSeats = sumTotal;
+    if (usedSeats < 0) usedSeats = sumUsed;
+    if (availableSeats < 0) {
+      availableSeats = sumAvail > 0
+          ? sumAvail
+          : (totalSeats - usedSeats).clamp(0, totalSeats);
     }
   }
-  if (totalSeats < 0 || usedSeats < 0) {
-    try {
-      final overview = await client.seatOverview();
-      var sumUsed = 0;
-      var sumTotal = 0;
-      var sumAvail = 0;
-      for (final row in overview) {
-        sumUsed += _exInt(row['used'] ?? row['used_seats']);
-        sumTotal += _exInt(row['total'] ?? row['total_seats']);
-        sumAvail += _exInt(row['available'] ?? row['available_seats']);
-      }
-      if (totalSeats < 0) totalSeats = sumTotal;
-      if (usedSeats < 0) usedSeats = sumUsed;
-      if (availableSeats < 0) {
-        availableSeats = sumAvail > 0 ? sumAvail : (totalSeats - usedSeats).clamp(0, totalSeats);
-      }
-    } on Object {
-      totalSeats = totalSeats < 0 ? 0 : totalSeats;
-      usedSeats = usedSeats < 0 ? 0 : usedSeats;
-      availableSeats = availableSeats < 0 ? 0 : availableSeats;
-    }
-  }
+  totalSeats = totalSeats < 0 ? 0 : totalSeats;
+  usedSeats = usedSeats < 0 ? 0 : usedSeats;
   if (availableSeats < 0) {
     availableSeats = (totalSeats - usedSeats).clamp(0, totalSeats);
   }
@@ -4284,6 +4295,65 @@ Future<LibraryTrafficDto> _loadLibraryTrafficFromSdk(
     usedSeats: usedSeats,
     totalSeats: totalSeats,
     availableSeats: availableSeats,
+  );
+}
+
+Future<LibraryTrafficDto> _loadLibraryTrafficFromSdk(
+  extra_sdk.LibraryTrafficClient client,
+) async {
+  final snapshot = await client.snapshot();
+  final hasInside = _exInt(
+        snapshot['in_library_count'] ??
+            snapshot['inLibraryCount'] ??
+            snapshot['inside_count'],
+        -1,
+      ) >=
+      0;
+  int? fallbackInside;
+  if (!hasInside) {
+    try {
+      fallbackInside = await client.insideCount();
+    } on Object {
+      fallbackInside = 0;
+    }
+  }
+  final hasSeats =
+      _exInt(snapshot['total_seats'] ?? snapshot['totalSeats'], -1) >= 0 &&
+      _exInt(snapshot['used_seats'] ?? snapshot['usedSeats'], -1) >= 0;
+  List<Map<String, dynamic>>? fallbackOverview;
+  if (!hasSeats) {
+    try {
+      fallbackOverview = await client.seatOverview();
+    } on Object {
+      fallbackOverview = null;
+    }
+  }
+  return parseLibraryTrafficFromJson(
+    snapshot: snapshot,
+    fallbackInsideCount: fallbackInside,
+    fallbackOverview: fallbackOverview,
+  );
+}
+
+@visibleForTesting
+HallEventDto parseHallEventSummaryJson(
+  Map<String, dynamic> m, {
+  required String fallbackCategory,
+}) {
+  return HallEventDto(
+    id: (m['id'] ?? '').toString(),
+    title: (m['title'] ?? '').toString(),
+    category: _exFirstNonEmptyStr([m['category'], fallbackCategory]),
+    venue: (m['venue'] ?? '').toString(),
+    showTime: _exFirstNonEmptyStr([m['show_time'], m['showTime'], m['time']]),
+    priceInfo: _exFirstNonEmptyStr([
+      m['ticket_price'],
+      m['ticketPrice'],
+      m['price_info'],
+      m['priceInfo'],
+      m['price'],
+    ]),
+    detailUrl: _exFirstNonEmptyStr([m['detail_url'], m['detailUrl'], m['url']]),
   );
 }
 
@@ -4300,18 +4370,41 @@ Future<List<HallEventDto>> _loadHallEventsFromSdk(
     }
   }
   return rawList
-      .map(
-        (m) => HallEventDto(
-          id: (m['id'] ?? '').toString(),
-          title: (m['title'] ?? '').toString(),
-          category: (m['category'] ?? channel.wireValue).toString(),
-          venue: (m['venue'] ?? '').toString(),
-          showTime: (m['show_time'] ?? m['showTime'] ?? m['time'] ?? '').toString(),
-          priceInfo: (m['price_info'] ?? m['priceInfo'] ?? m['price'] ?? '').toString(),
-          detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '').toString(),
-        ),
-      )
+      .map((m) => parseHallEventSummaryJson(m, fallbackCategory: channel.wireValue))
       .toList(growable: false);
+}
+
+@visibleForTesting
+CareerTalkDto parseCareerTalkJson(
+  Map<String, dynamic> m, {
+  required String fallbackDate,
+}) {
+  var time = _exFirstNonEmptyStr([m['time_slot'], m['timeSlot']]);
+  if (time.isEmpty) {
+    final start = _exFirstNonEmptyStr([m['start_time'], m['startTime']]);
+    final end = _exFirstNonEmptyStr([m['end_time'], m['endTime']]);
+    if (start.isNotEmpty && end.isNotEmpty) {
+      time = '$start-$end';
+    } else if (start.isNotEmpty) {
+      time = start;
+    } else if (end.isNotEmpty) {
+      time = end;
+    } else {
+      time = _exFirstNonEmptyStr([m['time'], m['hold_time']]);
+    }
+  }
+  return CareerTalkDto(
+    title: _exFirstNonEmptyStr([m['title'], m['name']]),
+    date: _exFirstNonEmptyStr([m['date'], fallbackDate]),
+    time: time,
+    location: _exFirstNonEmptyStr([
+      m['venue'],
+      m['location'],
+      m['address'],
+      m['place'],
+    ]),
+    detailUrl: _exFirstNonEmptyStr([m['detail_url'], m['detailUrl'], m['url']]),
+  );
 }
 
 Future<List<CareerTalkDto>> _loadCareerTalksFromSdk(
@@ -4323,42 +4416,128 @@ Future<List<CareerTalkDto>> _loadCareerTalksFromSdk(
     raw = await client.todayFairs();
   }
   return raw
-      .map(
-        (m) => CareerTalkDto(
-          title: (m['title'] ?? m['name'] ?? '').toString(),
-          date: (m['date'] ?? isoDate).toString(),
-          time: (m['time'] ?? m['hold_time'] ?? '').toString(),
-          location: (m['location'] ?? m['address'] ?? m['place'] ?? '').toString(),
-          detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '').toString(),
-        ),
-      )
+      .map((m) => parseCareerTalkJson(m, fallbackDate: isoDate))
       .toList(growable: false);
+}
+
+List<String> _parseCampusBusStops(dynamic rawStops) {
+  if (rawStops is! List<dynamic>) return const [];
+  final result = <String>[];
+  for (final item in rawStops) {
+    if (item is String) {
+      final trimmed = item.trim();
+      if (trimmed.isNotEmpty) result.add(trimmed);
+    } else if (item is Map) {
+      final stop = Map<String, dynamic>.from(item);
+      final name = _exFirstNonEmptyStr([stop['name'], stop['stop_name']]);
+      if (name.isEmpty) continue;
+      final landmark = _exFirstNonEmptyStr([stop['landmark']]);
+      final times = _exStrList(
+        stop['departure_times'] ?? stop['departureTimes'],
+      );
+      final buffer = StringBuffer(name);
+      if (landmark.isNotEmpty) {
+        buffer.write('（$landmark）');
+      }
+      if (times.isNotEmpty) {
+        buffer.write(' · ${times.join('/')}');
+      }
+      result.add(buffer.toString());
+    }
+  }
+  return result;
+}
+
+List<String> _parseCampusBusNotices(dynamic rawNotices) {
+  if (rawNotices is! List<dynamic>) return const [];
+  final result = <String>[];
+  for (final item in rawNotices) {
+    if (item is String) {
+      final trimmed = item.trim();
+      if (trimmed.isNotEmpty) result.add(trimmed);
+    } else if (item is Map) {
+      final notice = Map<String, dynamic>.from(item);
+      final title = _exFirstNonEmptyStr([notice['title']]);
+      final body = _exFirstNonEmptyStr([notice['body'], notice['content']]);
+      if (title.isNotEmpty && body.isNotEmpty) {
+        result.add(body.startsWith(title) ? body : '$title：$body');
+      } else if (title.isNotEmpty) {
+        result.add(title);
+      } else if (body.isNotEmpty) {
+        result.add(body);
+      }
+    }
+  }
+  return result;
+}
+
+@visibleForTesting
+CampusBusInfoDto parseCampusBusSnapshotJson(Map<String, dynamic> map) {
+  final rawOpHours = map['operating_hours'] ?? map['operatingHours'];
+  final opHours = rawOpHours is Map
+      ? Map<String, dynamic>.from(rawOpHours)
+      : const <String, dynamic>{};
+
+  final rawRoutes = map['routes'];
+  final routes = <CampusBusRouteDto>[];
+  if (rawRoutes is List<dynamic>) {
+    for (final rawRoute in rawRoutes) {
+      if (rawRoute is! Map) continue;
+      final r = Map<String, dynamic>.from(rawRoute);
+      routes.add(
+        CampusBusRouteDto(
+          name: _exFirstNonEmptyStr([r['name']]),
+          departure: _exFirstNonEmptyStr([
+            r['departure_hub'],
+            r['departureHub'],
+            r['departure'],
+          ]),
+          scheduleSummary: _exFirstNonEmptyStr([
+            r['operating_hours'],
+            r['operatingHours'],
+            r['schedule_summary'],
+            r['scheduleSummary'],
+          ]),
+          stops: _parseCampusBusStops(r['stops']),
+        ),
+      );
+    }
+  }
+  return CampusBusInfoDto(
+    weekdayHours: _exFirstNonEmptyStr([
+      opHours['weekday'],
+      map['weekday_hours'],
+      map['weekdayHours'],
+    ]),
+    weekendHours: _exFirstNonEmptyStr([
+      opHours['weekend_holiday'],
+      opHours['weekendHoliday'],
+      map['weekend_hours'],
+      map['weekendHours'],
+    ]),
+    routes: routes,
+    notices: _parseCampusBusNotices(map['notices']),
+  );
+}
+
+@visibleForTesting
+String resolveDefaultDiscoverScope(List<Map<String, dynamic>> scopes) {
+  if (scopes.isEmpty) return 'default_scope';
+  final first = scopes.first;
+  final resolved = _exFirstNonEmptyStr([
+    first['scope_id'],
+    first['scopeId'],
+    first['code'],
+    first['scope'],
+  ]);
+  return resolved.isEmpty ? 'default_scope' : resolved;
 }
 
 Future<CampusBusInfoDto> _loadCampusBusFromSdk(
   extra_sdk.CampusBusClient client,
 ) async {
   final map = await client.liveOrFallback();
-  final rawRoutes = map['routes'];
-  final routes = <CampusBusRouteDto>[];
-  if (rawRoutes is List<dynamic>) {
-    for (final r in rawRoutes.whereType<Map<String, dynamic>>()) {
-      routes.add(
-        CampusBusRouteDto(
-          name: (r['name'] ?? '').toString(),
-          departure: (r['departure'] ?? '').toString(),
-          scheduleSummary: (r['schedule_summary'] ?? r['scheduleSummary'] ?? '').toString(),
-          stops: _exStrList(r['stops']),
-        ),
-      );
-    }
-  }
-  return CampusBusInfoDto(
-    weekdayHours: (map['weekday_hours'] ?? map['weekdayHours'] ?? '').toString(),
-    weekendHours: (map['weekend_hours'] ?? map['weekendHours'] ?? '').toString(),
-    routes: routes,
-    notices: _exStrList(map['notices']),
-  );
+  return parseCampusBusSnapshotJson(map);
 }
 
 /// Adapts [extra_sdk.CourseSelectionClient] (`package:thukit/extra_services.dart`)
@@ -4624,7 +4803,7 @@ class _ThuKitDiscoverLibAdapter
       try {
         final scopes = await _client.scopes();
         if (scopes.isNotEmpty) {
-          effectiveScope = (scopes.first['code'] ?? scopes.first['scope'] ?? 'default_scope').toString();
+          effectiveScope = resolveDefaultDiscoverScope(scopes);
         }
       } on Object {
         effectiveScope = 'default_scope';

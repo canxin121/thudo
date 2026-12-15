@@ -166,9 +166,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     _cancelRecoveryTimer();
   }
 
-  Future<void> resumeSessionRecovery() {
+  Future<void> resumeSessionRecovery() async {
     _foreground = true;
-    return reconcileSession();
+    await reconcileSession();
+    if (ref.mounted && _currentState().isAuthenticated) {
+      await ensureThuKitClientIdentityVerified(ref);
+    }
   }
 
   void _scheduleRecovery(Duration? delay, CampusAuthState next) {
@@ -228,6 +231,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         }
         if (runtime is! SessionRecoveryRuntimeGateway) {
           await synchronizeFromRuntime();
+          if (ref.mounted &&
+              generation == _generation &&
+              _currentState().isAuthenticated) {
+            await ensureThuKitClientIdentityVerified(ref);
+          }
           return;
         }
         final result = await (runtime as SessionRecoveryRuntimeGateway)
@@ -241,7 +249,14 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
           result.status,
         ).copyWith(sessionRecoveryScheduled: result.retryAfter != null);
         if (next.isAuthenticated) {
-          _invalidateThuKitClient();
+          if (previous.isAuthenticated) {
+            final verified = await ensureThuKitClientIdentityVerified(ref);
+            if (!verified) {
+              _invalidateThuKitClient();
+            }
+          } else {
+            _invalidateThuKitClient();
+          }
         }
         state = AsyncData(next);
         _scheduleRecovery(result.retryAfter, next);
@@ -304,6 +319,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         old.error == next.error &&
         old.trustedDeviceStatus == next.trustedDeviceStatus &&
         old.needsDormitorySetup == next.needsDormitorySetup) {
+      if (next.isAuthenticated) {
+        unawaited(ensureThuKitClientIdentityVerified(ref));
+      }
       return;
     }
     if (next.phase == CampusAuthPhase.signedOut ||
@@ -493,6 +511,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         next.isAuthenticated &&
         next.username == current.username &&
         current.needsDormitorySetup;
+    if (status != null || next.isAuthenticated) {
+      _invalidateThuKitClient();
+    }
     state = AsyncData(
       next.copyWith(
         clearLoginContinuation: issues.isEmpty,
@@ -669,12 +690,14 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }) async {
     final runtime = await ref.read(campusRuntimeProvider.future);
     final normalizedSms = smsCode?.trim();
-    return _useregRuntime(runtime).completeUseregLogin(
+    final status = await _useregRuntime(runtime).completeUseregLogin(
       verifyCode: verifyCode.trim(),
       smsCode: normalizedSms == null || normalizedSms.isEmpty
           ? null
           : normalizedSms,
     );
+    _invalidateThuKitClient();
+    return status;
   }
 
   UseregRuntimeGateway _useregRuntime(CampusRuntimeGateway runtime) {

@@ -361,24 +361,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     try {
       final rows = await client.eventMedia(missing);
       if (!mounted || generation != _requestGeneration || rows.isEmpty) return;
-      final updates = <String, Map<String, dynamic>>{};
-      for (var i = 0; i < rows.length; i++) {
-        final row = rows[i];
-        String id = '';
-        for (final key in const ['hdrcId', 'hdrcid', 'id', 'eventId']) {
-          final v = row[key];
-          if (v is String && v.trim().isNotEmpty) {
-            id = v.trim();
-            break;
-          }
-        }
-        if (id.isEmpty && i < missing.length) {
-          id = missing[i];
-        }
-        if (id.isNotEmpty) {
-          updates[id] = row;
-        }
-      }
+      final updates = indexEventMediaRows(rows, missing);
       if (updates.isNotEmpty) {
         setState(() => _eventMediaById.addAll(updates));
       }
@@ -3330,7 +3313,8 @@ class _EventWeekCalendarSheetState
               ),
             ),
             data: (items) {
-              if (items.isEmpty) {
+              final dayGroups = parseInfoEventWeekDays(items);
+              if (dayGroups.isEmpty) {
                 return const Center(
                   child: _EventsStatusCard(
                     icon: Icons.event_busy_rounded,
@@ -3341,51 +3325,85 @@ class _EventWeekCalendarSheetState
               }
               return ListView.separated(
                 key: const Key('info_events_week_list'),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final title = _pickEventMapString(item, const [
-                    'hdmc',
-                    'title',
-                    'name',
-                    'bt',
-                  ]);
-                  final date = _pickEventMapString(item, const [
-                    'rq',
-                    'date',
-                    'kssj',
-                    'time',
-                  ]);
-                  final location = _pickEventMapString(item, const [
-                    'hddd',
-                    'location',
-                    'dd',
-                  ]);
-                  return ThudoSurface(
-                    tone: ThudoSurfaceTone.subtle,
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title.isEmpty ? '校园活动 ${index + 1}' : title,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        if (date.isNotEmpty || location.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            [
-                              if (date.isNotEmpty) date,
-                              if (location.isNotEmpty) location,
-                            ].join(' · '),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.muted),
+                itemCount: dayGroups.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, groupIndex) {
+                  final group = dayGroups[groupIndex];
+                  final headerText = [
+                    if (group.date.isNotEmpty) group.date,
+                    if (group.weekday.isNotEmpty) group.weekday,
+                  ].join(' · ');
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (headerText.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Text(
+                                headerText,
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.primary,
+                                    ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${group.events.length} 场',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: colors.muted),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                      for (var i = 0; i < group.events.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 8),
+                        Builder(
+                          builder: (context) {
+                            final ev = group.events[i];
+                            final metaParts = <String>[
+                              if (ev.timeRange.isNotEmpty) ev.timeRange,
+                              if (ev.location.isNotEmpty) ev.location,
+                              if (ev.organizer.isNotEmpty) ev.organizer,
+                            ];
+                            return ThudoSurface(
+                              tone: ThudoSurfaceTone.subtle,
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                10,
+                                12,
+                                10,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    ev.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  if (metaParts.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      metaParts.join(' · '),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: colors.muted),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
                   );
                 },
               );
@@ -3407,6 +3425,172 @@ String _pickEventMapString(Map<String, dynamic> map, List<String> keys) {
   return '';
 }
 
+@visibleForTesting
+class InfoEventWeekEntry {
+  const InfoEventWeekEntry({
+    required this.id,
+    required this.title,
+    required this.date,
+    required this.timeRange,
+    required this.location,
+    required this.organizer,
+  });
+
+  final String id;
+  final String title;
+  final String date;
+  final String timeRange;
+  final String location;
+  final String organizer;
+}
+
+@visibleForTesting
+class InfoEventWeekDayGroup {
+  const InfoEventWeekDayGroup({
+    required this.date,
+    required this.weekday,
+    required this.events,
+  });
+
+  final String date;
+  final String weekday;
+  final List<InfoEventWeekEntry> events;
+}
+
+InfoEventWeekEntry? _parseWeekEventEntry(
+  Map<String, dynamic> map, {
+  String fallbackDate = '',
+}) {
+  final title = _pickEventMapString(map, const [
+    'title',
+    'hdmc',
+    'name',
+    'bt',
+  ]);
+  if (title.isEmpty) return null;
+  final id = _pickEventMapString(map, const ['id', 'hdrc_id', 'hdrcId', 'hdrcid']);
+  final date = _pickEventMapString(map, const ['date', 'rq']);
+  final start = _pickEventMapString(map, const ['start_time', 'startTime', 'kssj']);
+  final end = _pickEventMapString(map, const ['end_time', 'endTime', 'jssj']);
+  var timeRange = '';
+  if (start.isNotEmpty && end.isNotEmpty) {
+    timeRange = '$start-$end';
+  } else if (start.isNotEmpty) {
+    timeRange = start;
+  } else if (end.isNotEmpty) {
+    timeRange = end;
+  } else {
+    timeRange = _pickEventMapString(map, const ['time']);
+  }
+  final location = _pickEventMapString(map, const ['location', 'hddd', 'dd']);
+  final organizer = _pickEventMapString(map, const [
+    'organizer',
+    'zbdw',
+    'publisher_name',
+    'fbdwmc',
+  ]);
+  return InfoEventWeekEntry(
+    id: id,
+    title: title,
+    date: date.isNotEmpty ? date : fallbackDate,
+    timeRange: timeRange,
+    location: location,
+    organizer: organizer,
+  );
+}
+
+@visibleForTesting
+List<InfoEventWeekDayGroup> parseInfoEventWeekDays(
+  List<Map<String, dynamic>> rawItems,
+) {
+  if (rawItems.isEmpty) return const <InfoEventWeekDayGroup>[];
+  final hasNestedDayBuckets = rawItems.any((item) => item['events'] is List);
+  if (hasNestedDayBuckets) {
+    final groups = <InfoEventWeekDayGroup>[];
+    for (final day in rawItems) {
+      final date = _pickEventMapString(day, const ['date', 'rq']);
+      final weekday = _pickEventMapString(day, const ['weekday', 'weekDay', 'xq']);
+      final rawEvents = day['events'];
+      if (rawEvents is! List) continue;
+      final parsedEvents = <InfoEventWeekEntry>[];
+      for (final rawEvent in rawEvents) {
+        if (rawEvent is! Map) continue;
+        final entry = _parseWeekEventEntry(
+          Map<String, dynamic>.from(rawEvent),
+          fallbackDate: date,
+        );
+        if (entry != null) {
+          parsedEvents.add(entry);
+        }
+      }
+      if (parsedEvents.isNotEmpty) {
+        groups.add(
+          InfoEventWeekDayGroup(
+            date: date,
+            weekday: weekday,
+            events: parsedEvents,
+          ),
+        );
+      }
+    }
+    return groups;
+  }
+
+  // Backward compatibility: legacy flat list of event maps.
+  final byDate = <String, List<InfoEventWeekEntry>>{};
+  final order = <String>[];
+  for (final item in rawItems) {
+    final entry = _parseWeekEventEntry(item);
+    if (entry == null) continue;
+    final key = entry.date;
+    final bucket = byDate.putIfAbsent(key, () {
+      order.add(key);
+      return <InfoEventWeekEntry>[];
+    });
+    bucket.add(entry);
+  }
+  return order
+      .map(
+        (date) => InfoEventWeekDayGroup(
+          date: date,
+          weekday: '',
+          events: byDate[date]!,
+        ),
+      )
+      .toList(growable: false);
+}
+
+@visibleForTesting
+Map<String, Map<String, dynamic>> indexEventMediaRows(
+  List<Map<String, dynamic>> rows,
+  List<String> requestedIds,
+) {
+  final updates = <String, Map<String, dynamic>>{};
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    var id = '';
+    for (final key in const ['hdrc_id', 'hdrcId', 'hdrcid', 'id', 'eventId']) {
+      final v = row[key];
+      if (v is String && v.trim().isNotEmpty) {
+        id = v.trim();
+        break;
+      }
+    }
+    if (id.isEmpty && i < requestedIds.length) {
+      id = requestedIds[i];
+    }
+    if (id.isNotEmpty) {
+      updates[id] = row;
+    }
+  }
+  return updates;
+}
+
+@visibleForTesting
+({String imageUrl, bool isVideo, String badgeLabel})? extractEventMediaInfo(
+  Map<String, dynamic>? row,
+) => _extractEventMediaInfo(row);
+
 ({String imageUrl, bool isVideo, String badgeLabel})? _extractEventMediaInfo(
   Map<String, dynamic>? row,
 ) {
@@ -3420,21 +3604,34 @@ String _pickEventMapString(Map<String, dynamic> map, List<String> keys) {
   }
 
   var imageUrl = pickUrl(row, const [
+    'cover_url',
     'coverUrl',
+    'image_url',
+    'pic_url',
     'picUrl',
     'imgUrl',
     'imageUrl',
+    'thumb_url',
     'thumbUrl',
     'tpUrl',
     'tp',
     'url',
+    'file_url',
     'fileUrl',
+    'media_url',
     'mediaUrl',
     'src',
   ]);
-  final videoUrl = pickUrl(row, const ['videoUrl', 'spUrl', 'playUrl']);
+  final videoUrl = pickUrl(row, const [
+    'video_url',
+    'videoUrl',
+    'spUrl',
+    'play_url',
+    'playUrl',
+  ]);
   final typeText =
-      '${row['mediaType'] ?? row['type'] ?? row['lx'] ?? ''}'.toLowerCase();
+      '${row['media_type'] ?? row['mediaType'] ?? row['type'] ?? row['lx'] ?? ''}'
+          .toLowerCase();
   final isVideo =
       videoUrl.isNotEmpty ||
       typeText.contains('video') ||
@@ -3452,7 +3649,9 @@ String _pickEventMapString(Map<String, dynamic> map, List<String> keys) {
           imageUrl = first.trim();
         } else if (first is Map) {
           imageUrl = pickUrl(Map<String, dynamic>.from(first), const [
+            'cover_url',
             'coverUrl',
+            'image_url',
             'picUrl',
             'imgUrl',
             'imageUrl',

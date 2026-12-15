@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'swr_async_value.dart';
 import 'package:thukit/core.dart' show ThuKitException;
@@ -576,8 +577,9 @@ final thuKitSportsV2GatewayProvider = FutureProvider<SportsV2Gateway?>((
   try {
     final client = await ref.watch(thuKitClientProvider.future);
     return ClientSportsV2Gateway(client.sports);
-  } on Object {
-    return null;
+  } on Object catch (error, stackTrace) {
+    debugPrint('thuKitSportsV2GatewayProvider failed to initialize ThuKitClient: $error');
+    Error.throwWithStackTrace(error, stackTrace);
   }
 }, retry: (_, _) => null);
 

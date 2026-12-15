@@ -55,6 +55,37 @@ Future<void> revalidateThuKitClientIdentityIfNeeded(ThuKitClient client) async {
   }
 }
 
+/// Checks whether the currently loaded [thuKitClientProvider] instance is
+/// still stuck in [AccountState.restoredUnverified] (for example, after an
+/// offline app launch where initial startup revalidation failed) and promotes
+/// it via `revalidateRestoredSession()`.
+///
+/// Returns `true` if a loaded client was verified (or already verified). If
+/// in-place revalidation fails while a client is loaded, this invalidates
+/// [thuKitClientProvider] so the next read reloads persisted session state.
+Future<bool> ensureThuKitClientIdentityVerified(Ref ref) async {
+  if (!ref.mounted) return false;
+  final existing = ref.read(thuKitClientProvider).asData?.value;
+  if (existing == null) return false;
+  try {
+    final status = await existing.auth.status();
+    if (!ref.mounted) return false;
+    if (status.identity.state != AccountState.restoredUnverified) {
+      return true;
+    }
+    final updated = await existing.auth.identity.revalidateRestoredSession();
+    if (updated.identity.state == AccountState.authenticated) {
+      return true;
+    }
+  } on Object {
+    // Fall through to invalidate so the next read reloads refreshed cookies.
+  }
+  if (ref.mounted) {
+    ref.invalidate(thuKitClientProvider);
+  }
+  return false;
+}
+
 /// Injectable factory for [thuKitClientProvider] so unit tests can verify
 /// shared session wiring and revalidation without loading native libraries.
 @visibleForTesting
