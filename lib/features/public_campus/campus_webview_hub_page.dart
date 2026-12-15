@@ -31,7 +31,7 @@ class CampusWebViewHubPage extends ConsumerStatefulWidget {
     this.onOpenUrl,
   });
 
-  /// Loads all 46 canonical high-risk & approval WebView-only campus entries.
+  /// Loads all 78 canonical high-risk & approval WebView-only campus entries.
   /// Defaults to [CampusWebViewCatalog.entries].
   final Future<List<CampusWebViewEntry>> Function()? webviewEntriesLoader;
 
@@ -893,6 +893,7 @@ bool _matchesSearchQuery(CampusWebViewEntry entry, String normalizedQuery) {
   if (normalizedQuery.isEmpty) return true;
   final groupLabel = _categoryLabelForEntry(entry).toLowerCase();
   return entry.displayName.toLowerCase().contains(normalizedQuery) ||
+      entry.displayNameKey.toLowerCase().contains(normalizedQuery) ||
       entry.key.toLowerCase().contains(normalizedQuery) ||
       entry.url.toLowerCase().contains(normalizedQuery) ||
       entry.category.toLowerCase().contains(normalizedQuery) ||
@@ -902,9 +903,75 @@ bool _matchesSearchQuery(CampusWebViewEntry entry, String normalizedQuery) {
 String _categoryLabelForEntry(CampusWebViewEntry entry) {
   final key = entry.key.toLowerCase();
   final category = entry.category.toLowerCase();
+
+  // 1. 研发与 AI 工具
+  if (key.contains('deepseek') ||
+      key.contains('compute') ||
+      key.contains('ai_assistant') ||
+      key.contains('thu_git') ||
+      key.contains('overleaf') ||
+      key.contains('audio_transcription') ||
+      category.contains('ai')) {
+    return '研发与 AI 工具';
+  }
+
+  // 2. 身份与账号安全
+  if (key.contains('password') ||
+      key.contains('account') ||
+      key.contains('personal_info_maintenance') ||
+      key.contains('authweb_full_login_log') ||
+      category.contains('identity')) {
+    return '身份与账号安全';
+  }
+
+  // 3. 校医院与健康
+  if (key.contains('hospital') || key.contains('health_checkup')) {
+    return '校医院与健康';
+  }
+
+  // 4. 科研与实验（含试剂材料）
+  if (key.contains('research') ||
+      key.contains('tech_transfer') ||
+      key.contains('lab_safety') ||
+      key.contains('lab_reagent') ||
+      key.contains('equipment_sharing') ||
+      category.contains('research')) {
+    return '科研与实验';
+  }
+
+  // 5. 住宿、门禁与校园生活事务（优先于 card/sports 通配）
+  if (key.contains('dorm_housing') ||
+      key.contains('off_campus_subsidy') ||
+      key.contains('access_auth') ||
+      key.contains('visitor') ||
+      key.contains('group_visit') ||
+      key.contains('hukou') ||
+      key.contains('complaint') ||
+      key.contains('foreign_affairs') ||
+      key.contains('student_activity') ||
+      key.contains('service_hall_offline') ||
+      key.contains('archive_destination') ||
+      key.contains('party_member')) {
+    return '访客与校园事务';
+  }
+
+  // 6. 93001 后勤、会议室与文体场馆（优先于 sports 通配）
+  if (key.contains('logistics') ||
+      key.contains('repair') && !key.contains('it_fault') ||
+      key.contains('dining') ||
+      key.contains('hotel') ||
+      key.contains('facility_booking') ||
+      key.contains('meeting_room') ||
+      key.contains('mabei') ||
+      key.contains('history_museum') ||
+      key.contains('thu_iptv')) {
+    return '后勤与场馆文体';
+  }
+
+  // 7. 缴费与财务资产
   if (key.contains('electricity') ||
       key.contains('card') ||
-      key.contains('sports') ||
+      key.contains('sports_online_payment') ||
       key.contains('tuition') ||
       key.contains('payment') ||
       key.contains('electronic_fee') ||
@@ -913,104 +980,169 @@ String _categoryLabelForEntry(CampusWebViewEntry entry) {
       key.contains('procurement') ||
       key.contains('scholarship') ||
       key.contains('invoice') ||
-      category.contains('finance')) {
-    return '缴费与财务';
+      key.contains('state_assets') ||
+      category.contains('finance') ||
+      category.contains('campuscard') ||
+      category.contains('campus_card')) {
+    return '缴费与财务资产';
   }
-  if (key.contains('research') ||
-      key.contains('tech_transfer') ||
-      key.contains('lab_safety') ||
-      key.contains('equipment_sharing') ||
-      category.contains('research')) {
-    return '科研与实验';
+
+  // 8. 信息与网络服务（含 IT 报修、镜像站、eduroam、问卷、信箱、办事检索）
+  if (key.contains('regulations') ||
+      key.contains('personal_data') ||
+      key.contains('its_user_service') ||
+      key.contains('tuna_mirrors') ||
+      key.contains('it_fault_repair') ||
+      key.contains('eduroam') ||
+      key.contains('survey') ||
+      key.contains('president_mailbox') ||
+      key.contains('banshi_service') ||
+      category.contains('information') ||
+      category.contains('network')) {
+    return '信息与网络服务';
   }
-  if (key.contains('deepseek') ||
-      key.contains('compute') ||
-      key.contains('ai_assistant') ||
-      category.contains('ai')) {
-    return 'AI 与算力服务';
-  }
-  if (key.contains('hospital') || key.contains('health_checkup')) {
-    return '校医院与健康';
-  }
-  if (key.contains('logistics') ||
-      key.contains('repair') ||
-      key.contains('dining') ||
-      key.contains('hotel') ||
-      key.contains('facility_booking')) {
-    return '93001 后勤与场馆';
-  }
-  if (key.contains('visitor') ||
-      key.contains('hukou') ||
-      key.contains('complaint') ||
-      key.contains('foreign_affairs') ||
-      key.contains('student_activity') ||
-      key.contains('service_hall_offline') ||
-      key.contains('archive_destination')) {
-    return '访客与校园事务';
-  }
+
+  // 9. 学习、教务与图书馆
   if (key.contains('learning') ||
       key.contains('teaching_building') ||
       key.contains('degree_application') ||
       key.contains('graduate_') ||
       key.contains('second_transcript') ||
+      key.contains('transcript_print') ||
+      key.contains('enrollment_cert') ||
+      key.contains('deferred_exam') ||
+      key.contains('library_') ||
+      key.contains('honor_award') ||
+      key.contains('social_practice') ||
+      key.contains('ideological_practice') ||
+      key.contains('overseas_short_term') ||
       category.contains('learning') ||
-      category.contains('academic')) {
+      category.contains('academic') ||
+      category.contains('library')) {
     return '学习与教务';
   }
-  if (key.contains('regulations') ||
-      key.contains('personal_data') ||
-      key.contains('its_user_service') ||
-      category.contains('information') ||
-      category.contains('network')) {
-    return '信息与网络服务';
-  }
+
+  // 10. 就业与发展
   if (key.contains('career')) {
     return '就业与发展';
   }
-  if (key.contains('password') ||
-      key.contains('account') ||
-      category.contains('identity')) {
-    return '身份与账号安全';
-  }
-  return entry.category.isEmpty ? '校园高危服务' : entry.category;
+
+  return entry.category.isEmpty ? '校园高危服务' : '校园综合服务';
 }
 
 IconData _iconForEntry(CampusWebViewEntry entry) {
   final key = entry.key.toLowerCase();
-  if (key.contains('electricity')) return Icons.bolt_rounded;
-  if (key.contains('card')) return Icons.qr_code_2_rounded;
-  if (key.contains('sports')) return Icons.sports_tennis_rounded;
+  // 研发与 AI 工具
+  if (key.contains('thu_git')) return Icons.code_rounded;
+  if (key.contains('overleaf')) return Icons.article_outlined;
+  if (key.contains('audio_transcription')) return Icons.mic_none_rounded;
+  if (key.contains('deepseek')) return Icons.auto_awesome_rounded;
+  if (key.contains('compute')) return Icons.memory_rounded;
+  if (key.contains('ai_assistant')) return Icons.smart_toy_outlined;
+
+  // 网络与 IT / 信息办事
+  if (key.contains('tuna_mirrors')) return Icons.cloud_download_outlined;
+  if (key.contains('it_fault_repair')) return Icons.handyman_outlined;
+  if (key.contains('eduroam')) return Icons.wifi_rounded;
+  if (key.contains('its_user_service')) return Icons.router_outlined;
+  if (key.contains('survey')) return Icons.poll_outlined;
+  if (key.contains('president_mailbox')) return Icons.mail_outline_rounded;
+  if (key.contains('banshi_service')) return Icons.manage_search_rounded;
+  if (key.contains('regulations')) return Icons.gavel_rounded;
+
+  // 身份与账号安全
+  if (key.contains('personal_info_maintenance')) {
+    return Icons.manage_accounts_outlined;
+  }
+  if (key.contains('authweb_full_login_log')) return Icons.history_rounded;
+  if (key.contains('password') || key.contains('account')) {
+    return Icons.lock_reset_rounded;
+  }
+
+  // 校医院与健康
   if (key.contains('hospital') && key.contains('reimburse')) {
     return Icons.receipt_long_rounded;
   }
   if (key.contains('hospital') || key.contains('health_checkup')) {
     return Icons.local_hospital_rounded;
   }
-  if (key.contains('repair')) return Icons.build_rounded;
-  if (key.contains('dining')) return Icons.restaurant_rounded;
-  if (key.contains('hotel')) return Icons.hotel_rounded;
-  if (key.contains('tuition') && key.contains('invoice')) {
-    return Icons.receipt_rounded;
-  }
-  if (key.contains('tuition') || key.contains('electronic_fee')) {
-    return Icons.account_balance_wallet_rounded;
-  }
+
+  // 科研与实验
+  if (key.contains('lab_reagent')) return Icons.vaccines_outlined;
+  if (key.contains('lab_safety')) return Icons.health_and_safety_outlined;
+  if (key.contains('equipment_sharing')) return Icons.biotech_outlined;
+  if (key.contains('tech_transfer')) return Icons.hub_outlined;
+  if (key.contains('research')) return Icons.science_outlined;
+
+  // 住宿、门禁、访客、党员与校园事务
+  if (key.contains('access_auth')) return Icons.sensor_door_outlined;
+  if (key.contains('dorm_housing')) return Icons.bed_outlined;
+  if (key.contains('off_campus_subsidy')) return Icons.savings_outlined;
+  if (key.contains('party_member')) return Icons.how_to_reg_outlined;
+  if (key.contains('group_visit')) return Icons.groups_2_outlined;
   if (key.contains('visitor')) return Icons.badge_outlined;
   if (key.contains('hukou')) return Icons.home_work_outlined;
   if (key.contains('complaint')) return Icons.support_agent_rounded;
-  if (key.contains('learning') || key.contains('teaching_building')) {
-    return Icons.school_outlined;
-  }
-  if (key.contains('regulations')) return Icons.gavel_rounded;
+  if (key.contains('foreign_affairs')) return Icons.public_outlined;
+  if (key.contains('student_activity')) return Icons.celebration_outlined;
+  if (key.contains('service_hall_offline')) return Icons.map_outlined;
   if (key.contains('personal_data') || key.contains('archive_destination')) {
     return Icons.folder_shared_outlined;
   }
-  if (key.contains('its_user_service')) return Icons.router_outlined;
-  if (key.contains('career')) return Icons.work_outline_rounded;
-  if (key.contains('degree_application')) return Icons.workspace_premium_outlined;
-  if (key.contains('password') || key.contains('account')) {
-    return Icons.lock_reset_rounded;
+
+  // 后勤、会议室与文体场馆
+  if (key.contains('meeting_room')) return Icons.meeting_room_rounded;
+  if (key.contains('mabei')) return Icons.emoji_events_rounded;
+  if (key.contains('history_museum')) return Icons.museum_outlined;
+  if (key.contains('thu_iptv')) return Icons.live_tv_rounded;
+  if (key.contains('repair')) return Icons.build_rounded;
+  if (key.contains('dining')) return Icons.restaurant_rounded;
+  if (key.contains('hotel')) return Icons.hotel_rounded;
+  if (key.contains('facility_booking')) return Icons.event_available_outlined;
+
+  // 缴费与财务资产
+  if (key.contains('electricity')) return Icons.bolt_rounded;
+  if (key.contains('card')) return Icons.qr_code_2_rounded;
+  if (key.contains('sports')) return Icons.sports_tennis_rounded;
+  if (key.contains('tuition') && key.contains('invoice')) {
+    return Icons.receipt_rounded;
   }
+  if (key.contains('electronic_bill')) return Icons.download_for_offline_outlined;
+  if (key.contains('finance_comprehensive')) return Icons.account_balance_rounded;
+  if (key.contains('finance_reimbursement')) return Icons.receipt_long_rounded;
+  if (key.contains('finance_travel')) return Icons.luggage_outlined;
+  if (key.contains('finance_approval')) return Icons.approval_outlined;
+  if (key.contains('procurement')) return Icons.shopping_cart_outlined;
+  if (key.contains('state_assets')) return Icons.inventory_2_outlined;
+  if (key.contains('scholarship')) return Icons.card_giftcard_outlined;
+  if (key.contains('tuition') || key.contains('electronic_fee')) {
+    return Icons.account_balance_wallet_rounded;
+  }
+
+  // 学习、教务与图书馆
+  if (key.contains('transcript_print')) return Icons.print_outlined;
+  if (key.contains('enrollment_cert')) return Icons.verified_outlined;
+  if (key.contains('deferred_exam')) return Icons.event_busy_outlined;
+  if (key.contains('library_study_room')) return Icons.meeting_room_outlined;
+  if (key.contains('library_borrowing')) return Icons.local_library_outlined;
+  if (key.contains('honor_award')) return Icons.emoji_events_outlined;
+  if (key.contains('social_practice')) return Icons.groups_outlined;
+  if (key.contains('ideological_practice')) return Icons.menu_book_outlined;
+  if (key.contains('overseas_short_term')) return Icons.flight_takeoff_rounded;
+  if (key.contains('graduate_course_selection')) return Icons.checklist_rounded;
+  if (key.contains('graduate_status_change')) {
+    return Icons.assignment_ind_outlined;
+  }
+  if (key.contains('second_transcript') || key.contains('degree_application')) {
+    return Icons.workspace_premium_outlined;
+  }
+  if (key.contains('learning') || key.contains('teaching_building')) {
+    return Icons.school_outlined;
+  }
+
+  // 就业与发展
+  if (key.contains('career')) return Icons.work_outline_rounded;
+
   return Icons.open_in_browser_rounded;
 }
 

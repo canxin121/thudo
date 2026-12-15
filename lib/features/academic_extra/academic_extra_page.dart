@@ -4400,6 +4400,12 @@ final zhjwMajorTrainingPlanProvider =
       return client.infoPortal.majorTrainingPlan();
     });
 
+final zhjwGraduatePersonalPlanProvider =
+    FutureProvider.autoDispose<GraduatePersonalPlan>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.graduatePersonalPlan();
+    });
+
 final zhjwThesisReviewStatusProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
@@ -4492,6 +4498,15 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           subtitle: '按模块浏览本专业课程设置与学分要求',
           onRefresh: (ref) => ref.invalidate(zhjwMajorTrainingPlanProvider),
           bodyBuilder: (_) => const _ZhjwMajorTrainingPlanBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-graduate-personal-plan'),
+          icon: Icons.assignment_outlined,
+          title: '个人培养计划课程清单（PYXX_YJS）',
+          subtitle: '查看研究生个人培养计划总学分、课程属性与修读状态',
+          onRefresh: (ref) => ref.invalidate(zhjwGraduatePersonalPlanProvider),
+          bodyBuilder: (_) => const _ZhjwGraduatePersonalPlanBody(),
         ),
       ],
     );
@@ -5487,6 +5502,167 @@ class _ZhjwMajorTrainingPlanBody extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _ZhjwGraduatePersonalPlanBody extends ConsumerWidget {
+  const _ZhjwGraduatePersonalPlanBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwGraduatePersonalPlanProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const _ZhjwLoadingInline(label: '正在读取个人培养计划课程清单…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwGraduatePersonalPlanProvider),
+      ),
+      data: (plan) {
+        if (plan.courses.isEmpty && plan.totalCredit <= 0) {
+          return const _ZhjwEmptyInline(message: '暂未获取到个人培养计划课程清单');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ThudoStatusPill(
+                  icon: Icons.school_outlined,
+                  label: '计划总学分 ${_formatCredit(plan.totalCredit)}',
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+                ThudoStatusPill(
+                  icon: Icons.list_alt_rounded,
+                  label: '共 ${plan.courses.length} 门课程',
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
+                ),
+              ],
+            ),
+            if (plan.courses.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (var i = 0; i < plan.courses.length; i++) ...[
+                if (i > 0) Divider(height: 16, color: colors.border),
+                _ZhjwPersonalPlanCourseRow(
+                  course: plan.courses[i],
+                  textTheme: textTheme,
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwPersonalPlanCourseRow extends StatelessWidget {
+  const _ZhjwPersonalPlanCourseRow({
+    required this.course,
+    required this.textTheme,
+  });
+
+  final GraduatePersonalPlanCourse course;
+  final TextTheme textTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final attr = course.courseAttribute.trim();
+    final status = course.status?.trim() ?? '';
+    final secondaryParts = <String>[
+      if (course.courseId.trim().isNotEmpty) '课程号：${course.courseId.trim()}',
+      if (course.semester != null && course.semester!.trim().isNotEmpty)
+        course.semester!.trim(),
+      if (course.department != null && course.department!.trim().isNotEmpty)
+        course.department!.trim(),
+      if (course.assessmentMethod != null &&
+          course.assessmentMethod!.trim().isNotEmpty)
+        course.assessmentMethod!.trim(),
+    ];
+
+    final attrTone = (attr.contains('必修') || attr.contains('学位'))
+        ? ThudoStatusTone.primary
+        : ThudoStatusTone.neutral;
+    final statusTone = (status.contains('已修') ||
+            status.contains('通过') ||
+            status.contains('完成'))
+        ? ThudoStatusTone.success
+        : (status.contains('在修') || status.contains('已选'))
+        ? ThudoStatusTone.info
+        : (status.contains('未通过') || status.contains('退'))
+        ? ThudoStatusTone.danger
+        : ThudoStatusTone.neutral;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                course.name.trim().isEmpty
+                    ? (course.courseId.trim().isEmpty
+                          ? '未命名课程'
+                          : course.courseId.trim())
+                    : course.name.trim(),
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${_formatCredit(course.credit)} 学分',
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (attr.isNotEmpty)
+              ThudoStatusPill(
+                label: attr,
+                tone: attrTone,
+                compact: true,
+              ),
+            if (status.isNotEmpty)
+              ThudoStatusPill(
+                label: status,
+                tone: statusTone,
+                compact: true,
+              ),
+            if (secondaryParts.isNotEmpty)
+              Text(
+                secondaryParts.join(' · '),
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

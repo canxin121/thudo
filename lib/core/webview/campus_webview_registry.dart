@@ -103,8 +103,48 @@ abstract final class CampusWebViewRegistry {
   static const String flowStudentActivityApply = 'student_activity_apply';
   static const String flowSecondTranscriptPortal = 'second_transcript_portal';
   static const String flowElectronicBillDownload = 'electronic_bill_download';
+  static const String flowThuGitHosting = 'thu_git_hosting';
+  static const String flowThuOverleafLatex = 'thu_overleaf_latex';
+  static const String flowAudioTranscriptionAssistant =
+      'audio_transcription_assistant';
+  static const String flowTunaMirrors = 'tuna_mirrors';
+  static const String flowItFaultRepair = 'it_fault_repair';
+  static const String flowEduroamGuest = 'eduroam_guest';
+  static const String flowTranscriptPrintApply = 'transcript_print_apply';
+  static const String flowEnrollmentCertPrintApply =
+      'enrollment_cert_print_apply';
+  static const String flowDeferredExamApply = 'deferred_exam_apply';
+  static const String flowLibraryStudyRoomBooking =
+      'library_study_room_booking';
+  static const String flowLibraryBorrowingPermission =
+      'library_borrowing_permission';
+  static const String flowStudentHonorAwardApply = 'student_honor_award_apply';
+  static const String flowStudentSocialPractice = 'student_social_practice';
+  static const String flowIdeologicalPracticePlatform =
+      'ideological_practice_platform';
+  static const String flowOverseasShortTermStudy = 'overseas_short_term_study';
+  static const String flowDormHousingApply = 'dorm_housing_apply';
+  static const String flowGraduateOffCampusSubsidy =
+      'graduate_off_campus_subsidy';
+  static const String flowCampusCardAccessAuth = 'campus_card_access_auth';
+  static const String flowInfoMeetingRoomBooking = 'info_meeting_room_booking';
+  static const String flowMabeiSportsCompetition = 'mabei_sports_competition';
+  static const String flowHistoryMuseumBooking = 'history_museum_booking';
+  static const String flowCampusGroupVisitBooking =
+      'campus_group_visit_booking';
+  static const String flowThuIptv = 'thu_iptv';
+  static const String flowFinanceComprehensivePortal =
+      'finance_comprehensive_portal';
+  static const String flowLabReagentManagement = 'lab_reagent_management';
+  static const String flowStateAssetsManagement = 'state_assets_management';
+  static const String flowPartyMemberManagement = 'party_member_management';
+  static const String flowThuSurveyPlatform = 'thu_survey_platform';
+  static const String flowPresidentMailbox = 'president_mailbox';
+  static const String flowBanshiServiceSearch = 'banshi_service_search';
+  static const String flowPersonalInfoMaintenance = 'personal_info_maintenance';
+  static const String flowAuthwebFullLoginLog = 'authweb_full_login_log';
 
-  /// All 46 canonical high-risk/approval flow keys backed by
+  /// All 78 canonical high-risk/approval flow keys backed by
   /// [CampusWebViewCatalog].
   static const List<String> allCanonicalFlowKeys = <String>[
     flowElectricityRecharge,
@@ -153,6 +193,38 @@ abstract final class CampusWebViewRegistry {
     flowStudentActivityApply,
     flowSecondTranscriptPortal,
     flowElectronicBillDownload,
+    flowThuGitHosting,
+    flowThuOverleafLatex,
+    flowAudioTranscriptionAssistant,
+    flowTunaMirrors,
+    flowItFaultRepair,
+    flowEduroamGuest,
+    flowTranscriptPrintApply,
+    flowEnrollmentCertPrintApply,
+    flowDeferredExamApply,
+    flowLibraryStudyRoomBooking,
+    flowLibraryBorrowingPermission,
+    flowStudentHonorAwardApply,
+    flowStudentSocialPractice,
+    flowIdeologicalPracticePlatform,
+    flowOverseasShortTermStudy,
+    flowDormHousingApply,
+    flowGraduateOffCampusSubsidy,
+    flowCampusCardAccessAuth,
+    flowInfoMeetingRoomBooking,
+    flowMabeiSportsCompetition,
+    flowHistoryMuseumBooking,
+    flowCampusGroupVisitBooking,
+    flowThuIptv,
+    flowFinanceComprehensivePortal,
+    flowLabReagentManagement,
+    flowStateAssetsManagement,
+    flowPartyMemberManagement,
+    flowThuSurveyPlatform,
+    flowPresidentMailbox,
+    flowBanshiServiceSearch,
+    flowPersonalInfoMaintenance,
+    flowAuthwebFullLoginLog,
   ];
 
   /// Direct fallback URLs for canonical finance WebView portals.
@@ -950,6 +1022,7 @@ abstract final class CampusWebViewRegistry {
           url: meetingRoomBookingUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'DC94DB62749D3B58D3C5A90FF1B3176E',
+          canonicalFlowKey: flowInfoMeetingRoomBooking,
         ),
         CampusWebViewDestination(
           id: 'history_museum_booking',
@@ -957,6 +1030,7 @@ abstract final class CampusWebViewRegistry {
           url: historyMuseumBookingUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: '1B4071DFDFC3E5BB2E4078096EE65A1A',
+          canonicalFlowKey: flowHistoryMuseumBooking,
         ),
         CampusWebViewDestination(
           id: 'campus_events',
@@ -969,6 +1043,7 @@ abstract final class CampusWebViewRegistry {
           title: '校领导信箱',
           url: universityLeadershipMailboxUrl,
           category: CampusWebViewCategory.campusLife,
+          canonicalFlowKey: flowPresidentMailbox,
         ),
         CampusWebViewDestination(
           id: 'dorm_electricity_purchase',
@@ -982,6 +1057,7 @@ abstract final class CampusWebViewRegistry {
           title: '图书馆研讨间预约',
           url: libraryStudyRoomUrl,
           category: CampusWebViewCategory.campusLife,
+          canonicalFlowKey: flowLibraryStudyRoomBooking,
         ),
 
         // Campus Card & Digital Services
@@ -999,6 +1075,7 @@ abstract final class CampusWebViewRegistry {
           url: campusCardAccessAuthUrl,
           category: CampusWebViewCategory.campusCard,
           yyfwid: '1282AA8C302795B03F2300DBAE6A9195',
+          canonicalFlowKey: flowCampusCardAccessAuth,
         ),
         CampusWebViewDestination(
           id: 'campus_mailbox',

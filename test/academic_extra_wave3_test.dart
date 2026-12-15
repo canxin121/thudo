@@ -450,6 +450,10 @@ void main() {
           200,
           scrollable: listScrollable,
         );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('zhjw-card-major-training-plan')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('zhjw-card-major-training-plan')),
         );

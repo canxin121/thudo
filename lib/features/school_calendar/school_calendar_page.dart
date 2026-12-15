@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/info_portal.dart';
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
@@ -12,6 +14,7 @@ import 'package:thudo/features/overview/widgets/overview_components.dart'
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/state/service_action_state.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
 
 /// Presents the official school calendar image for the selected year,
 /// semester, and language.
@@ -21,11 +24,15 @@ class SchoolCalendarPage extends StatefulWidget {
     required this.gateway,
     this.onSessionExpired,
     this.onRequestError,
+    this.officialCalendarLoader,
   });
 
   final SchoolCalendarRuntimeGateway gateway;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onRequestError;
+
+  /// Optional loader override for [InfoPortalClient.officialInfoSchoolCalendar].
+  final Future<OfficialSchoolCalendarInfo> Function()? officialCalendarLoader;
 
   @override
   State<SchoolCalendarPage> createState() => _SchoolCalendarPageState();
@@ -46,6 +53,8 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
   String _semester = 'autumn';
   String _language = 'zh';
   SchoolCalendar? _image;
+  OfficialSchoolCalendarInfo? _officialCalendar;
+  bool _officialExpanded = false;
   Object? _error;
   bool _loading = true;
   bool _switchingSelection = false;
@@ -62,6 +71,35 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
         }
       });
     Future<void>.microtask(_load);
+    Future<void>.microtask(_loadOfficialCalendar);
+  }
+
+  Future<void> _loadOfficialCalendar() async {
+    try {
+      final OfficialSchoolCalendarInfo info;
+      final customLoader = widget.officialCalendarLoader;
+      if (customLoader != null) {
+        info = await customLoader();
+      } else {
+        if (!mounted) return;
+        final container = ProviderScope.containerOf(context, listen: false);
+        final client = await container.read(thuKitClientProvider.future);
+        info = await client.infoPortal.officialInfoSchoolCalendar();
+      }
+      if (!mounted) return;
+      final hasContent =
+          info.title.trim().isNotEmpty ||
+          info.calendarImageUrls.isNotEmpty ||
+          (info.englishCalendarUrl?.trim().isNotEmpty ?? false) ||
+          info.holidayNotices.isNotEmpty ||
+          info.adjustmentDiagramUrls.isNotEmpty;
+      if (!hasContent) return;
+      setState(() {
+        _officialCalendar = info;
+      });
+    } on Object {
+      // Silently ignore failures so the existing school calendar view is unaffected.
+    }
   }
 
   @override
@@ -302,7 +340,12 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
           ),
         ThudoIconButton(
           tooltip: '刷新校历',
-          onPressed: _loading ? null : () => unawaited(_load()),
+          onPressed: _loading
+              ? null
+              : () {
+                  unawaited(_load());
+                  unawaited(_loadOfficialCalendar());
+                },
           icon: _loading && _image != null
               ? const ThudoActivityIndicator(size: 18)
               : const Icon(Icons.refresh),
@@ -342,6 +385,15 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
                 ],
               ),
             ),
+            if (_officialCalendar != null) ...[
+              const SizedBox(height: 6),
+              _OfficialInfoCalendarPanel(
+                info: _officialCalendar!,
+                expanded: _officialExpanded,
+                onToggleExpanded: () =>
+                    setState(() => _officialExpanded = !_officialExpanded),
+              ),
+            ],
             const SizedBox(height: 6),
             ThudoFixedProgressSlot(active: _loading && _image != null),
             Expanded(
@@ -700,6 +752,346 @@ class _CalendarMilestoneChip extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfficialInfoCalendarPanel extends StatelessWidget {
+  const _OfficialInfoCalendarPanel({
+    required this.info,
+    required this.expanded,
+    required this.onToggleExpanded,
+  });
+
+  final OfficialSchoolCalendarInfo info;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
+
+  Future<void> _openWebView(
+    BuildContext context, {
+    required String title,
+    required String url,
+    String? subtitle,
+  }) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    await openAuthenticatedWebView(
+      context,
+      title: title,
+      url: trimmed,
+      subtitle: subtitle,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final title = info.title.trim().isEmpty ? '官方 INFO 校历' : info.title.trim();
+    final englishUrl = info.englishCalendarUrl?.trim() ?? '';
+    final metaParts = <String>[
+      if (info.department != null && info.department!.trim().isNotEmpty)
+        info.department!.trim(),
+      if (info.publishedAt != null && info.publishedAt!.trim().isNotEmpty)
+        info.publishedAt!.trim(),
+    ];
+    final hasDetailItems =
+        info.holidayNotices.isNotEmpty ||
+        info.adjustmentDiagramUrls.isNotEmpty ||
+        info.calendarImageUrls.length > 1;
+
+    final actionButtons = <Widget>[
+      if (info.calendarImageUrls.isNotEmpty)
+        _foruiButton(
+          context,
+          key: const ValueKey<String>(
+            'school-calendar-official-hd-button',
+          ),
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: () => unawaited(
+            _openWebView(
+              context,
+              title: '$title（高清原图）',
+              url: info.calendarImageUrls.first,
+              subtitle: 'INFO 官方高清校历原图',
+            ),
+          ),
+          prefix: const Icon(Icons.hd_outlined, size: 15),
+          child: const Text('高清原图'),
+        ),
+      if (englishUrl.isNotEmpty)
+        _foruiButton(
+          context,
+          key: const ValueKey<String>(
+            'school-calendar-official-en-button',
+          ),
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: () => unawaited(
+            _openWebView(
+              context,
+              title: 'English School Calendar',
+              url: englishUrl,
+              subtitle: 'INFO 官方英文版校历',
+            ),
+          ),
+          prefix: const Icon(Icons.translate_rounded, size: 15),
+          child: const Text('英文版'),
+        ),
+      if (hasDetailItems)
+        _foruiButton(
+          context,
+          key: const ValueKey<String>(
+            'school-calendar-official-toggle',
+          ),
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: onToggleExpanded,
+          prefix: Icon(
+            expanded
+                ? Icons.expand_less_rounded
+                : Icons.expand_more_rounded,
+            size: 16,
+          ),
+          child: Text(
+            expanded
+                ? '收起'
+                : '通知与调课 (${info.holidayNotices.length + info.adjustmentDiagramUrls.length})',
+          ),
+        ),
+    ];
+
+    return ThudoSurface(
+      key: const ValueKey<String>('school-calendar-official-info-panel'),
+      tone: ThudoSurfaceTone.subtle,
+      leadingAccentColor: tokens.info,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const ThudoStatusPill(
+                icon: Icons.verified_outlined,
+                label: 'INFO 官方权威源',
+                tone: ThudoStatusTone.info,
+                compact: true,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (metaParts.isNotEmpty)
+                      Text(
+                        metaParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (actionButtons.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: actionButtons,
+            ),
+          ],
+          if (expanded && hasDetailItems) ...[
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (info.calendarImageUrls.length > 1) ...[
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (var i = 0; i < info.calendarImageUrls.length; i++)
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.outline,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => unawaited(
+                                _openWebView(
+                                  context,
+                                  title: '$title（高清原图 ${i + 1}）',
+                                  url: info.calendarImageUrls[i],
+                                  subtitle: 'INFO 官方高清校历原图',
+                                ),
+                              ),
+                              prefix: const Icon(
+                                Icons.image_outlined,
+                                size: 14,
+                              ),
+                              child: Text('校历原图 ${i + 1}'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (info.holidayNotices.isNotEmpty) ...[
+                      Text(
+                        '节假日放假调课通知',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final notice in info.holidayNotices) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: notice.url.trim().isEmpty
+                                      ? null
+                                      : () => unawaited(
+                                          _openWebView(
+                                            context,
+                                            title: notice.title.trim().isEmpty
+                                                ? '节假日放假调课通知'
+                                                : notice.title.trim(),
+                                            url: notice.url,
+                                            subtitle: 'INFO 节假日调课通知',
+                                          ),
+                                        ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                      horizontal: 4,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.campaign_outlined,
+                                          size: 14,
+                                          color: tokens.warning,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            notice.title.trim().isEmpty
+                                                ? notice.url.trim()
+                                                : notice.title.trim(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.open_in_new_rounded,
+                                          size: 13,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (notice.diagramUrl != null &&
+                                  notice.diagramUrl!.trim().isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                _foruiButton(
+                                  context,
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.sm,
+                                  onPress: () => unawaited(
+                                    _openWebView(
+                                      context,
+                                      title: '${notice.title.trim()}（调课示意图）',
+                                      url: notice.diagramUrl!,
+                                      subtitle: 'INFO 调课示意图',
+                                    ),
+                                  ),
+                                  prefix: const Icon(
+                                    Icons.image_outlined,
+                                    size: 13,
+                                  ),
+                                  child: const Text('示意图'),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                    if (info.adjustmentDiagramUrls.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        '调课示意图',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (
+                            var i = 0;
+                            i < info.adjustmentDiagramUrls.length;
+                            i++
+                          )
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.outline,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => unawaited(
+                                _openWebView(
+                                  context,
+                                  title: '调课示意图 ${i + 1}',
+                                  url: info.adjustmentDiagramUrls[i],
+                                  subtitle: 'INFO 官方调课示意图',
+                                ),
+                              ),
+                              prefix: const Icon(
+                                Icons.calendar_view_week_outlined,
+                                size: 14,
+                              ),
+                              child: Text('调课示意图 ${i + 1}'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
