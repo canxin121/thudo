@@ -10,9 +10,28 @@ import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/state/campus_auth_controller.dart';
 
 class _FakeExtraServicesRepository extends ThukitExtraServicesRepository {
-  const _FakeExtraServicesRepository({this.cloudInfo});
+  const _FakeExtraServicesRepository({this.cloudInfo, this.busInfo});
 
   final CloudServerInfoDto? cloudInfo;
+  final CampusBusInfoDto? busInfo;
+
+  @override
+  Future<SwrPayload<CampusBusInfoDto>?> fetchCampusBusInfoWithPolicy({
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) async {
+    final info = busInfo;
+    if (info == null) return null;
+    return SwrPayload(
+      data: info,
+      metadata: SwrMetadata(
+        source: policy == ExtraReadPolicy.cacheOnly
+            ? SwrDataSource.memoryCache
+            : SwrDataSource.live,
+        observedAt: DateTime(2026, 12, 15, 16, 0),
+        isStale: false,
+      ),
+    );
+  }
 
   @override
   Future<SwrPayload<CloudServerInfoDto>?> fetchCloudServerInfoWithPolicy({
@@ -432,6 +451,74 @@ void main() {
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Campus Bus route stop bar spaces stops cleanly without overlapping labels on desktop and mobile',
+    (tester) async {
+      const stops = [
+        '世纪林',
+        '清华大学西门',
+        '校医院',
+        '荷塘/近春园',
+        '大礼堂/二校门',
+        '主楼/第六教学楼',
+        '图书馆',
+        '紫荆公寓',
+      ];
+      final repo = _FakeExtraServicesRepository(
+        busInfo: const CampusBusInfoDto(
+          weekdayHours: '07:20-18:00',
+          weekendHours: '08:30-17:40',
+          routes: [
+            CampusBusRouteDto(
+              name: '内环线',
+              departure: '世纪林',
+              scheduleSummary: '工作日 07:20-18:00 / 非工作日及节假日 08:30-17:40',
+              stops: stops,
+            ),
+          ],
+          notices: [],
+        ),
+      );
+
+      for (final size in const [Size(1200, 800), Size(390, 844)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: ThudoTheme.dark(),
+              home: FTheme(
+                data: FTheme.neutral.dark.desktop,
+                platform: .macOS,
+                child: PublicCampusServicePage(
+                  kind: PublicCampusServiceKind.bus,
+                  repository: repo,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('内环线'), findsOneWidget);
+        expect(find.text('8 站'), findsOneWidget);
+
+        // Adjacent stop labels must never touch or overlap horizontally.
+        for (var i = 0; i < stops.length - 1; i++) {
+          final currentRect = tester.getRect(find.text(stops[i]));
+          final nextRect = tester.getRect(find.text(stops[i + 1]));
+          expect(
+            nextRect.left - currentRect.right,
+            greaterThanOrEqualTo(8.0),
+            reason:
+                '${stops[i]} and ${stops[i + 1]} overlapped at width ${size.width}',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+      addTearDown(() => tester.binding.setSurfaceSize(null));
     },
   );
 }

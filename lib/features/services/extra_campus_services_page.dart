@@ -1661,7 +1661,7 @@ class _PublicCampusServicePageState
                         ),
                       ],
                       if (route.stops.isNotEmpty) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         _ShuttleRouteStopBar(
                           stops: route.stops,
                           highlightQuery: query,
@@ -1812,125 +1812,207 @@ class _ShuttleRouteStopBar extends StatelessWidget {
   final List<String> stops;
   final String highlightQuery;
 
+  static const double _minStopWidth = 112.0;
+  static const double _maxStopWidth = 176.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final lowerQuery = highlightQuery.trim().toLowerCase();
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < stops.length; i++) ...[
-            Builder(
-              builder: (context) {
-                final isTerminal = i == 0 || i == stops.length - 1;
-                final isMatched =
-                    lowerQuery.isNotEmpty &&
-                    stops[i].toLowerCase().contains(lowerQuery);
-                final dotSize = isMatched ? 12.0 : (isTerminal ? 10.0 : 8.0);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (i > 0)
-                          Container(
-                            width: 18,
-                            height: 2,
-                            color: scheme.primary.withValues(alpha: 0.35),
-                          ),
-                        AnimatedContainer(
-                          duration: ThudoMotion.durationOf(
-                            context,
-                            ThudoMotion.fast,
-                          ),
-                          curve: ThudoMotion.standard,
-                          width: dotSize,
-                          height: dotSize,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isMatched
-                                ? scheme.primary
-                                : (isTerminal
-                                      ? scheme.primary
-                                      : scheme.surface),
-                            border: Border.all(
-                              color: isMatched
-                                  ? scheme.primary
-                                  : scheme.primary,
-                              width: isMatched ? 2.5 : 2,
-                            ),
-                            boxShadow: isMatched
-                                ? [
-                                    BoxShadow(
-                                      color: scheme.primary.withValues(
-                                        alpha: 0.38,
-                                      ),
-                                      blurRadius: 6,
-                                      spreadRadius: 1,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                        ),
-                        if (i < stops.length - 1)
-                          Container(
-                            width: 18,
-                            height: 2,
-                            color: scheme.primary.withValues(alpha: 0.35),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 92),
-                      child: AnimatedContainer(
-                        duration: ThudoMotion.durationOf(
-                          context,
-                          ThudoMotion.fast,
-                        ),
-                        curve: ThudoMotion.standard,
-                        padding: isMatched
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              )
-                            : EdgeInsets.zero,
-                        decoration: isMatched
-                            ? BoxDecoration(
-                                color: scheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(6),
-                              )
-                            : BoxDecoration(
-                                color: Colors.transparent,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                        child: Text(
-                          stops[i],
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: isMatched
-                                ? scheme.onPrimaryContainer
-                                : (isTerminal
-                                      ? scheme.onSurface
-                                      : scheme.onSurfaceVariant),
-                            fontWeight: isMatched || isTerminal
-                                ? FontWeight.w700
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : stops.length * _minStopWidth;
+        final innerWidth = (availableWidth - 16).clamp(0.0, double.infinity);
+        final naturalTotal = stops.length * _minStopWidth;
+        final fitsInline = stops.isNotEmpty && naturalTotal <= innerWidth;
+        final stopWidth = fitsInline
+            ? (innerWidth / stops.length)
+                  .floorToDouble()
+                  .clamp(_minStopWidth, _maxStopWidth)
+            : _minStopWidth;
+        final railColor = scheme.primary.withValues(alpha: isDark ? 0.42 : 0.34);
+
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < stops.length; i++)
+              _buildStopNode(
+                context: context,
+                index: i,
+                stopWidth: stopWidth,
+                lowerQuery: lowerQuery,
+                railColor: railColor,
+                isDark: isDark,
+              ),
           ],
+        );
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          decoration: BoxDecoration(
+            color: tokens.surfaceSubtle,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(
+                alpha: isDark ? 0.35 : 0.5,
+              ),
+            ),
+          ),
+          child: fitsInline
+              ? Align(
+                  alignment: Alignment.centerLeft,
+                  child: row,
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: row,
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStopNode({
+    required BuildContext context,
+    required int index,
+    required double stopWidth,
+    required String lowerQuery,
+    required Color railColor,
+    required bool isDark,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final label = stops[index];
+    final isFirst = index == 0;
+    final isLast = index == stops.length - 1;
+    final isTerminal = isFirst || isLast;
+    final isMatched =
+        lowerQuery.isNotEmpty && label.toLowerCase().contains(lowerQuery);
+    final dotSize = isMatched ? 13.0 : (isTerminal ? 11.0 : 9.0);
+
+    return SizedBox(
+      width: stopWidth,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 22,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: isFirst
+                      ? const SizedBox.shrink()
+                      : Container(
+                          height: 2.5,
+                          decoration: BoxDecoration(
+                            color: railColor,
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(2),
+                            ),
+                          ),
+                        ),
+                ),
+                AnimatedContainer(
+                  duration: ThudoMotion.durationOf(
+                    context,
+                    ThudoMotion.fast,
+                  ),
+                  curve: ThudoMotion.standard,
+                  width: dotSize,
+                  height: dotSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isMatched || isTerminal
+                        ? scheme.primary
+                        : scheme.surface,
+                    border: Border.all(
+                      color: scheme.primary,
+                      width: isMatched ? 2.5 : 2,
+                    ),
+                    boxShadow: isMatched
+                        ? [
+                            BoxShadow(
+                              color: scheme.primary.withValues(alpha: 0.42),
+                              blurRadius: 7,
+                              spreadRadius: 1.5,
+                            ),
+                          ]
+                        : isTerminal
+                        ? [
+                            BoxShadow(
+                              color: scheme.primary.withValues(
+                                alpha: isDark ? 0.28 : 0.22,
+                              ),
+                              blurRadius: 4,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                ),
+                Expanded(
+                  child: isLast
+                      ? const SizedBox.shrink()
+                      : Container(
+                          height: 2.5,
+                          decoration: BoxDecoration(
+                            color: railColor,
+                            borderRadius: const BorderRadius.horizontal(
+                              right: Radius.circular(2),
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: AnimatedContainer(
+              duration: ThudoMotion.durationOf(
+                context,
+                ThudoMotion.fast,
+              ),
+              curve: ThudoMotion.standard,
+              padding: isMatched
+                  ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5)
+                  : const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              decoration: BoxDecoration(
+                color: isMatched
+                    ? scheme.primaryContainer
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 11.5,
+                  height: 1.32,
+                  color: isMatched
+                      ? scheme.onPrimaryContainer
+                      : (isTerminal
+                            ? scheme.onSurface
+                            : scheme.onSurfaceVariant),
+                  fontWeight: isMatched || isTerminal
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

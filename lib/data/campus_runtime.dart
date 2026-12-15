@@ -2448,44 +2448,32 @@ class FrbCampusRuntimeGateway
           coalesceKey: 'network-glance:$serviceId:${policy.name}',
           priority: priority,
         );
-        final GlanceVisualSpec? netSpec;
         if (serviceId == 'usereg') {
-          final numMatch = RegExp(
-            r'(\d+(?:\.\d+)?)',
-          ).firstMatch(value.headline);
-          final bal = numMatch == null
-              ? null
-              : double.tryParse(numMatch.group(1)!);
-          final isWarn =
-              (bal != null && bal < 10.0) ||
-              value.headline.contains('余额偏低') ||
-              value.detail.contains('余额偏低');
-          netSpec = bal != null
-              ? GlanceThresholdBarSpec(
-                  value: bal,
-                  maxValue: 50.0,
-                  warningThreshold: 10.0,
-                  isWarning: isWarn,
-                )
-              : null;
-        } else {
-          final offline =
-              value.headline.contains('未连接') ||
-              value.headline.contains('离线') ||
-              value.headline.contains('断开') ||
-              value.headline.contains('无法');
-          netSpec = GlancePulseSpec(
-            online: !offline,
-            statusLabel: offline ? '未连接' : '已在线',
+          return normalizeUseregGlanceData(
+            ServiceGlanceData(
+              headline: value.headline,
+              detail: value.detail,
+              source: value.source,
+              status: value.status,
+              generatedAt: value.generatedAt,
+            ),
           );
         }
+        final offline =
+            value.headline.contains('未连接') ||
+            value.headline.contains('离线') ||
+            value.headline.contains('断开') ||
+            value.headline.contains('无法');
         return ServiceGlanceData(
           headline: value.headline,
           detail: value.detail,
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
-          visualSpec: netSpec,
+          visualSpec: GlancePulseSpec(
+            online: !offline,
+            statusLabel: offline ? '未连接' : '已在线',
+          ),
         );
       case 'thos':
         if (policy == RuntimeReadPolicy.cacheOnly) {

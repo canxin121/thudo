@@ -249,3 +249,116 @@ abstract interface class SwrGlanceRuntimeGateway
   Future<ServiceGlanceData?> peekServiceGlance(String serviceId);
   Future<ServiceGlanceData> refreshServiceGlance(String serviceId);
 }
+
+/// Normalizes a `usereg` (网络自助) glance payload to focus on monthly traffic
+/// usage and plan status instead of a meaningless `余额 0.00` warning.
+///
+/// Campus network usage for Tsinghua students is free, so `account_balance` is
+/// normally `0.00`. This helper both shapes fresh Rust `load_network_glance`
+/// outputs and upgrades legacy cached glance entries stored before the change.
+ServiceGlanceData normalizeUseregGlanceData(ServiceGlanceData data) {
+  final rawHeadline = data.headline.trim();
+  final rawDetail = data.detail.trim();
+  final combined = '$rawHeadline · $rawDetail';
+
+  final trafficMatch = RegExp(
+    r'已用\s*(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|T|G|M|K|B)\b',
+    caseSensitive: false,
+  ).firstMatch(combined);
+
+  String? formattedTraffic;
+  if (trafficMatch != null) {
+    final amountText = trafficMatch.group(1)!;
+    final rawUnit = trafficMatch.group(2)!.toUpperCase();
+    final unit = switch (rawUnit) {
+      'T' => 'TB',
+      'G' => 'GB',
+      'M' => 'MB',
+      'K' => 'KB',
+      _ => rawUnit,
+    };
+    final amount = double.tryParse(amountText);
+    final prettyAmount = amount == null
+        ? amountText
+        : amount
+              .toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2)
+              .replaceFirst(RegExp(r'\.?0+$'), '');
+    formattedTraffic = '已用 $prettyAmount $unit';
+  }
+
+  String? planLabel;
+  String? onlineLabel;
+  for (final segment in rawDetail.split('·')) {
+    final part = segment.trim();
+    if (part.isEmpty ||
+        part.contains('已用') ||
+        part.contains('余额') ||
+        part == '校园网免费') {
+      continue;
+    }
+    if (RegExp(r'\d+\s*(?:台|个设备|在线)').hasMatch(part)) {
+      onlineLabel ??= part;
+    } else {
+      planLabel ??= part;
+    }
+  }
+
+  final isBalanceHeadline = rawHeadline.contains('余额');
+  if (formattedTraffic != null &&
+      (isBalanceHeadline || data.visualSpec is GlanceThresholdBarSpec)) {
+    final chips = <String>[
+      ?planLabel,
+      ?onlineLabel,
+      '校园网免费',
+    ];
+    return ServiceGlanceData(
+      headline: formattedTraffic,
+      detail: chips.join(' · '),
+      source: data.source,
+      status: data.status,
+      generatedAt: data.generatedAt,
+      visualSpec: GlanceChipsSpec(chips: chips),
+    );
+  }
+
+  if (isBalanceHeadline) {
+    final balMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(rawHeadline);
+    final bal = balMatch == null ? null : double.tryParse(balMatch.group(1)!);
+    if (bal == null || bal <= 0.005) {
+      final chips = <String>[
+        ?planLabel,
+        ?onlineLabel,
+        '免计费',
+      ];
+      return ServiceGlanceData(
+        headline: '校园网免费',
+        detail: [
+          ?planLabel,
+          ?onlineLabel,
+          if (planLabel == null && onlineLabel == null) '校园网自助',
+        ].join(' · '),
+        source: data.source,
+        status: data.status,
+        generatedAt: data.generatedAt,
+        visualSpec: GlanceChipsSpec(chips: chips),
+      );
+    }
+  }
+
+  if (data.visualSpec is GlanceThresholdBarSpec) {
+    final chips = <String>[
+      ?planLabel,
+      ?onlineLabel,
+    ];
+    return ServiceGlanceData(
+      headline: data.headline,
+      detail: data.detail,
+      source: data.source,
+      status: data.status,
+      generatedAt: data.generatedAt,
+      visualSpec: chips.isEmpty ? null : GlanceChipsSpec(chips: chips),
+    );
+  }
+
+  return data;
+}

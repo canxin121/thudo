@@ -141,14 +141,20 @@ struct ThudoTunetEntryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
             HStack(spacing: 6) {
-                HStack(spacing: 3) {
-                    Text("余额")
-                        .font(.system(size: 9.5))
-                        .foregroundColor(theme.mutedText)
-                    Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(theme.primaryText)
-                        .thudoMonospacedDigit()
+                if let bal = tunet.balanceYuan, bal > 0.005 {
+                    HStack(spacing: 3) {
+                        Text("余额")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(theme.mutedText)
+                        Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(theme.primaryText)
+                            .thudoMonospacedDigit()
+                    }
+                } else {
+                    Text("校园网免费")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(theme.secondaryText)
                 }
                 Spacer(minLength: 2)
                 if let devices = tunet.onlineDevices {
@@ -245,21 +251,33 @@ struct ThudoTunetEntryView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.surfaceBackground(cornerRadius: 10))
 
-                    // Balance pill card
+                    // Plan / balance pill card
                     HStack(spacing: 6) {
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text("网费余额")
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.mutedText)
-                            Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(theme.primaryText)
-                                .thudoMonospacedDigit()
-                                .lineLimit(1)
+                        if let bal = tunet.balanceYuan, bal > 0.005 {
+                            VStack(alignment: .leading, spacing: 1.5) {
+                                Text("网费余额")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(theme.mutedText)
+                                Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(theme.primaryText)
+                                    .thudoMonospacedDigit()
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 1.5) {
+                                Text("计费状态")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(theme.mutedText)
+                                Text("校园网免费")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(theme.primaryText)
+                                    .lineLimit(1)
+                            }
                         }
                         Spacer(minLength: 4)
                         ThudoStatusPill(
-                            text: tunet.isOverQuota ? "计费中" : "免费内",
+                            text: tunet.isOverQuota ? "计费中" : "免计费",
                             foreground: tint,
                             background: tunet.isOverQuota ? theme.dangerSoft : theme.accentSoft
                         )

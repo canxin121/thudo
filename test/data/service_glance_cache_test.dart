@@ -192,4 +192,61 @@ void main() {
       expect(find.text('¥99.00'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'ServiceGlancePreview normalizes usereg zero-balance cache to traffic usage without warning pill',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 15, 8, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+
+      // Legacy cached payload saved before removing balance-0 warnings.
+      final legacyZeroBalance = ServiceGlanceData(
+        headline: '余额 0.00',
+        detail: '学生 · 已用 120.747G',
+        source: 'cache',
+        status: 'ready',
+        generatedAt: now.toIso8601String(),
+        visualSpec: const GlanceThresholdBarSpec(
+          value: 0.0,
+          maxValue: 50.0,
+          warningThreshold: 10.0,
+          isWarning: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '网络自助',
+                icon: Icons.verified_user_outlined,
+                accent: Colors.teal,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'usereg',
+                  enabled: true,
+                  refreshCoordinator: coordinator,
+                  peek: (_) async => legacyZeroBalance,
+                  load: (_) async => legacyZeroBalance,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('已用 120.75 GB'), findsOneWidget);
+      expect(find.text('学生'), findsOneWidget);
+      expect(find.text('校园网免费'), findsOneWidget);
+      expect(find.textContaining('余额 0.00'), findsNothing);
+      expect(find.text('预警'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -772,7 +772,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final cardHeader = ServiceCardHeaderContext.maybeOf(context);
-    final value = _value;
+    final value = _value == null
+        ? null
+        : (widget.serviceId == 'usereg'
+              ? normalizeUseregGlanceData(_value!)
+              : _value!);
     final date = value == null ? null : parseCampusInstant(value.generatedAt);
     final accent = widget.accent ?? cardHeader?.accent ?? scheme.primary;
     final sourceLabel = switch (value?.source) {
@@ -982,7 +986,6 @@ class _GlanceVisualBody extends StatelessWidget {
     final isBalanceService = const {
       'campus_card',
       'electricity',
-      'usereg',
     }.contains(serviceId);
     final isMetricCountService = const {
       'laundry',
@@ -993,6 +996,7 @@ class _GlanceVisualBody extends StatelessWidget {
       'learn',
       'thos',
       'tunet',
+      'usereg',
       'registrar',
     }.contains(serviceId);
     if (isBalanceService) {
@@ -1706,18 +1710,15 @@ class _GlanceMultiBarRow extends StatelessWidget {
   switch (serviceId) {
     case 'campus_card':
     case 'electricity':
-    case 'usereg':
       if (isLowBalance) {
         return (ratio: 0.16, color: scheme.error);
       }
       final numMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(headline);
       final value = numMatch == null ? null : double.tryParse(numMatch.group(1)!);
       if (value != null) {
-        final baseline = serviceId == 'usereg' ? 50.0 : 100.0;
+        const baseline = 100.0;
         final ratio = (value / baseline).clamp(0.12, 1.0);
-        final color = value < (serviceId == 'usereg' ? 10 : 20)
-            ? scheme.error
-            : accent;
+        final color = value < 20 ? scheme.error : accent;
         return (ratio: ratio, color: color);
       }
       return null;

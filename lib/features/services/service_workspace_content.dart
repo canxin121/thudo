@@ -3829,8 +3829,15 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
       );
     }
     if (bal != null) {
+      final rawBalance = bal.accountBalance.trim();
+      final balMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(rawBalance);
+      final parsedBalance = balMatch == null
+          ? null
+          : double.tryParse(balMatch.group(1)!);
+      final hasPositiveBalance = parsedBalance != null && parsedBalance > 0.005;
       final supporting = [
         if (bal.productName.trim().isNotEmpty) bal.productName.trim(),
+        if (!hasPositiveBalance) '校园网免费',
         if (bal.settlementDate.trim().isNotEmpty)
           '下次结算 ${bal.settlementDate.trim()}',
       ].join(' · ');
@@ -3843,8 +3850,8 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           : '—';
       widgets.add(
         _WorkspaceHeroCard(
-          caption: '网络账户余额',
-          headline: bal.accountBalance,
+          caption: '本月已用流量',
+          headline: bal.usedBytes.trim().isEmpty ? '—' : bal.usedBytes.trim(),
           statusLabel: acc?.status,
           supportingLabel: supporting.isEmpty ? null : supporting,
         ),
@@ -3853,11 +3860,6 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
       widgets.add(
         _WorkspaceMetricStrip(
           items: [
-            _WorkspaceMetricData(
-              label: '已用流量',
-              value: bal.usedBytes.trim().isEmpty ? '—' : bal.usedBytes.trim(),
-              icon: Icons.data_usage_outlined,
-            ),
             _WorkspaceMetricData(
               label: '已用时长',
               value: bal.usedSeconds.trim().isEmpty
@@ -3871,6 +3873,19 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
               icon: Icons.devices_outlined,
               accent: ThudoThemeExtension.of(context).success,
             ),
+            if (hasPositiveBalance)
+              _WorkspaceMetricData(
+                label: '账户余额',
+                value: rawBalance,
+                icon: Icons.account_balance_wallet_outlined,
+              )
+            else
+              _WorkspaceMetricData(
+                label: '计费状态',
+                value: '免费使用',
+                icon: Icons.verified_outlined,
+                accent: ThudoThemeExtension.of(context).success,
+              ),
           ],
         ),
       );

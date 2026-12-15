@@ -2073,7 +2073,9 @@ class _WidgetPreviewCard extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        '余额 $balanceText',
+                        (tunet.balanceYuan ?? 0) > 0.005
+                            ? '余额 $balanceText'
+                            : '校园网免费',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: palette.foreground,
                           fontWeight: FontWeight.w600,
