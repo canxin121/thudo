@@ -483,11 +483,14 @@ class _CourseTile extends StatelessWidget {
     );
     final locationText = course.location.trim();
     final hasSeat = detail.seat != null && detail.seat!.isNotEmpty;
+    final isCurrentNow =
+        !isTomorrow &&
+        isCourseOngoingAt(course, campusWallTime(DateTime.now()));
 
-    final blockColor = course.isCurrent
+    final blockColor = isCurrentNow
         ? accent.withValues(alpha: isDark ? 0.16 : 0.10)
         : tokens.surfaceSubtle;
-    final blockBorder = course.isCurrent
+    final blockBorder = isCurrentNow
         ? Border.all(color: accent.withValues(alpha: isDark ? 0.44 : 0.32))
         : course.isExam
         ? Border.all(
@@ -520,7 +523,7 @@ class _CourseTile extends StatelessWidget {
                   ),
                 ),
               ),
-              if (course.isCurrent) ...[
+              if (isCurrentNow) ...[
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -658,7 +661,7 @@ class _CourseTile extends StatelessWidget {
               ],
             ),
           ],
-          if (course.isCurrent) ...[
+          if (isCurrentNow) ...[
             const SizedBox(height: 7),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
@@ -699,7 +702,7 @@ class _CourseTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: course.isCurrent
+                        color: isCurrentNow
                             ? accent
                             : isTomorrow
                             ? scheme.onSurfaceVariant
@@ -727,7 +730,7 @@ class _CourseTile extends StatelessWidget {
               width: 3,
               margin: const EdgeInsets.symmetric(vertical: 4),
               decoration: BoxDecoration(
-                color: course.isCurrent
+                color: isCurrentNow
                     ? accent
                     : accent.withValues(alpha: 0.72),
                 borderRadius: BorderRadius.circular(2),

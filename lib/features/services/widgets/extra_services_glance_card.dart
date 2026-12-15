@@ -78,7 +78,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   }
 
   String _todayYyyymmdd() {
-    final now = DateTime.now();
+    final now = campusWallTime(DateTime.now());
     final y = now.year.toString().padLeft(4, '0');
     final m = now.month.toString().padLeft(2, '0');
     final d = now.day.toString().padLeft(2, '0');
@@ -98,7 +98,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   Future<void> _loadSwr() async {
     final generation = ++_generation;
     final today = _todayYyyymmdd();
-    final observed = await Future.wait<DateTime?>([
+    final metas = await Future.wait<SwrMetadata?>([
       _fetchLibraryTraffic(ExtraReadPolicy.cacheOnly, generation),
       _fetchHallEvents(ExtraReadPolicy.cacheOnly, generation),
       _fetchCareerTalks(ExtraReadPolicy.cacheOnly, today, generation),
@@ -106,22 +106,17 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     ]);
     if (!mounted || generation != _generation) return;
 
-    final refreshLibrary = _coordinator.shouldAutoRefresh(
-      'library_traffic',
-      observedAt: observed[0],
-    );
-    final refreshHall = _coordinator.shouldAutoRefresh(
-      'hall',
-      observedAt: observed[1],
-    );
-    final refreshCareer = _coordinator.shouldAutoRefresh(
-      'career',
-      observedAt: observed[2],
-    );
-    final refreshBus = _coordinator.shouldAutoRefresh(
-      'campus_bus',
-      observedAt: observed[3],
-    );
+    bool needsRefresh(String serviceId, SwrMetadata? meta) =>
+        _coordinator.shouldRevalidateCached(
+          serviceId,
+          status: meta?.isStale == true ? 'stale' : 'ready',
+          observedAt: meta?.observedAt,
+        );
+
+    final refreshLibrary = needsRefresh('library_traffic', metas[0]);
+    final refreshHall = needsRefresh('hall', metas[1]);
+    final refreshCareer = needsRefresh('career', metas[2]);
+    final refreshBus = needsRefresh('campus_bus', metas[3]);
 
     final anyStale = refreshLibrary || refreshHall || refreshCareer || refreshBus;
     if (!anyStale) {
@@ -186,7 +181,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     }
   }
 
-  Future<DateTime?> _fetchLibraryTraffic(
+  Future<SwrMetadata?> _fetchLibraryTraffic(
     ExtraReadPolicy policy,
     int generation,
   ) async {
@@ -210,7 +205,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
             _recordObserved(res.metadata.observedAt, policy);
           });
         }
-        return res.metadata.observedAt;
+        return res.metadata;
       }
     } catch (_) {
       if (policy == ExtraReadPolicy.refresh) {
@@ -221,7 +216,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     return null;
   }
 
-  Future<DateTime?> _fetchHallEvents(
+  Future<SwrMetadata?> _fetchHallEvents(
     ExtraReadPolicy policy,
     int generation,
   ) async {
@@ -240,7 +235,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
             _recordObserved(res.metadata.observedAt, policy);
           });
         }
-        return res.metadata.observedAt;
+        return res.metadata;
       }
     } catch (_) {
       if (policy == ExtraReadPolicy.refresh) {
@@ -251,7 +246,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     return null;
   }
 
-  Future<DateTime?> _fetchCareerTalks(
+  Future<SwrMetadata?> _fetchCareerTalks(
     ExtraReadPolicy policy,
     String dateYyyymmdd,
     int generation,
@@ -271,7 +266,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
             _recordObserved(res.metadata.observedAt, policy);
           });
         }
-        return res.metadata.observedAt;
+        return res.metadata;
       }
     } catch (_) {
       if (policy == ExtraReadPolicy.refresh) {
@@ -282,7 +277,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     return null;
   }
 
-  Future<DateTime?> _fetchBusInfo(
+  Future<SwrMetadata?> _fetchBusInfo(
     ExtraReadPolicy policy,
     int generation,
   ) async {
@@ -304,7 +299,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
             _recordObserved(res.metadata.observedAt, policy);
           });
         }
-        return res.metadata.observedAt;
+        return res.metadata;
       }
     } catch (_) {
       if (policy == ExtraReadPolicy.refresh) {

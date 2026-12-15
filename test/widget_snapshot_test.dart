@@ -1009,6 +1009,22 @@ void main() {
               allDay: false,
               location: '六教 6C300',
             ),
+            campus_api.CampusScheduleDto(
+              id: 'deadline-skip',
+              title: '不应进入课表小组件的截止提醒',
+              kind: 'deadline',
+              startsAt: '2026-12-13T18:00:00+08:00',
+              endsAt: '2026-12-13T18:30:00+08:00',
+              allDay: false,
+            ),
+            campus_api.CampusScheduleDto(
+              id: 'reminder-skip',
+              title: '不应进入课表小组件的普通提醒',
+              kind: 'reminder',
+              startsAt: '2026-12-13T19:00:00+08:00',
+              endsAt: '2026-12-13T19:30:00+08:00',
+              allDay: false,
+            ),
           ],
         ),
       );
@@ -1148,6 +1164,31 @@ void main() {
       expect(diskSnapshot?.schedule.events.length, 1);
       expect(diskSnapshot?.schedule.events.first.title, '编译原理');
       expect(diskSnapshot?.todos.pendingCount, 1);
+
+      // Hydrating tomorrowCourses on OverviewData must project tomorrow's
+      // courses into the widget snapshot immediately, even before
+      // recordSemesterSchedule runs.
+      fakeOverview.emit(
+        fakeOverview.state.value!.withTomorrowCourses(
+          [
+            Course(
+              startTime: '08:00',
+              endTime: '09:35',
+              title: '计算机网络',
+              location: '三教 1101',
+              accent: const Color(0xFF3C6EA8),
+              courseId: 'shared-course-id',
+              endsAt: DateTime.utc(2026, 12, 15, 9, 35),
+            ),
+          ],
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final withTomorrow = container.read(thudoWidgetCoordinatorProvider);
+      expect(
+        withTomorrow.snapshot.schedule.events.map((e) => e.title),
+        ['编译原理', '计算机网络'],
+      );
     });
 
     test('slow bootstrap loadSavedSnapshot does not clobber authenticated state or live overview', () async {

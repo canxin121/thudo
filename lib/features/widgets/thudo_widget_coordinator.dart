@@ -12,6 +12,7 @@ import '../../data/campus_clock.dart';
 import '../../data/campus_runtime.dart';
 import '../../data/experience_preferences.dart';
 import '../../data/laundry_read.dart';
+import '../../data/overview_repository.dart' show isOverviewScheduleCourseKind;
 import '../../data/residence_preferences.dart';
 import '../../data/semester_schedule_repository.dart';
 import '../../state/app_settings_controller.dart';
@@ -600,8 +601,12 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
               ? parseCampusCalendarDate(overview.date!)
               : null) ??
           _campusDayStartWall(now);
-      final tomorrowStartMs = baseDate
-          .add(const Duration(days: 1))
+      final tomorrowBaseDate = baseDate.add(const Duration(days: 1));
+      final tomorrowStartMs = tomorrowBaseDate
+          .subtract(const Duration(hours: 8))
+          .millisecondsSinceEpoch;
+      final dayAfterTomorrowStartMs = baseDate
+          .add(const Duration(days: 2))
           .subtract(const Duration(hours: 8))
           .millisecondsSinceEpoch;
       final events = <ThudoWidgetScheduleEvent>[];
@@ -616,8 +621,24 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
           events.add(event);
         }
       }
+      for (var i = 0; i < overview.tomorrowCourses.length; i++) {
+        final course = overview.tomorrowCourses[i];
+        final event = _courseToWidgetEvent(
+          course,
+          index: overview.courses.length + i,
+          baseDate: tomorrowBaseDate,
+        );
+        if (event != null) {
+          events.add(event);
+        }
+      }
       final preservedFuture = state.snapshot.schedule.events.where(
-        (existing) => existing.startsAtMs >= tomorrowStartMs,
+        (existing) => overview.tomorrowCourses.isNotEmpty
+            ? (existing.startsAtMs >= dayAfterTomorrowStartMs ||
+                  (existing.startsAtMs >= tomorrowStartMs &&
+                      existing.kind == 'exam' &&
+                      existing.id.startsWith('exam-report-')))
+            : existing.startsAtMs >= tomorrowStartMs,
       );
       events.addAll(preservedFuture);
       events.sort((a, b) => a.startsAtMs.compareTo(b.startsAtMs));
@@ -670,6 +691,11 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
 
     final events = <ThudoWidgetScheduleEvent>[];
     for (final dto in report.events) {
+      final normalizedKind = dto.kind.trim();
+      if (normalizedKind.isNotEmpty &&
+          !isOverviewScheduleCourseKind(normalizedKind)) {
+        continue;
+      }
       final startUtc = parseCampusInstant(dto.startsAt);
       final endUtc = dto.endsAt == null
           ? null
@@ -690,7 +716,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
           location: (dto.location ?? '').trim(),
           kind: isExam
               ? 'exam'
-              : (dto.kind.trim().isEmpty ? 'course' : dto.kind.trim()),
+              : (normalizedKind.isEmpty ? 'course' : normalizedKind),
           startsAtMs: startUtc.millisecondsSinceEpoch,
           endsAtMs: endUtc.millisecondsSinceEpoch,
           startLabel: formatCampusHm(startUtc),
@@ -782,6 +808,9 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
         registrar_sdk.ScheduleEventKind.reminder => 'reminder',
         registrar_sdk.ScheduleEventKind.unknown => 'course',
       };
+      if (!isOverviewScheduleCourseKind(rawKind)) {
+        continue;
+      }
       final isExam = isExamScheduleEvent(kind: rawKind, title: item.title);
       final windowEndUtc = isExam ? examWindowEndUtc : courseWindowEndUtc;
       if (!endUtc.isAfter(windowStartUtc) || !startUtc.isBefore(windowEndUtc)) {
@@ -1558,7 +1587,9 @@ ThudoWidgetScheduleEvent? _courseToWidgetEvent(
   }
 
   return ThudoWidgetScheduleEvent(
-    id: course.courseId ?? 'overview-$index-${startUtc.millisecondsSinceEpoch}',
+    id: course.courseId != null && course.courseId!.trim().isNotEmpty
+        ? '${course.courseId!.trim()}-${startUtc.millisecondsSinceEpoch}'
+        : 'overview-$index-${startUtc.millisecondsSinceEpoch}',
     title: course.title,
     location: course.location,
     kind: course.isExam ? 'exam' : 'course',

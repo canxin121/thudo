@@ -125,9 +125,15 @@ class ThuKitOverviewRepository implements OverviewReader {
             ),
           )
           .toList(growable: false),
-      nextSchedule: value.nextSchedule == null
-          ? null
-          : _course(value.nextSchedule!),
+      nextSchedule: _resolveNextSchedule(
+        courses,
+        value.nextSchedule == null ||
+                (value.nextSchedule!.kind != sdk.OverviewScheduleKind.course &&
+                    value.nextSchedule!.kind != sdk.OverviewScheduleKind.exam &&
+                    value.nextSchedule!.kind != sdk.OverviewScheduleKind.event)
+            ? null
+            : _course(value.nextSchedule!),
+      ),
       sectionErrors: ui.OverviewSectionErrors(
         courses: failures.courses ? sectionUnavailable : null,
         schedule: failures.schedule ? sectionUnavailable : null,
@@ -136,6 +142,19 @@ class ThuKitOverviewRepository implements OverviewReader {
         updates: failures.updates ? sectionUnavailable : null,
       ),
     );
+  }
+
+  ui.Course? _resolveNextSchedule(
+    List<ui.Course> schedule,
+    ui.Course? rawNext,
+  ) {
+    final nowWall = campusWallTime(_now);
+    if (rawNext != null &&
+        (rawNext.endsAt == null || rawNext.endsAt!.isAfter(nowWall))) {
+      return rawNext;
+    }
+    final upcoming = ui.upcomingCourses(schedule, now: _now);
+    return upcoming.isEmpty ? null : upcoming.first;
   }
 
   ui.Course _course(sdk.OverviewSchedule event) {

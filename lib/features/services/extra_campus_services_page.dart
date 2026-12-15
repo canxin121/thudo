@@ -6,6 +6,7 @@ import 'p2_campus_read_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
@@ -150,12 +151,7 @@ class _PublicCampusServicePageState
     }
   }
 
-  String _todayIsoDate() {
-    final now = DateTime.now();
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
-    return '${now.year}-$m-$d';
-  }
+  String _todayIsoDate() => campusDate(DateTime.now());
 
   bool _shouldRevalidateExtra(String serviceId, SwrPayload<dynamic> cached) =>
       ServiceRefreshCoordinator.instance.shouldRevalidateCached(
@@ -357,7 +353,7 @@ class _PublicCampusServicePageState
   }
 
   String _todayYyyymmdd() {
-    final now = DateTime.now();
+    final now = campusWallTime(DateTime.now());
     final y = now.year.toString().padLeft(4, '0');
     final m = now.month.toString().padLeft(2, '0');
     final d = now.day.toString().padLeft(2, '0');

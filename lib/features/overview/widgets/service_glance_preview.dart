@@ -474,10 +474,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         !_failed &&
         !_loading) {
       final observedAt = parseCampusInstant(_value!.generatedAt);
-      if (_coordinator.shouldAutoRefresh(
-        widget.serviceId,
-        observedAt: observedAt,
-      )) {
+      if (_isValueStale(_value!, observedAt) ||
+          _coordinator.shouldAutoRefresh(
+            widget.serviceId,
+            observedAt: observedAt,
+          )) {
         _scheduleStagedLiveRefresh(_generation);
         return;
       }
@@ -551,6 +552,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _liveRefreshAttempted = true;
     }
     var cancelled = false;
+    var scheduleStagedRefresh = false;
     setState(() {
       _loading = true;
       _failed = false;
@@ -604,11 +606,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             widget.refresh != null &&
             !_liveRefreshAttempted) {
           final observedAt = parseCampusInstant(result.generatedAt);
-          if (_coordinator.shouldAutoRefresh(
-            widget.serviceId,
-            observedAt: observedAt,
-          )) {
-            _scheduleStagedLiveRefresh(generation);
+          if (_isValueStale(result, observedAt) ||
+              _coordinator.shouldAutoRefresh(
+                widget.serviceId,
+                observedAt: observedAt,
+              )) {
+            scheduleStagedRefresh = true;
           } else {
             _liveRefreshAttempted = true;
           }
@@ -636,9 +639,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       if (identical(_readScope, scope)) _readScope = null;
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
-        // Cancellation alone is not a retry trigger. A later visibility
-        // transition can safely resubmit because nothing was dispatched.
-        if (!cancelled || (_visible && _visibilityEpoch != visibilityEpoch)) {
+        if (scheduleStagedRefresh) {
+          _scheduleStagedLiveRefresh(generation);
+        } else if (!cancelled ||
+            (_visible && _visibilityEpoch != visibilityEpoch)) {
+          // Cancellation alone is not a retry trigger. A later visibility
+          // transition can safely resubmit because nothing was dispatched.
           _prepare();
         }
       }

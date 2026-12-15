@@ -67,6 +67,53 @@ List<Course> upcomingCourses(List<Course> courses, {DateTime? now}) {
   ];
 }
 
+int? _parseCourseStartMinutes(String raw) {
+  final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw.trim());
+  if (match == null) return null;
+  final h = int.tryParse(match.group(1)!);
+  final m = int.tryParse(match.group(2)!);
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+/// Whether [course] is currently in progress at [referenceWallTime] (campus
+/// UTC+8 wall clock).
+///
+/// Honors a confirmed [Course.isCurrent] flag when the course has not already
+/// ended, and dynamically upgrades to `true` when wall-clock time advances into
+/// `[startTime, endsAt)` on the same campus day (for example, when cached
+/// overview data was loaded before the class began).
+bool isCourseOngoingAt(Course course, DateTime referenceWallTime) {
+  final endsAt = course.endsAt;
+  if (endsAt != null && !endsAt.isAfter(referenceWallTime)) {
+    return false;
+  }
+  if (course.isCurrent) {
+    return true;
+  }
+  if (endsAt == null) {
+    return false;
+  }
+  if (endsAt.year != referenceWallTime.year ||
+      endsAt.month != referenceWallTime.month ||
+      endsAt.day != referenceWallTime.day) {
+    return false;
+  }
+  final startMin = _parseCourseStartMinutes(course.startTime);
+  if (startMin == null) return false;
+  final startAt = DateTime.utc(
+    endsAt.year,
+    endsAt.month,
+    endsAt.day,
+    startMin ~/ 60,
+    startMin % 60,
+  );
+  return !referenceWallTime.isBefore(startAt) &&
+      referenceWallTime.isBefore(endsAt);
+}
+
 class TodoItem {
   const TodoItem({
     required this.title,
@@ -207,23 +254,36 @@ class OverviewData {
       );
 
   OverviewData withTomorrowCourses(List<Course> tomorrowCourses) =>
-      OverviewData(
-        isLoading: isLoading,
-        isRefreshing: isRefreshing,
-        refreshError: refreshError,
-        generatedAt: generatedAt,
-        date: date,
-        pendingTodoCount: pendingTodoCount,
-        nextSchedule: nextSchedule,
-        greeting: greeting,
-        semesterLabel: semesterLabel,
-        source: source,
-        freshness: freshness,
-        currentWeek: currentWeek,
-        weekCount: weekCount,
-        courses: courses,
-        tomorrowCourses: List<Course>.unmodifiable(tomorrowCourses),
-        todos: todos,
-        sectionErrors: sectionErrors,
-      );
+      withCachedScheduleOverlay(tomorrowCourses: tomorrowCourses);
+
+  OverviewData withCachedScheduleOverlay({
+    List<Course>? courses,
+    List<Course>? tomorrowCourses,
+    Course? nextSchedule,
+    bool replaceNextSchedule = false,
+    int? currentWeek,
+    int? weekCount,
+  }) => OverviewData(
+    isLoading: isLoading,
+    isRefreshing: isRefreshing,
+    refreshError: refreshError,
+    generatedAt: generatedAt,
+    date: date,
+    pendingTodoCount: pendingTodoCount,
+    nextSchedule: replaceNextSchedule ? nextSchedule : this.nextSchedule,
+    greeting: greeting,
+    semesterLabel: semesterLabel,
+    source: source,
+    freshness: freshness,
+    currentWeek: currentWeek ?? this.currentWeek,
+    weekCount: weekCount ?? this.weekCount,
+    courses: courses == null
+        ? this.courses
+        : List<Course>.unmodifiable(courses),
+    tomorrowCourses: tomorrowCourses == null
+        ? this.tomorrowCourses
+        : List<Course>.unmodifiable(tomorrowCourses),
+    todos: todos,
+    sectionErrors: sectionErrors,
+  );
 }

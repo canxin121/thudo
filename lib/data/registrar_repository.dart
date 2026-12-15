@@ -2,6 +2,7 @@ import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 
+import 'campus_clock.dart' show campusDate;
 import 'campus_runtime.dart' show RuntimeReadPolicy, SwrPolicyRuntimeGateway;
 
 typedef RegistrarGrade = academic_api.CampusGradeDto;
@@ -444,8 +445,7 @@ bool _isScheduleSessionMessage(String message) {
 
 String _scheduleDate(String? value) {
   if (value == null) {
-    final now = DateTime.now();
-    return _formatDate(now.year, now.month, now.day);
+    return campusDate(DateTime.now());
   }
   final text = value.trim();
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text);
@@ -472,13 +472,6 @@ String _scheduleDate(String? value) {
     );
   }
   return text;
-}
-
-String _formatDate(int year, int month, int day) {
-  final yearText = year.toString().padLeft(4, '0');
-  final monthText = month.toString().padLeft(2, '0');
-  final dayText = day.toString().padLeft(2, '0');
-  return '$yearText-$monthText-$dayText';
 }
 
 bool _isSafeScheduleText(String value, {bool allowEmpty = false}) {

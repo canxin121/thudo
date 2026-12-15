@@ -5543,9 +5543,18 @@ Future<void> _hydrateWidgetsFromRuntimeCaches(WidgetRef ref) async {
 
   if (gateway case final SwrPolicyRuntimeGateway swr) {
     try {
-      final schedule = validateSemesterSchedule(
-        await swr.loadSemesterScheduleWithPolicy(RuntimeReadPolicy.cacheOnly),
-      );
+      CampusSemesterSchedule? rawSchedule;
+      try {
+        final workspace = await swr.loadScheduleWorkspaceWithPolicy(
+          RuntimeReadPolicy.cacheOnly,
+        );
+        rawSchedule = workspace.schedule;
+      } on Object {
+        rawSchedule = await swr.loadSemesterScheduleWithPolicy(
+          RuntimeReadPolicy.cacheOnly,
+        );
+      }
+      final schedule = validateSemesterSchedule(rawSchedule);
       if (ref.context.mounted) {
         coordinator.recordSemesterSchedule(schedule);
       }

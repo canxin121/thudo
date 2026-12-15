@@ -6,6 +6,7 @@ import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/src/rust/api/schedule.dart' as schedule_api;
 import 'package:thudo/state/overview_controller.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 
@@ -224,6 +225,117 @@ void main() {
       final hydrated = container.read(overviewProvider).value;
       expect(hydrated, isNotNull);
       expect(hydrated!.tomorrowCourses.single.title, '计算机网络');
+      expect(hydrated.currentWeek, 14);
+      expect(hydrated.weekCount, 18);
+    },
+  );
+
+  test(
+    'overview controller overlays cached local schedule edits and courseId links without refresh',
+    () async {
+      final now = DateTime.utc(2026, 12, 15, 4); // 2026-12-15 12:00 CST
+      const today = '2026-12-15';
+      const tomorrow = '2026-12-16';
+      final repository = OverviewRepository(
+        clock: () => now,
+        peekLoader: ({required date}) async =>
+            const campus_api.CampusOverviewFacadeDto(
+              requestedDate: today,
+              source: 'cache',
+              status: 'ready',
+              overview: campus_api.CampusOverviewDto(
+                date: today,
+                generatedAt: '${today}T00:10:00Z',
+                semester: '2026-2027-1',
+                courseCount: 1,
+                pendingTodoCount: 0,
+                completedTodoCount: 0,
+                todaySchedule: [
+                  campus_api.CampusScheduleDto(
+                    id: 'raw-event-1',
+                    title: '原始课程名',
+                    kind: 'event',
+                    startsAt: '${today}T07:20:00Z',
+                    endsAt: '${today}T08:55:00Z',
+                    allDay: false,
+                    location: '旧教室',
+                  ),
+                ],
+                upcomingTodos: [],
+                nextSchedule: null,
+              ),
+            ),
+        cachedWorkspaceLoader: () async =>
+            const schedule_api.ScheduleWorkspaceDto(
+              schedule: campus_api.CampusSemesterScheduleDto(
+                semester: '2026-2027-1',
+                stage: 'undergraduate',
+                firstDay: '2026-09-14',
+                lastDay: '2027-01-17',
+                weekCount: 18,
+                currentWeek: 14,
+                source: 'cache',
+                status: 'ready',
+                generatedAt: '${today}T01:00:00Z',
+                events: [
+                  campus_api.CampusScheduleDto(
+                    id: 'raw-event-1',
+                    title: '用户改名后的课程',
+                    kind: 'course',
+                    startsAt: '${today}T07:20:00Z',
+                    endsAt: '${today}T08:55:00Z',
+                    allDay: false,
+                    location: '新教室 205',
+                    courseId: 'learn-99',
+                  ),
+                  campus_api.CampusScheduleDto(
+                    id: 'tmr-1',
+                    title: '明日课程',
+                    kind: 'course',
+                    startsAt: '${tomorrow}T00:00:00Z',
+                    endsAt: '${tomorrow}T01:35:00Z',
+                    allDay: false,
+                    location: '三教 1101',
+                  ),
+                ],
+              ),
+              courses: [],
+              links: [
+                schedule_api.ScheduleCourseLinkDto(
+                  eventId: 'raw-event-1',
+                  courseId: 'learn-99',
+                  method: 'manual',
+                  candidateIds: [],
+                  locallyEdited: true,
+                  seriesCount: 1,
+                ),
+              ],
+              removedEvents: [],
+              conflictIds: [],
+            ),
+      );
+      final container = ProviderContainer(
+        overrides: [overviewRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(overviewProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      final initial = await container.read(overviewProvider.future);
+      expect(initial.courses.single.title, '原始课程名');
+      expect(initial.courses.single.courseId, isNull);
+
+      await Future<void>.delayed(Duration.zero);
+      final overlaid = container.read(overviewProvider).value;
+      expect(overlaid, isNotNull);
+      expect(overlaid!.courses.single.title, '用户改名后的课程');
+      expect(overlaid.courses.single.location, '新教室 205');
+      expect(overlaid.courses.single.courseId, 'learn-99');
+      expect(overlaid.nextSchedule?.title, '用户改名后的课程');
+      expect(overlaid.tomorrowCourses.single.title, '明日课程');
+      expect(overlaid.currentWeek, 14);
+      expect(overlaid.weekCount, 18);
     },
   );
 }

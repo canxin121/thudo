@@ -228,10 +228,15 @@ class _OverviewPageState extends State<OverviewPage>
         now.difference(previous) < _foregroundRefreshCooldown) {
       return;
     }
-    if (!ServiceRefreshCoordinator.instance.shouldAutoRefresh(
-      'overview',
-      observedAt: widget.data.generatedAt,
-    )) {
+    final isDateStale =
+        widget.data.date != null &&
+        widget.data.date != campusDate(DateTime.now());
+    if (widget.data.freshness != OverviewFreshness.stale &&
+        !isDateStale &&
+        !ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+          'overview',
+          observedAt: widget.data.generatedAt,
+        )) {
       return;
     }
     _lastForegroundRefresh = now;
@@ -371,7 +376,10 @@ class _OverviewPageState extends State<OverviewPage>
           data.source == OverviewSource.cache &&
           data.refreshError == null &&
           _revalidatedSnapshot != snapshot) {
+        final isDateStale =
+            data.date != null && data.date != campusDate(DateTime.now());
         if (data.freshness == OverviewFreshness.stale ||
+            isDateStale ||
             ServiceRefreshCoordinator.instance.shouldAutoRefresh(
               'overview',
               observedAt: data.generatedAt,

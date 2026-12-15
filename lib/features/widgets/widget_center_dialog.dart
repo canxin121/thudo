@@ -1508,7 +1508,13 @@ class _WidgetPreviewCard extends StatelessWidget {
           );
         }
         final upcoming = snapshot.schedule.events
-            .where((e) => e.endsAtMs > nowMs && e.kind != 'exam')
+            .where(
+              (e) =>
+                  e.endsAtMs > nowMs &&
+                  e.kind != 'exam' &&
+                  e.kind != 'deadline' &&
+                  e.kind != 'reminder',
+            )
             .take(3)
             .toList();
         if (upcoming.isEmpty) {
@@ -1646,7 +1652,12 @@ class _WidgetPreviewCard extends StatelessWidget {
 
       case ThudoWidgetKind.overview:
         final nextEvent = snapshot.schedule.events
-            .where((e) => e.endsAtMs > nowMs)
+            .where(
+              (e) =>
+                  e.endsAtMs > nowMs &&
+                  e.kind != 'deadline' &&
+                  e.kind != 'reminder',
+            )
             .firstOrNull;
         final weekText =
             snapshot.currentWeek != null && snapshot.weekCount != null

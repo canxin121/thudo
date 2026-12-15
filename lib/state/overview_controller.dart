@@ -25,23 +25,28 @@ final overviewRepositoryProvider = Provider<OverviewReader>((ref) {
             )
           : gateway.loadOverview(date: date);
     },
+    cachedWorkspaceLoader: () async {
+      final gateway = await runtime;
+      if (gateway is! SwrPolicyRuntimeGateway) return null;
+      final swr = gateway as SwrPolicyRuntimeGateway;
+      try {
+        return await swr.loadScheduleWorkspaceWithPolicy(
+          RuntimeReadPolicy.cacheOnly,
+        );
+      } on Object {
+        return null;
+      }
+    },
     cachedScheduleLoader: () async {
       final gateway = await runtime;
       if (gateway is! SwrPolicyRuntimeGateway) return null;
       final swr = gateway as SwrPolicyRuntimeGateway;
       try {
-        final workspace = await swr.loadScheduleWorkspaceWithPolicy(
+        return await swr.loadSemesterScheduleWithPolicy(
           RuntimeReadPolicy.cacheOnly,
         );
-        return workspace.schedule;
       } on Object {
-        try {
-          return await swr.loadSemesterScheduleWithPolicy(
-            RuntimeReadPolicy.cacheOnly,
-          );
-        } on Object {
-          return null;
-        }
+        return null;
       }
     },
     loader: ({required date}) async {
@@ -85,33 +90,79 @@ class OverviewController extends AsyncNotifier<OverviewData> {
       if (!ref.mounted || generation != _generation) {
         throw StateError('概览会话已改变');
       }
-      if (result.tomorrowCourses.isEmpty) {
+      if (result.source == OverviewSource.cache ||
+          result.tomorrowCourses.isEmpty ||
+          result.currentWeek == null) {
         Future<void>.microtask(
-          () => _hydrateCachedTomorrowCourses(repository, generation),
+          () => _hydrateCachedScheduleOverlay(repository, generation),
         );
       }
       return result;
     }();
   }
 
-  Future<void> _hydrateCachedTomorrowCourses(
+  Future<void> _hydrateCachedScheduleOverlay(
     OverviewReader repository,
     int generation, {
-    bool allowReplace = false,
+    bool allowReplaceTomorrow = false,
   }) async {
+    if (state.value == null && _initial != null) {
+      await _initial!.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    }
+    if (!ref.mounted || generation != _generation) return;
+    final initialCurrent = state.value;
+    if (initialCurrent == null) return;
+
+    if (repository is OverviewCachedScheduleReader) {
+      final reader = repository as OverviewCachedScheduleReader;
+      final shouldOverlayToday =
+          initialCurrent.source == OverviewSource.cache &&
+          initialCurrent.sectionErrors.schedule == null;
+      final snapshot = await reader.loadCachedScheduleSnapshot(
+        overviewDate: initialCurrent.date,
+        overlayToday: shouldOverlayToday,
+      );
+      if (!ref.mounted || generation != _generation || snapshot == null) {
+        return;
+      }
+      final current = state.value;
+      if (current == null) return;
+
+      final applyToday =
+          snapshot.replaceTodayCourses &&
+          current.source == OverviewSource.cache &&
+          current.sectionErrors.schedule == null;
+      final applyTomorrow =
+          snapshot.tomorrowCourses.isNotEmpty &&
+          (allowReplaceTomorrow || current.tomorrowCourses.isEmpty);
+      final applyWeek =
+          current.currentWeek == null &&
+          snapshot.currentWeek != null &&
+          snapshot.currentWeek! > 0;
+      if (!applyToday && !applyTomorrow && !applyWeek) return;
+
+      state = AsyncData(
+        current.withCachedScheduleOverlay(
+          courses: applyToday ? snapshot.todayCourses : null,
+          nextSchedule: applyToday ? snapshot.nextSchedule : null,
+          replaceNextSchedule: applyToday,
+          tomorrowCourses: applyTomorrow ? snapshot.tomorrowCourses : null,
+          currentWeek: applyWeek ? snapshot.currentWeek : null,
+          weekCount: applyWeek ? snapshot.weekCount : null,
+        ),
+      );
+      return;
+    }
+
     if (repository is! OverviewTomorrowCacheReader) return;
     final tomorrowReader = repository as OverviewTomorrowCacheReader;
     final tomorrow = await tomorrowReader.loadCachedTomorrowCourses();
     if (!ref.mounted || generation != _generation || tomorrow.isEmpty) {
       return;
     }
-    if (state.value == null && _initial != null) {
-      await _initial!.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    }
-    if (!ref.mounted || generation != _generation) return;
     final current = state.value;
     if (current == null ||
-        (!allowReplace && current.tomorrowCourses.isNotEmpty)) {
+        (!allowReplaceTomorrow && current.tomorrowCourses.isNotEmpty)) {
       return;
     }
     state = AsyncData(current.withTomorrowCourses(tomorrow));
@@ -136,12 +187,17 @@ class OverviewController extends AsyncNotifier<OverviewData> {
         final rawResult = await (force
             ? repository.refresh()
             : repository.load());
-        final result =
-            rawResult.tomorrowCourses.isEmpty &&
-                previous != null &&
-                previous.tomorrowCourses.isNotEmpty
-            ? rawResult.withTomorrowCourses(previous.tomorrowCourses)
-            : rawResult;
+        final result = rawResult.withCachedScheduleOverlay(
+          tomorrowCourses:
+              rawResult.tomorrowCourses.isEmpty &&
+                  previous != null &&
+                  previous.tomorrowCourses.isNotEmpty
+              ? previous.tomorrowCourses
+              : null,
+          currentWeek:
+              rawResult.currentWeek == null ? previous?.currentWeek : null,
+          weekCount: rawResult.weekCount == null ? previous?.weekCount : null,
+        );
         if (result.source == OverviewSource.live) {
           ServiceRefreshCoordinator.instance.recordSuccess(
             'overview',
@@ -150,12 +206,14 @@ class OverviewController extends AsyncNotifier<OverviewData> {
         }
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
-          if (rawResult.tomorrowCourses.isEmpty) {
+          if (rawResult.source == OverviewSource.cache ||
+              rawResult.tomorrowCourses.isEmpty ||
+              rawResult.currentWeek == null) {
             unawaited(
-              _hydrateCachedTomorrowCourses(
+              _hydrateCachedScheduleOverlay(
                 repository,
                 generation,
-                allowReplace: true,
+                allowReplaceTomorrow: true,
               ),
             );
           }

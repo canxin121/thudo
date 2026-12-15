@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:thudo/core/course_color.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/schedule.dart' as schedule_api;
 import 'campus_clock.dart';
 
 typedef CampusOverviewLoader =
@@ -48,12 +49,49 @@ abstract interface class OverviewTomorrowCacheReader {
   Future<List<Course>> loadCachedTomorrowCourses();
 }
 
+/// Locally cached semester schedule / workspace overlay used to enrich a fast
+/// cached `overview-v1` snapshot with user schedule edits, Learn `courseId`
+/// links, tomorrow's preview, and current teaching week metadata.
+class OverviewCachedScheduleSnapshot {
+  const OverviewCachedScheduleSnapshot({
+    this.todayCourses = const <Course>[],
+    this.replaceTodayCourses = false,
+    this.tomorrowCourses = const <Course>[],
+    this.nextSchedule,
+    this.currentWeek,
+    this.weekCount,
+  });
+
+  final List<Course> todayCourses;
+  final bool replaceTodayCourses;
+  final List<Course> tomorrowCourses;
+  final Course? nextSchedule;
+  final int? currentWeek;
+  final int? weekCount;
+
+  bool get hasAnyOverlay =>
+      replaceTodayCourses ||
+      tomorrowCourses.isNotEmpty ||
+      (currentWeek != null && currentWeek! > 0);
+}
+
+abstract interface class OverviewCachedScheduleReader {
+  Future<OverviewCachedScheduleSnapshot?> loadCachedScheduleSnapshot({
+    String? overviewDate,
+    bool overlayToday = false,
+  });
+}
+
 class OverviewRepository
-    implements OverviewReader, OverviewTomorrowCacheReader {
+    implements
+        OverviewReader,
+        OverviewTomorrowCacheReader,
+        OverviewCachedScheduleReader {
   const OverviewRepository({
     this.loader,
     this.peekLoader,
     this.refreshLoader,
+    this.cachedWorkspaceLoader,
     this.cachedScheduleLoader,
     this.clock,
   });
@@ -64,6 +102,8 @@ class OverviewRepository
   })?
   peekLoader;
   final CampusOverviewLoader? refreshLoader;
+  final Future<schedule_api.ScheduleWorkspaceDto?> Function()?
+  cachedWorkspaceLoader;
   final Future<campus_api.CampusSemesterScheduleDto?> Function()?
   cachedScheduleLoader;
   final DateTime Function()? clock;
@@ -72,15 +112,103 @@ class OverviewRepository
 
   @override
   Future<List<Course>> loadCachedTomorrowCourses() async {
-    final peekSchedule = cachedScheduleLoader;
-    if (peekSchedule == null) return const <Course>[];
-    try {
-      final schedule = await peekSchedule();
-      if (schedule == null) return const <Course>[];
-      return extractTomorrowCourses(schedule);
-    } on Object {
-      return const <Course>[];
+    final snapshot = await loadCachedScheduleSnapshot(overlayToday: false);
+    return snapshot?.tomorrowCourses ?? const <Course>[];
+  }
+
+  @override
+  Future<OverviewCachedScheduleSnapshot?> loadCachedScheduleSnapshot({
+    String? overviewDate,
+    bool overlayToday = false,
+  }) async {
+    schedule_api.ScheduleWorkspaceDto? workspace;
+    campus_api.CampusSemesterScheduleDto? schedule;
+
+    final peekWorkspace = cachedWorkspaceLoader;
+    if (peekWorkspace != null) {
+      try {
+        workspace = await peekWorkspace();
+        schedule = workspace?.schedule;
+      } on Object {
+        workspace = null;
+      }
     }
+    if (schedule == null) {
+      final peekSchedule = cachedScheduleLoader;
+      if (peekSchedule != null) {
+        try {
+          schedule = await peekSchedule();
+        } on Object {
+          schedule = null;
+        }
+      }
+    }
+    if (schedule == null) return null;
+
+    final tomorrowCourses = extractTomorrowCourses(schedule);
+    final currentWeek = schedule.currentWeek > 0 ? schedule.currentWeek : null;
+    final weekCount = schedule.weekCount > 0 ? schedule.weekCount : null;
+
+    var todayCourses = const <Course>[];
+    var replaceToday = false;
+    Course? nextSchedule;
+    final targetDate = overviewDate?.trim();
+    if (overlayToday &&
+        targetDate != null &&
+        targetDate.isNotEmpty &&
+        _scheduleCoversDate(schedule, targetDate)) {
+      todayCourses = extractCoursesForDate(schedule, targetDate);
+      final hasLocalEdits =
+          workspace != null &&
+          (workspace.removedEvents.isNotEmpty ||
+              workspace.links.any((link) => link.locallyEdited));
+      if (todayCourses.isNotEmpty || hasLocalEdits) {
+        replaceToday = true;
+        nextSchedule = _resolveNextSchedule(todayCourses, null);
+      }
+    }
+
+    final snapshot = OverviewCachedScheduleSnapshot(
+      todayCourses: todayCourses,
+      replaceTodayCourses: replaceToday,
+      tomorrowCourses: tomorrowCourses,
+      nextSchedule: nextSchedule,
+      currentWeek: currentWeek,
+      weekCount: weekCount,
+    );
+    return snapshot.hasAnyOverlay ? snapshot : null;
+  }
+
+  bool _scheduleCoversDate(
+    campus_api.CampusSemesterScheduleDto schedule,
+    String targetDate,
+  ) {
+    final target = parseCampusCalendarDate(targetDate);
+    final first = parseCampusCalendarDate(schedule.firstDay);
+    final last = parseCampusCalendarDate(schedule.lastDay);
+    if (target == null || first == null || last == null) return false;
+    return !target.isBefore(first) && !target.isAfter(last);
+  }
+
+  /// Extracts timetabled classes/exams/events for [targetDate] (`YYYY-MM-DD`)
+  /// from a Rust semester schedule snapshot in campus wall-clock order.
+  List<Course> extractCoursesForDate(
+    campus_api.CampusSemesterScheduleDto schedule,
+    String targetDate, {
+    bool isTomorrow = false,
+  }) {
+    final matching = <({DateTime startUtc, campus_api.CampusScheduleDto item})>[];
+    for (final item in schedule.events) {
+      if (!isOverviewScheduleCourseKind(item.kind)) continue;
+      final start = _parseTimestamp(item.startsAt);
+      if (start == null) continue;
+      if (campusDate(start) != targetDate) continue;
+      matching.add((startUtc: start.toUtc(), item: item));
+    }
+    matching.sort((a, b) => a.startUtc.compareTo(b.startUtc));
+    return matching
+        .map((entry) => _courseFromSchedule(entry.item, isTomorrow: isTomorrow))
+        .toList(growable: false);
   }
 
   /// Extracts tomorrow's timetabled classes/exams/events from a Rust semester
@@ -89,18 +217,7 @@ class OverviewRepository
     campus_api.CampusSemesterScheduleDto schedule,
   ) {
     final tomorrowDate = campusDate(_now.add(const Duration(days: 1)));
-    final matching = <({DateTime startUtc, campus_api.CampusScheduleDto item})>[];
-    for (final item in schedule.events) {
-      if (!isOverviewScheduleCourseKind(item.kind)) continue;
-      final start = _parseTimestamp(item.startsAt);
-      if (start == null) continue;
-      if (campusDate(start) != tomorrowDate) continue;
-      matching.add((startUtc: start.toUtc(), item: item));
-    }
-    matching.sort((a, b) => a.startUtc.compareTo(b.startUtc));
-    return matching
-        .map((entry) => _courseFromSchedule(entry.item, isTomorrow: true))
-        .toList(growable: false);
+    return extractCoursesForDate(schedule, tomorrowDate, isTomorrow: true);
   }
 
   @override
@@ -388,9 +505,13 @@ class OverviewRepository
       generatedAt: DateTime.parse(payload.generatedAt),
       date: payload.date,
       pendingTodoCount: payload.pendingTodoCount,
-      nextSchedule: payload.nextSchedule == null
-          ? null
-          : _courseFromSchedule(payload.nextSchedule!),
+      nextSchedule: _resolveNextSchedule(
+        schedule,
+        payload.nextSchedule == null ||
+                !isOverviewScheduleCourseKind(payload.nextSchedule!.kind)
+            ? null
+            : _courseFromSchedule(payload.nextSchedule!),
+      ),
       semesterLabel: semester == null ? '校园生活 · 今日' : _semesterLabel(semester),
       source: source,
       freshness: freshness,
@@ -398,6 +519,16 @@ class OverviewRepository
       todos: todos,
       sectionErrors: sectionErrors,
     );
+  }
+
+  Course? _resolveNextSchedule(List<Course> schedule, Course? rawNext) {
+    final nowWall = campusWallTime(_now);
+    if (rawNext != null &&
+        (rawNext.endsAt == null || rawNext.endsAt!.isAfter(nowWall))) {
+      return rawNext;
+    }
+    final upcoming = upcomingCourses(schedule, now: _now);
+    return upcoming.isEmpty ? null : upcoming.first;
   }
 
   OverviewSectionErrors _sectionErrors(

@@ -9,6 +9,9 @@ import 'package:thukit/registrar_calendar.dart' as sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/data/overview_repository.dart'
+    show isOverviewScheduleCourseKind;
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface;
@@ -574,15 +577,30 @@ class _RegistrarScheduleReportViewState
   int _dayOffset = 0;
   int _daySlideDirection = 1;
 
+  DateTime? _parseWallTimestamp(String value) =>
+      parseCampusWallTimestamp(value) ?? DateTime.tryParse(value);
+
   DateTime _anchorDate() {
     final overview = widget.report.overview;
-    if (overview != null && overview.todaySchedule.isNotEmpty) {
-      final parsed = DateTime.tryParse(overview.todaySchedule.first.startsAt);
-      if (parsed != null) {
-        return DateTime(parsed.year, parsed.month, parsed.day);
+    if (overview != null) {
+      final overviewDate = parseCampusCalendarDate(overview.date);
+      if (overviewDate != null) {
+        return DateTime(
+          overviewDate.year,
+          overviewDate.month,
+          overviewDate.day,
+        );
+      }
+      if (overview.todaySchedule.isNotEmpty) {
+        final parsed = _parseWallTimestamp(
+          overview.todaySchedule.first.startsAt,
+        );
+        if (parsed != null) {
+          return DateTime(parsed.year, parsed.month, parsed.day);
+        }
       }
     }
-    final now = DateTime.now();
+    final now = campusWallTime(DateTime.now());
     return DateTime(now.year, now.month, now.day);
   }
 
@@ -596,21 +614,24 @@ class _RegistrarScheduleReportViewState
 
   String _periodTag(RegistrarSchedule record) {
     if (record.allDay) return '全天';
-    final start = DateTime.tryParse(record.startsAt);
+    final start = _parseWallTimestamp(record.startsAt);
     if (start == null) return '课程';
     final minutes = start.hour * 60 + start.minute;
-    if (minutes < 10 * 60) return '第1-2节';
-    if (minutes < 12 * 60 + 30) return '第3-5节';
-    if (minutes < 15 * 60 + 30) return '第6-7节';
-    if (minutes < 18 * 60) return '第8-9节';
-    return '第10-12节';
+    if (minutes < 9 * 60 + 45) return '第1-2节';
+    if (minutes < 13 * 60) return '第3-5节';
+    if (minutes < 15 * 60 + 15) return '第6-7节';
+    if (minutes < 17 * 60) return '第8-9节';
+    if (minutes < 19 * 60) return '第10-11节';
+    return '第12-14节';
   }
 
   Color _periodAccent(BuildContext context, RegistrarSchedule record) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = ThudoThemeExtension.of(context);
-    if (record.kind.trim() != 'course') return tokens.info;
-    final start = DateTime.tryParse(record.startsAt);
+    final kind = record.kind.trim();
+    if (kind == 'exam') return tokens.danger;
+    if (!isOverviewScheduleCourseKind(kind)) return tokens.info;
+    final start = _parseWallTimestamp(record.startsAt);
     if (start == null) return scheme.primary;
     if (start.hour < 12) return scheme.primary;
     if (start.hour < 18) return tokens.success;
@@ -645,7 +666,7 @@ class _RegistrarScheduleReportViewState
         ? allRecords
         : allRecords
               .where((item) {
-                final dt = DateTime.tryParse(item.startsAt);
+                final dt = _parseWallTimestamp(item.startsAt);
                 if (dt == null) return false;
                 return dt.year == selectedDate.year &&
                     dt.month == selectedDate.month &&
@@ -770,7 +791,8 @@ class _RegistrarScheduleReportViewState
                     final periodTag = _periodTag(record);
                     final timeText = _scheduleTimeLabel(record);
                     final location = record.location?.trim() ?? '';
-                    final isCourse = record.kind.trim() == 'course';
+                    final kind = record.kind.trim();
+                    final isCourse = kind == 'course' || kind == 'event';
                     final description = record.description?.trim();
                     return ThudoSurface(
                       radius: 14,
@@ -1822,7 +1844,9 @@ String _scheduleKindLabel(String kind) {
 }
 
 String _scheduleTimeLabel(RegistrarSchedule record) {
-  final start = DateTime.tryParse(record.startsAt)?.toLocal();
+  final start =
+      parseCampusWallTimestamp(record.startsAt) ??
+      DateTime.tryParse(record.startsAt);
   if (start == null) {
     return record.startsAt;
   }
@@ -1834,7 +1858,8 @@ String _scheduleTimeLabel(RegistrarSchedule record) {
   final startText = _clockLabel(start);
   final end = record.endsAt == null
       ? null
-      : DateTime.tryParse(record.endsAt!)?.toLocal();
+      : (parseCampusWallTimestamp(record.endsAt!) ??
+            DateTime.tryParse(record.endsAt!));
   return end == null ? startText : '$startText–${_clockLabel(end)}';
 }
 

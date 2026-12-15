@@ -177,4 +177,60 @@ void main() {
       expect(cached.courses.last.isExam, isTrue);
     },
   );
+
+  test(
+    'replaces an already-ended cached nextSchedule with the next upcoming class',
+    () async {
+      final midday = DateTime.utc(2026, 9, 26, 4); // 2026-09-26 12:00 CST
+      final endedMorning = sdk.OverviewSchedule(
+        title: '早八课',
+        kind: sdk.OverviewScheduleKind.event,
+        startsAtUtc: DateTime.utc(2026, 9, 26, 0, 0), // 08:00 CST
+        endsAtUtc: DateTime.utc(2026, 9, 26, 1, 35), // 09:35 CST
+        allDay: false,
+        location: '六教 6A101',
+      );
+      final afternoon = sdk.OverviewSchedule(
+        title: '下午课',
+        kind: sdk.OverviewScheduleKind.event,
+        startsAtUtc: DateTime.utc(2026, 9, 26, 7, 20), // 15:20 CST
+        endsAtUtc: DateTime.utc(2026, 9, 26, 8, 55), // 16:55 CST
+        allDay: false,
+        location: '一教 205',
+      );
+      final repository = ThuKitOverviewRepository(
+        clock: () => midday,
+        read: ({required date, required policy}) async => sdk.ReadResult(
+          data: sdk.DailyOverview(
+            date: '2026-09-26',
+            semester: '2026-2027-1',
+            courseCount: 2,
+            pendingTodoCount: 0,
+            completedTodoCount: 0,
+            todaySchedule: [endedMorning, afternoon],
+            upcomingTodos: const [],
+            nextSchedule: endedMorning,
+            sectionFailures: const sdk.OverviewSectionFailures(
+              courses: false,
+              schedule: false,
+              todos: false,
+              services: false,
+              updates: false,
+            ),
+          ),
+          metadata: provenance.ReadMetadata(
+            source: provenance.ReadSource.persistentCache,
+            freshness: provenance.CacheFreshness.fresh,
+            observedAt: midday,
+            coverage: provenance.ReadCoverage.complete,
+          ),
+        ),
+      );
+
+      final cached = await repository.loadCached();
+      expect(cached, isNotNull);
+      expect(cached!.nextSchedule?.title, '下午课');
+      expect(cached.nextSchedule?.startTime, '15:20');
+    },
+  );
 }

@@ -72,8 +72,16 @@ class OverviewGlanceStrip extends StatelessWidget {
                 hasCourses: data.courses.isNotEmpty,
                 onTap: onSchedule,
               );
+              final todoCount = () {
+                if (data.todos.isEmpty) return data.pendingTodoCount ?? 0;
+                final (:upcoming, :overdue) = partitionTodos(data.todos);
+                final adjusted =
+                    (data.pendingTodoCount ?? upcoming.length) - overdue.length;
+                if (upcoming.length >= adjusted) return upcoming.length;
+                return adjusted > 0 ? adjusted : 0;
+              }();
               final todoCard = _TodoCountGlance(
-                count: data.pendingTodoCount ?? 0,
+                count: todoCount,
                 onTap: onTodos,
               );
               if (!showNextClass) return todoCard;

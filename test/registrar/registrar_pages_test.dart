@@ -253,6 +253,60 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'RegistrarScheduleReportView renders UTC timestamps in campus UTC+8 time and treats cached event courses as courses',
+    (tester) async {
+      final facade = campus_api.CampusOverviewFacadeDto(
+        requestedDate: '2026-12-15',
+        source: 'cache',
+        status: 'ready',
+        overview: const campus_api.CampusOverviewDto(
+          date: '2026-12-15',
+          generatedAt: '2026-12-15T01:00:00Z',
+          semester: '2026-2027-1',
+          courseCount: 2,
+          pendingTodoCount: 0,
+          completedTodoCount: 0,
+          todaySchedule: [
+            campus_api.CampusScheduleDto(
+              id: 'event-afternoon',
+              title: '数值分析',
+              kind: 'event',
+              startsAt: '2026-12-15T07:20:00Z', // 15:20 CST (第8-9节)
+              endsAt: '2026-12-15T08:55:00Z', // 16:55 CST
+              allDay: false,
+              location: '六教 6A102',
+            ),
+            campus_api.CampusScheduleDto(
+              id: 'event-evening',
+              title: '编译原理',
+              kind: 'event',
+              startsAt: '2026-12-15T11:20:00Z', // 19:20 CST (第10-12节)
+              endsAt: '2026-12-15T12:55:00Z', // 20:55 CST
+              allDay: false,
+              location: '三教 2102',
+            ),
+          ],
+          upcomingTodos: [],
+        ),
+      );
+
+      await tester.pumpWidget(
+        _host(Scaffold(body: RegistrarScheduleReportView(report: facade))),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('数值分析'), findsOneWidget);
+      expect(find.text('15:20–16:55'), findsOneWidget);
+      expect(find.text('第8-9节'), findsOneWidget);
+      expect(find.text('编译原理'), findsOneWidget);
+      expect(find.text('19:20–20:55'), findsOneWidget);
+      expect(find.text('第12-14节'), findsOneWidget);
+      // Cached registrar `event` courses must not be stamped with an extra 活动 badge.
+      expect(find.text('活动'), findsNothing);
+    },
+  );
 }
 
 Widget _host(Widget child) => MaterialApp(home: child);

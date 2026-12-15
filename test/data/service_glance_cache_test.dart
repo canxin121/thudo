@@ -133,4 +133,63 @@ void main() {
       expect(freshPill.label, contains('在线'));
     },
   );
+
+  testWidgets(
+    'ServiceGlancePreview revalidates a cached payload marked stale even when observedAt is within softTtl',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 15, 3, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      var refreshCalls = 0;
+
+      // generatedAt is only 1 minute ago (well inside campus_card's softTtl),
+      // yet Rust marked status == 'stale'. Revalidation must still run.
+      final recentButStale = ServiceGlanceData(
+        headline: '¥22.00',
+        detail: '校园卡余额',
+        source: 'cache',
+        status: 'stale',
+        generatedAt: now.subtract(const Duration(minutes: 1)).toIso8601String(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '校园卡',
+                icon: Icons.credit_card,
+                accent: Colors.blue,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'campus_card',
+                  enabled: true,
+                  refreshCoordinator: coordinator,
+                  load: (_) async => recentButStale,
+                  refresh: (_) async {
+                    refreshCalls++;
+                    return ServiceGlanceData(
+                      headline: '¥99.00',
+                      detail: '校园卡余额',
+                      source: 'live',
+                      status: 'ready',
+                      generatedAt: now.toIso8601String(),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(refreshCalls, 1);
+      expect(find.text('¥99.00'), findsOneWidget);
+    },
+  );
 }

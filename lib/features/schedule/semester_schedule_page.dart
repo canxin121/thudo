@@ -401,7 +401,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   }
 
   String _formatIcsTimestamp(String iso) {
-    final dt = DateTime.tryParse(iso);
+    final dt = parseCampusWallTimestamp(iso) ?? DateTime.tryParse(iso);
     if (dt == null) {
       return iso.replaceAll(RegExp(r'[^0-9T]'), '');
     }
@@ -2763,7 +2763,8 @@ Future<void> _showEventDetails(
     location: event.location,
     description: event.description,
   );
-  final isCourseLike = isExam || event.kind.trim() == 'course';
+  final kind = event.kind.trim();
+  final isCourseLike = isExam || kind == 'course' || kind == 'event';
 
   await showThudoDialog<void>(
     context: context,

@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart' show Color;
 import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/schedule.dart' as schedule_api;
 
 void main() {
   test(
@@ -487,6 +489,203 @@ void main() {
       expect(tomorrowCourses.map((c) => c.title), ['明天早课', '明天晚课']);
       expect(tomorrowCourses.first.startTime, '08:00');
       expect(tomorrowCourses.last.startTime, '19:20');
+    },
+  );
+
+  test(
+    'replaces an already-ended cached nextSchedule with the next upcoming class',
+    () async {
+      final now = DateTime.utc(2026, 12, 15, 4); // 2026-12-15 12:00 CST
+      const today = '2026-12-15';
+      const endedMorning = campus_api.CampusScheduleDto(
+        id: 'reg-morning',
+        title: '软件工程',
+        kind: 'event',
+        startsAt: '${today}T00:00:00Z', // 08:00 CST
+        endsAt: '${today}T01:35:00Z', // 09:35 CST (already ended)
+        allDay: false,
+        location: '六教 6A201',
+      );
+      const afternoon = campus_api.CampusScheduleDto(
+        id: 'reg-afternoon',
+        title: '编译原理',
+        kind: 'event',
+        startsAt: '${today}T07:20:00Z', // 15:20 CST
+        endsAt: '${today}T08:55:00Z', // 16:55 CST
+        allDay: false,
+        location: '三教 2102',
+      );
+      final repository = OverviewRepository(
+        clock: () => now,
+        peekLoader: ({required date}) async =>
+            campus_api.CampusOverviewFacadeDto(
+              requestedDate: today,
+              source: 'cache',
+              status: 'ready',
+              overview: const campus_api.CampusOverviewDto(
+                date: today,
+                generatedAt: '${today}T00:05:00Z',
+                semester: '2026-2027-1',
+                courseCount: 2,
+                pendingTodoCount: 0,
+                completedTodoCount: 0,
+                todaySchedule: [endedMorning, afternoon],
+                upcomingTodos: [],
+                // Raw overview-v1 caches the morning class as nextSchedule.
+                nextSchedule: endedMorning,
+              ),
+            ),
+      );
+
+      final cached = await repository.loadCached();
+      expect(cached, isNotNull);
+      expect(cached!.nextSchedule?.title, '编译原理');
+      expect(cached.nextSchedule?.startTime, '15:20');
+    },
+  );
+
+  test(
+    'loadCachedScheduleSnapshot overlays local workspace edits, deletions, courseId links, and currentWeek',
+    () async {
+      final now = DateTime.utc(2026, 12, 15, 4); // 2026-12-15 12:00 CST
+      const today = '2026-12-15';
+      const tomorrow = '2026-12-16';
+      final repository = OverviewRepository(
+        clock: () => now,
+        cachedWorkspaceLoader: () async =>
+            const schedule_api.ScheduleWorkspaceDto(
+              schedule: campus_api.CampusSemesterScheduleDto(
+                semester: '2026-2027-1',
+                stage: 'undergraduate',
+                firstDay: '2026-09-14',
+                lastDay: '2027-01-17',
+                weekCount: 18,
+                currentWeek: 14,
+                source: 'cache',
+                status: 'ready',
+                generatedAt: '${today}T03:00:00Z',
+                events: [
+                  campus_api.CampusScheduleDto(
+                    id: 'edited-today',
+                    title: '中国式现代化（已改教室）',
+                    kind: 'course',
+                    startsAt: '${today}T07:20:00Z',
+                    endsAt: '${today}T08:55:00Z',
+                    allDay: false,
+                    location: '一教 205',
+                    courseId: 'learn-course-42',
+                  ),
+                  campus_api.CampusScheduleDto(
+                    id: 'tmr-1',
+                    title: '算法设计',
+                    kind: 'course',
+                    startsAt: '${tomorrow}T00:00:00Z',
+                    endsAt: '${tomorrow}T01:35:00Z',
+                    allDay: false,
+                    location: '六教 6A101',
+                  ),
+                ],
+              ),
+              courses: [],
+              links: [
+                schedule_api.ScheduleCourseLinkDto(
+                  eventId: 'edited-today',
+                  courseId: 'learn-course-42',
+                  method: 'manual',
+                  candidateIds: [],
+                  locallyEdited: true,
+                  seriesCount: 1,
+                ),
+              ],
+              removedEvents: [],
+              conflictIds: [],
+            ),
+      );
+
+      final snapshot = await repository.loadCachedScheduleSnapshot(
+        overviewDate: today,
+        overlayToday: true,
+      );
+      expect(snapshot, isNotNull);
+      expect(snapshot!.replaceTodayCourses, isTrue);
+      expect(snapshot.todayCourses.single.title, '中国式现代化（已改教室）');
+      expect(snapshot.todayCourses.single.courseId, 'learn-course-42');
+      expect(snapshot.nextSchedule?.title, '中国式现代化（已改教室）');
+      expect(snapshot.tomorrowCourses.single.title, '算法设计');
+      expect(snapshot.currentWeek, 14);
+      expect(snapshot.weekCount, 18);
+
+      // Local deletion of today's only class replaces today with an empty list.
+      final deletedRepo = OverviewRepository(
+        clock: () => now,
+        cachedWorkspaceLoader: () async =>
+            const schedule_api.ScheduleWorkspaceDto(
+              schedule: campus_api.CampusSemesterScheduleDto(
+                semester: '2026-2027-1',
+                stage: 'undergraduate',
+                firstDay: '2026-09-14',
+                lastDay: '2027-01-17',
+                weekCount: 18,
+                currentWeek: 14,
+                source: 'cache',
+                status: 'ready',
+                generatedAt: '${today}T03:00:00Z',
+                events: [],
+              ),
+              courses: [],
+              links: [],
+              removedEvents: [
+                campus_api.CampusScheduleDto(
+                  id: 'deleted-class',
+                  title: '已删除课程',
+                  kind: 'course',
+                  startsAt: '${today}T07:20:00Z',
+                  endsAt: '${today}T08:55:00Z',
+                  allDay: false,
+                ),
+              ],
+              conflictIds: [],
+            ),
+      );
+      final deletedSnapshot = await deletedRepo.loadCachedScheduleSnapshot(
+        overviewDate: today,
+        overlayToday: true,
+      );
+      expect(deletedSnapshot, isNotNull);
+      expect(deletedSnapshot!.replaceTodayCourses, isTrue);
+      expect(deletedSnapshot.todayCourses, isEmpty);
+      expect(deletedSnapshot.nextSchedule, isNull);
+    },
+  );
+
+  test(
+    'isCourseOngoingAt dynamically tracks start/end boundaries for cached courses',
+    () {
+      final course = Course(
+        startTime: '15:20',
+        endTime: '16:55',
+        title: '编译原理',
+        location: '三教 2102',
+        accent: const Color(0xFF3C6EA8),
+        isCurrent: false,
+        endsAt: DateTime.utc(2026, 12, 15, 16, 55),
+      );
+      expect(
+        isCourseOngoingAt(course, DateTime.utc(2026, 12, 15, 15, 19)),
+        isFalse,
+      );
+      expect(
+        isCourseOngoingAt(course, DateTime.utc(2026, 12, 15, 15, 20)),
+        isTrue,
+      );
+      expect(
+        isCourseOngoingAt(course, DateTime.utc(2026, 12, 15, 16, 0)),
+        isTrue,
+      );
+      expect(
+        isCourseOngoingAt(course, DateTime.utc(2026, 12, 15, 16, 55)),
+        isFalse,
+      );
     },
   );
 }

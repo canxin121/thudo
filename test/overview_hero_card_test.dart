@@ -538,4 +538,41 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'hero promotes a cached course to 进行中 when wall-clock time advances into its window',
+    (tester) async {
+      // Class is 15:20–16:55 CST, loaded from cache earlier with isCurrent: false.
+      final now = DateTime.utc(2026, 12, 15, 8, 0); // 16:00 CST
+      final data = OverviewData(
+        source: OverviewSource.cache,
+        courses: [
+          Course(
+            startTime: '15:20',
+            endTime: '16:55',
+            title: '中国式现代化的理论与实践',
+            location: '一教205',
+            accent: const Color(0xFFB77724),
+            isCurrent: false,
+            endsAt: DateTime.utc(2026, 12, 15, 16, 55),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          OverviewHeroCard(
+            data: data,
+            todoCompletion: const [],
+            now: now,
+          ),
+          width: 720,
+        ),
+      );
+
+      expect(find.text('中国式现代化的理论与实践'), findsOneWidget);
+      expect(find.textContaining('进行中'), findsOneWidget);
+      expect(find.text('今日待上'), findsNothing);
+    },
+  );
 }

@@ -151,7 +151,8 @@ class OverviewHeroCard extends StatelessWidget {
       Color? slotTint;
       Color? slotBorderOverride;
 
-      if (nextCourse.isCurrent) {
+      final isCurrentNow = isCourseOngoingAt(nextCourse, reference);
+      if (isCurrentNow) {
         final remainingMins = _remainingMinutes(nextCourse, reference);
         final liveLabel = remainingMins != null
             ? '进行中 · 剩 $remainingMins 分钟'
@@ -316,7 +317,7 @@ class OverviewHeroCard extends StatelessWidget {
             : Icons.schedule_rounded,
         iconAccent: nextCourse.isExam
             ? tokens.danger
-            : nextCourse.isCurrent
+            : isCurrentNow
             ? accent
             : null,
         sectionLabel: '下一节课程',
