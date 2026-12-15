@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/info_portal.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/thukit_failure.dart';
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -61,6 +63,79 @@ Future<String?> resolveEventAttachmentUrl(
   return null;
 }
 
+Future<InfoPortalClient?> _resolveDirectInfoPortalClient(WidgetRef ref) async {
+  final gateway = await ref.read(thuKitInfoPortalProvider.future);
+  if (gateway is! ClientInfoPortalGateway) return null;
+  final client = await ref.read(thuKitClientProvider.future);
+  return client.infoPortal;
+}
+
+bool _isThesisDefenseEvent(InfoEventItem event) {
+  final code = event.categoryCode?.trim() ?? '';
+  final name = event.categoryName?.trim() ?? '';
+  return code == '20010' || code == '20020' || name.contains('答辩');
+}
+
+String _formatYearMonth(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}';
+
+String _shiftYearMonth(String monthStr, int deltaMonths) {
+  final parts = monthStr.split('-');
+  final now = DateTime.now();
+  final year = parts.length >= 2
+      ? (int.tryParse(parts[0]) ?? now.year)
+      : now.year;
+  final month = parts.length >= 2
+      ? (int.tryParse(parts[1]) ?? now.month)
+      : now.month;
+  final shifted = DateTime(year, month + deltaMonths, 1);
+  return _formatYearMonth(shifted);
+}
+
+List<InfoEventDateGroup> _groupFlatEventsByDate(List<InfoEventItem> items) {
+  if (items.isEmpty) return const <InfoEventDateGroup>[];
+  final datePattern = RegExp(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})');
+  final buckets = <String, List<InfoEventItem>>{};
+  final seenPerDay = <String, Set<String>>{};
+
+  for (final item in items) {
+    final rawDate = item.date.trim();
+    String dateKey;
+    final match = datePattern.firstMatch(rawDate);
+    if (match != null) {
+      final y = match.group(1)!;
+      final m = match.group(2)!.padLeft(2, '0');
+      final d = match.group(3)!.padLeft(2, '0');
+      dateKey = '$y-$m-$d';
+    } else {
+      dateKey = rawDate.isEmpty ? '待定日期' : rawDate;
+    }
+    final seen = seenPerDay.putIfAbsent(dateKey, () => <String>{});
+    final dedupKey = item.id.trim().isNotEmpty
+        ? item.id.trim()
+        : '${item.title}|${item.startTime ?? ''}|${item.location ?? ''}';
+    if (seen.add(dedupKey)) {
+      buckets.putIfAbsent(dateKey, () => <InfoEventItem>[]).add(item);
+    }
+  }
+
+  final sortedKeys = buckets.keys.toList()
+    ..sort((a, b) {
+      if (a == '待定日期' && b != '待定日期') return 1;
+      if (b == '待定日期' && a != '待定日期') return -1;
+      return a.compareTo(b);
+    });
+
+  return sortedKeys
+      .map((key) {
+        final dayEvents = buckets[key]!
+          ..sort((a, b) => (a.startTime ?? '').compareTo(b.startTime ?? ''));
+        return InfoEventDateGroup(dateLabel: key, events: dayEvents);
+      })
+      .toList(growable: false);
+}
+
 class InfoEventsPage extends ConsumerStatefulWidget {
   const InfoEventsPage({super.key});
 
@@ -77,6 +152,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   bool _departmentFilterExpanded = false;
   String _activeKeyword = '';
   String? _selectedDate;
+  String? _selectedMonth;
   _FavoriteLookupMode _favoriteLookupMode = _FavoriteLookupMode.all;
   int _currentPage = 1;
   bool _hasMore = false;
@@ -143,6 +219,43 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                     events: dayEvents,
                   ),
                 ],
+        );
+      } else if (_selectedMonth != null) {
+        final directClient = await _resolveDirectInfoPortalClient(ref);
+        final List<InfoEventItem> monthItems;
+        if (directClient != null) {
+          monthItems = await ThuKitFailure.guard(
+            () => directClient.eventsMonthFlat(
+              _selectedMonth!,
+              categoryCode:
+                  _selectedDynamicCategoryCode ?? _selectedFilter.categoryCode,
+              departmentCode: _selectedDepartmentCode,
+            ),
+          );
+        } else {
+          final parts = _selectedMonth!.split('-');
+          final now = DateTime.now();
+          final year = parts.length >= 2
+              ? (int.tryParse(parts[0]) ?? now.year)
+              : now.year;
+          final month = parts.length >= 2
+              ? (int.tryParse(parts[1]) ?? now.month)
+              : now.month;
+          final calendarDays = await client.eventsMonthCalendar(
+            year: year,
+            month: month,
+          );
+          monthItems = <InfoEventItem>[
+            for (final day in calendarDays) ...day.events,
+          ];
+        }
+        final grouped = _groupFlatEventsByDate(monthItems);
+        result = InfoEventPage(
+          page: 1,
+          totalPages: 1,
+          totalRows: monthItems.length,
+          hasMore: false,
+          groups: grouped,
         );
       } else if (_activeKeyword.isNotEmpty) {
         result = await client.searchEvents(
@@ -312,10 +425,13 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   }
 
   void _selectFilter(_EventFilterMode mode) {
+    final clearsMonth =
+        mode == _EventFilterMode.all || mode.isFavorites || mode.isSubscribed;
     if (_selectedFilter == mode &&
         _selectedDynamicCategoryCode == null &&
         _activeKeyword.isEmpty &&
-        _selectedDate == null) {
+        _selectedDate == null &&
+        (!clearsMonth || _selectedMonth == null)) {
       return;
     }
     _searchController.clear();
@@ -324,6 +440,9 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       _selectedDynamicCategoryCode = null;
       if (mode.isFavorites || mode.isSubscribed) {
         _selectedDepartmentCode = null;
+      }
+      if (clearsMonth) {
+        _selectedMonth = null;
       }
       _activeKeyword = '';
       _selectedDate = null;
@@ -386,6 +505,9 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     setState(() {
       _activeKeyword = keyword;
       _selectedDate = null;
+      if (keyword.isNotEmpty) {
+        _selectedMonth = null;
+      }
     });
     unawaited(_loadEvents(reset: true));
   }
@@ -421,6 +543,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     _searchController.clear();
     setState(() {
       _selectedDate = formatted;
+      _selectedMonth = null;
       _activeKeyword = '';
     });
     unawaited(_loadEvents(reset: true));
@@ -430,6 +553,45 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     if (_selectedDate == null) return;
     setState(() {
       _selectedDate = null;
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  void _toggleMonthView() {
+    _searchController.clear();
+    if (_selectedMonth != null) {
+      setState(() {
+        _selectedMonth = null;
+      });
+    } else {
+      final baseDate = _selectedDate != null
+          ? (DateTime.tryParse(_selectedDate!) ?? DateTime.now())
+          : DateTime.now();
+      setState(() {
+        _selectedMonth = _formatYearMonth(baseDate);
+        _selectedDate = null;
+        _activeKeyword = '';
+        if (_selectedFilter.isFavorites || _selectedFilter.isSubscribed) {
+          _selectedFilter = _EventFilterMode.all;
+        }
+      });
+    }
+    unawaited(_loadEvents(reset: true));
+  }
+
+  void _shiftSelectedMonth(int deltaMonths) {
+    final current = _selectedMonth;
+    if (current == null) return;
+    setState(() {
+      _selectedMonth = _shiftYearMonth(current, deltaMonths);
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  void _clearMonth() {
+    if (_selectedMonth == null) return;
+    setState(() {
+      _selectedMonth = null;
     });
     unawaited(_loadEvents(reset: true));
   }
@@ -667,6 +829,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                               selected:
                                   _activeKeyword.isEmpty &&
                                   _selectedDate == null &&
+                                  _selectedMonth == null &&
                                   _selectedFilter == _EventFilterMode.all &&
                                   _selectedDynamicCategoryCode == null,
                               expand: false,
@@ -690,12 +853,21 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                               onPressed: _openWeekCalendarSheet,
                             ),
                             ThudoFilterPill(
+                              key: const Key('info_events_month_view_pill'),
+                              label: _selectedMonth ?? '月视图',
+                              icon: Icons.calendar_month_rounded,
+                              selected: _selectedMonth != null,
+                              expand: false,
+                              onPressed: _toggleMonthView,
+                            ),
+                            ThudoFilterPill(
                               key: const Key('info_events_subscribed_pill'),
                               label: _EventFilterMode.subscribed.label,
                               icon: Icons.notifications_active_outlined,
                               selected:
                                   _activeKeyword.isEmpty &&
                                   _selectedDate == null &&
+                                  _selectedMonth == null &&
                                   _selectedFilter ==
                                       _EventFilterMode.subscribed,
                               expand: false,
@@ -708,6 +880,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                               selected:
                                   _activeKeyword.isEmpty &&
                                   _selectedDate == null &&
+                                  _selectedMonth == null &&
                                   _selectedFilter == _EventFilterMode.favorites,
                               expand: false,
                               onPressed: () =>
@@ -1018,6 +1191,56 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                         ],
                       ),
                     ],
+                    if (_selectedMonth != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_month_rounded,
+                            size: 15,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '正在查看 $_selectedMonth 月视图'
+                              '${_totalRows > 0 ? '（共 $_totalRows 场 · ${_groups.length} 天）' : ''}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                          ),
+                          ThudoIconButton(
+                            key: const Key('info_events_month_prev_button'),
+                            tooltip: '上个月',
+                            onPressed: _loading
+                                ? null
+                                : () => _shiftSelectedMonth(-1),
+                            icon: const Icon(
+                              Icons.chevron_left_rounded,
+                              size: 18,
+                            ),
+                          ),
+                          ThudoIconButton(
+                            key: const Key('info_events_month_next_button'),
+                            tooltip: '下个月',
+                            onPressed: _loading
+                                ? null
+                                : () => _shiftSelectedMonth(1),
+                            icon: const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                            ),
+                          ),
+                          ThudoButton(
+                            key: const Key('info_events_clear_month_button'),
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.xs,
+                            onPress: _clearMonth,
+                            child: const Text('退出月视图'),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (_activeKeyword.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Row(
@@ -1066,6 +1289,8 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                       : Icons.event_busy_rounded,
                   title: _selectedDate != null
                       ? '$_selectedDate 暂无校内活动'
+                      : _selectedMonth != null
+                      ? '$_selectedMonth 暂无校内活动'
                       : _activeKeyword.isNotEmpty
                       ? '未找到匹配的活动'
                       : _selectedFilter.isFavorites
@@ -1075,6 +1300,8 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                       : '当前分类暂无活动',
                   subtitle: _selectedDate != null
                       ? '可以切换其他日期，或清除日期筛选查看近期全部活动。'
+                      : _selectedMonth != null
+                      ? '可以切换其他月份、调整分类/部门筛选，或退出月视图查看全部活动。'
                       : _activeKeyword.isNotEmpty
                       ? '尝试换个关键词，或清除搜索后按分类浏览。'
                       : '可以切换其他活动分类，或点击右上角打开网页版查看。',
@@ -1253,6 +1480,10 @@ class _EventItemCard extends StatelessWidget {
     final tokens = ThudoThemeExtension.of(context);
     final timeText = _formatEventTime(event);
     final badge = _parseBadgeDate();
+    final isDefense = _isThesisDefenseEvent(event);
+    final titleEn = event.titleEn?.trim() ?? '';
+    final onlineUrl = event.onlineUrl?.trim() ?? '';
+    final handoutUrl = event.handoutUrl?.trim() ?? '';
     final visibleTags = event.tags
         .map((t) => t.trim())
         .where((t) => t.isNotEmpty)
@@ -1301,6 +1532,19 @@ class _EventItemCard extends StatelessWidget {
                             height: 1.3,
                           ),
                         ),
+                        if (titleEn.isNotEmpty &&
+                            titleEn != event.title.trim()) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            titleEn,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                              height: 1.25,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 12,
@@ -1321,13 +1565,34 @@ class _EventItemCard extends StatelessWidget {
                                 event.speaker!.trim().isNotEmpty)
                               _EventMetaRow(
                                 icon: Icons.person_outline_rounded,
-                                text: '主讲：${event.speaker!.trim()}',
+                                text:
+                                    '${isDefense ? '答辩人' : '主讲'}：${event.speaker!.trim()}',
                               ),
                             if (event.publisherName != null &&
                                 event.publisherName!.trim().isNotEmpty)
                               _EventMetaRow(
                                 icon: Icons.apartment_rounded,
                                 text: event.publisherName!.trim(),
+                              )
+                            else if (event.organizer != null &&
+                                event.organizer!.trim().isNotEmpty)
+                              _EventMetaRow(
+                                icon: Icons.apartment_rounded,
+                                text: event.organizer!.trim(),
+                              ),
+                            if (onlineUrl.isNotEmpty)
+                              const ThudoStatusPill(
+                                icon: Icons.videocam_outlined,
+                                label: '线上会议',
+                                tone: ThudoStatusTone.info,
+                                compact: true,
+                              ),
+                            if (handoutUrl.isNotEmpty)
+                              const ThudoStatusPill(
+                                icon: Icons.menu_book_outlined,
+                                label: '含讲义',
+                                tone: ThudoStatusTone.neutral,
+                                compact: true,
                               ),
                             if (_extractEventMediaInfo(media)
                                 case final mediaInfo?
@@ -1588,13 +1853,19 @@ class _EventDetailDialogBodyState
     }
   }
 
-  void _openExternalLink(String url) {
+  void _openExternalLink(
+    String url, {
+    String? title,
+    String subtitle = '活动报名 / 外部链接',
+  }) {
     unawaited(
       openAuthenticatedWebView(
         context,
-        title: (_detail?.event ?? widget.event).title,
+        title: (title != null && title.trim().isNotEmpty)
+            ? title.trim()
+            : (_detail?.event ?? widget.event).title,
         url: url,
-        subtitle: '活动报名 / 外部链接',
+        subtitle: subtitle,
       ),
     );
   }
@@ -1618,7 +1889,37 @@ class _EventDetailDialogBodyState
     return ids;
   }
 
-  Future<void> _openEventAttachment(String wjid) async {
+  List<InfoEventAttachment> _resolvedAttachments() {
+    final result = <InfoEventAttachment>[];
+    final seenWjids = <String>{};
+    final seenUrls = <String>{};
+
+    for (final item in _detail?.attachments ?? const <InfoEventAttachment>[]) {
+      final wjid = item.wjid?.trim() ?? '';
+      final url = item.url?.trim() ?? '';
+      if (wjid.isEmpty && url.isEmpty) continue;
+      if (wjid.isNotEmpty && !seenWjids.add(wjid)) continue;
+      if (url.isNotEmpty && !seenUrls.add(url)) continue;
+      result.add(item);
+    }
+
+    for (final wjid in _extractAttachmentIds()) {
+      if (seenWjids.add(wjid)) {
+        result.add(
+          InfoEventAttachment(
+            name: '活动附件 ${result.length + 1}',
+            wjid: wjid,
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  Future<void> _openEventAttachment(
+    String wjid, {
+    String? title,
+  }) async {
     try {
       final gateway = await ref.read(thuKitInfoPortalProvider.future);
       final url = await resolveEventAttachmentUrl(gateway, wjid);
@@ -1627,10 +1928,23 @@ class _EventDetailDialogBodyState
         showThudoToast(context, '未获取到附件下载地址', isError: true);
         return;
       }
-      _openExternalLink(url);
+      _openExternalLink(url, title: title, subtitle: '活动附件');
     } on Object catch (error) {
       if (!mounted) return;
       showThudoToast(context, infoPortalFailureMessage(error), isError: true);
+    }
+  }
+
+  Future<void> _openAttachmentItem(InfoEventAttachment attachment) async {
+    final title = attachment.name.trim();
+    final directUrl = attachment.url?.trim() ?? '';
+    if (directUrl.isNotEmpty) {
+      _openExternalLink(directUrl, title: title, subtitle: '活动附件');
+      return;
+    }
+    final wjid = attachment.wjid?.trim() ?? '';
+    if (wjid.isNotEmpty) {
+      await _openEventAttachment(wjid, title: title);
     }
   }
 
@@ -1638,11 +1952,34 @@ class _EventDetailDialogBodyState
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final event = _detail?.event ?? widget.event;
+    final isDefense = _isThesisDefenseEvent(event);
     final timeText = _formatEventTime(event);
+    final titleEn = event.titleEn?.trim() ?? '';
+    final categoryName = event.categoryName?.trim() ?? '';
+    final eventTypeEn = event.eventTypeEn?.trim() ?? '';
+    final organizer = event.organizer?.trim() ?? '';
+    final publisherName = event.publisherName?.trim() ?? '';
+    final departmentEn = event.departmentEn?.trim() ?? '';
+    final onlineUrl = event.onlineUrl?.trim() ?? '';
+    final handoutUrl = event.handoutUrl?.trim() ?? '';
     final bodyText = (_detail?.bodyText ?? '').trim().isNotEmpty
         ? _detail!.bodyText.trim()
         : (event.summaryText ?? '').trim();
-    final externalLinks = _detail?.externalLinks ?? const <String>[];
+    final attachments = _resolvedAttachments();
+    final attachmentUrls = attachments
+        .map((a) => a.url?.trim() ?? '')
+        .where((u) => u.isNotEmpty)
+        .toSet();
+    final externalLinks = (_detail?.externalLinks ?? const <String>[])
+        .map((u) => u.trim())
+        .where(
+          (u) =>
+              u.isNotEmpty &&
+              u != onlineUrl &&
+              u != handoutUrl &&
+              !attachmentUrls.contains(u),
+        )
+        .toList(growable: false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1654,12 +1991,25 @@ class _EventDetailDialogBodyState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (event.categoryName != null &&
-                      event.categoryName!.trim().isNotEmpty) ...[
-                    _EventBadge(
-                      label: event.categoryName!.trim(),
-                      background: colors.primarySoft,
-                      foreground: colors.primary,
+                  if (categoryName.isNotEmpty || eventTypeEn.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (categoryName.isNotEmpty)
+                          _EventBadge(
+                            label: categoryName,
+                            background: colors.primarySoft,
+                            foreground: colors.primary,
+                          ),
+                        if (eventTypeEn.isNotEmpty &&
+                            eventTypeEn != categoryName)
+                          _EventBadge(
+                            label: eventTypeEn,
+                            background: colors.surfaceSubtle,
+                            foreground: colors.muted,
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                   ],
@@ -1670,6 +2020,16 @@ class _EventDetailDialogBodyState
                       color: colors.ink,
                     ),
                   ),
+                  if (titleEn.isNotEmpty && titleEn != event.title.trim()) ...[
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      titleEn,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.muted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1722,24 +2082,67 @@ class _EventDetailDialogBodyState
                       if (event.speaker != null &&
                           event.speaker!.trim().isNotEmpty)
                         _DetailInfoLine(
-                          label: '主讲人',
+                          label: isDefense ? '答辩人' : '主讲人',
                           value: event.speaker!.trim(),
                         ),
-                      if (event.organizer != null &&
-                          event.organizer!.trim().isNotEmpty)
+                      if (organizer.isNotEmpty)
                         _DetailInfoLine(
-                          label: '主办方',
-                          value: event.organizer!.trim(),
+                          label: isDefense ? '培养单位' : '主办方',
+                          value: organizer,
                         ),
-                      if (event.publisherName != null &&
-                          event.publisherName!.trim().isNotEmpty)
+                      if (publisherName.isNotEmpty &&
+                          publisherName != organizer)
                         _DetailInfoLine(
                           label: '发布单位',
-                          value: event.publisherName!.trim(),
+                          value: publisherName,
+                        ),
+                      if (departmentEn.isNotEmpty &&
+                          departmentEn != publisherName &&
+                          departmentEn != organizer)
+                        _DetailInfoLine(
+                          label: '英文单位',
+                          value: departmentEn,
                         ),
                     ],
                   ),
                 ),
+                if (onlineUrl.isNotEmpty || handoutUrl.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (onlineUrl.isNotEmpty)
+                        ThudoButton(
+                          key: const Key('info_event_online_url_button'),
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: () => _openExternalLink(
+                            onlineUrl,
+                            title: '${event.title} · 线上会议',
+                            subtitle: '线上会议链接',
+                          ),
+                          prefix: const Icon(Icons.videocam_rounded, size: 16),
+                          child: Text('进入线上会议（${_shortUrlLabel(onlineUrl)}）'),
+                        ),
+                      if (handoutUrl.isNotEmpty)
+                        ThudoButton(
+                          key: const Key('info_event_handout_url_button'),
+                          variant: FButtonVariant.secondary,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: () => _openExternalLink(
+                            handoutUrl,
+                            title: '${event.title} · 活动讲义',
+                            subtitle: '活动讲义链接',
+                          ),
+                          prefix: const Icon(Icons.menu_book_rounded, size: 16),
+                          child: const Text('查看活动讲义'),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -1832,10 +2235,10 @@ class _EventDetailDialogBodyState
                       color: colors.ink,
                     ),
                   ),
-                  if (_extractAttachmentIds().isNotEmpty) ...[
+                  if (attachments.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     Text(
-                      '活动附件',
+                      '活动附件（${attachments.length}）',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: colors.ink,
@@ -1846,25 +2249,29 @@ class _EventDetailDialogBodyState
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final (idx, wjid)
-                            in _extractAttachmentIds().indexed)
+                        for (final (idx, attachment) in attachments.indexed)
                           ThudoButton(
                             key: ValueKey('info_event_attachment_open_$idx'),
                             variant: FButtonVariant.secondary,
                             size: FButtonSizeVariant.sm,
                             mainAxisSize: MainAxisSize.min,
                             onPress: () =>
-                                unawaited(_openEventAttachment(wjid)),
+                                unawaited(_openAttachmentItem(attachment)),
                             prefix: const Icon(
                               Icons.attach_file_rounded,
                               size: 16,
                             ),
-                            child: Text('打开活动附件 ${idx + 1}'),
+                            child: Text(
+                              attachment.name.trim().isNotEmpty
+                                  ? attachment.name.trim()
+                                  : '打开活动附件 ${idx + 1}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                     ),
                   ],
-                                    if (externalLinks.isNotEmpty) ...[
+                  if (externalLinks.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     Text(
                       '报名与相关链接',
@@ -2150,10 +2557,27 @@ class _EventSubscriptionRulesDialog extends ConsumerStatefulWidget {
 class _EventSubscriptionRulesDialogState
     extends ConsumerState<_EventSubscriptionRulesDialog> {
   final TextEditingController _keywordController = TextEditingController();
+  String? _editingRuleId;
   String? _selectedCategoryCode;
   String? _selectedDepartmentCode;
   bool _submitting = false;
+  bool _loadingOptions = false;
+  int _optionsGeneration = 0;
+  List<InfoEventCategoryOption> _categories = const <InfoEventCategoryOption>[];
+  List<InfoEventDepartmentOption> _departments =
+      const <InfoEventDepartmentOption>[];
+  List<String> _hotTags = const <String>[];
   final Set<String> _deletingRuleIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _categories =
+        widget.filters?.categories ?? const <InfoEventCategoryOption>[];
+    _departments =
+        widget.filters?.departments ?? const <InfoEventDepartmentOption>[];
+    unawaited(_loadSubscriptionOptions());
+  }
 
   @override
   void dispose() {
@@ -2161,7 +2585,105 @@ class _EventSubscriptionRulesDialogState
     super.dispose();
   }
 
-  Future<void> _addRule() async {
+  Future<void> _loadSubscriptionOptions({
+    String? categoryCode,
+    String? departmentCode,
+  }) async {
+    final generation = ++_optionsGeneration;
+    setState(() => _loadingOptions = true);
+    try {
+      final directClient = await _resolveDirectInfoPortalClient(ref);
+      if (directClient == null) {
+        if (mounted && generation == _optionsGeneration) {
+          setState(() => _loadingOptions = false);
+        }
+        return;
+      }
+      final results = await Future.wait<Object>([
+        ThuKitFailure.guard(
+          () => directClient.subscribeEventTypes(
+            departmentCode: departmentCode,
+          ),
+        ).catchError((_) => const <InfoEventCategoryOption>[]),
+        ThuKitFailure.guard(
+          () => directClient.subscribeEventUnits(
+            categoryCode: categoryCode,
+          ),
+        ).catchError((_) => const <InfoEventDepartmentOption>[]),
+        ThuKitFailure.guard(
+          () => directClient.eventHotTags(categoryCode: categoryCode),
+        ).catchError((_) => const <String>[]),
+      ]);
+      if (!mounted || generation != _optionsGeneration) return;
+      final fetchedCategories = results[0] as List<InfoEventCategoryOption>;
+      final fetchedDepartments = results[1] as List<InfoEventDepartmentOption>;
+      final fetchedHotTags = (results[2] as List<String>)
+          .map((t) => t.trim())
+          .where((t) => t.isNotEmpty)
+          .toList(growable: false);
+      setState(() {
+        if (fetchedCategories.isNotEmpty) {
+          _categories = fetchedCategories;
+        }
+        if (fetchedDepartments.isNotEmpty) {
+          _departments = fetchedDepartments;
+        }
+        _hotTags = fetchedHotTags;
+        _loadingOptions = false;
+      });
+    } on Object {
+      if (mounted && generation == _optionsGeneration) {
+        setState(() => _loadingOptions = false);
+      }
+    }
+  }
+
+  String? _resolveCategoryCodeFromRule(InfoEventSubscriptionRule rule) {
+    final raw = rule.categories.firstOrNull?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    for (final cat in _categories) {
+      if (cat.code == raw || cat.name == raw) return cat.code;
+    }
+    return raw;
+  }
+
+  String? _resolveDepartmentCodeFromRule(InfoEventSubscriptionRule rule) {
+    final raw = rule.departments.firstOrNull?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    for (final dept in _departments) {
+      if (dept.code == raw || dept.name == raw) return dept.code;
+    }
+    return raw;
+  }
+
+  void _startEditingRule(InfoEventSubscriptionRule rule) {
+    final nextCat = _resolveCategoryCodeFromRule(rule);
+    final nextDept = _resolveDepartmentCodeFromRule(rule);
+    _keywordController.text = rule.keyword?.trim() ?? '';
+    setState(() {
+      _editingRuleId = rule.id;
+      _selectedCategoryCode = nextCat;
+      _selectedDepartmentCode = nextDept;
+    });
+    unawaited(
+      _loadSubscriptionOptions(
+        categoryCode: nextCat,
+        departmentCode: nextDept,
+      ),
+    );
+  }
+
+  void _cancelEditing() {
+    _keywordController.clear();
+    setState(() {
+      _editingRuleId = null;
+      _selectedCategoryCode = null;
+      _selectedDepartmentCode = null;
+    });
+    unawaited(_loadSubscriptionOptions());
+  }
+
+  Future<void> _submitRule() async {
     if (_submitting) return;
     final keyword = _keywordController.text.trim();
     if (_selectedCategoryCode == null &&
@@ -2170,17 +2692,37 @@ class _EventSubscriptionRulesDialogState
       showThudoToast(context, '请至少选择一个分类、部门或输入关键词');
       return;
     }
+    final editingId = _editingRuleId;
     setState(() => _submitting = true);
     try {
-      final gateway = await ref.read(thuKitInfoPortalProvider.future);
-      final res = await gateway.addEventSubscription(
-        categoryCode: _selectedCategoryCode,
-        departmentCode: _selectedDepartmentCode,
-        keyword: keyword.isEmpty ? null : keyword,
-      );
+      final InfoEventWriteResult res;
+      if (editingId != null) {
+        final directClient = await _resolveDirectInfoPortalClient(ref);
+        if (directClient == null) {
+          if (!mounted) return;
+          showThudoToast(context, '当前环境暂不支持编辑订阅规则');
+          return;
+        }
+        res = await ThuKitFailure.guard(
+          () => directClient.editEventSubscription(
+            editingId,
+            categoryCode: _selectedCategoryCode,
+            departmentCode: _selectedDepartmentCode,
+            keyword: keyword.isEmpty ? null : keyword,
+          ),
+        );
+      } else {
+        final gateway = await ref.read(thuKitInfoPortalProvider.future);
+        res = await gateway.addEventSubscription(
+          categoryCode: _selectedCategoryCode,
+          departmentCode: _selectedDepartmentCode,
+          keyword: keyword.isEmpty ? null : keyword,
+        );
+      }
       if (!mounted) return;
       _keywordController.clear();
       setState(() {
+        _editingRuleId = null;
         _selectedCategoryCode = null;
         _selectedDepartmentCode = null;
       });
@@ -2189,7 +2731,7 @@ class _EventSubscriptionRulesDialogState
         context,
         (res.message?.trim().isNotEmpty ?? false)
             ? res.message!.trim()
-            : '已添加订阅规则',
+            : (editingId != null ? '已更新订阅规则' : '已添加订阅规则'),
       );
     } catch (error) {
       if (!mounted) return;
@@ -2209,6 +2751,14 @@ class _EventSubscriptionRulesDialogState
       final gateway = await ref.read(thuKitInfoPortalProvider.future);
       await gateway.deleteEventSubscription(trimmed);
       if (!mounted) return;
+      if (_editingRuleId == trimmed) {
+        _keywordController.clear();
+        setState(() {
+          _editingRuleId = null;
+          _selectedCategoryCode = null;
+          _selectedDepartmentCode = null;
+        });
+      }
       ref.invalidate(infoEventSubscriptionRulesProvider);
       showThudoToast(context, '已删除订阅规则');
     } catch (error) {
@@ -2228,15 +2778,14 @@ class _EventSubscriptionRulesDialogState
     final colors = ThudoColors.of(context);
     final tokens = ThudoThemeExtension.of(context);
     final rulesAsync = ref.watch(infoEventSubscriptionRulesProvider);
-    final categories =
-        widget.filters?.categories ?? const <InfoEventCategoryOption>[];
-    final departments =
-        widget.filters?.departments ?? const <InfoEventDepartmentOption>[];
+    final categories = _categories;
+    final departments = _departments;
     final ruleCount = rulesAsync.asData?.value.length;
+    final isEditing = _editingRuleId != null;
 
     return Dialog(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 660),
+        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 680),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -2371,7 +2920,10 @@ class _EventSubscriptionRulesDialogState
                               for (var i = 0; i < rules.length; i++) ...[
                                 overview.ThudoSurface(
                                   tone: overview.ThudoSurfaceTone.subtle,
-                                  leadingAccentColor: colors.primary,
+                                  leadingAccentColor:
+                                      _editingRuleId == rules[i].id
+                                      ? tokens.info
+                                      : colors.primary,
                                   padding: const EdgeInsets.fromLTRB(
                                     14,
                                     10,
@@ -2417,6 +2969,23 @@ class _EventSubscriptionRulesDialogState
                                       ),
                                       ThudoIconButton(
                                         key: Key(
+                                          'info_events_edit_rule_${rules[i].id}',
+                                        ),
+                                        tooltip: '编辑规则',
+                                        onPressed: _submitting
+                                            ? null
+                                            : () =>
+                                                  _startEditingRule(rules[i]),
+                                        icon: Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                          color: _editingRuleId == rules[i].id
+                                              ? tokens.info
+                                              : colors.muted,
+                                        ),
+                                      ),
+                                      ThudoIconButton(
+                                        key: Key(
                                           'info_events_delete_rule_${rules[i].id}',
                                         ),
                                         tooltip: '删除规则',
@@ -2451,26 +3020,108 @@ class _EventSubscriptionRulesDialogState
                       const SizedBox(height: 14),
                       overview.ThudoSurface(
                         tone: overview.ThudoSurfaceTone.subtle,
-                        leadingAccentColor: tokens.info,
+                        leadingAccentColor: isEditing
+                            ? colors.primary
+                            : tokens.info,
                         padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              '新增订阅规则',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: colors.ink,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        isEditing ? '编辑订阅规则' : '新增订阅规则',
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: colors.ink,
+                                            ),
+                                      ),
+                                      if (isEditing)
+                                        const ThudoStatusPill(
+                                          label: '编辑中',
+                                          tone: ThudoStatusTone.info,
+                                          compact: true,
+                                        ),
+                                      if (_loadingOptions)
+                                        const ThudoActivityIndicator(size: 12),
+                                    ],
+                                  ),
+                                ),
+                                if (isEditing)
+                                  ThudoButton(
+                                    key: const Key(
+                                      'info_events_cancel_edit_rule_button',
+                                    ),
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.xs,
+                                    mainAxisSize: MainAxisSize.min,
+                                    onPress: _submitting
+                                        ? null
+                                        : _cancelEditing,
+                                    child: const Text('取消编辑'),
+                                  ),
+                              ],
                             ),
                             const SizedBox(height: 10),
                             ThudoTextField(
                               key: const Key('info_events_rule_keyword_field'),
                               controller: _keywordController,
                               hint: '订阅关键词（可选，如：人工智能、讲座）',
+                              onChanged: (_) => setState(() {}),
                             ),
+                            if (_hotTags.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                '热门标签（点击一键填入）',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final tag in _hotTags)
+                                    ThudoFilterPill(
+                                      key: Key(
+                                        'info_events_rule_hot_tag_$tag',
+                                      ),
+                                      label: '#$tag',
+                                      selected:
+                                          _keywordController.text.trim() == tag,
+                                      expand: false,
+                                      onPressed: () {
+                                        final current = _keywordController.text
+                                            .trim();
+                                        _keywordController.text = current == tag
+                                            ? ''
+                                            : tag;
+                                        setState(() {});
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ],
                             if (categories.isNotEmpty) ...[
                               const SizedBox(height: 10),
+                              Text(
+                                '活动类型',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
                               Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
@@ -2484,18 +3135,36 @@ class _EventSubscriptionRulesDialogState
                                       selected:
                                           _selectedCategoryCode == cat.code,
                                       expand: false,
-                                      onPressed: () => setState(() {
-                                        _selectedCategoryCode =
+                                      onPressed: () {
+                                        final next =
                                             _selectedCategoryCode == cat.code
                                             ? null
                                             : cat.code;
-                                      }),
+                                        setState(() {
+                                          _selectedCategoryCode = next;
+                                        });
+                                        unawaited(
+                                          _loadSubscriptionOptions(
+                                            categoryCode: next,
+                                            departmentCode:
+                                                _selectedDepartmentCode,
+                                          ),
+                                        );
+                                      },
                                     ),
                                 ],
                               ),
                             ],
                             if (departments.isNotEmpty) ...[
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 10),
+                              Text(
+                                '发布单位',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
                               Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
@@ -2509,12 +3178,21 @@ class _EventSubscriptionRulesDialogState
                                       selected:
                                           _selectedDepartmentCode == dept.code,
                                       expand: false,
-                                      onPressed: () => setState(() {
-                                        _selectedDepartmentCode =
+                                      onPressed: () {
+                                        final next =
                                             _selectedDepartmentCode == dept.code
                                             ? null
                                             : dept.code;
-                                      }),
+                                        setState(() {
+                                          _selectedDepartmentCode = next;
+                                        });
+                                        unawaited(
+                                          _loadSubscriptionOptions(
+                                            categoryCode: _selectedCategoryCode,
+                                            departmentCode: next,
+                                          ),
+                                        );
+                                      },
                                     ),
                                 ],
                               ),
@@ -2527,11 +3205,20 @@ class _EventSubscriptionRulesDialogState
                                 variant: FButtonVariant.primary,
                                 size: FButtonSizeVariant.sm,
                                 mainAxisSize: MainAxisSize.min,
-                                onPress: _submitting ? null : _addRule,
+                                onPress: _submitting ? null : _submitRule,
                                 prefix: _submitting
                                     ? const ThudoActivityIndicator(size: 14)
-                                    : const Icon(Icons.add_rounded, size: 16),
-                                child: Text(_submitting ? '添加中…' : '添加订阅规则'),
+                                    : Icon(
+                                        isEditing
+                                            ? Icons.check_rounded
+                                            : Icons.add_rounded,
+                                        size: 16,
+                                      ),
+                                child: Text(
+                                  _submitting
+                                      ? (isEditing ? '保存中…' : '添加中…')
+                                      : (isEditing ? '保存修改' : '添加订阅规则'),
+                                ),
                               ),
                             ),
                           ],

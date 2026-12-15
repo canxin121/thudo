@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/info_portal.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -14,6 +15,57 @@ import '../public_campus/phonebook_page.dart';
 
 const String _roamingAppBaseUrl =
     'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=';
+
+const int _kDefaultVisibleAppsPageSize = 40;
+
+typedef _PortalAppSizeQuery = ({
+  String? categoryCode,
+  String? departmentCode,
+  String? keyword,
+});
+
+Future<InfoPortalClient?> _resolveDirectoryInfoPortalClient(Ref ref) async {
+  final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+  if (gateway is! ClientInfoPortalGateway) return null;
+  final client = await ref.watch(thuKitClientProvider.future);
+  return client.infoPortal;
+}
+
+Future<InfoPortalClient?> _readDirectoryInfoPortalClient(WidgetRef ref) async {
+  final gateway = await ref.read(thuKitInfoPortalProvider.future);
+  if (gateway is! ClientInfoPortalGateway) return null;
+  final client = await ref.read(thuKitClientProvider.future);
+  return client.infoPortal;
+}
+
+final _portalAppSizeProvider =
+    FutureProvider.autoDispose.family<int?, _PortalAppSizeQuery>((
+      ref,
+      query,
+    ) async {
+      final infoPortal = await _resolveDirectoryInfoPortalClient(ref);
+      if (infoPortal == null) return null;
+      final keyword = query.keyword?.trim();
+      return infoPortal.portalAppSize(
+        categoryCodes: query.categoryCode != null && query.categoryCode!.isNotEmpty
+            ? <String>[query.categoryCode!]
+            : const <String>[],
+        departmentCodes:
+            query.departmentCode != null && query.departmentCode!.isNotEmpty
+            ? <String>[query.departmentCode!]
+            : const <String>[],
+        keyword: keyword != null && keyword.isNotEmpty ? keyword : null,
+      );
+    }, retry: (_, _) => null);
+
+final _portalCommonAppsByCategoryProvider = FutureProvider.autoDispose
+    .family<List<PortalAppCategoryGroup>, String>((ref, ywlbm) async {
+      final trimmed = ywlbm.trim();
+      if (trimmed.isEmpty) return const <PortalAppCategoryGroup>[];
+      final infoPortal = await _resolveDirectoryInfoPortalClient(ref);
+      if (infoPortal == null) return const <PortalAppCategoryGroup>[];
+      return infoPortal.commonAppsByCategory(trimmed);
+    }, retry: (_, _) => null);
 
 /// INFO Portal App Directory & Department Service Phonebook page.
 class InfoPortalDirectoryPage extends ConsumerStatefulWidget {
@@ -35,10 +87,12 @@ class _InfoPortalDirectoryPageState
 
   String _appQuery = '';
   String? _selectedCategory;
+  String? _selectedCategoryCode;
   String? _selectedDepartment;
   String? _selectedDepartmentCode;
   bool _favoritesOnly = false;
   bool _likedOnly = false;
+  int _visibleAppsLimit = _kDefaultVisibleAppsPageSize;
   final Map<String, bool> _favoriteOverrides = <String, bool>{};
   final Set<String> _togglingAppIds = <String>{};
   final Map<String, bool> _likedOverrides = <String, bool>{};
@@ -55,10 +109,18 @@ class _InfoPortalDirectoryPageState
 
   String _activeUnifiedQuery = '';
   String? _unifiedKindFilter;
+  bool _unifiedTitleOnly = false;
+  bool _unifiedMatchExact = false;
   bool _loadingUnified = false;
   bool _loadingMoreUnified = false;
   String? _unifiedError;
   PortalUnifiedSearchCounts? _unifiedCounts;
+  List<InfoSearchFacetBucket> _unifiedFacetsXnzx =
+      const <InfoSearchFacetBucket>[];
+  List<InfoSearchFacetBucket> _unifiedFacetsHdrc =
+      const <InfoSearchFacetBucket>[];
+  List<InfoSearchFacetBucket> _unifiedFacetsYyfw =
+      const <InfoSearchFacetBucket>[];
   List<PortalUnifiedSearchItem> _unifiedItems =
       const <PortalUnifiedSearchItem>[];
   int _unifiedPage = 1;
@@ -89,6 +151,12 @@ class _InfoPortalDirectoryPageState
     ref.invalidate(infoRecommendedAppsProvider);
     ref.invalidate(infoHotAppsProvider);
     ref.invalidate(infoSelfLikedAppsProvider);
+    ref.invalidate(_portalAppSizeProvider);
+    if (_selectedCategoryCode != null) {
+      ref.invalidate(
+        _portalCommonAppsByCategoryProvider(_selectedCategoryCode!),
+      );
+    }
     if (_selectedDepartmentCode != null) {
       ref.invalidate(infoDeptHotAppsProvider(_selectedDepartmentCode!));
     }
@@ -237,6 +305,9 @@ class _InfoPortalDirectoryPageState
         _loadingMoreUnified = false;
         _unifiedError = null;
         _unifiedCounts = null;
+        _unifiedFacetsXnzx = const <InfoSearchFacetBucket>[];
+        _unifiedFacetsHdrc = const <InfoSearchFacetBucket>[];
+        _unifiedFacetsYyfw = const <InfoSearchFacetBucket>[];
         _unifiedItems = const <PortalUnifiedSearchItem>[];
         _unifiedPage = 1;
         _unifiedHasMore = false;
@@ -261,13 +332,45 @@ class _InfoPortalDirectoryPageState
       final client = await ref.read(thuKitInfoPortalProvider.future);
       if (reset) {
         unawaited(_recordSearchKeyword(keyword));
-        final (counts, page) = await (
-          client.unifiedSearchCounts(keyword),
+        final infoPortal = await _readDirectoryInfoPortalClient(ref);
+        final searchType = _unifiedTitleOnly ? 'title' : null;
+        final matchExact = _unifiedMatchExact ? true : null;
+        final countsFuture = infoPortal != null
+            ? infoPortal.unifiedSearchCountsFiltered(
+                keyword,
+                searchType: searchType,
+                matchExact: matchExact,
+              )
+            : client.unifiedSearchCounts(keyword);
+        final searchQuery = InfoSearchQuery(
+          keyword: keyword,
+          matchExact: _unifiedMatchExact,
+          searchType: searchType,
+        );
+        Future<List<InfoSearchFacetBucket>> safeFacet(
+          Future<List<InfoSearchFacetBucket>> Function(InfoSearchQuery) loader,
+        ) async {
+          if (infoPortal == null) return const <InfoSearchFacetBucket>[];
+          try {
+            return await loader(searchQuery);
+          } on Object {
+            return const <InfoSearchFacetBucket>[];
+          }
+        }
+
+        final (counts, page, facetsXnzx, facetsHdrc, facetsYyfw) = await (
+          countsFuture,
           client.unifiedSearch(keyword: keyword, page: targetPage),
+          safeFacet((q) => infoPortal!.searchFacetsXnzxTypes(q)),
+          safeFacet((q) => infoPortal!.searchFacetsHdrcTypes(q)),
+          safeFacet((q) => infoPortal!.searchFacetsYyfwTypes(q)),
         ).wait;
         if (!mounted || generation != _unifiedGeneration) return;
         setState(() {
           _unifiedCounts = counts;
+          _unifiedFacetsXnzx = facetsXnzx;
+          _unifiedFacetsHdrc = facetsHdrc;
+          _unifiedFacetsYyfw = facetsYyfw;
           _unifiedItems = page.items;
           _unifiedPage = page.page;
           _unifiedHasMore = page.hasMore;
@@ -312,13 +415,23 @@ class _InfoPortalDirectoryPageState
   }
 
   Future<void> _openAppDescriptionDialog(PortalAppEntry app) async {
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (context) => _PortalAppDescriptionDialog(
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _PortalAppDetailBottomSheet(
         app: app,
         onOpenApp: () {
-          Navigator.of(context).pop();
+          Navigator.of(sheetContext).pop();
           _openPortalApp(app);
+        },
+        onOpenAttachment: (attachment) {
+          _openWebUrl(
+            attachment.title.isNotEmpty ? attachment.title : '${app.name} 附件',
+            attachment.url,
+            subtitle: app.name,
+          );
         },
       ),
     );
@@ -512,9 +625,45 @@ class _InfoPortalDirectoryPageState
                 for (final node in filterTree.categories)
                   if (node.name.trim().isNotEmpty) node.name.trim(),
             };
+            final categoryCodeByName = <String, String>{
+              if (filterTree != null)
+                for (final node in filterTree.categories)
+                  if (node.name.trim().isNotEmpty &&
+                      node.code.trim().isNotEmpty)
+                    node.name.trim(): node.code.trim(),
+            };
             final categories = categorySet.toList(growable: false);
             final treeDepartments =
                 filterTree?.departments ?? const <InfoPortalFilterTreeNode>[];
+            final effectiveCategoryCode =
+                _selectedCategoryCode ??
+                (_selectedCategory != null
+                    ? categoryCodeByName[_selectedCategory!]
+                    : null);
+            final serverAppSize = ref
+                .watch(
+                  _portalAppSizeProvider((
+                    categoryCode: effectiveCategoryCode,
+                    departmentCode: _selectedDepartmentCode,
+                    keyword: normalizedQuery.isEmpty ? null : _appQuery.trim(),
+                  )),
+                )
+                .value;
+            final commonByCategoryGroups =
+                effectiveCategoryCode != null &&
+                    effectiveCategoryCode.isNotEmpty
+                ? (ref
+                          .watch(
+                            _portalCommonAppsByCategoryProvider(
+                              effectiveCategoryCode,
+                            ),
+                          )
+                          .value ??
+                      const <PortalAppCategoryGroup>[])
+                : const <PortalAppCategoryGroup>[];
+            final commonByCategoryApps = <PortalAppEntry>[
+              for (final grp in commonByCategoryGroups) ...grp.apps,
+            ];
 
             final filteredGroups = <PortalAppCategoryGroup>[];
             var totalAppsCount = 0;
@@ -558,6 +707,30 @@ class _InfoPortalDirectoryPageState
                 );
               }
             }
+
+            final visibleGroups = <PortalAppCategoryGroup>[];
+            var shownAppsCount = 0;
+            for (final group in filteredGroups) {
+              final remaining = _visibleAppsLimit - shownAppsCount;
+              if (remaining <= 0) break;
+              if (group.apps.length <= remaining) {
+                visibleGroups.add(group);
+                shownAppsCount += group.apps.length;
+              } else {
+                visibleGroups.add(
+                  PortalAppCategoryGroup(
+                    categoryName: group.categoryName,
+                    apps: group.apps.take(remaining).toList(growable: false),
+                  ),
+                );
+                shownAppsCount += remaining;
+                break;
+              }
+            }
+            final exactTotalApps = serverAppSize ?? matchedAppsCount;
+            final hasMoreApps =
+                shownAppsCount < matchedAppsCount ||
+                (serverAppSize != null && shownAppsCount < serverAppSize);
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
@@ -719,8 +892,10 @@ class _InfoPortalDirectoryPageState
                               _favoritesOnly = false;
                               _likedOnly = false;
                               _selectedCategory = null;
+                              _selectedCategoryCode = null;
                               _selectedDepartment = null;
                               _selectedDepartmentCode = null;
+                              _visibleAppsLimit = _kDefaultVisibleAppsPageSize;
                             }),
                           ),
                           for (final category in categories)
@@ -730,10 +905,13 @@ class _InfoPortalDirectoryPageState
                               selected: _selectedCategory == category,
                               expand: false,
                               onPressed: () => setState(() {
-                                _selectedCategory =
-                                    _selectedCategory == category
+                                final same = _selectedCategory == category;
+                                _selectedCategory = same ? null : category;
+                                _selectedCategoryCode = same
                                     ? null
-                                    : category;
+                                    : categoryCodeByName[category];
+                                _visibleAppsLimit =
+                                    _kDefaultVisibleAppsPageSize;
                               }),
                             ),
                         ],
@@ -752,6 +930,8 @@ class _InfoPortalDirectoryPageState
                               onPressed: () => setState(() {
                                 _selectedDepartment = null;
                                 _selectedDepartmentCode = null;
+                                _visibleAppsLimit =
+                                    _kDefaultVisibleAppsPageSize;
                               }),
                             ),
                             for (final dept in treeDepartments)
@@ -768,6 +948,8 @@ class _InfoPortalDirectoryPageState
                                   _selectedDepartmentCode = same
                                       ? null
                                       : dept.code;
+                                  _visibleAppsLimit =
+                                      _kDefaultVisibleAppsPageSize;
                                 }),
                               ),
                           ],
@@ -777,10 +959,14 @@ class _InfoPortalDirectoryPageState
                           _selectedCategory != null ||
                           _selectedDepartment != null ||
                           _favoritesOnly ||
-                          _likedOnly) ...[
+                          _likedOnly ||
+                          serverAppSize != null) ...[
                         const SizedBox(height: 10),
                         Text(
-                          '已筛选出 $matchedAppsCount / $totalAppsCount 个应用',
+                          serverAppSize != null
+                              ? '当前筛选精确共 $exactTotalApps 个应用（已展示 $shownAppsCount / $matchedAppsCount 项）'
+                              : '已筛选出 $matchedAppsCount / $totalAppsCount 个应用',
+                          key: const Key('info_portal_apps_count_summary'),
                           style: Theme.of(
                             context,
                           ).textTheme.bodySmall?.copyWith(color: colors.muted),
@@ -790,6 +976,23 @@ class _InfoPortalDirectoryPageState
                   ),
                 ),
                 const SizedBox(height: 14),
+                if (commonByCategoryApps.isNotEmpty &&
+                    _selectedCategory != null &&
+                    normalizedQuery.isEmpty &&
+                    !_favoritesOnly &&
+                    !_likedOnly) ...[
+                  _buildHighlightAppsSection(
+                    context,
+                    sectionKey: const Key(
+                      'info_portal_common_apps_by_category_section',
+                    ),
+                    title: '分类常用应用（$_selectedCategory）',
+                    icon: Icons.bolt_rounded,
+                    apps: commonByCategoryApps,
+                    selfLikedIds: selfLikedIds,
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 if (recommendedApps.isNotEmpty &&
                     normalizedQuery.isEmpty &&
                     !_favoritesOnly &&
@@ -820,7 +1023,7 @@ class _InfoPortalDirectoryPageState
                   ),
                   const SizedBox(height: 14),
                 ],
-                if (filteredGroups.isEmpty)
+                if (visibleGroups.isEmpty)
                   _DirectoryStatusCard(
                     icon: _favoritesOnly
                         ? Icons.star_border_rounded
@@ -828,8 +1031,8 @@ class _InfoPortalDirectoryPageState
                     title: _favoritesOnly ? '当前筛选下暂无收藏应用' : '未找到匹配的应用',
                     subtitle: '请调整关键词或切换分类筛选条件。',
                   )
-                else
-                  for (final group in filteredGroups) ...[
+                else ...[
+                  for (final group in visibleGroups) ...[
                     Padding(
                       padding: const EdgeInsets.only(
                         top: 6,
@@ -910,6 +1113,38 @@ class _InfoPortalDirectoryPageState
                     ),
                     const SizedBox(height: 14),
                   ],
+                  if (hasMoreApps)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, bottom: 8),
+                      child: Center(
+                        child: shownAppsCount < matchedAppsCount
+                            ? ThudoButton(
+                                key: const Key(
+                                  'info_portal_load_more_apps_button',
+                                ),
+                                variant: FButtonVariant.outline,
+                                size: FButtonSizeVariant.sm,
+                                mainAxisSize: MainAxisSize.min,
+                                onPress: () => setState(() {
+                                  _visibleAppsLimit +=
+                                      _kDefaultVisibleAppsPageSize;
+                                }),
+                                prefix: const Icon(
+                                  Icons.expand_more_rounded,
+                                  size: 16,
+                                ),
+                                child: Text(
+                                  '加载更多应用（已展示 $shownAppsCount / $exactTotalApps）',
+                                ),
+                              )
+                            : Text(
+                                '已展示全部本地目录项（$shownAppsCount / 服务端共 $exactTotalApps 项）',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.muted),
+                              ),
+                      ),
+                    ),
+                ],
               ],
             );
           },
@@ -1385,6 +1620,41 @@ class _InfoPortalDirectoryPageState
                       );
                     },
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ThudoFilterPill(
+                        key: const Key('info_portal_unified_title_only_pill'),
+                        label: '仅搜标题',
+                        icon: Icons.title_rounded,
+                        selected: _unifiedTitleOnly,
+                        expand: false,
+                        onPressed: () {
+                          setState(() => _unifiedTitleOnly = !_unifiedTitleOnly);
+                          if (_activeUnifiedQuery.isNotEmpty) {
+                            unawaited(_runUnifiedSearch(reset: true));
+                          }
+                        },
+                      ),
+                      ThudoFilterPill(
+                        key: const Key('info_portal_unified_exact_match_pill'),
+                        label: '精确匹配',
+                        icon: Icons.filter_center_focus_rounded,
+                        selected: _unifiedMatchExact,
+                        expand: false,
+                        onPressed: () {
+                          setState(
+                            () => _unifiedMatchExact = !_unifiedMatchExact,
+                          );
+                          if (_activeUnifiedQuery.isNotEmpty) {
+                            unawaited(_runUnifiedSearch(reset: true));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                   if (counts != null) ...[
                     const SizedBox(height: 12),
                     Wrap(
@@ -1428,6 +1698,7 @@ class _InfoPortalDirectoryPageState
                         ),
                       ],
                     ),
+                    ..._buildUnifiedFacetDistributionChips(context),
                   ],
                 ],
               ),
@@ -1512,6 +1783,172 @@ class _InfoPortalDirectoryPageState
       ),
     );
   }
+
+  List<Widget> _buildUnifiedFacetDistributionChips(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final entries = <({String label, int count, ThudoStatusTone tone})>[];
+
+    void appendBuckets(
+      List<InfoSearchFacetBucket> buckets,
+      ThudoStatusTone tone, {
+      String? prefix,
+      int maxItems = 6,
+    }) {
+      for (final bucket in buckets) {
+        final label = bucket.label.trim();
+        if (label.isEmpty || bucket.count <= 0) continue;
+        entries.add((
+          label: prefix != null ? '$prefix·$label' : label,
+          count: bucket.count,
+          tone: tone,
+        ));
+        if (entries.length >= maxItems && prefix == null) break;
+      }
+    }
+
+    switch (_unifiedKindFilter) {
+      case 'news':
+        appendBuckets(_unifiedFacetsXnzx, ThudoStatusTone.info, maxItems: 10);
+      case 'event':
+        appendBuckets(
+          _unifiedFacetsHdrc,
+          ThudoStatusTone.warning,
+          maxItems: 10,
+        );
+      case 'app':
+        appendBuckets(
+          _unifiedFacetsYyfw,
+          ThudoStatusTone.primary,
+          maxItems: 10,
+        );
+      case null:
+        appendBuckets(
+          _unifiedFacetsXnzx.take(3).toList(growable: false),
+          ThudoStatusTone.info,
+          prefix: '新闻',
+        );
+        appendBuckets(
+          _unifiedFacetsHdrc.take(3).toList(growable: false),
+          ThudoStatusTone.warning,
+          prefix: '活动',
+        );
+        appendBuckets(
+          _unifiedFacetsYyfw.take(3).toList(growable: false),
+          ThudoStatusTone.primary,
+          prefix: '应用',
+        );
+      default:
+        break;
+    }
+
+    if (entries.isEmpty) return const <Widget>[];
+
+    return <Widget>[
+      const SizedBox(height: 10),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.bar_chart_rounded,
+                  size: 14,
+                  color: colors.muted,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '命中分布',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(color: colors.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Wrap(
+              key: const Key('info_portal_unified_facets_wrap'),
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final entry in entries)
+                  ThudoStatusPill(
+                    label: '${entry.label} (${entry.count})',
+                    tone: entry.tone,
+                    compact: true,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+}
+
+({IconData icon, String label, ThudoStatusTone tone})? _deviceSupportBadge(
+  PortalAppEntry app,
+) {
+  final raw = app.deviceSupport?.trim() ?? '';
+  if (raw.isNotEmpty) {
+    final lower = raw.toLowerCase();
+    final hasPc =
+        lower == 'p' ||
+        lower.contains('pc') ||
+        lower.contains('desktop') ||
+        lower.contains('web') ||
+        lower.contains('电脑');
+    final hasMobile =
+        lower == 'm' ||
+        lower.contains('mobile') ||
+        lower.contains('phone') ||
+        lower.contains('app') ||
+        lower.contains('手机') ||
+        lower.contains('移动');
+    final isBoth =
+        lower.contains('all') ||
+        lower.contains('both') ||
+        (hasPc && hasMobile) ||
+        (lower.length <= 4 && lower.contains('p') && lower.contains('m'));
+    if (isBoth) {
+      return (
+        icon: Icons.devices_rounded,
+        label: 'PC / 手机',
+        tone: ThudoStatusTone.success,
+      );
+    }
+    if (hasMobile) {
+      return (
+        icon: Icons.smartphone_rounded,
+        label: '手机端',
+        tone: ThudoStatusTone.info,
+      );
+    }
+    if (hasPc) {
+      return (
+        icon: Icons.computer_rounded,
+        label: 'PC 端',
+        tone: ThudoStatusTone.neutral,
+      );
+    }
+    return (
+      icon: Icons.devices_other_rounded,
+      label: raw,
+      tone: ThudoStatusTone.info,
+    );
+  }
+  if (app.mobileFriendly) {
+    return (
+      icon: Icons.smartphone_rounded,
+      label: '移动端适配',
+      tone: ThudoStatusTone.info,
+    );
+  }
+  return null;
 }
 
 class _PortalAppTile extends StatelessWidget {
@@ -1548,6 +1985,7 @@ class _PortalAppTile extends StatelessWidget {
     final subcategory = app.subcategoryName?.trim() ?? '';
     final showSubcategory =
         subcategory.isNotEmpty && subcategory != app.categoryName?.trim();
+    final deviceBadge = _deviceSupportBadge(app);
 
     return ColoredBox(
       color: favorited
@@ -1590,7 +2028,7 @@ class _PortalAppTile extends StatelessWidget {
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
                       ),
                     ],
-                    if (favorited || app.mobileFriendly || showSubcategory) ...[
+                    if (favorited || deviceBadge != null || showSubcategory) ...[
                       const SizedBox(height: 5),
                       Wrap(
                         spacing: 6,
@@ -1609,11 +2047,11 @@ class _PortalAppTile extends StatelessWidget {
                               tone: ThudoStatusTone.neutral,
                               compact: true,
                             ),
-                          if (app.mobileFriendly)
-                            const ThudoStatusPill(
-                              icon: Icons.smartphone_rounded,
-                              label: '移动端适配',
-                              tone: ThudoStatusTone.info,
+                          if (deviceBadge != null)
+                            ThudoStatusPill(
+                              icon: deviceBadge.icon,
+                              label: deviceBadge.label,
+                              tone: deviceBadge.tone,
                               compact: true,
                             ),
                         ],
@@ -2462,23 +2900,25 @@ List<String> _collectHistoryKeywords(InfoPortalSearchHistory? history) {
   return result;
 }
 
-class _PortalAppDescriptionDialog extends ConsumerStatefulWidget {
-  const _PortalAppDescriptionDialog({
+class _PortalAppDetailBottomSheet extends ConsumerStatefulWidget {
+  const _PortalAppDetailBottomSheet({
     required this.app,
     required this.onOpenApp,
+    required this.onOpenAttachment,
   });
 
   final PortalAppEntry app;
   final VoidCallback onOpenApp;
+  final ValueChanged<PortalAppAttachment> onOpenAttachment;
 
   @override
-  ConsumerState<_PortalAppDescriptionDialog> createState() =>
-      _PortalAppDescriptionDialogState();
+  ConsumerState<_PortalAppDetailBottomSheet> createState() =>
+      _PortalAppDetailBottomSheetState();
 }
 
-class _PortalAppDescriptionDialogState
-    extends ConsumerState<_PortalAppDescriptionDialog> {
-  Future<InfoPortalAppDescription>? _future;
+class _PortalAppDetailBottomSheetState
+    extends ConsumerState<_PortalAppDetailBottomSheet> {
+  Future<PortalAppDetailInfo>? _future;
 
   @override
   void initState() {
@@ -2486,9 +2926,26 @@ class _PortalAppDescriptionDialogState
     _future = _load();
   }
 
-  Future<InfoPortalAppDescription> _load() async {
+  Future<PortalAppDetailInfo> _load() async {
+    final infoPortal = await _readDirectoryInfoPortalClient(ref);
+    if (infoPortal != null) {
+      return infoPortal.portalAppDetailInfo(widget.app.yyfwId);
+    }
     final gateway = await ref.read(thuKitInfoPortalProvider.future);
-    return gateway.portalAppDescription(widget.app.yyfwId);
+    final desc = await gateway.portalAppDescription(widget.app.yyfwId);
+    return PortalAppDetailInfo(
+      yyfwId: widget.app.yyfwId,
+      name: (desc.name?.trim().isNotEmpty ?? false) ? desc.name : widget.app.name,
+      description: desc.description,
+      departmentName: desc.department ?? widget.app.departmentName,
+      contactPhone: desc.contact,
+    );
+  }
+
+  Future<void> _copyPhone(String phone) async {
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (!mounted) return;
+    showThudoToast(context, '已复制联系方式：$phone');
   }
 
   @override
@@ -2496,188 +2953,335 @@ class _PortalAppDescriptionDialogState
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final categoryName = widget.app.categoryName?.trim() ?? '';
+    final subcategoryName = widget.app.subcategoryName?.trim() ?? '';
+    final showSubcategory =
+        subcategoryName.isNotEmpty && subcategoryName != categoryName;
+    final deviceBadge = _deviceSupportBadge(widget.app);
     final accentColor = _categoryAccentColor(context, categoryName);
     final categoryTone = _categoryStatusTone(categoryName);
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.84;
 
-    return Dialog(
+    return Align(
+      alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  _SoftMonogramBadge(
-                    label: widget.app.name,
-                    fallbackIcon: Icons.apps_rounded,
-                    accentColor: accentColor,
-                    size: 40,
-                    highlighted: true,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.app.name.isNotEmpty
-                              ? widget.app.name
-                              : '应用详情说明',
-                          style: textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.ink,
-                          ),
-                        ),
-                        if (categoryName.isNotEmpty ||
-                            widget.app.mobileFriendly) ...[
-                          const SizedBox(height: 4),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              if (categoryName.isNotEmpty)
-                                ThudoStatusPill(
-                                  label: categoryName,
-                                  tone: categoryTone,
-                                  compact: true,
-                                ),
-                              if (widget.app.mobileFriendly)
-                                const ThudoStatusPill(
-                                  icon: Icons.smartphone_rounded,
-                                  label: '适配移动端',
-                                  tone: ThudoStatusTone.success,
-                                  compact: true,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
+        constraints: BoxConstraints(
+          maxWidth: 640,
+          maxHeight: maxSheetHeight,
+        ),
+        child: Material(
+          key: const Key('info_portal_app_detail_bottom_sheet'),
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.borderStrong,
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  ThudoIconButton(
-                    tooltip: '关闭',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              FutureBuilder<InfoPortalAppDescription>(
-                future: _future,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return overview.ThudoSurface(
-                      tone: overview.ThudoSurfaceTone.subtle,
-                      leadingAccentColor: accentColor,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 16,
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ThudoActivityIndicator(size: 16),
-                          SizedBox(width: 8),
-                          Text('正在读取应用详情说明…'),
-                        ],
-                      ),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return overview.ThudoSurface(
-                      tone: overview.ThudoSurfaceTone.subtle,
-                      leadingAccentColor: colors.danger,
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        infoPortalFailureMessage(snapshot.error!),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colors.danger,
-                        ),
-                      ),
-                    );
-                  }
-                  final detail = snapshot.data;
-                  final desc = detail?.description.trim() ?? '';
-                  final department =
-                      (detail?.department?.trim().isNotEmpty ?? false)
-                      ? detail!.department!.trim()
-                      : (widget.app.departmentName?.trim() ?? '');
-                  final contact = detail?.contact?.trim() ?? '';
-
-                  return overview.ThudoSurface(
-                    tone: overview.ThudoSurfaceTone.subtle,
-                    leadingAccentColor: accentColor,
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (department.isNotEmpty || contact.isNotEmpty) ...[
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              if (department.isNotEmpty)
-                                ThudoStatusPill(
-                                  icon: Icons.apartment_rounded,
-                                  label: '负责部门：$department',
-                                  tone: ThudoStatusTone.primary,
-                                  compact: true,
-                                ),
-                              if (contact.isNotEmpty)
-                                ThudoStatusPill(
-                                  icon: Icons.call_outlined,
-                                  label: '联系方式：$contact',
-                                  tone: ThudoStatusTone.info,
-                                  compact: true,
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        Text(
-                          desc.isNotEmpty ? desc : '暂无应用详情说明。',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: desc.isNotEmpty ? colors.ink : colors.muted,
-                            height: 1.55,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    ThudoButton(
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      onPress: () => Navigator.of(context).pop(),
-                      child: const Text('关闭'),
+                    _SoftMonogramBadge(
+                      label: widget.app.name,
+                      fallbackIcon: Icons.apps_rounded,
+                      accentColor: accentColor,
+                      size: 40,
+                      highlighted: true,
                     ),
-                    ThudoButton(
-                      variant: FButtonVariant.primary,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      onPress: widget.onOpenApp,
-                      prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-                      child: const Text('打开应用'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.app.name.isNotEmpty
+                                ? widget.app.name
+                                : '应用详情说明',
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                            ),
+                          ),
+                          if (categoryName.isNotEmpty ||
+                              showSubcategory ||
+                              deviceBadge != null) ...[
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                if (categoryName.isNotEmpty)
+                                  ThudoStatusPill(
+                                    label: categoryName,
+                                    tone: categoryTone,
+                                    compact: true,
+                                  ),
+                                if (showSubcategory)
+                                  ThudoStatusPill(
+                                    label: subcategoryName,
+                                    tone: ThudoStatusTone.neutral,
+                                    compact: true,
+                                  ),
+                                if (deviceBadge != null)
+                                  ThudoStatusPill(
+                                    icon: deviceBadge.icon,
+                                    label: deviceBadge.label,
+                                    tone: deviceBadge.tone,
+                                    compact: true,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    ThudoIconButton(
+                      tooltip: '关闭',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded, size: 18),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: FutureBuilder<PortalAppDetailInfo>(
+                      future: _future,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return overview.ThudoSurface(
+                            tone: overview.ThudoSurfaceTone.subtle,
+                            leadingAccentColor: accentColor,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 16,
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ThudoActivityIndicator(size: 16),
+                                SizedBox(width: 8),
+                                Text('正在读取应用详情与相关附件…'),
+                              ],
+                            ),
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return overview.ThudoSurface(
+                            tone: overview.ThudoSurfaceTone.subtle,
+                            leadingAccentColor: colors.danger,
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              infoPortalFailureMessage(snapshot.error!),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.danger,
+                              ),
+                            ),
+                          );
+                        }
+                        final detail = snapshot.data;
+                        final desc = detail?.description?.trim() ?? '';
+                        final department =
+                            (detail?.departmentName?.trim().isNotEmpty ?? false)
+                            ? detail!.departmentName!.trim()
+                            : (widget.app.departmentName?.trim() ?? '');
+                        final contact = detail?.contactPhone?.trim() ?? '';
+                        final attachments =
+                            detail?.attachments ??
+                            const <PortalAppAttachment>[];
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            overview.ThudoSurface(
+                              tone: overview.ThudoSurfaceTone.subtle,
+                              leadingAccentColor: accentColor,
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                14,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (department.isNotEmpty ||
+                                      contact.isNotEmpty) ...[
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (department.isNotEmpty)
+                                          ThudoStatusPill(
+                                            icon: Icons.apartment_rounded,
+                                            label: '负责部门：$department',
+                                            tone: ThudoStatusTone.primary,
+                                            compact: true,
+                                          ),
+                                        if (contact.isNotEmpty)
+                                          ThudoStatusPill(
+                                            icon: Icons.call_outlined,
+                                            label: '联系方式：$contact',
+                                            tone: ThudoStatusTone.info,
+                                            compact: true,
+                                            onTap: () => _copyPhone(contact),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                  ],
+                                  Text(
+                                    desc.isNotEmpty ? desc : '暂无应用详情说明。',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: desc.isNotEmpty
+                                          ? colors.ink
+                                          : colors.muted,
+                                      height: 1.55,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (attachments.isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.attach_file_rounded,
+                                    size: 16,
+                                    color: colors.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '相关附件 (${attachments.length})',
+                                    style: textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ThudoSurface(
+                                key: const Key(
+                                  'info_portal_app_detail_attachments',
+                                ),
+                                padding: EdgeInsets.zero,
+                                child: Column(
+                                  children: [
+                                    for (
+                                      var i = 0;
+                                      i < attachments.length;
+                                      i++
+                                    ) ...[
+                                      if (i > 0) const ThudoDivider(),
+                                      ThudoTappable(
+                                        onTap:
+                                            attachments[i].url.trim().isEmpty
+                                            ? null
+                                            : () => widget.onOpenAttachment(
+                                                attachments[i],
+                                              ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 11,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.description_outlined,
+                                                size: 16,
+                                                color: colors.primary,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  attachments[i]
+                                                          .title
+                                                          .trim()
+                                                          .isNotEmpty
+                                                      ? attachments[i]
+                                                            .title
+                                                            .trim()
+                                                      : '相关附件 ${i + 1}',
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: textTheme.bodySmall
+                                                      ?.copyWith(
+                                                        color: colors.ink,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                      ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Icon(
+                                                Icons.open_in_new_rounded,
+                                                size: 15,
+                                                color: colors.muted,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ThudoButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: () => Navigator.of(context).pop(),
+                        child: const Text('关闭'),
+                      ),
+                      ThudoButton(
+                        key: const Key('info_portal_app_detail_enter_button'),
+                        variant: FButtonVariant.primary,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: widget.onOpenApp,
+                        prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                        child: const Text('进入应用'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

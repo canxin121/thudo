@@ -6,11 +6,60 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/info_portal.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
 const String _kInfoPortalOrigin = 'https://info.tsinghua.edu.cn';
+
+Future<InfoPortalClient?> _resolveWorkbenchInfoPortalClient(Ref ref) async {
+  final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+  if (gateway is! ClientInfoPortalGateway) return null;
+  final client = await ref.watch(thuKitClientProvider.future);
+  return client.infoPortal;
+}
+
+Future<InfoPortalClient?> _readWorkbenchInfoPortalClient(WidgetRef ref) async {
+  final gateway = await ref.read(thuKitInfoPortalProvider.future);
+  if (gateway is! ClientInfoPortalGateway) return null;
+  final client = await ref.read(thuKitClientProvider.future);
+  return client.infoPortal;
+}
+
+final _workbenchFavoriteNewsPreviewProvider =
+    FutureProvider.autoDispose<List<InfoWorkbenchNewsPreviewItem>>((ref) async {
+      final infoPortal = await _resolveWorkbenchInfoPortalClient(ref);
+      if (infoPortal == null) return const <InfoWorkbenchNewsPreviewItem>[];
+      return infoPortal.workbenchFavoriteNewsPreview();
+    }, retry: (_, _) => null);
+
+final _workbenchSubscribedNewsPreviewProvider =
+    FutureProvider.autoDispose<List<InfoWorkbenchNewsPreviewItem>>((ref) async {
+      final infoPortal = await _resolveWorkbenchInfoPortalClient(ref);
+      if (infoPortal == null) return const <InfoWorkbenchNewsPreviewItem>[];
+      return infoPortal.workbenchSubscribedNewsPreview();
+    }, retry: (_, _) => null);
+
+final _workbenchFavoriteEventCountsProvider =
+    FutureProvider.autoDispose<({int future, int past})>((ref) async {
+      final infoPortal = await _resolveWorkbenchInfoPortalClient(ref);
+      if (infoPortal == null) return (future: 0, past: 0);
+      final (futureCount, pastCount) = await (
+        infoPortal.workbenchFavoriteEventCount(window: 'future'),
+        infoPortal.workbenchFavoriteEventCount(window: 'past'),
+      ).wait;
+      return (future: futureCount, past: pastCount);
+    }, retry: (_, _) => null);
+
+final _workbenchSubscribedEventsPreviewProvider =
+    FutureProvider.autoDispose<List<InfoWorkbenchEventPreviewItem>>((
+      ref,
+    ) async {
+      final infoPortal = await _resolveWorkbenchInfoPortalClient(ref);
+      if (infoPortal == null) return const <InfoWorkbenchEventPreviewItem>[];
+      return infoPortal.workbenchSubscribedEventsPreview();
+    }, retry: (_, _) => null);
 
 String? _resolvePortalUrl(String rawUrl) {
   final trimmed = rawUrl.trim();
@@ -84,6 +133,10 @@ class _InfoWorkbenchPageState extends ConsumerState<InfoWorkbenchPage> {
     ref.invalidate(infoCommonServicesListProvider);
     ref.invalidate(infoLoginLogsProvider);
     ref.invalidate(infoPortalMessagesProvider);
+    ref.invalidate(_workbenchFavoriteNewsPreviewProvider);
+    ref.invalidate(_workbenchSubscribedNewsPreviewProvider);
+    ref.invalidate(_workbenchFavoriteEventCountsProvider);
+    ref.invalidate(_workbenchSubscribedEventsPreviewProvider);
   }
 
   Future<void> _openPreferencesDialog() async {
@@ -149,6 +202,8 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
   bool _showDoneTodos = false;
   int _donePage = 1;
   bool _clearingTodoCache = false;
+  bool _workbenchAsHomepage = false;
+  bool _savingHomepagePref = false;
 
   @override
   void initState() {
@@ -190,6 +245,10 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
     ref.invalidate(infoPortalMessagesProvider);
     ref.invalidate(infoWorkbenchAppsProvider);
     ref.invalidate(infoCommonServicesListProvider);
+    ref.invalidate(_workbenchFavoriteNewsPreviewProvider);
+    ref.invalidate(_workbenchSubscribedNewsPreviewProvider);
+    ref.invalidate(_workbenchFavoriteEventCountsProvider);
+    ref.invalidate(_workbenchSubscribedEventsPreviewProvider);
     if (_showDoneTodos) {
       ref.invalidate(infoWorkbenchTodosDoneProvider(_donePage));
     }
@@ -224,6 +283,38 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
     } finally {
       if (mounted) {
         setState(() => _clearingTodoCache = false);
+      }
+    }
+  }
+
+  Future<void> _toggleHomepagePreference() async {
+    if (_savingHomepagePref) return;
+    final next = !_workbenchAsHomepage;
+    setState(() => _savingHomepagePref = true);
+    try {
+      final infoPortal = await _readWorkbenchInfoPortalClient(ref);
+      if (infoPortal != null) {
+        await infoPortal.setHomepagePreference(
+          next ? 'my_workbench' : 'default',
+        );
+      }
+      if (!mounted) return;
+      setState(() => _workbenchAsHomepage = next);
+      showThudoToast(
+        context,
+        next ? '已将「我的工作台」设为门户默认首页' : '已恢复门户默认首页',
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(
+        context,
+        '设置默认首页失败',
+        description: infoPortalFailureMessage(error),
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _savingHomepagePref = false);
       }
     }
   }
@@ -353,6 +444,8 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
           _FavoriteDepartmentsStrip(departments: favoriteDeptsAsync.value!),
         ],
         const SizedBox(height: 14),
+        const _WorkbenchPreviewsSection(),
+        const SizedBox(height: 14),
         _LoginSecuritySection(
           lastLoginTime: summary.lastLoginTime,
           expanded: _showLoginLogs,
@@ -443,6 +536,24 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
                       selected: _activeSectionIndex == 2,
                       expand: false,
                       onPressed: () => _scrollToSection(2),
+                    ),
+                    ThudoFilterPill(
+                      key: const Key(
+                        'info_workbench_set_default_homepage_pill',
+                      ),
+                      label: _savingHomepagePref
+                          ? '正在更新默认首页…'
+                          : _workbenchAsHomepage
+                          ? '已设工作台为门户默认首页'
+                          : '设我的工作台为门户默认首页',
+                      icon: _workbenchAsHomepage
+                          ? Icons.home_rounded
+                          : Icons.home_work_outlined,
+                      selected: _workbenchAsHomepage,
+                      expand: false,
+                      onPressed: _savingHomepagePref
+                          ? () {}
+                          : () => unawaited(_toggleHomepagePreference()),
                     ),
                   ],
                 ),
@@ -1036,6 +1147,38 @@ class _TodoGroupCard extends ConsumerWidget {
 
   bool get _hasGroupLink => group.yyfwId.trim().isNotEmpty;
 
+  bool get _isExternalRoaming {
+    final normalized = group.todoType.trim().toLowerCase();
+    if (normalized.isNotEmpty) {
+      if (normalized == '2' ||
+          normalized.contains('roam') ||
+          normalized.contains('ext') ||
+          normalized.contains('out') ||
+          normalized.contains('link') ||
+          normalized.contains('外') ||
+          normalized.contains('漫游')) {
+        return true;
+      }
+      if (normalized == '1' ||
+          normalized.contains('inner') ||
+          normalized.contains('detail') ||
+          normalized.contains('portal') ||
+          normalized.contains('门户') ||
+          normalized.contains('明细')) {
+        return false;
+      }
+    }
+    return group.items.isEmpty && _hasGroupLink;
+  }
+
+  String get _todoTypeLabel {
+    final raw = group.todoType.trim();
+    if (raw.isEmpty) {
+      return _isExternalRoaming ? '外部漫游' : '门户内明细';
+    }
+    return _isExternalRoaming ? '外部漫游' : '门户内明细';
+  }
+
   void _openGroup(BuildContext context, WidgetRef ref) {
     if (!_hasGroupLink) {
       showThudoToast(context, '该待办分组暂无可打开的链接');
@@ -1083,6 +1226,9 @@ class _TodoGroupCard extends ConsumerWidget {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final hasGroupLink = _hasGroupLink;
+    final isExternalRoaming = _isExternalRoaming;
+    final showTypePill =
+        group.todoType.trim().isNotEmpty || group.items.isNotEmpty || hasGroupLink;
 
     return ThudoSurface(
       padding: EdgeInsets.zero,
@@ -1099,12 +1245,30 @@ class _TodoGroupCard extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          group.appName.isNotEmpty ? group.appName : '未命名系统',
-                          style: textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.ink,
-                          ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              group.appName.isNotEmpty ? group.appName : '未命名系统',
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.ink,
+                              ),
+                            ),
+                            if (showTypePill)
+                              ThudoStatusPill(
+                                icon: isExternalRoaming
+                                    ? Icons.open_in_new_rounded
+                                    : Icons.list_alt_rounded,
+                                label: _todoTypeLabel,
+                                tone: isExternalRoaming
+                                    ? ThudoStatusTone.warning
+                                    : ThudoStatusTone.info,
+                                compact: true,
+                              ),
+                          ],
                         ),
                         if (group.department.trim().isNotEmpty ||
                             group.updatedAt.trim().isNotEmpty) ...[
@@ -1121,6 +1285,26 @@ class _TodoGroupCard extends ConsumerWidget {
                             ),
                           ),
                         ],
+                        if (isExternalRoaming && group.items.isEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            hasGroupLink
+                                ? '点击漫游至外部业务系统查看并办理待办'
+                                : '外部系统待办（暂未提供直达漫游链接）',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                        ] else if (!isExternalRoaming &&
+                            group.items.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '门户内明细 · 点击下方具体事项直达处理',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: colors.faint,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1131,10 +1315,13 @@ class _TodoGroupCard extends ConsumerWidget {
                   ),
                   if (hasGroupLink) ...[
                     const SizedBox(width: 4),
-                    Icon(
-                      Icons.open_in_new_rounded,
-                      size: 16,
-                      color: colors.muted,
+                    Tooltip(
+                      message: isExternalRoaming ? '漫游进入外部系统' : '打开对应系统',
+                      child: Icon(
+                        Icons.open_in_new_rounded,
+                        size: 16,
+                        color: colors.muted,
+                      ),
                     ),
                   ],
                 ],
@@ -1221,6 +1408,20 @@ class _TodoItemTile extends StatelessWidget {
   }
 }
 
+String? _formatDeadlineTimestamp(int? ms) {
+  if (ms == null || ms <= 0) return null;
+  final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+  final y = dt.year.toString().padLeft(4, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  if (dt.hour == 0 && dt.minute == 0) {
+    return '$y-$m-$d';
+  }
+  final hh = dt.hour.toString().padLeft(2, '0');
+  final mm = dt.minute.toString().padLeft(2, '0');
+  return '$y-$m-$d $hh:$mm';
+}
+
 class _DeadlineCard extends StatelessWidget {
   const _DeadlineCard({required this.deadline});
 
@@ -1257,6 +1458,13 @@ class _DeadlineCard extends StatelessWidget {
       if (deadline.datePrefix.trim().isNotEmpty) deadline.datePrefix.trim(),
       if (deadline.dateSuffix.trim().isNotEmpty) deadline.dateSuffix.trim(),
     ].join(' ');
+    final formattedStart = _formatDeadlineTimestamp(deadline.startAtMs);
+    final formattedDeadline = _formatDeadlineTimestamp(deadline.deadlineMs);
+    final exactRangeParts = <String>[
+      if (formattedStart != null) '开始 $formattedStart',
+      if (formattedDeadline != null) '截止 $formattedDeadline',
+    ];
+    final exactDateSummary = exactRangeParts.join(' · ');
 
     return ThudoSurface(
       padding: EdgeInsets.zero,
@@ -1339,6 +1547,13 @@ class _DeadlineCard extends StatelessWidget {
                           ),
                         ),
                       ],
+                      if (exactDateSummary.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        _MetaChip(
+                          icon: Icons.date_range_rounded,
+                          text: exactDateSummary,
+                        ),
+                      ],
                       if (dateHint.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -1376,6 +1591,366 @@ class _DeadlineCard extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkbenchPreviewsSection extends ConsumerStatefulWidget {
+  const _WorkbenchPreviewsSection();
+
+  @override
+  ConsumerState<_WorkbenchPreviewsSection> createState() =>
+      _WorkbenchPreviewsSectionState();
+}
+
+class _WorkbenchPreviewsSectionState
+    extends ConsumerState<_WorkbenchPreviewsSection> {
+  int _selectedTab = 0;
+
+  void _openPreviewUrl(String title, String rawUrl, {String? subtitle}) {
+    final resolved = _resolvePortalUrl(rawUrl);
+    if (resolved == null) {
+      showThudoToast(context, '该条目暂无可打开的链接');
+      return;
+    }
+    unawaited(
+      _launchPortalWebView(
+        context,
+        title: title.isNotEmpty ? title : '门户详情',
+        url: resolved,
+        subtitle: subtitle,
+      ),
+    );
+  }
+
+  Widget _buildNewsPreviewList(
+    AsyncValue<List<InfoWorkbenchNewsPreviewItem>> asyncItems, {
+    required String emptyText,
+    required VoidCallback onRetry,
+  }) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return asyncItems.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const ThudoListSkeleton(itemCount: 3, dense: true),
+      error: (error, _) => _ErrorCard(
+        message: infoPortalFailureMessage(error),
+        onRetry: onRetry,
+      ),
+      data: (items) {
+        if (items.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              emptyText,
+              style: textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          );
+        }
+        final display = items.take(5).toList(growable: false);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < display.length; i++) ...[
+              InkWell(
+                onTap: () => _openPreviewUrl(
+                  display[i].title,
+                  display[i].url,
+                  subtitle: display[i].source.trim().isNotEmpty
+                      ? display[i].source.trim()
+                      : display[i].channel.trim().isNotEmpty
+                      ? display[i].channel.trim()
+                      : null,
+                ),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              display[i].title.isNotEmpty
+                                  ? display[i].title
+                                  : '无标题资讯',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.ink,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (display[i].channel.trim().isNotEmpty ||
+                                display[i].source.trim().isNotEmpty ||
+                                display[i].publishedAt.trim().isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  if (display[i].channel.trim().isNotEmpty)
+                                    display[i].channel.trim(),
+                                  if (display[i].source.trim().isNotEmpty)
+                                    display[i].source.trim(),
+                                  if (display[i].publishedAt.trim().isNotEmpty)
+                                    display[i].publishedAt.trim(),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: colors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (i != display.length - 1) const ThudoDivider(),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildEventsPreviewList(
+    AsyncValue<List<InfoWorkbenchEventPreviewItem>> asyncItems, {
+    required VoidCallback onRetry,
+  }) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return asyncItems.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const ThudoListSkeleton(itemCount: 3, dense: true),
+      error: (error, _) => _ErrorCard(
+        message: infoPortalFailureMessage(error),
+        onRetry: onRetry,
+      ),
+      data: (items) {
+        if (items.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              '暂无订阅活动预览。',
+              style: textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          );
+        }
+        final display = items.take(5).toList(growable: false);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < display.length; i++) ...[
+              InkWell(
+                onTap: () => _openPreviewUrl(
+                  display[i].title,
+                  display[i].url,
+                  subtitle: display[i].department.trim().isNotEmpty
+                      ? display[i].department.trim()
+                      : display[i].category.trim().isNotEmpty
+                      ? display[i].category.trim()
+                      : null,
+                ),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              display[i].title.isNotEmpty
+                                  ? display[i].title
+                                  : '未命名活动',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.ink,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (display[i].startTime.trim().isNotEmpty ||
+                                display[i].location.trim().isNotEmpty ||
+                                display[i].department.trim().isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  if (display[i].startTime.trim().isNotEmpty)
+                                    display[i].startTime.trim(),
+                                  if (display[i].location.trim().isNotEmpty)
+                                    display[i].location.trim(),
+                                  if (display[i].department.trim().isNotEmpty)
+                                    display[i].department.trim(),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: colors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (i != display.length - 1) const ThudoDivider(),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final favNewsAsync = ref.watch(_workbenchFavoriteNewsPreviewProvider);
+    final subNewsAsync = ref.watch(_workbenchSubscribedNewsPreviewProvider);
+    final favEventCountsAsync = ref.watch(
+      _workbenchFavoriteEventCountsProvider,
+    );
+    final subEventsAsync = ref.watch(_workbenchSubscribedEventsPreviewProvider);
+
+    final favNewsCount = favNewsAsync.value?.length ?? 0;
+    final subNewsCount = subNewsAsync.value?.length ?? 0;
+    final subEventsCount = subEventsAsync.value?.length ?? 0;
+    final eventCounts = favEventCountsAsync.value;
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ThudoSurface(
+      key: const Key('info_workbench_previews_section'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.bookmarks_outlined,
+                size: 19,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '收藏与订阅速览',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              if (eventCounts != null)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    ThudoStatusPill(
+                      key: const Key('info_workbench_fav_events_future_badge'),
+                      icon: Icons.event_available_rounded,
+                      label: '未来收藏活动 ${eventCounts.future}',
+                      tone: eventCounts.future > 0
+                          ? ThudoStatusTone.primary
+                          : ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                    ThudoStatusPill(
+                      key: const Key('info_workbench_fav_events_past_badge'),
+                      icon: Icons.history_rounded,
+                      label: '往期收藏 ${eventCounts.past}',
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ThudoFilterPill(
+                key: const Key('info_workbench_preview_fav_news_pill'),
+                label: favNewsCount > 0 ? '收藏资讯 ($favNewsCount)' : '收藏资讯',
+                icon: Icons.star_outline_rounded,
+                selected: _selectedTab == 0,
+                expand: false,
+                onPressed: () => setState(() => _selectedTab = 0),
+              ),
+              ThudoFilterPill(
+                key: const Key('info_workbench_preview_sub_news_pill'),
+                label: subNewsCount > 0 ? '订阅资讯 ($subNewsCount)' : '订阅资讯',
+                icon: Icons.rss_feed_rounded,
+                selected: _selectedTab == 1,
+                expand: false,
+                onPressed: () => setState(() => _selectedTab = 1),
+              ),
+              ThudoFilterPill(
+                key: const Key('info_workbench_preview_sub_events_pill'),
+                label: subEventsCount > 0 ? '订阅活动 ($subEventsCount)' : '订阅活动',
+                icon: Icons.event_note_rounded,
+                selected: _selectedTab == 2,
+                expand: false,
+                onPressed: () => setState(() => _selectedTab = 2),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const ThudoDivider(),
+          const SizedBox(height: 4),
+          switch (_selectedTab) {
+            1 => _buildNewsPreviewList(
+              subNewsAsync,
+              emptyText: '暂无订阅资讯预览。',
+              onRetry: () =>
+                  ref.invalidate(_workbenchSubscribedNewsPreviewProvider),
+            ),
+            2 => _buildEventsPreviewList(
+              subEventsAsync,
+              onRetry: () =>
+                  ref.invalidate(_workbenchSubscribedEventsPreviewProvider),
+            ),
+            _ => _buildNewsPreviewList(
+              favNewsAsync,
+              emptyText: '暂无收藏资讯预览。',
+              onRetry: () =>
+                  ref.invalidate(_workbenchFavoriteNewsPreviewProvider),
+            ),
+          },
         ],
       ),
     );
@@ -2686,7 +3261,9 @@ class _PortalPreferencesDialogState
   final TextEditingController _prefKeyController = TextEditingController();
   final TextEditingController _prefValueController = TextEditingController();
   String _selectedLang = 'zh';
+  String _selectedHomepage = 'default';
   bool _savingLang = false;
+  bool _savingHomepage = false;
   bool _savingPref = false;
 
   @override
@@ -2694,6 +3271,34 @@ class _PortalPreferencesDialogState
     _prefKeyController.dispose();
     _prefValueController.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveHomepage(String homepage) async {
+    if (_savingHomepage) return;
+    setState(() {
+      _selectedHomepage = homepage;
+      _savingHomepage = true;
+    });
+    try {
+      final infoPortal = await _readWorkbenchInfoPortalClient(ref);
+      if (infoPortal != null) {
+        await infoPortal.setHomepagePreference(homepage);
+      }
+      if (!mounted) return;
+      showThudoToast(
+        context,
+        homepage == 'my_workbench'
+            ? '已将「我的工作台」设为门户默认首页'
+            : '已恢复门户默认首页',
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, infoPortalFailureMessage(error), isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _savingHomepage = false);
+      }
+    }
   }
 
   Future<void> _saveLanguage(String lang) async {
@@ -2802,6 +3407,41 @@ class _PortalPreferencesDialogState
               onPressed: _savingLang
                   ? () {}
                   : () => unawaited(_saveLanguage('en')),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          '门户默认首页',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ThudoFilterPill(
+              key: const Key('info_workbench_homepage_workbench_pill'),
+              label: '我的工作台 (my_workbench)',
+              icon: Icons.home_work_outlined,
+              selected: _selectedHomepage == 'my_workbench',
+              expand: false,
+              onPressed: _savingHomepage
+                  ? () {}
+                  : () => unawaited(_saveHomepage('my_workbench')),
+            ),
+            ThudoFilterPill(
+              key: const Key('info_workbench_homepage_default_pill'),
+              label: '门户默认首页 (default)',
+              icon: Icons.home_outlined,
+              selected: _selectedHomepage == 'default',
+              expand: false,
+              onPressed: _savingHomepage
+                  ? () {}
+                  : () => unawaited(_saveHomepage('default')),
             ),
           ],
         ),

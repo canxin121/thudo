@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thukit/info_portal.dart' hide InfoServiceHallPage;
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -40,6 +43,7 @@ class InfoServiceHallPage extends ConsumerStatefulWidget {
 
 class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
 
   String _activeKeyword = '';
   String? _selectedRoleCode;
@@ -68,14 +72,23 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   void initState() {
     super.initState();
     _viewIndex = widget.initialTabIndex.clamp(0, 2).toInt();
+    _searchFocusNode.addListener(_handleSearchFocusChange);
     unawaited(_loadServiceList(reset: true));
   }
 
   @override
   void dispose() {
     _tipsDebounce?.cancel();
+    _searchFocusNode.removeListener(_handleSearchFocusChange);
+    _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _handleSearchFocusChange() {
+    if (_searchFocusNode.hasFocus && _searchController.text.trim().isEmpty) {
+      unawaited(_fetchSearchTips(''));
+    }
   }
 
   void _refreshAll() {
@@ -162,12 +175,6 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   Future<void> _fetchSearchTips(String rawQuery) async {
     final query = rawQuery.trim();
     final generation = ++_tipsGeneration;
-    if (query.isEmpty) {
-      if (_searchTips.isNotEmpty) {
-        setState(() => _searchTips = const <Map<String, dynamic>>[]);
-      }
-      return;
-    }
     try {
       final gateway = await ref.read(thuKitInfoPortalProvider.future);
       final tips = await gateway.serviceSearchTips(query);
@@ -186,6 +193,9 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
 
   void _clearSearch() {
     _searchController.clear();
+    if (_searchFocusNode.hasFocus) {
+      unawaited(_fetchSearchTips(''));
+    }
     if (_activeKeyword.isEmpty) {
       setState(() {});
       return;
@@ -241,10 +251,34 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     );
   }
 
+  Future<void> _recordDetailLogSilently(
+    String sxid, {
+    String? url,
+    String? reqtype,
+  }) async {
+    final trimmedSxid = sxid.trim();
+    if (trimmedSxid.isEmpty) return;
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      if (gateway is! ClientInfoPortalGateway) return;
+      final client = await ref.read(thuKitClientProvider.future);
+      await client.infoPortal.recordServiceHallDetailLog(
+        trimmedSxid,
+        url: url?.trim().isNotEmpty == true ? url!.trim() : null,
+        reqtype: reqtype,
+      );
+    } on Object {
+      // Telemetry log is strictly best-effort and must never block navigation.
+    }
+  }
+
   Future<void> _openGuide(InfoServiceHallItem item) async {
     final sxid = item.sxid.trim();
     if (sxid.isEmpty || _openingGuideIds.contains(sxid)) return;
     setState(() => _openingGuideIds.add(sxid));
+    unawaited(
+      _recordDetailLogSilently(sxid, url: item.detailUrl, reqtype: 'detail'),
+    );
     try {
       InfoServiceHallDetail? nativeDetail;
       try {
@@ -288,267 +322,58 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     InfoServiceHallItem item,
     InfoServiceHallDetail detail,
   ) async {
-    final colors = ThudoColors.of(context);
-    final theme = Theme.of(context);
-    final screenSize = MediaQuery.sizeOf(context);
-    final dialogMaxWidth = (screenSize.width - 32).clamp(300.0, 620.0);
-    final dialogMinWidth = (screenSize.width - 32).clamp(280.0, 340.0);
-    final bodyMaxHeight = (screenSize.height * 0.65).clamp(240.0, 540.0);
-    var isFavorited = detail.isFavorited;
-    var togglingFav = false;
-
     await showThudoDialog<void>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => ThudoDialog(
-          title: Text(detail.title.isNotEmpty ? detail.title : item.name),
-          subtitle: detail.departmentName != null &&
-                  detail.departmentName!.trim().isNotEmpty
-              ? Text(detail.departmentName!.trim())
-              : (item.department != null && item.department!.isNotEmpty
-                    ? Text(item.department!)
-                    : null),
-          constraints: BoxConstraints(
-            minWidth: dialogMinWidth,
-            maxWidth: dialogMaxWidth,
-          ),
-          body: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: bodyMaxHeight),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ThudoSurface(
-                    tone: ThudoSurfaceTone.subtle,
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (detail.handlingMode != null &&
-                            detail.handlingMode!.trim().isNotEmpty)
-                          Text(
-                            '办理方式：${detail.handlingMode!.trim()}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.ink,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        if (detail.contactLocation != null &&
-                            detail.contactLocation!.trim().isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              '办理地点：${detail.contactLocation!.trim()}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
-                          ),
-                        if (detail.workingHours != null &&
-                            detail.workingHours!.trim().isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              '办公时间：${detail.workingHours!.trim()}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
-                          ),
-                        if (detail.contactPhone != null &&
-                            detail.contactPhone!.trim().isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              '联系电话：${detail.contactPhone!.trim()}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (detail.description != null &&
-                      detail.description!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      '服务简介',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail.description!.trim(),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.ink,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                  if (detail.materials != null &&
-                      detail.materials!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      '申请材料',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail.materials!.trim(),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.ink,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                  if (detail.steps.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      '办理流程',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    for (final step in detail.steps)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ThudoStatusPill(
-                              label: '${step.stepOrder}',
-                              tone: ThudoStatusTone.info,
-                              compact: true,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    step.title,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.ink,
-                                    ),
-                                  ),
-                                  if (step.description != null &&
-                                      step.description!.trim().isNotEmpty)
-                                    Text(
-                                      step.description!.trim(),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colors.muted,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            ThudoButton(
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              onPress: togglingFav
-                  ? null
-                  : () async {
-                      final next = !isFavorited;
-                      setDialogState(() {
-                        togglingFav = true;
-                        isFavorited = next;
-                      });
-                      try {
-                        final gateway = await ref.read(
-                          thuKitInfoPortalProvider.future,
-                        );
-                        await gateway.setServiceHallFavorite(
-                          item.sxid,
-                          favorite: next,
-                        );
-                        ref.invalidate(infoServiceHallFavoritesListProvider);
-                        if (dialogContext.mounted) {
-                          showThudoToast(
-                            dialogContext,
-                            next ? '已收藏该服务事项' : '已取消收藏',
-                          );
-                        }
-                      } catch (error) {
-                        setDialogState(() => isFavorited = !next);
-                        if (dialogContext.mounted) {
-                          showThudoToast(
-                            dialogContext,
-                            infoPortalFailureMessage(error),
-                            isError: true,
-                          );
-                        }
-                      } finally {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => togglingFav = false);
-                        }
-                      }
-                    },
-              prefix: Icon(
-                isFavorited ? Icons.star_rounded : Icons.star_border_rounded,
-                size: 16,
-              ),
-              child: Text(isFavorited ? '已收藏' : '收藏'),
-            ),
-            if (_normalizePortalUrl(detail.onlineUrl ?? item.detailUrl) != null)
-              ThudoButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                onPress: () {
-                  final url = _normalizePortalUrl(
-                    detail.onlineUrl ?? item.detailUrl,
-                  )!;
-                  Navigator.of(dialogContext).pop();
-                  unawaited(
-                    _openWebView(
-                      title: item.name.isNotEmpty
-                          ? '${item.name} · 办事指南'
-                          : '办事指南',
-                      url: url,
-                      subtitle: item.department,
-                    ),
-                  );
-                },
-                child: const Text('网页打开'),
-              ),
-            ThudoButton(
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              onPress: () => Navigator.of(dialogContext).pop(),
-              child: const Text('关闭'),
-            ),
-          ],
-        ),
+      builder: (dialogContext) => _ServiceHallDetailDialog(
+        item: item,
+        detail: detail,
+        normalizePortalUrl: _normalizePortalUrl,
+        onOpenWebView: ({required title, required url, subtitle}) =>
+            _openWebView(title: title, url: url, subtitle: subtitle),
+        onOpenApply: (overrideAppId) =>
+            _openApply(item, overrideAppId: overrideAppId),
       ),
     );
   }
 
-  Future<void> _openApply(InfoServiceHallItem item) async {
-    final appId = item.appId?.trim() ?? '';
+  Future<void> _openApply(
+    InfoServiceHallItem item, {
+    String? overrideAppId,
+  }) async {
+    final appId = (overrideAppId ?? item.appId)?.trim() ?? '';
     if (appId.isEmpty || _openingApplyIds.contains(item.sxid)) return;
     setState(() => _openingApplyIds.add(item.sxid));
+    unawaited(
+      _recordDetailLogSilently(
+        item.sxid,
+        url: item.detailUrl,
+        reqtype: 'apply',
+      ),
+    );
     try {
-      final targetUrl = CampusWebViewRegistry.infoRoamingUrl(appId);
+      String? targetUrl;
+      try {
+        final gateway = await ref.read(thuKitInfoPortalProvider.future);
+        final client = gateway is ClientInfoPortalGateway
+            ? await ref.read(thuKitClientProvider.future)
+            : null;
+        if (client != null) {
+          final launch = await client.infoPortal.resolveServiceHallOnlineLaunch(
+            appId,
+          );
+          final candidate = (launch.roamingUrl?.trim().isNotEmpty == true)
+              ? launch.roamingUrl!
+              : (launch.nextUrl?.trim().isNotEmpty == true)
+              ? launch.nextUrl!
+              : (launch.introUrl?.trim().isNotEmpty == true)
+              ? launch.introUrl!
+              : '';
+          targetUrl = _normalizePortalUrl(candidate);
+        }
+      } on Object {
+        targetUrl = null;
+      }
+      targetUrl ??= CampusWebViewRegistry.infoRoamingUrl(appId);
       if (!mounted) return;
       await _openWebView(
         title: item.name.isNotEmpty ? item.name : '立即办理',
@@ -702,6 +527,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                         child: ThudoTextField(
                           key: const Key('info_service_hall_search_field'),
                           controller: _searchController,
+                          focusNode: _searchFocusNode,
                           hint: '搜索办事事项名称、部门或关键词',
                           prefixIcon: const Icon(
                             Icons.search_rounded,
@@ -724,7 +550,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                               return;
                             }
                             if (value.trim().isEmpty) {
-                              unawaited(_fetchSearchTips(value));
+                              unawaited(_fetchSearchTips(''));
                               return;
                             }
                             _tipsDebounce = Timer(
@@ -747,44 +573,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   ),
                   if (_searchTips.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Wrap(
-                      key: const Key('info_service_hall_search_tips'),
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final tip in _searchTips.take(8))
-                          if (_pickServiceMapText(tip, const [
-                            'name',
-                            'title',
-                            'sxmc',
-                            'keyword',
-                            'label',
-                            'text',
-                          ]).isNotEmpty)
-                            Builder(
-                              builder: (context) {
-                                final label = _pickServiceMapText(tip, const [
-                                  'name',
-                                  'title',
-                                  'sxmc',
-                                  'keyword',
-                                  'label',
-                                  'text',
-                                ]);
-                                return ThudoFilterPill(
-                                  label: label,
-                                  icon: Icons.search_rounded,
-                                  selected: false,
-                                  expand: false,
-                                  onPressed: () {
-                                    _searchController.text = label;
-                                    _submitSearch();
-                                  },
-                                );
-                              },
-                            ),
-                      ],
-                    ),
+                    _buildSearchTipsPanel(context),
                   ],
                   initCodesState.maybeWhen(
                     data: (codes) => _buildFilterPills(context, codes),
@@ -1010,6 +799,144 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSearchTipsPanel(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    const tipLabelKeys = <String>[
+      'text',
+      'name',
+      'title',
+      'sxmc',
+      'keyword',
+      'label',
+    ];
+    final hotTips = <String>[];
+    final recentTips = <String>[];
+    final commonTips = <String>[];
+    final otherTips = <String>[];
+
+    for (final tip in _searchTips) {
+      final label = _pickServiceMapText(tip, tipLabelKeys);
+      if (label.isEmpty) continue;
+      final category = _pickServiceMapText(tip, const ['category', 'type'])
+          .toLowerCase();
+      switch (category) {
+        case 'djcs':
+          hotTips.add(label);
+        case 'zjss':
+          recentTips.add(label);
+        case 'cyfw':
+          commonTips.add(label);
+        default:
+          otherTips.add(label);
+      }
+    }
+
+    final hasGroupedTips =
+        hotTips.isNotEmpty || recentTips.isNotEmpty || commonTips.isNotEmpty;
+    if (!hasGroupedTips) {
+      return Wrap(
+        key: const Key('info_service_hall_search_tips'),
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final label in otherTips.take(8))
+            ThudoFilterPill(
+              label: label,
+              icon: Icons.search_rounded,
+              selected: false,
+              expand: false,
+              onPressed: () {
+                _searchController.text = label;
+                _submitSearch();
+              },
+            ),
+        ],
+      );
+    }
+
+    Widget buildGroup({
+      required String title,
+      required IconData icon,
+      required List<String> labels,
+    }) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 13, color: colors.muted),
+              const SizedBox(width: 4),
+              Text(
+                title,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final label in labels.take(6))
+                ThudoFilterPill(
+                  label: label,
+                  icon: icon,
+                  selected: false,
+                  expand: false,
+                  onPressed: () {
+                    _searchController.text = label;
+                    _submitSearch();
+                  },
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final groups = <Widget>[
+      if (hotTips.isNotEmpty)
+        buildGroup(
+          title: '大家常搜',
+          icon: Icons.local_fire_department_outlined,
+          labels: hotTips,
+        ),
+      if (recentTips.isNotEmpty)
+        buildGroup(
+          title: '最近搜索',
+          icon: Icons.history_rounded,
+          labels: recentTips,
+        ),
+      if (commonTips.isNotEmpty)
+        buildGroup(
+          title: '常用服务',
+          icon: Icons.bolt_rounded,
+          labels: commonTips,
+        ),
+      if (otherTips.isNotEmpty)
+        buildGroup(
+          title: '推荐搜索',
+          icon: Icons.search_rounded,
+          labels: otherTips,
+        ),
+    ];
+
+    return Column(
+      key: const Key('info_service_hall_search_tips'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < groups.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          groups[i],
+        ],
+      ],
     );
   }
 
@@ -1445,12 +1372,20 @@ class _ServiceHallItemCard extends StatelessWidget {
     final department = item.department?.trim() ?? '';
     final handlingMode = item.handlingMode?.trim() ?? '';
     final windowLocation = item.windowLocation?.trim() ?? '';
+    final windowBadges = _parseWindowBadgesFromLocation(windowLocation);
+    final handlingStatus = _resolveHandlingStatus(item.status);
+    final isEntryDisabled = handlingStatus?.code == 'entry_disabled';
     final isOnline =
-        onOpenApply != null ||
-        handlingMode.contains('线上') ||
-        handlingMode.contains('网上') ||
-        handlingMode.contains('在线');
-    final accentColor = isOnline ? tokens.success : colors.primary;
+        !isEntryDisabled &&
+        (onOpenApply != null ||
+            handlingMode.contains('线上') ||
+            handlingMode.contains('网上') ||
+            handlingMode.contains('在线'));
+    final accentColor = isEntryDisabled
+        ? tokens.warning
+        : isOnline
+        ? tokens.success
+        : colors.primary;
 
     return overview.ThudoSurface(
       key: Key('info_service_hall_item_${item.sxid}'),
@@ -1480,8 +1415,17 @@ class _ServiceHallItemCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (handlingMode.isNotEmpty) ...[
+              if (handlingStatus != null) ...[
                 const SizedBox(width: 8),
+                ThudoStatusPill(
+                  icon: handlingStatus.icon,
+                  label: handlingStatus.label,
+                  tone: handlingStatus.tone,
+                  compact: true,
+                ),
+              ],
+              if (handlingMode.isNotEmpty) ...[
+                const SizedBox(width: 6),
                 ThudoStatusPill(
                   icon: isOnline
                       ? Icons.bolt_rounded
@@ -1492,7 +1436,7 @@ class _ServiceHallItemCard extends StatelessWidget {
                       : ThudoStatusTone.primary,
                   compact: true,
                 ),
-              ] else if (isOnline) ...[
+              ] else if (isOnline && handlingStatus == null) ...[
                 const SizedBox(width: 8),
                 const ThudoStatusPill(
                   icon: Icons.bolt_rounded,
@@ -1505,7 +1449,7 @@ class _ServiceHallItemCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Wrap(
-            spacing: 10,
+            spacing: 8,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -1516,7 +1460,9 @@ class _ServiceHallItemCard extends StatelessWidget {
                   tone: ThudoStatusTone.primary,
                   compact: true,
                 ),
-              if (windowLocation.isNotEmpty)
+              if (windowBadges.isNotEmpty)
+                for (final badge in windowBadges) _WindowBadgeChip(badge: badge)
+              else if (windowLocation.isNotEmpty)
                 _MetaTag(
                   icon: Icons.storefront_outlined,
                   label: windowLocation,
@@ -1551,14 +1497,23 @@ class _ServiceHallItemCard extends StatelessWidget {
                 if (onOpenApply != null)
                   ThudoButton(
                     key: Key('info_service_hall_apply_${item.sxid}'),
-                    variant: FButtonVariant.primary,
+                    variant: isEntryDisabled
+                        ? FButtonVariant.outline
+                        : FButtonVariant.primary,
                     size: FButtonSizeVariant.xs,
                     mainAxisSize: MainAxisSize.min,
                     loading: openingApply,
                     loadingLabel: '跳转中…',
-                    onPress: openingApply ? null : onOpenApply,
-                    prefix: const Icon(Icons.open_in_new_rounded, size: 14),
-                    child: const Text('立即办理'),
+                    onPress: (openingApply || isEntryDisabled)
+                        ? null
+                        : onOpenApply,
+                    prefix: Icon(
+                      isEntryDisabled
+                          ? Icons.pause_circle_outline_rounded
+                          : Icons.open_in_new_rounded,
+                      size: 14,
+                    ),
+                    child: Text(isEntryDisabled ? '入口暂停' : '立即办理'),
                   ),
               ],
             ),
@@ -1695,4 +1650,1147 @@ String _pickServiceMapText(Map<String, dynamic> map, List<String> keys) {
     }
   }
   return '';
+}
+
+class _HandlingStatusInfo {
+  const _HandlingStatusInfo({
+    required this.code,
+    required this.label,
+    required this.tone,
+    required this.icon,
+  });
+
+  final String code;
+  final String label;
+  final ThudoStatusTone tone;
+  final IconData icon;
+}
+
+_HandlingStatusInfo? _resolveHandlingStatus(String? rawStatus) {
+  final normalized = rawStatus?.trim().toLowerCase() ?? '';
+  if (normalized.isEmpty || normalized == 'null') return null;
+  return switch (normalized) {
+    '1' || 'guide_only' || 'guideonly' => const _HandlingStatusInfo(
+      code: 'guide_only',
+      label: '仅指南',
+      tone: ThudoStatusTone.neutral,
+      icon: Icons.menu_book_outlined,
+    ),
+    '2' || 'entry_disabled' || 'entrydisabled' => const _HandlingStatusInfo(
+      code: 'entry_disabled',
+      label: '入口暂停',
+      tone: ThudoStatusTone.warning,
+      icon: Icons.pause_circle_outline_rounded,
+    ),
+    '3' || 'available' => const _HandlingStatusInfo(
+      code: 'available',
+      label: '可立即办理',
+      tone: ThudoStatusTone.success,
+      icon: Icons.check_circle_outline_rounded,
+    ),
+    _ => null,
+  };
+}
+
+List<ServiceHallWindowBadge> _parseWindowBadgesFromLocation(String? raw) {
+  final text = raw?.trim() ?? '';
+  if (text.isEmpty || !text.contains('&')) {
+    return const <ServiceHallWindowBadge>[];
+  }
+  final unescaped = text.replaceAll('&amp;', '&');
+  final regex = RegExp(r'([^&、,，;；/\s][^&、,，;；/]*)&([^&]+)&');
+  final badges = <ServiceHallWindowBadge>[];
+  for (final match in regex.allMatches(unescaped)) {
+    final area = match.group(1)?.trim() ?? '';
+    final code = match.group(2)?.trim() ?? '';
+    if (area.isNotEmpty || code.isNotEmpty) {
+      badges.add(
+        ServiceHallWindowBadge(
+          area: area.isNotEmpty ? area : '窗口',
+          windowCode: code.isNotEmpty ? code : null,
+        ),
+      );
+    }
+  }
+  return badges;
+}
+
+String _formatGuideHtml(String rawHtml) {
+  var text = rawHtml
+      .replaceAll(RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false), '')
+      .replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false), '')
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'</(p|div|tr|h[1-6]|section|article)>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'<li[^>]*>', caseSensitive: false), '• ')
+      .replaceAll(RegExp(r'</li>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'</t[dh]>', caseSensitive: false), '  ')
+      .replaceAll(RegExp(r'<[^>]+>'), '');
+
+  text = text
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&ldquo;', '“')
+      .replaceAll('&rdquo;', '”')
+      .replaceAll('&mdash;', '—')
+      .replaceAll('&middot;', '·')
+      .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+        final code = int.tryParse(m.group(1) ?? '');
+        return code != null ? String.fromCharCode(code) : m.group(0)!;
+      });
+
+  final lines = text
+      .split('\n')
+      .map((line) => line.replaceAll(RegExp(r'[ \t]+'), ' ').trim())
+      .toList(growable: false);
+  final buffer = StringBuffer();
+  var previousEmpty = true;
+  for (final line in lines) {
+    if (line.isEmpty) {
+      if (!previousEmpty) {
+        buffer.writeln();
+        previousEmpty = true;
+      }
+    } else {
+      buffer.writeln(line);
+      previousEmpty = false;
+    }
+  }
+  return buffer.toString().trim();
+}
+
+class _WindowBadgeChip extends StatelessWidget {
+  const _WindowBadgeChip({required this.badge});
+
+  final ServiceHallWindowBadge badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    final area = badge.area.trim();
+    final windowCode = badge.windowCode?.trim() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.border.withValues(alpha: 0.9)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.storefront_outlined, size: 12, color: colors.primary),
+          const SizedBox(width: 4),
+          if (area.isNotEmpty)
+            Text(
+              area,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.ink,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          if (area.isNotEmpty && windowCode.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                '·',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.muted,
+                ),
+              ),
+            ),
+          if (windowCode.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.5),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                windowCode,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedbackOption {
+  const _FeedbackOption({
+    required this.value,
+    required this.label,
+    required this.icon,
+  });
+
+  final String value;
+  final String label;
+  final IconData icon;
+}
+
+const List<_FeedbackOption> _kFeedbackOptions = <_FeedbackOption>[
+  _FeedbackOption(
+    value: 'good',
+    label: '非常满意',
+    icon: Icons.sentiment_very_satisfied_rounded,
+  ),
+  _FeedbackOption(
+    value: 'okay',
+    label: '基本满意',
+    icon: Icons.sentiment_satisfied_rounded,
+  ),
+  _FeedbackOption(
+    value: 'complex',
+    label: '流程较复杂',
+    icon: Icons.account_tree_outlined,
+  ),
+  _FeedbackOption(
+    value: 'improve',
+    label: '有待改进',
+    icon: Icons.build_outlined,
+  ),
+  _FeedbackOption(
+    value: 'other',
+    label: '其他建议',
+    icon: Icons.chat_bubble_outline_rounded,
+  ),
+];
+
+class _ServiceHallDetailDialog extends ConsumerStatefulWidget {
+  const _ServiceHallDetailDialog({
+    required this.item,
+    required this.detail,
+    required this.normalizePortalUrl,
+    required this.onOpenWebView,
+    required this.onOpenApply,
+  });
+
+  final InfoServiceHallItem item;
+  final InfoServiceHallDetail detail;
+  final String? Function(String rawUrl) normalizePortalUrl;
+  final Future<void> Function({
+    required String title,
+    required String url,
+    String? subtitle,
+  })
+  onOpenWebView;
+  final Future<void> Function(String? overrideAppId) onOpenApply;
+
+  @override
+  ConsumerState<_ServiceHallDetailDialog> createState() =>
+      _ServiceHallDetailDialogState();
+}
+
+class _ServiceHallDetailDialogState
+    extends ConsumerState<_ServiceHallDetailDialog> {
+  static const int _maxFeedbackCommentLength = 200;
+
+  late bool _isFavorited;
+  bool _togglingFav = false;
+  bool _showFullGuide = false;
+  final Set<String> _downloadingFileIds = <String>{};
+
+  final TextEditingController _feedbackController = TextEditingController();
+  String? _selectedRating;
+  bool _submittingFeedback = false;
+  bool _feedbackSubmitted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _isFavorited = widget.detail.isFavorited;
+    _showFullGuide =
+        widget.detail.steps.isEmpty &&
+        (widget.detail.fullGuideHtml?.trim().isNotEmpty == true);
+  }
+
+  @override
+  void dispose() {
+    _feedbackController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_togglingFav) return;
+    final next = !_isFavorited;
+    setState(() {
+      _togglingFav = true;
+      _isFavorited = next;
+    });
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      await gateway.setServiceHallFavorite(widget.item.sxid, favorite: next);
+      ref.invalidate(infoServiceHallFavoritesListProvider);
+      if (mounted) {
+        showThudoToast(context, next ? '已收藏该服务事项' : '已取消收藏');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _isFavorited = !next);
+        showThudoToast(
+          context,
+          infoPortalFailureMessage(error),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _togglingFav = false);
+      }
+    }
+  }
+
+  Future<void> _downloadAttachment(InfoServiceHallAttachment attachment) async {
+    final fileId = attachment.fileId.trim();
+    final key = fileId.isNotEmpty ? fileId : attachment.name;
+    if (_downloadingFileIds.contains(key)) return;
+    setState(() => _downloadingFileIds.add(key));
+    try {
+      if (fileId.isNotEmpty) {
+        final gateway = await ref.read(thuKitInfoPortalProvider.future);
+        final downloaded = await gateway.downloadServiceHallFile(fileId);
+        if (!mounted) return;
+        final suggestedName =
+            downloaded.filename?.trim().isNotEmpty == true
+                ? downloaded.filename!.trim()
+                : attachment.name.trim().isNotEmpty
+                ? attachment.name.trim()
+                : 'attachment_$fileId';
+        final savePath =
+            (await getSaveLocation(suggestedName: suggestedName))?.path;
+        if (!mounted) return;
+        if (savePath != null && savePath.trim().isNotEmpty) {
+          await File(savePath).writeAsBytes(downloaded.bytes, flush: true);
+          if (!mounted) return;
+          showThudoToast(context, '已保存附件：$suggestedName');
+        }
+        return;
+      }
+      final fallbackUrl = widget.normalizePortalUrl(
+        attachment.downloadUrl ?? attachment.downloadPath ?? '',
+      );
+      if (fallbackUrl != null) {
+        await widget.onOpenWebView(
+          title: attachment.name.isNotEmpty ? attachment.name : '附件下载',
+          url: fallbackUrl,
+          subtitle: widget.detail.departmentName ?? widget.item.department,
+        );
+      } else if (mounted) {
+        showThudoToast(context, '暂未获取到附件下载链接', isError: true);
+      }
+    } on Object catch (error) {
+      final fallbackUrl = widget.normalizePortalUrl(
+        attachment.downloadUrl ?? attachment.downloadPath ?? '',
+      );
+      if (fallbackUrl != null && mounted) {
+        await widget.onOpenWebView(
+          title: attachment.name.isNotEmpty ? attachment.name : '附件下载',
+          url: fallbackUrl,
+          subtitle: widget.detail.departmentName ?? widget.item.department,
+        );
+      } else if (mounted) {
+        showThudoToast(
+          context,
+          infoPortalFailureMessage(error),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingFileIds.remove(key));
+      }
+    }
+  }
+
+  Future<void> _submitFeedback() async {
+    final rating = _selectedRating;
+    if (rating == null || _submittingFeedback || _feedbackSubmitted) return;
+    final comment = _feedbackController.text.trim();
+    if (comment.length > _maxFeedbackCommentLength) {
+      showThudoToast(context, '补充建议请控制在 200 字以内', isError: true);
+      return;
+    }
+    setState(() => _submittingFeedback = true);
+    try {
+      final client = await ref.read(thuKitClientProvider.future);
+      final sxid = widget.detail.id.trim().isNotEmpty
+          ? widget.detail.id.trim()
+          : widget.item.sxid.trim();
+      await client.infoPortal.submitServiceHallFeedback(
+        sxid,
+        rating: rating,
+        comment: comment.isEmpty ? null : comment,
+      );
+      if (!mounted) return;
+      setState(() => _feedbackSubmitted = true);
+      showThudoToast(context, '感谢您的评价与建议');
+    } on Object catch (error) {
+      if (mounted) {
+        showThudoToast(
+          context,
+          infoPortalFailureMessage(error),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submittingFeedback = false);
+      }
+    }
+  }
+
+  Widget _buildSectionTitle(
+    BuildContext context,
+    String title, {
+    IconData? icon,
+    Widget? trailing,
+  }) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 15, color: colors.primary),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: Text(
+            title,
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.ink,
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+
+  Widget _buildMetaLine(
+    BuildContext context, {
+    required String label,
+    required String value,
+    bool strong = false,
+    bool tabular = false,
+  }) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        '$label：$value',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: strong ? colors.ink : colors.muted,
+          fontWeight: strong ? FontWeight.w600 : null,
+          fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttachmentRow(
+    BuildContext context,
+    InfoServiceHallAttachment attachment,
+  ) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    final kind = attachment.kind?.trim().toLowerCase() ?? '';
+    final externalUrl = widget.normalizePortalUrl(attachment.externalUrl ?? '');
+    final previewUrl = widget.normalizePortalUrl(attachment.previewUrl ?? '');
+    final downloadUrl = widget.normalizePortalUrl(
+      attachment.downloadUrl ?? attachment.downloadPath ?? '',
+    );
+    final fileId = attachment.fileId.trim();
+    final isOnlineLink =
+        kind == 'online_link' ||
+        kind == '1' ||
+        (externalUrl != null && fileId.isEmpty);
+    final downloadKey = fileId.isNotEmpty ? fileId : attachment.name;
+    final downloading = _downloadingFileIds.contains(downloadKey);
+    final subtitle = widget.detail.departmentName ?? widget.item.department;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: ThudoSurface(
+        tone: ThudoSurfaceTone.subtle,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            Icon(
+              isOnlineLink
+                  ? Icons.link_rounded
+                  : Icons.description_outlined,
+              size: 16,
+              color: colors.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    attachment.name.isNotEmpty ? attachment.name : '未命名附件',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    isOnlineLink ? '在线外链' : '实体文件',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (isOnlineLink)
+                  if ((externalUrl ?? downloadUrl) != null)
+                    ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: () => unawaited(
+                        widget.onOpenWebView(
+                          title: attachment.name.isNotEmpty
+                              ? attachment.name
+                              : '在线链接',
+                          url: (externalUrl ?? downloadUrl)!,
+                          subtitle: subtitle,
+                        ),
+                      ),
+                      prefix: const Icon(Icons.open_in_new_rounded, size: 13),
+                      child: const Text('打开链接'),
+                    )
+                  else
+                    const SizedBox.shrink()
+                else ...[
+                  if (previewUrl != null)
+                    ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: () => unawaited(
+                        widget.onOpenWebView(
+                          title: attachment.name.isNotEmpty
+                              ? '${attachment.name} · 预览'
+                              : '附件预览',
+                          url: previewUrl,
+                          subtitle: subtitle,
+                        ),
+                      ),
+                      prefix: const Icon(Icons.visibility_outlined, size: 13),
+                      child: const Text('在线预览'),
+                    ),
+                  if (fileId.isNotEmpty || downloadUrl != null)
+                    ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      loading: downloading,
+                      loadingLabel: '下载中…',
+                      onPress: downloading
+                          ? null
+                          : () => unawaited(_downloadAttachment(attachment)),
+                      prefix: const Icon(Icons.download_rounded, size: 13),
+                      child: const Text('下载'),
+                    ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = widget.detail;
+    final item = widget.item;
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    final theme = Theme.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogMaxWidth = (screenSize.width - 32).clamp(300.0, 680.0);
+    final dialogMinWidth = (screenSize.width - 32).clamp(280.0, 340.0);
+    final bodyMaxHeight = (screenSize.height * 0.68).clamp(260.0, 580.0);
+
+    final handlingStatus = _resolveHandlingStatus(
+      detail.handlingStatus ?? item.status,
+    );
+    final isEntryDisabled = handlingStatus?.code == 'entry_disabled';
+    final windowBadges = detail.windowBadges.isNotEmpty
+        ? detail.windowBadges
+        : _parseWindowBadgesFromLocation(
+            detail.contactLocation ?? item.windowLocation,
+          );
+
+    final fullGuideText = detail.fullGuideHtml?.trim().isNotEmpty == true
+        ? _formatGuideHtml(detail.fullGuideHtml!)
+        : '';
+    final hasSteps = detail.steps.isNotEmpty;
+    final hasFullGuide = fullGuideText.isNotEmpty;
+
+    final materialTemplates = <InfoServiceHallAttachment>[];
+    final referenceDocs = <InfoServiceHallAttachment>[];
+    final otherAttachments = <InfoServiceHallAttachment>[];
+    for (final att in detail.attachments) {
+      final cat = att.category?.trim().toLowerCase() ?? '';
+      if (cat == 'material_template' || cat == '1') {
+        materialTemplates.add(att);
+      } else if (cat == 'reference_document' || cat == '2') {
+        referenceDocs.add(att);
+      } else {
+        otherAttachments.add(att);
+      }
+    }
+
+    final effectiveAppId = (detail.appId?.trim().isNotEmpty == true)
+        ? detail.appId!.trim()
+        : (item.appId?.trim() ?? '');
+    final webUrl = widget.normalizePortalUrl(
+      detail.detailUrl ?? detail.onlineUrl ?? item.detailUrl,
+    );
+    final commentLength = _feedbackController.text.length;
+    final commentOverLimit = commentLength > _maxFeedbackCommentLength;
+
+    return ThudoDialog(
+      title: Text(detail.title.isNotEmpty ? detail.title : item.name),
+      subtitle: detail.departmentName != null &&
+              detail.departmentName!.trim().isNotEmpty
+          ? Text(detail.departmentName!.trim())
+          : (item.department != null && item.department!.isNotEmpty
+                ? Text(item.department!)
+                : null),
+      constraints: BoxConstraints(
+        minWidth: dialogMinWidth,
+        maxWidth: dialogMaxWidth,
+      ),
+      body: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: bodyMaxHeight),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header badges: handlingStatus + windowBadges + roles + businessCategories
+              if (handlingStatus != null ||
+                  windowBadges.isNotEmpty ||
+                  detail.targetRoles.isNotEmpty ||
+                  detail.businessCategories.isNotEmpty) ...[
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (handlingStatus != null)
+                      ThudoStatusPill(
+                        icon: handlingStatus.icon,
+                        label: handlingStatus.label,
+                        tone: handlingStatus.tone,
+                        compact: true,
+                      ),
+                    for (final badge in windowBadges)
+                      _WindowBadgeChip(badge: badge),
+                    for (final role in detail.targetRoles)
+                      if (role.trim().isNotEmpty)
+                        ThudoStatusPill(
+                          icon: Icons.person_outline_rounded,
+                          label: role.trim(),
+                          tone: ThudoStatusTone.info,
+                          compact: true,
+                        ),
+                    for (final category in detail.businessCategories)
+                      if (category.trim().isNotEmpty)
+                        ThudoStatusPill(
+                          icon: Icons.category_outlined,
+                          label: category.trim(),
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+
+              // Core metadata summary card
+              ThudoSurface(
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (detail.handlingMode != null &&
+                        detail.handlingMode!.trim().isNotEmpty)
+                      Text(
+                        '办理方式：${detail.handlingMode!.trim()}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (detail.processingTimeLimit != null &&
+                        detail.processingTimeLimit!.trim().isNotEmpty)
+                      _buildMetaLine(
+                        context,
+                        label: '办理时限',
+                        value: detail.processingTimeLimit!.trim(),
+                      ),
+                    if (detail.workingHours != null &&
+                        detail.workingHours!.trim().isNotEmpty)
+                      _buildMetaLine(
+                        context,
+                        label: '办理时间',
+                        value: detail.workingHours!.trim(),
+                      ),
+                    if (detail.contactLocation != null &&
+                        detail.contactLocation!.trim().isNotEmpty &&
+                        windowBadges.isEmpty)
+                      _buildMetaLine(
+                        context,
+                        label: '办理地点',
+                        value: detail.contactLocation!.trim(),
+                      ),
+                    if (detail.contactPhone != null &&
+                        detail.contactPhone!.trim().isNotEmpty)
+                      _buildMetaLine(
+                        context,
+                        label: '联系电话',
+                        value: detail.contactPhone!.trim(),
+                        tabular: true,
+                      ),
+                    if (detail.assistingDepartments.isNotEmpty)
+                      _buildMetaLine(
+                        context,
+                        label: '协助单位',
+                        value: detail.assistingDepartments
+                            .map((d) => d.trim())
+                            .where((d) => d.isNotEmpty)
+                            .join('、'),
+                      ),
+                    if (detail.updatedAt != null &&
+                        detail.updatedAt!.trim().isNotEmpty)
+                      _buildMetaLine(
+                        context,
+                        label: '更新时间',
+                        value: detail.updatedAt!.trim(),
+                        tabular: true,
+                      ),
+                  ],
+                ),
+              ),
+
+              if (detail.description != null &&
+                  detail.description!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(context, '服务简介'),
+                const SizedBox(height: 4),
+                Text(
+                  detail.description!.trim(),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.ink,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+
+              if (detail.eligibility != null &&
+                  detail.eligibility!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(context, '受理条件'),
+                const SizedBox(height: 4),
+                Text(
+                  detail.eligibility!.trim(),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.ink,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+
+              if (detail.materials != null &&
+                  detail.materials!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(context, '申请材料'),
+                const SizedBox(height: 4),
+                Text(
+                  detail.materials!.trim(),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.ink,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+
+              // Process steps & Full guide HTML (with toggle when both exist)
+              if (hasSteps || hasFullGuide) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(
+                  context,
+                  hasSteps && hasFullGuide
+                      ? '办理指南'
+                      : hasSteps
+                      ? '办理流程'
+                      : '完整指南',
+                  trailing: hasSteps && hasFullGuide
+                      ? Wrap(
+                          spacing: 6,
+                          children: [
+                            ThudoFilterPill(
+                              key: const Key('info_service_hall_guide_steps_tab'),
+                              label: '简洁步骤',
+                              selected: !_showFullGuide,
+                              expand: false,
+                              onPressed: () {
+                                if (_showFullGuide) {
+                                  setState(() => _showFullGuide = false);
+                                }
+                              },
+                            ),
+                            ThudoFilterPill(
+                              key: const Key('info_service_hall_guide_full_tab'),
+                              label: '完整指南',
+                              selected: _showFullGuide,
+                              expand: false,
+                              onPressed: () {
+                                if (!_showFullGuide) {
+                                  setState(() => _showFullGuide = true);
+                                }
+                              },
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
+                const SizedBox(height: 6),
+                if (_showFullGuide && hasFullGuide)
+                  ThudoSurface(
+                    key: const Key('info_service_hall_full_guide_body'),
+                    tone: ThudoSurfaceTone.subtle,
+                    padding: const EdgeInsets.all(12),
+                    child: SelectableText(
+                      fullGuideText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.ink,
+                        height: 1.6,
+                      ),
+                    ),
+                  )
+                else
+                  for (final step in detail.steps)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ThudoStatusPill(
+                            label: '${step.stepOrder}',
+                            tone: ThudoStatusTone.info,
+                            compact: true,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      step.title,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: colors.ink,
+                                          ),
+                                    ),
+                                    if (step.department != null &&
+                                        step.department!.trim().isNotEmpty)
+                                      ThudoStatusPill(
+                                        label: step.department!.trim(),
+                                        tone: ThudoStatusTone.neutral,
+                                        compact: true,
+                                      ),
+                                  ],
+                                ),
+                                if (step.description != null &&
+                                    step.description!.trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      step.description!.trim(),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(color: colors.muted),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+              ],
+
+              // Notes (注意事项)
+              if (detail.notes != null && detail.notes!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(
+                  context,
+                  '注意事项',
+                  icon: Icons.info_outline_rounded,
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: tokens.warning.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: tokens.warning.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Text(
+                    detail.notes!.trim(),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.ink,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+
+              if (detail.legalBasis != null &&
+                  detail.legalBasis!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(context, '政策依据'),
+                const SizedBox(height: 4),
+                Text(
+                  detail.legalBasis!.trim(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+
+              // Attachments grouped by category
+              if (materialTemplates.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(
+                  context,
+                  '申请材料模板（${materialTemplates.length}）',
+                  icon: Icons.file_copy_outlined,
+                ),
+                const SizedBox(height: 6),
+                for (final att in materialTemplates)
+                  _buildAttachmentRow(context, att),
+              ],
+              if (referenceDocs.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(
+                  context,
+                  '参考文件（${referenceDocs.length}）',
+                  icon: Icons.menu_book_outlined,
+                ),
+                const SizedBox(height: 6),
+                for (final att in referenceDocs)
+                  _buildAttachmentRow(context, att),
+              ],
+              if (otherAttachments.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildSectionTitle(
+                  context,
+                  '相关附件（${otherAttachments.length}）',
+                  icon: Icons.attach_file_rounded,
+                ),
+                const SizedBox(height: 6),
+                for (final att in otherAttachments)
+                  _buildAttachmentRow(context, att),
+              ],
+
+              // Satisfaction rating feedback (5-choose-1 + 200-char comment)
+              const SizedBox(height: 14),
+              ThudoSurface(
+                key: const Key('info_service_hall_feedback_section'),
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildSectionTitle(
+                      context,
+                      '办事指南满意度评价',
+                      icon: Icons.rate_review_outlined,
+                    ),
+                    const SizedBox(height: 8),
+                    if (_feedbackSubmitted)
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: tokens.success,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '已提交您的评价，感谢反馈！',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: tokens.success,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final option in _kFeedbackOptions)
+                            ThudoFilterPill(
+                              key: Key(
+                                'info_service_hall_feedback_${option.value}',
+                              ),
+                              label: option.label,
+                              icon: option.icon,
+                              selected: _selectedRating == option.value,
+                              expand: false,
+                              onPressed: _submittingFeedback
+                                  ? null
+                                  : () => setState(
+                                      () => _selectedRating = option.value,
+                                    ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ThudoTextField(
+                        key: const Key('info_service_hall_feedback_comment'),
+                        controller: _feedbackController,
+                        hint: '补充建议（选填，200 字以内）',
+                        minLines: 2,
+                        maxLines: 3,
+                        enabled: !_submittingFeedback,
+                        error: commentOverLimit
+                            ? const Text('补充建议不能超过 200 字')
+                            : null,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Text(
+                            '$commentLength / $_maxFeedbackCommentLength',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: commentOverLimit
+                                  ? tokens.danger
+                                  : colors.muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          ThudoButton(
+                            key: const Key('info_service_hall_feedback_submit'),
+                            variant: FButtonVariant.primary,
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            loading: _submittingFeedback,
+                            loadingLabel: '提交中…',
+                            onPress:
+                                (_selectedRating == null ||
+                                    _submittingFeedback ||
+                                    commentOverLimit)
+                                ? null
+                                : () => unawaited(_submitFeedback()),
+                            prefix: const Icon(Icons.send_rounded, size: 13),
+                            child: const Text('提交评价'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        ThudoButton(
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: _togglingFav ? null : () => unawaited(_toggleFavorite()),
+          prefix: Icon(
+            _isFavorited ? Icons.star_rounded : Icons.star_border_rounded,
+            size: 16,
+          ),
+          child: Text(_isFavorited ? '已收藏' : '收藏'),
+        ),
+        if (effectiveAppId.isNotEmpty)
+          ThudoButton(
+            variant: isEntryDisabled
+                ? FButtonVariant.outline
+                : FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: isEntryDisabled
+                ? null
+                : () {
+                    Navigator.of(context).pop();
+                    unawaited(widget.onOpenApply(effectiveAppId));
+                  },
+            prefix: Icon(
+              isEntryDisabled
+                  ? Icons.pause_circle_outline_rounded
+                  : Icons.open_in_new_rounded,
+              size: 15,
+            ),
+            child: Text(isEntryDisabled ? '入口暂停' : '立即办理'),
+          ),
+        if (webUrl != null)
+          ThudoButton(
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: () {
+              Navigator.of(context).pop();
+              unawaited(
+                widget.onOpenWebView(
+                  title: item.name.isNotEmpty ? '${item.name} · 办事指南' : '办事指南',
+                  url: webUrl,
+                  subtitle: detail.departmentName ?? item.department,
+                ),
+              );
+            },
+            child: const Text('网页打开'),
+          ),
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
 }
