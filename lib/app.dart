@@ -7,6 +7,7 @@ import 'package:forui/forui.dart';
 
 import 'core/core.dart';
 import 'core/refresh_policy.dart';
+import 'core/service_data_sync.dart';
 import 'data/app_data_reset.dart';
 import 'data/campus_runtime.dart';
 import 'data/campus_clock.dart';
@@ -17,7 +18,6 @@ import 'data/residence_preferences.dart';
 import 'data/semester_schedule_repository.dart' show validateSemesterSchedule;
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
-import 'data/service_glance_cache.dart';
 import 'data/thukit_extra_services.dart';
 import 'features/auth/dormitory_onboarding_page.dart';
 import 'features/auth/login_page.dart';
@@ -69,7 +69,6 @@ part 'features/services/service_visual_components.dart';
 
 const _publicExtraGlanceIds = <String>{
   'extra_library_traffic',
-  'extra_cloud',
   'extra_hall',
   'extra_career',
   'extra_bus',
@@ -79,6 +78,65 @@ const _extraServicesRepository = ThukitExtraServicesRepository();
 
 bool _isPublicExtraGlanceId(String serviceId) =>
     _publicExtraGlanceIds.contains(serviceId);
+
+void _notifyPublicExtraUpdated(String serviceId) {
+  if (serviceId == 'extra_library_traffic') {
+    ServiceDataSyncBus.instance.notifyMany(const [
+      'extra_library_traffic',
+      'library',
+    ]);
+  } else {
+    ServiceDataSyncBus.instance.notifyUpdated(serviceId);
+  }
+}
+
+Future<ServiceGlanceData> _loadExtraCloudGlance({
+  required CampusRuntimeGateway? gateway,
+  required CampusAuthState? auth,
+  required bool refresh,
+}) async {
+  final isAuthenticated = auth?.phase == CampusAuthPhase.authenticated;
+  if (!isAuthenticated) {
+    return const ServiceGlanceData(
+      headline: '登录后查看资料库',
+      detail: '点开支持资料库浏览与免登录网页打开',
+      source: 'cache',
+      status: 'ready',
+      generatedAt: '',
+      visualSpec: null,
+    );
+  }
+  try {
+    if (gateway is SwrGlanceRuntimeGateway) {
+      return refresh
+          ? await (gateway as SwrGlanceRuntimeGateway)
+              .refreshServiceGlance('extra_cloud')
+          : await (gateway as HomepageGlanceRuntimeGateway)
+              .loadServiceGlance('extra_cloud');
+    }
+    if (gateway is P2ReadOnlyCampusRuntimeGateway) {
+      final res = await (gateway as P2ReadOnlyCampusRuntimeGateway)
+          .loadCloudLibraries();
+      final glance = buildCloudLibrariesGlance(res);
+      if (glance != null) {
+        if (refresh || res.source == 'live') {
+          ServiceDataSyncBus.instance.notifyUpdated('extra_cloud');
+        }
+        return glance;
+      }
+    }
+  } on Object {
+    // Fall through to authenticated fallback below.
+  }
+  return ServiceGlanceData(
+    headline: '暂未获取资料库',
+    detail: '点开重试加载或免登录打开清华云盘',
+    source: 'live',
+    status: 'ready',
+    generatedAt: DateTime.now().toUtc().toIso8601String(),
+    visualSpec: null,
+  );
+}
 
 ServiceGlanceData _publicExtraGlance({
   required String headline,
@@ -194,19 +252,6 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
           centerLabel: '$pct%',
           tone: tone,
         ),
-      );
-    case 'extra_cloud':
-      final payload = await _extraServicesRepository
-          .fetchCloudServerInfoWithPolicy(policy: policy);
-      if (payload == null) return null;
-      final d = payload.data;
-      return _publicExtraGlance(
-        headline: 'Seafile ${d.version}',
-        detail: d.features.isEmpty
-            ? '清华云盘服务正常'
-            : '${d.features.length} 项服务特性',
-        metadata: payload.metadata,
-        visualSpec: const GlancePulseSpec(online: true, statusLabel: '运行正常'),
       );
     case 'extra_hall':
       final payload = await _extraServicesRepository.fetchHallEventsWithPolicy(
@@ -1127,12 +1172,24 @@ class ThudoApp extends ConsumerWidget {
               visualSpec: _buildLaundryDotMatrixSpec(report),
             );
           }
+          if (serviceId == 'extra_cloud') {
+            return _loadExtraCloudGlance(
+              gateway: gateway,
+              auth: ref.read(campusAuthProvider).value,
+              refresh: false,
+            );
+          }
           if (_isPublicExtraGlanceId(serviceId)) {
             final extra = await _loadPublicExtraGlance(
               serviceId,
               policy: ExtraReadPolicy.preferFreshCache,
             );
-            if (extra != null) return extra;
+            if (extra != null) {
+              if (extra.source == 'live') {
+                _notifyPublicExtraUpdated(serviceId);
+              }
+              return extra;
+            }
             throw StateError('暂未获取到公开校园服务摘要');
           }
           final current = gateway;
@@ -1147,26 +1204,40 @@ class ThudoApp extends ConsumerWidget {
           throw StateError('当前运行时不支持该服务摘要');
         },
         onPeekServiceGlance: (serviceId) async {
-          final accountScope = session.username;
           ServiceGlanceData? data;
-          if (serviceId != 'laundry') {
-            if (_isPublicExtraGlanceId(serviceId)) {
-              data = await _loadPublicExtraGlance(
-                serviceId,
-                policy: ExtraReadPolicy.cacheOnly,
+          if (serviceId == 'laundry') {
+            final peeked = peekLaundryForHome(ref);
+            if (peeked != null) {
+              final (:location, :report) = peeked;
+              data = ServiceGlanceData(
+                headline: laundryMachineHeadline(report),
+                detail:
+                    '${location.buildingName} · ${laundryMachineSummary(report)}',
+                source: 'cache',
+                status:
+                    report.failedCategories.isEmpty ? 'complete' : 'partial',
+                generatedAt: report.fetchedAt?.toIso8601String() ?? '',
+                visualSpec: _buildLaundryDotMatrixSpec(report),
               );
-            } else {
-              final current = gateway;
-              if (current is SwrGlanceRuntimeGateway) {
-                data = await (current as SwrGlanceRuntimeGateway)
-                    .peekServiceGlance(serviceId);
-              }
+            }
+          } else if (serviceId == 'extra_cloud') {
+            final current = gateway;
+            if (current is SwrGlanceRuntimeGateway) {
+              data = await (current as SwrGlanceRuntimeGateway)
+                  .peekServiceGlance('extra_cloud');
+            }
+          } else if (_isPublicExtraGlanceId(serviceId)) {
+            data = await _loadPublicExtraGlance(
+              serviceId,
+              policy: ExtraReadPolicy.cacheOnly,
+            );
+          } else {
+            final current = gateway;
+            if (current is SwrGlanceRuntimeGateway) {
+              data = await (current as SwrGlanceRuntimeGateway)
+                  .peekServiceGlance(serviceId);
             }
           }
-          data ??= await ServiceGlanceCacheStore.instance.read(
-            account: accountScope,
-            serviceId: serviceId,
-          );
           if (data != null) {
             ref
                 .read(thudoWidgetCoordinatorProvider.notifier)
@@ -1185,6 +1256,7 @@ class ThudoApp extends ConsumerWidget {
                   report: report,
                   roomName: location.roomName,
                 );
+            notifyLaundrySyncFromProvider();
             return ServiceGlanceData(
               headline: laundryMachineHeadline(report),
               detail:
@@ -1195,12 +1267,22 @@ class ThudoApp extends ConsumerWidget {
               visualSpec: _buildLaundryDotMatrixSpec(report),
             );
           }
+          if (serviceId == 'extra_cloud') {
+            return _loadExtraCloudGlance(
+              gateway: gateway,
+              auth: ref.read(campusAuthProvider).value,
+              refresh: true,
+            );
+          }
           if (_isPublicExtraGlanceId(serviceId)) {
             final extra = await _loadPublicExtraGlance(
               serviceId,
               policy: ExtraReadPolicy.refresh,
             );
-            if (extra != null) return extra;
+            if (extra != null) {
+              _notifyPublicExtraUpdated(serviceId);
+              return extra;
+            }
             throw StateError('暂未获取到公开校园服务摘要');
           }
           final current = gateway;

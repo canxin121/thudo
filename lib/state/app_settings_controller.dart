@@ -5,19 +5,39 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../app.dart' show serviceCatalogRepositoryProvider;
+import '../core/refresh_policy.dart';
+import '../core/service_data_sync.dart';
+import '../core/webview/campus_webview_registry.dart';
+import '../data/app_data_reset.dart' show rustApplicationDataDirectoryProvider;
 import '../data/app_storage_layout.dart';
-import '../data/service_glance_cache.dart';
 import '../data/campus_runtime.dart';
 import '../data/thudo_settings_store.dart';
 import '../data/thukit_extra_services.dart';
+import '../features/campus_life_extra/campus_life_extra_page.dart'
+    show clearCampusLifeExtraPrefsMemoryCache;
+import '../features/widgets/thudo_widget_coordinator.dart'
+    show activeWidgetCoordinatorOrNull;
 import '../src/rust/protocol.dart' as protocol_api;
 import 'campus_auth_controller.dart';
 import 'overview_controller.dart';
 import 'thos_controller.dart';
 import 'thukit_academic_extra_controller.dart';
+import 'thukit_campus_card_controller.dart';
 import 'thukit_campus_life_extra_controller.dart';
+import 'thukit_classrooms_controller.dart';
+import 'thukit_client_provider.dart';
+import 'thukit_electricity_controller.dart';
 import 'thukit_finance_controller.dart';
+import 'thukit_info_portal_controller.dart';
+import 'thukit_laundry_controller.dart';
+import 'thukit_learn_controller.dart';
+import 'thukit_library_controller.dart';
+import 'thukit_network_controller.dart';
+import 'thukit_news_controller.dart';
+import 'thukit_registrar_controller.dart';
 import 'thukit_sports_controller.dart';
+import 'thukit_thos_controller.dart';
 
 /// Academic stage selection persisted for account/settings switching.
 enum AcademicStage {
@@ -393,11 +413,83 @@ final appSupportDirectoryProvider = Provider<Future<Directory?> Function()>(
   },
 );
 
-/// Clears Rust extra-service cache, safe on-disk service cache files, and
-/// in-memory Riverpod service caches without touching user settings, custom
-/// todos, residence preferences, or saved credentials.
+/// Returns `true` iff [name] is a disposable root-level Rust cache file (or
+/// its sibling `.lock` file) that is safe to delete without affecting sessions,
+/// credentials, cookies, device fingerprint, experience prefs, or personal
+/// schedule edits.
+bool _isDisposableRustCacheFileName(String name) {
+  final base = name.endsWith('.lock')
+      ? name.substring(0, name.length - 5)
+      : name;
+  if (base.startsWith('cache-') &&
+      (base.endsWith('.json') || name.endsWith('.lock'))) {
+    return true;
+  }
+  if (base.startsWith('thudo-overview-') &&
+      (base.endsWith('.json') || name.endsWith('.lock'))) {
+    return true;
+  }
+  if (base.endsWith('-semester-schedule.json') ||
+      (name.endsWith('.lock') && base.endsWith('-semester-schedule'))) {
+    return true;
+  }
+  return false;
+}
+
+Future<void> _clearDisposableRustCaches(Directory rustDir) async {
+  try {
+    final rootType = FileSystemEntity.typeSync(
+      rustDir.path,
+      followLinks: false,
+    );
+    if (rootType != FileSystemEntityType.directory) {
+      return;
+    }
+    for (final entity in rustDir.listSync(followLinks: false)) {
+      if (entity is Link) continue;
+      final name = entity.uri.pathSegments
+          .where((segment) => segment.isNotEmpty)
+          .lastOrNull;
+      if (name == null || name.isEmpty) continue;
+
+      if (entity is Directory) {
+        if (name == 'cache' || name == 'service_cache') {
+          try {
+            entity.deleteSync(recursive: true);
+          } on Object {
+            // Ignore partial filesystem errors for disposable cache folders.
+          }
+        }
+        continue;
+      }
+
+      if (entity is File && _isDisposableRustCacheFileName(name)) {
+        try {
+          entity.deleteSync();
+        } on Object {
+          // Ignore partial filesystem errors for disposable cache files.
+        }
+      }
+    }
+  } on Object {
+    // Ignore unreadable or missing Rust application data directory.
+  }
+}
+
+/// Clears Rust extra-service cache, safe on-disk service cache files (both
+/// Flutter `<supportDir>/cache` and disposable Rust cache files), widget cached
+/// campus snapshots, and in-memory Riverpod/Rust caches without touching user
+/// settings, custom todos, residence preferences, personal schedule edits, or
+/// saved credentials/sessions.
 Future<void> clearLocalCampusCaches(WidgetRef ref) async {
-  ServiceGlanceCacheStore.instance.clearMemory();
+  ProviderContainer? container;
+  try {
+    container = ProviderScope.containerOf(ref.context, listen: false);
+  } on Object {
+    container = null;
+  }
+
+  // a) Clear extra service cache.
   try {
     await ref.read(extraServiceCacheClearerProvider)();
   } on Object {
@@ -405,13 +497,23 @@ Future<void> clearLocalCampusCaches(WidgetRef ref) async {
     // unavailable (for example in widget tests without Rust dynamic library).
   }
 
-  final supportDir = await ref.read(appSupportDirectoryProvider)();
+  // b) Delete Flutter `<supportDir>/cache` entries.
+  Directory? supportDir;
+  try {
+    supportDir = await ref.read(appSupportDirectoryProvider)();
+  } on Object {
+    supportDir = null;
+  }
   if (supportDir != null) {
     final cacheDir = AppStorageLayout(supportDir).cacheDir;
     try {
       if (await cacheDir.exists()) {
         await for (final entity in cacheDir.list(followLinks: false)) {
-          await entity.delete(recursive: true);
+          try {
+            await entity.delete(recursive: true);
+          } on Object {
+            // Ignore partial filesystem errors for non-critical cache files.
+          }
         }
       }
     } on Object {
@@ -419,10 +521,83 @@ Future<void> clearLocalCampusCaches(WidgetRef ref) async {
     }
   }
 
+  // c) Safely delete ONLY disposable Rust cache files/subdirectories while
+  // strictly preserving session, credential, cookie, fingerprint, experience,
+  // personal schedule, schedule edits, and sync data.
+  Directory? rustDir;
+  try {
+    rustDir = await ref.read(rustApplicationDataDirectoryProvider)();
+  } on Object {
+    rustDir = null;
+  }
+  if (rustDir != null) {
+    await _clearDisposableRustCaches(rustDir);
+  }
+
+  // d) Clear in-memory Dart caches and refresh policy backoff/observation state.
+  CampusWebViewRegistry.clearCanonicalUrlCache();
+  clearCampusLifeExtraPrefsMemoryCache();
+  ServiceRefreshCoordinator.instance.resetAll();
+
+  // e) Wipe cached campus widget snapshots while keeping signed-in state/config.
+  if (container != null) {
+    try {
+      final coordinator = activeWidgetCoordinatorOrNull(container);
+      if (coordinator != null) {
+        await coordinator.clearCachedCampusData();
+      }
+    } on Object {
+      // Best-effort widget cache wipe must never block cache clearing.
+    }
+  }
+
+  // f) Invalidate Rust runtime, SDK client, and service Riverpod providers so
+  // all in-memory caches are dropped while keeping auth/preferences intact.
+  ref.invalidate(campusRuntimeProvider);
+  ref.invalidate(thuKitClientProvider);
   ref.invalidate(overviewProvider);
+  ref.invalidate(overviewSemesterScheduleProvider);
+  ref.invalidate(serviceCatalogRepositoryProvider);
   ref.invalidate(thosPendingProvider);
+  ref.invalidate(thosServicesProvider);
+  ref.invalidate(thosCompletedProvider);
+  ref.invalidate(thosDraftsProvider);
+  ref.invalidate(thosUnreadProvider);
+  ref.invalidate(thosPhasesProvider);
+  ref.invalidate(thuKitLaundryReadProvider);
+  ref.invalidate(residenceDirectoryProvider);
+  ref.invalidate(preferredLaundryRoomsProvider);
   ref.invalidate(thuKitAcademicExtraGatewayProvider);
   ref.invalidate(thuKitFinanceGatewayProvider);
+  ref.invalidate(thuKitBankExtendedGatewayProvider);
   ref.invalidate(thuKitSportsGatewayProvider);
+  ref.invalidate(thuKitSportsV2GatewayProvider);
   ref.invalidate(thuKitCampusLifeExtraGatewayProvider);
+  ref.invalidate(thuKitCampusCardReadProvider);
+  ref.invalidate(thuKitCampusCardAccountProvider);
+  ref.invalidate(thuKitClassroomsReadProvider);
+  ref.invalidate(thuKitClassroomBuildingsProvider);
+  ref.invalidate(thuKitElectricityReadProvider);
+  ref.invalidate(thuKitInfoPortalProvider);
+  ref.invalidate(thuKitLearnReadProvider);
+  ref.invalidate(thuKitLearnCoursesProvider);
+  ref.invalidate(thuKitLibraryReadProvider);
+  ref.invalidate(thuKitLibraryDirectoryProvider);
+  ref.invalidate(thuKitNetworkGatewayProvider);
+  ref.invalidate(thuKitNetworkProfilesProvider);
+  ref.invalidate(thuKitNewsReadProvider);
+  ref.invalidate(thuKitNewsFeedProvider);
+  ref.invalidate(thuKitRegistrarReadProvider);
+  ref.invalidate(thuKitExamCourseGatewayProvider);
+  ref.invalidate(thuKitGradesProvider);
+  ref.invalidate(thuKitSemesterScheduleProvider);
+  ref.invalidate(thuKitExamsProvider);
+  ref.invalidate(thuKitLearnTermsProvider);
+  ref.invalidate(thuKitServiceHallReadProvider);
+  ref.invalidate(thuKitThosPendingProvider);
+  ref.invalidate(thuKitThosServicesProvider);
+
+  // g) Reset the sync bus LAST so mounted ServiceGlancePreview cards re-peek
+  // empty cache and clear any stale UI.
+  ServiceDataSyncBus.instance.reset();
 }

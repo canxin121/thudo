@@ -6360,7 +6360,7 @@ class WorkspaceInfoNewsView extends StatefulWidget {
 }
 
 class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
-  static const _listPageSize = 30;
+  static const _listPageSize = 20;
 
   late final TextEditingController _searchController;
   InfoNewsRuntimeGateway? _gateway;

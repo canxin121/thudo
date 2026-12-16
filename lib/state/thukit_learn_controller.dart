@@ -5,6 +5,7 @@ import 'swr_async_value.dart';
 import 'package:thukit/learn.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_learn_read.dart';
 import 'thukit_client_provider.dart';
@@ -38,20 +39,51 @@ final thuKitLearnCoursesProvider =
 
 class ThuKitLearnCoursesController
     extends AsyncNotifier<provenance.ReadResult<sdk.LearnCourseCatalog>> {
+  static const _syncServiceId = 'learn';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.LearnCourseCatalog>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitLearnReadProvider.future);
     final result = await read.courses();
     if (!ref.mounted || generation != _generation) {
       throw StateError('网络学堂课程会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -66,6 +98,7 @@ class ThuKitLearnCoursesController
         final result = await read.courses();
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
@@ -135,6 +136,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         'schedule',
         at: parseCampusInstant(report.generatedAt),
       );
+      ServiceDataSyncBus.instance.notifyUpdated('schedule');
     }
     if (mounted) {
       _report = report;
@@ -188,6 +190,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       _report = report;
       _future = Future.value(report);
     });
+    ServiceDataSyncBus.instance.notifyUpdated('schedule');
     widget.onReportLoaded?.call(report);
     widget.onChanged?.call();
   }

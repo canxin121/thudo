@@ -212,6 +212,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final gateway = _Courses();
       await _open(tester, gateway, GlobalKey());
+      final scheduleCallsBeforeActions =
+          gateway.calls['semester-schedule'] ?? 0;
       for (final action in [
         ('资料', 'files', LearnCourseFilesDialog),
         ('作业', 'homework', LearnCourseHomeworkDialog),
@@ -232,7 +234,10 @@ void main() {
         await tester.tap(find.byType(FHeaderAction).first);
         await tester.pumpAndSettle();
       }
-      expect(gateway.calls['semester-schedule'], isNull);
+      expect(
+        gateway.calls['semester-schedule'] ?? 0,
+        scheduleCallsBeforeActions,
+      );
       expect(
         find.byKey(const ValueKey('workspace-tab-read_schedule')),
         findsNothing,
@@ -243,7 +248,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('课表').first);
       await tester.pumpAndSettle();
-      expect(gateway.calls['semester-schedule'], 1);
+      expect(
+        gateway.calls['semester-schedule'],
+        scheduleCallsBeforeActions + 1,
+      );
       expect(find.byKey(const ValueKey('schedule-week-strip')), findsOneWidget);
       expect(gateway.calls['connect'], isNull);
       expect(tester.takeException(), isNull);

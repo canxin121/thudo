@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/schedule/semester_schedule_page.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
@@ -51,6 +52,24 @@ void main() {
     expect(find.text('高级数据库'), findsOneWidget);
     expect(find.text('三教 204'), findsOneWidget);
   });
+
+  testWidgets(
+    'notifies ServiceDataSyncBus schedule revision when live report loads',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+
+      final before = ServiceDataSyncBus.instance.revisionOf('schedule');
+      final gateway = _FakeSemesterScheduleGateway(_pageReport());
+      await tester.pumpWidget(_host(SemesterSchedulePage(gateway: gateway)));
+      await tester.pumpAndSettle();
+
+      expect(
+        ServiceDataSyncBus.instance.revisionOf('schedule'),
+        greaterThan(before),
+      );
+    },
+  );
 
   testWidgets('does not render the cache status banner', (tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));

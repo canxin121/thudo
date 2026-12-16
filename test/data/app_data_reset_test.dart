@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/webview/campus_webview_registry.dart';
 import 'package:thudo/data/app_data_reset.dart';
 import 'package:thudo/data/app_storage_layout.dart';
 import 'package:thudo/data/campus_runtime.dart';
@@ -318,6 +320,27 @@ void main() {
         await tester.pumpAndSettle();
         expect(runtimeBuilds, 1);
 
+        CampusWebViewRegistry.debugCanonicalUrlLoader = (_) async =>
+            'https://example.tsinghua.edu.cn/reset-test';
+        addTearDown(() {
+          CampusWebViewRegistry.debugCanonicalUrlLoader = null;
+          CampusWebViewRegistry.clearCanonicalUrlCache();
+          ServiceRefreshCoordinator.instance.resetAll();
+        });
+        await tester.runAsync(() async {
+          await CampusWebViewRegistry.canonicalFlowUrl(
+            CampusWebViewRegistry.flowElectricityRecharge,
+          );
+        });
+        ServiceRefreshCoordinator.instance.recordFailure('overview');
+        expect(
+          CampusWebViewRegistry.cachedCanonicalUrl(
+            CampusWebViewRegistry.flowElectricityRecharge,
+          ),
+          isNotNull,
+        );
+        expect(ServiceRefreshCoordinator.instance.isInBackoff('overview'), isTrue);
+
         late AppDataResetReport report;
         await tester.runAsync(() async {
           report = await resetAllLocalAppData(
@@ -337,6 +360,13 @@ void main() {
         expect(runtime.disposeCalls, 1);
         expect(runtimeBuilds, 2);
         expect(widgetAdapter.updateCalls, greaterThan(0));
+        expect(
+          CampusWebViewRegistry.cachedCanonicalUrl(
+            CampusWebViewRegistry.flowElectricityRecharge,
+          ),
+          isNull,
+        );
+        expect(ServiceRefreshCoordinator.instance.isInBackoff('overview'), isFalse);
 
         await tester.runAsync(() async {
           expect(await supportDir.exists(), isTrue);

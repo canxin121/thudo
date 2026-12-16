@@ -6,13 +6,13 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:thukit/info_portal.dart';
 import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
 import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
+import '../../data/app_storage_layout.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
 import '../../state/thukit_client_provider.dart';
@@ -24,13 +24,33 @@ import '../overview/widgets/overview_components.dart'
 /// Best-effort local persistence for campus life conveniences (e.g. last used
 /// library room applicant accNo and dorm water delivery number).
 class _CampusLifeExtraPrefs {
+  static const String _prefsRelativePath =
+      'local/campus/campus_life_extra_prefs.json';
+  static const String _legacyFileName = 'campus_life_extra_prefs.json';
+
   static String? _cachedAccNo;
   static String? _cachedWaterDeliveryNo;
 
   static Future<File?> _prefsFile() async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      return File('${dir.path}/campus_life_extra_prefs.json');
+      final layout = await AppStorageLayout.resolveDefault();
+      if (layout == null) return null;
+      final target = layout.resolveRelativeFile(_prefsRelativePath);
+      final legacy = layout.resolveRelativeFile(_legacyFileName);
+      if (!await target.exists() && await legacy.exists()) {
+        try {
+          await target.parent.create(recursive: true);
+          await legacy.copy(target.path);
+          try {
+            await legacy.delete();
+          } on Object {
+            // Best-effort cleanup of migrated legacy root file.
+          }
+        } on Object {
+          if (!await target.exists()) return legacy;
+        }
+      }
+      return target;
     } on Object {
       return null;
     }

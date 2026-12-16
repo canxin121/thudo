@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/network.dart' as sdk;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_network_gateway.dart';
 import 'thukit_client_provider.dart';
@@ -35,12 +36,36 @@ final thuKitNetworkProfilesProvider =
 
 class ThuKitNetworkProfilesController
     extends AsyncNotifier<List<sdk.NetworkProfile>> {
+  static const _syncServiceIds = <String>['usereg', 'tunet'];
+
   int _generation = 0;
+  int _lastUseregRevision = 0;
+  int _lastTunetRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<List<sdk.NetworkProfile>> build() async {
     final generation = ++_generation;
-    ref.onDispose(() => _generation++);
+    _lastUseregRevision = ServiceDataSyncBus.instance.revisionOf('usereg');
+    _lastTunetRevision = ServiceDataSyncBus.instance.revisionOf('tunet');
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextUsereg = ServiceDataSyncBus.instance.revisionOf('usereg');
+      final nextTunet = ServiceDataSyncBus.instance.revisionOf('tunet');
+      if (nextUsereg == _lastUseregRevision &&
+          nextTunet == _lastTunetRevision) {
+        return;
+      }
+      _lastUseregRevision = nextUsereg;
+      _lastTunetRevision = nextTunet;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final gateway = await ref.watch(thuKitNetworkGatewayProvider.future);
     final profiles = await gateway.profiles();
     if (!ref.mounted || generation != _generation) {
@@ -49,12 +74,24 @@ class ThuKitNetworkProfilesController
     return profiles;
   }
 
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyMany(_syncServiceIds);
+    } finally {
+      _lastUseregRevision = ServiceDataSyncBus.instance.revisionOf('usereg');
+      _lastTunetRevision = ServiceDataSyncBus.instance.revisionOf('tunet');
+      _notifyingSync = false;
+    }
+  }
+
   Future<void> refresh() async {
     final gateway = await ref.read(thuKitNetworkGatewayProvider.future);
     final generation = _generation;
     final profiles = await gateway.profiles();
     if (!ref.mounted || generation != _generation) return;
     state = AsyncData(profiles);
+    _notifySyncUpdated();
   }
 
   /// Saves one local profile and refreshes the visible list. This makes no
@@ -124,13 +161,44 @@ final thuKitPortalControllerProvider =
     >(ThuKitPortalController.new, retry: (_, _) => null);
 
 class ThuKitPortalController extends AsyncNotifier<sdk.PortalObservation?> {
+  static const _syncServiceId = 'tunet';
+
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<sdk.PortalObservation?> build() async {
-    ++_generation;
-    ref.onDispose(() => _generation++);
+    final generation = ++_generation;
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     return null;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   /// One explicit portal-registration observation. It reports only whether
@@ -139,7 +207,10 @@ class ThuKitPortalController extends AsyncNotifier<sdk.PortalObservation?> {
   Future<sdk.PortalObservation> observe() async {
     final gateway = await ref.read(thuKitNetworkGatewayProvider.future);
     final observation = await gateway.observePortalStatus();
-    if (ref.mounted) state = AsyncData(observation);
+    if (ref.mounted) {
+      state = AsyncData(observation);
+      _notifySyncUpdated();
+    }
     return observation;
   }
 
@@ -150,13 +221,20 @@ class ThuKitPortalController extends AsyncNotifier<sdk.PortalObservation?> {
     String? password,
   }) async {
     final gateway = await ref.read(thuKitNetworkGatewayProvider.future);
-    return gateway.connectPortal(profile: profile, password: password);
+    final result = await gateway.connectPortal(
+      profile: profile,
+      password: password,
+    );
+    if (ref.mounted) _notifySyncUpdated();
+    return result;
   }
 
   /// One explicit disconnect of the TUNet target already proven by this
   /// Client. It never disconnects Wi-Fi.
   Future<sdk.PortalConnectionResult> disconnect() async {
     final gateway = await ref.read(thuKitNetworkGatewayProvider.future);
-    return gateway.disconnectPortal();
+    final result = await gateway.disconnectPortal();
+    if (ref.mounted) _notifySyncUpdated();
+    return result;
   }
 }

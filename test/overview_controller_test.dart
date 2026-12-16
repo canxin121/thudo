@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart';
@@ -338,4 +339,235 @@ void main() {
       expect(overlaid.weekCount, 18);
     },
   );
+
+  test(
+    'overview controller re-hydrates today/tomorrow courses and week when ServiceDataSyncBus notifies schedule update',
+    () async {
+      final now = DateTime.utc(2026, 12, 15, 4); // 2026-12-15 12:00 CST
+      const today = '2026-12-15';
+      const tomorrow = '2026-12-16';
+      campus_api.CampusSemesterScheduleDto? cachedSchedule;
+      var overviewLoads = 0;
+
+      final repository = OverviewRepository(
+        clock: () => now,
+        loader: ({required date}) async {
+          overviewLoads++;
+          return const campus_api.CampusOverviewFacadeDto(
+            requestedDate: today,
+            source: 'live',
+            status: 'ready',
+            overview: campus_api.CampusOverviewDto(
+              date: today,
+              generatedAt: '${today}T00:10:00Z',
+              semester: '2026-2027-1',
+              courseCount: 1,
+              pendingTodoCount: 0,
+              completedTodoCount: 0,
+              todaySchedule: [
+                campus_api.CampusScheduleDto(
+                  id: 'live-event-1',
+                  title: '初始课程',
+                  kind: 'course',
+                  startsAt: '${today}T07:20:00Z',
+                  endsAt: '${today}T08:55:00Z',
+                  allDay: false,
+                  location: '旧教室',
+                ),
+              ],
+              upcomingTodos: [],
+              nextSchedule: null,
+            ),
+          );
+        },
+        cachedScheduleLoader: () async => cachedSchedule,
+      );
+
+      final container = ProviderContainer(
+        overrides: [overviewRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(overviewProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      final initial = await container.read(overviewProvider.future);
+      expect(overviewLoads, 1);
+      expect(initial.courses.single.title, '初始课程');
+      expect(initial.tomorrowCourses, isEmpty);
+      expect(initial.currentWeek, isNull);
+
+      // Simulate SemesterSchedulePage updating Rust cache and notifying sync bus.
+      cachedSchedule = const campus_api.CampusSemesterScheduleDto(
+        semester: '2026-2027-1',
+        stage: 'undergraduate',
+        firstDay: '2026-09-14',
+        lastDay: '2027-01-17',
+        weekCount: 18,
+        currentWeek: 15,
+        source: 'live',
+        status: 'ready',
+        generatedAt: '${today}T01:30:00Z',
+        events: [
+          campus_api.CampusScheduleDto(
+            id: 'live-event-1',
+            title: '同步后的今日课程',
+            kind: 'course',
+            startsAt: '${today}T07:20:00Z',
+            endsAt: '${today}T08:55:00Z',
+            allDay: false,
+            location: '六教 6A301',
+          ),
+          campus_api.CampusScheduleDto(
+            id: 'tmr-sync-1',
+            title: '同步后的明日课程',
+            kind: 'course',
+            startsAt: '${tomorrow}T00:00:00Z',
+            endsAt: '${tomorrow}T01:35:00Z',
+            allDay: false,
+            location: '三教 2101',
+          ),
+        ],
+      );
+      ServiceDataSyncBus.instance.notifyUpdated('schedule');
+
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final synced = container.read(overviewProvider).value;
+      expect(overviewLoads, 1);
+      expect(synced, isNotNull);
+      expect(synced!.courses.single.title, '同步后的今日课程');
+      expect(synced.tomorrowCourses.single.title, '同步后的明日课程');
+      expect(synced.currentWeek, 15);
+      expect(synced.weekCount, 18);
+    },
+  );
+
+  test(
+    'overviewSemesterScheduleProvider reads cacheOnly first and falls back to preferFreshCache via campusRuntimeProvider',
+    () async {
+      final requestedPolicies = <RuntimeReadPolicy>[];
+      const liveSchedule = campus_api.CampusSemesterScheduleDto(
+        semester: '2026-2027-1',
+        stage: 'undergraduate',
+        firstDay: '2026-09-14',
+        lastDay: '2027-01-17',
+        weekCount: 18,
+        currentWeek: 14,
+        source: 'live',
+        status: 'ready',
+        generatedAt: '2026-12-15T01:00:00Z',
+        events: [],
+      );
+      final gateway = _FakeSwrScheduleRuntime(
+        onPolicy: (policy) {
+          requestedPolicies.add(policy);
+          if (policy == RuntimeReadPolicy.cacheOnly) {
+            throw StateError('cache miss');
+          }
+          return liveSchedule;
+        },
+      );
+      final container = ProviderContainer(
+        overrides: [campusRuntimeProvider.overrideWith((_) async => gateway)],
+      );
+      addTearDown(container.dispose);
+
+      final result = await container.read(
+        overviewSemesterScheduleProvider.future,
+      );
+      expect(result?.currentWeek, 14);
+      expect(requestedPolicies, [
+        RuntimeReadPolicy.cacheOnly,
+        RuntimeReadPolicy.preferFreshCache,
+      ]);
+    },
+  );
+
+  test(
+    'overview controller re-hydrates cached overview/todos when ServiceDataSyncBus notifies learn update',
+    () async {
+      const today = '2026-12-15';
+      var liveLoads = 0;
+      var cachePeeks = 0;
+      var cachedTodoTitle = '初始作业';
+      final repository = OverviewRepository(
+        clock: () => DateTime.utc(2026, 12, 15, 1),
+        peekLoader: ({required date}) async {
+          cachePeeks++;
+          return campus_api.CampusOverviewFacadeDto(
+            requestedDate: today,
+            source: 'cache',
+            status: 'ready',
+            overview: campus_api.CampusOverviewDto(
+              date: today,
+              generatedAt: '${today}T00:10:00Z',
+              semester: '2026-2027-1',
+              courseCount: 0,
+              pendingTodoCount: 1,
+              completedTodoCount: 0,
+              todaySchedule: [],
+              upcomingTodos: [
+                campus_api.CampusTodoDto(
+                  id: 'hw-1',
+                  title: cachedTodoTitle,
+                  description: '课程：计算机网络',
+                  status: 'pending',
+                  priority: 'normal',
+                  dueAt: '${today}T15:59:00Z',
+                  courseId: null,
+                  createdAt: '${today}T00:00:00Z',
+                  updatedAt: '${today}T00:10:00Z',
+                ),
+              ],
+              nextSchedule: null,
+            ),
+          );
+        },
+        loader: ({required date}) async {
+          liveLoads++;
+          throw StateError('should not call live loader');
+        },
+      );
+
+      final container = ProviderContainer(
+        overrides: [overviewRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(overviewProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      final initial = await container.read(overviewProvider.future);
+      expect(liveLoads, 0);
+      expect(cachePeeks, 1);
+      expect(initial.todos.single.title, '初始作业');
+
+      cachedTodoTitle = '刷新后的学堂作业';
+      ServiceDataSyncBus.instance.notifyUpdated('learn');
+
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final synced = container.read(overviewProvider).value;
+      expect(liveLoads, 0);
+      expect(cachePeeks, 2);
+      expect(synced?.todos.single.title, '刷新后的学堂作业');
+    },
+  );
+}
+
+class _FakeSwrScheduleRuntime
+    implements CampusRuntimeGateway, SwrPolicyRuntimeGateway {
+  _FakeSwrScheduleRuntime({required this.onPolicy});
+
+  final campus_api.CampusSemesterScheduleDto Function(RuntimeReadPolicy policy)
+  onPolicy;
+
+  @override
+  Future<campus_api.CampusSemesterScheduleDto> loadSemesterScheduleWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async => onPolicy(policy);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

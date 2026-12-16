@@ -1,64 +1,277 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/experience_preferences.dart';
-import 'package:thudo/data/service_glance_cache.dart';
 import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
 
 void main() {
-  test('ServiceGlanceCacheStore persists and restores glance data per account', () async {
-    final tempDir = await Directory.systemTemp.createTemp('thudo_glance_cache_');
-    addTearDown(() async {
-      if (await tempDir.exists()) {
-        await tempDir.delete(recursive: true);
-      }
-    });
-
-    final writer = ServiceGlanceCacheStore(cacheDirResolver: () async => tempDir);
-    const sample = ServiceGlanceData(
-      headline: '¥42.50',
-      detail: '紫荆 1 号楼 301',
-      source: 'live',
-      status: 'ready',
-      generatedAt: '2026-12-15T01:50:00Z',
-      visualSpec: GlanceThresholdBarSpec(
-        value: 42.5,
-        maxValue: 100.0,
-        warningThreshold: 20.0,
-        cautionThreshold: 50.0,
-        isWarning: false,
-      ),
-    );
-
-    await writer.write(account: 'alice', serviceId: 'electricity', data: sample);
-    expect(
-      writer.peekSync(account: 'alice', serviceId: 'electricity')?.source,
-      'cache',
-    );
-    expect(
-      writer.peekSync(account: 'bob', serviceId: 'electricity'),
-      isNull,
-    );
-
-    // Cold restart with a fresh store instance reads from disk.
-    final reader = ServiceGlanceCacheStore(cacheDirResolver: () async => tempDir);
-    final restored = await reader.read(account: 'alice', serviceId: 'electricity');
-    expect(restored, isNotNull);
-    expect(restored!.headline, '¥42.50');
-    expect(restored.detail, '紫荆 1 号楼 301');
-    expect(restored.source, 'cache');
-    expect(restored.visualSpec, isA<GlanceThresholdBarSpec>());
+  tearDown(() {
+    ServiceDataSyncBus.instance.reset();
   });
+
+  test('ServiceDataSyncBus tracks per-service revisions and notifies listeners', () {
+    final bus = ServiceDataSyncBus();
+    var notifications = 0;
+    bus.addListener(() => notifications++);
+
+    expect(bus.revisionOf('electricity'), 0);
+    bus.notifyUpdated('   ');
+    expect(notifications, 0);
+
+    bus.notifyUpdated('electricity');
+    expect(bus.revisionOf('electricity'), 1);
+    expect(bus.revisionOf('campus_card'), 0);
+    expect(notifications, 1);
+
+    bus.notifyMany(['electricity', 'campus_card', '']);
+    expect(bus.revisionOf('electricity'), 2);
+    expect(bus.revisionOf('campus_card'), 1);
+    expect(notifications, 2);
+
+    expect(bus.resetGeneration, 0);
+    bus.reset();
+    expect(bus.revisionOf('electricity'), 0);
+    expect(bus.revisionOf('campus_card'), 0);
+    expect(bus.resetGeneration, 1);
+    expect(notifications, 3);
+
+    // Resetting an already empty bus still advances resetGeneration and
+    // notifies listeners so mounted cards clear stale values on logout.
+    bus.reset();
+    expect(bus.resetGeneration, 2);
+    expect(notifications, 4);
+  });
+
+  testWidgets(
+    'ServiceGlancePreview re-peeks Rust cache immediately when ServiceDataSyncBus notifies while visible',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      var peekCalls = 0;
+      var loadCalls = 0;
+      var refreshCalls = 0;
+
+      var rustCached = ServiceGlanceData(
+        headline: '¥42.50',
+        detail: '宿舍电费',
+        source: 'cache',
+        status: 'ready',
+        generatedAt: now.toIso8601String(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '电费',
+                icon: Icons.bolt,
+                accent: Colors.amber,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'electricity',
+                  enabled: true,
+                  refreshCoordinator: coordinator,
+                  peek: (_) async {
+                    peekCalls++;
+                    return rustCached;
+                  },
+                  load: (_) async {
+                    loadCalls++;
+                    return rustCached;
+                  },
+                  refresh: (_) async {
+                    refreshCalls++;
+                    return rustCached;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('¥42.50'), findsOneWidget);
+      expect(peekCalls, 1);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+
+      // Unrelated service update does not trigger a re-peek.
+      ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+      await tester.pump();
+      expect(peekCalls, 1);
+
+      // Detail page updates Rust cache and notifies sync bus.
+      rustCached = ServiceGlanceData(
+        headline: '¥142.50',
+        detail: '宿舍电费',
+        source: 'cache',
+        status: 'ready',
+        generatedAt: now.toIso8601String(),
+      );
+      ServiceDataSyncBus.instance.notifyUpdated('electricity');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('¥142.50'), findsOneWidget);
+      expect(peekCalls, 2);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'ServiceGlancePreview defers re-peek while obscured by a detail route and updates on return with zero network calls',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      var peekCalls = 0;
+      var loadCalls = 0;
+
+      var rustCached = ServiceGlanceData(
+        headline: '¥55.00',
+        detail: '校园卡余额',
+        source: 'cache',
+        status: 'ready',
+        generatedAt: now.toIso8601String(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigatorKey,
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '校园卡',
+                icon: Icons.credit_card,
+                accent: Colors.blue,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'campus_card',
+                  enabled: true,
+                  refreshCoordinator: coordinator,
+                  peek: (_) async {
+                    peekCalls++;
+                    return rustCached;
+                  },
+                  load: (_) async {
+                    loadCalls++;
+                    return rustCached;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('¥55.00'), findsOneWidget);
+      expect(peekCalls, 1);
+      expect(loadCalls, 0);
+
+      // Push detail route so homepage card becomes non-current.
+      navigatorKey.currentState!.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Campus Card Detail')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Campus Card Detail'), findsOneWidget);
+
+      // Detail page refreshes Rust cache and fires sync bus while hidden.
+      rustCached = ServiceGlanceData(
+        headline: '¥155.00',
+        detail: '校园卡余额',
+        source: 'cache',
+        status: 'ready',
+        generatedAt: now.toIso8601String(),
+      );
+      ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+      await tester.pump();
+      expect(peekCalls, 1);
+
+      // Pop back to homepage -> card re-peeks immediately with 0 network loads.
+      navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('¥155.00'), findsOneWidget);
+      expect(peekCalls, 2);
+      expect(loadCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'ServiceGlancePreview does not re-peek its own _load notification',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 15, 3, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      var peekCalls = 0;
+      var loadCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '教务成绩',
+                icon: Icons.school,
+                accent: Colors.purple,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'registrar',
+                  enabled: true,
+                  refreshCoordinator: coordinator,
+                  peek: (_) async {
+                    peekCalls++;
+                    return null;
+                  },
+                  load: (_) async {
+                    loadCalls++;
+                    ServiceDataSyncBus.instance.notifyUpdated('registrar');
+                    return ServiceGlanceData(
+                      headline: 'GPA 3.90 · 12 门',
+                      detail: '本科成绩',
+                      source: 'live',
+                      status: 'ready',
+                      generatedAt: now.toIso8601String(),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('GPA 3.90 · 12 门'), findsOneWidget);
+      expect(loadCalls, 1);
+      expect(peekCalls, 1);
+    },
+  );
 
   testWidgets(
     'ServiceGlancePreview renders stale cache immediately with red top-right badge and updates to fresh live pill',
     (tester) async {
-      ServiceGlanceCacheStore.instance.clearMemory();
+      ServiceDataSyncBus.instance.reset();
       final liveCompleter = Completer<ServiceGlanceData>();
       final coordinator = ServiceRefreshCoordinator(
         clock: () => DateTime.utc(2026, 12, 15, 3, 0),
@@ -247,6 +460,77 @@ void main() {
       expect(find.textContaining('余额 0.00'), findsNothing);
       expect(find.text('预警'), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ServiceGlancePreview clears stale value when ServiceDataSyncBus resets and re-peek returns null',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      ServiceGlanceData? rustCached = ServiceGlanceData(
+        headline: '¥88.00',
+        detail: '校园卡余额',
+        source: 'cache',
+        status: 'ready',
+        generatedAt: now.toIso8601String(),
+      );
+      final reloadCompleter = Completer<ServiceGlanceData>();
+      var peekCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '校园卡',
+                icon: Icons.credit_card,
+                accent: Colors.blue,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'campus_card',
+                  enabled: true,
+                  refreshCoordinator: coordinator,
+                  peek: (_) async {
+                    peekCalls++;
+                    return rustCached;
+                  },
+                  load: (_) => reloadCompleter.future,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('¥88.00'), findsOneWidget);
+      expect(peekCalls, 1);
+
+      // Simulate logout / cache clear: Rust cache is empty and bus resets.
+      rustCached = null;
+      ServiceDataSyncBus.instance.reset();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(peekCalls, 2);
+      expect(find.text('¥88.00'), findsNothing);
+      expect(find.byType(ThudoGlanceCardSkeleton), findsOneWidget);
+
+      reloadCompleter.complete(
+        ServiceGlanceData(
+          headline: '¥12.00',
+          detail: '新账号校园卡',
+          source: 'live',
+          status: 'ready',
+          generatedAt: now.toIso8601String(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¥12.00'), findsOneWidget);
     },
   );
 }

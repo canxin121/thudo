@@ -666,24 +666,12 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     for (final notice in notices.take(5))
                       Builder(
                         builder: (context) {
-                          final title = _pickServiceMapText(notice, const [
-                            'title',
-                            'bt',
-                            'name',
-                            'ggbt',
-                            'content',
-                          ]);
-                          final time = _pickServiceMapText(notice, const [
-                            'time',
-                            'fbsj',
-                            'date',
-                            'createTime',
-                          ]);
-                          final url = _pickServiceMapText(notice, const [
-                            'url',
-                            'link',
-                            'href',
-                          ]);
+                          final parsedNotice = extractServiceHallNoticeFields(
+                            notice,
+                          );
+                          final title = parsedNotice.title;
+                          final time = parsedNotice.time;
+                          final url = parsedNotice.url;
                           if (title.isEmpty) return const SizedBox.shrink();
                           return InkWell(
                             borderRadius: BorderRadius.circular(8),
@@ -1650,6 +1638,22 @@ String _pickServiceMapText(Map<String, dynamic> map, List<String> keys) {
     }
   }
   return '';
+}
+
+({String title, String time, String url}) extractServiceHallNoticeFields(
+  Map<String, dynamic> notice,
+) {
+  return (
+    title: _pickServiceMapText(notice, const ['title', 'bt', 'name']),
+    time: _pickServiceMapText(notice, const [
+      'published_at',
+      'time',
+      'fbsj',
+      'date',
+      'createTime',
+    ]),
+    url: _pickServiceMapText(notice, const ['url', 'link', 'href']),
+  );
 }
 
 class _HandlingStatusInfo {

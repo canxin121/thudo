@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/features/overview/overview_data.dart';
@@ -279,6 +280,43 @@ void main() {
         () => validateThosPending(result(count: 0, complete: false)),
         throwsStateError,
       );
+    },
+  );
+
+  test(
+    'thosPendingProvider syncs with ServiceDataSyncBus without self-invalidation loops',
+    () async {
+      final gateway = Gateway()..value = result(count: 1);
+      final container = ProviderContainer(
+        overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(thosPendingProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      final initial = await container.read(thosPendingProvider.future);
+      expect(initial.items.length, 1);
+      expect(gateway.calls, 1);
+
+      final revBeforeRefresh = ServiceDataSyncBus.instance.revisionOf('thos');
+      gateway.value = result(count: 3);
+      await container.read(thosPendingProvider.notifier).refresh();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        ServiceDataSyncBus.instance.revisionOf('thos'),
+        revBeforeRefresh + 1,
+      );
+      expect(gateway.calls, 2);
+      expect(container.read(thosPendingProvider).requireValue.items.length, 3);
+
+      // External refresh (e.g., homepage THOS glance card) invalidates provider.
+      gateway.value = result(count: 5);
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
+      final reloaded = await container.read(thosPendingProvider.future);
+      expect(gateway.calls, 3);
+      expect(reloaded.items.length, 5);
     },
   );
 }

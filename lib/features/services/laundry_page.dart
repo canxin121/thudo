@@ -139,6 +139,16 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
     await _store.save(next);
   }
 
+  Future<void> _refreshLaundry() async {
+    ref.invalidate(preferredLaundryRoomsProvider);
+    try {
+      await ref.read(preferredLaundryRoomsProvider.future);
+    } on Object {
+      // Error state is rendered by the provider watcher.
+    }
+    notifyLaundrySyncFromProvider();
+  }
+
   Future<void> _selectBuilding(
     ResidencePreferences preferences,
     LaundryBuildingPreference building,
@@ -151,7 +161,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
     await ref
         .read(residencePreferencesProvider.notifier)
         .save(preferences.copyWith(laundryBuilding: building));
-    ref.invalidate(preferredLaundryRoomsProvider);
+    await _refreshLaundry();
   }
 
   Future<void> _openFavoritesManager(
@@ -197,7 +207,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
           tooltip: '刷新设备状态',
           onPressed: report.isLoading
               ? null
-              : () => ref.invalidate(preferredLaundryRoomsProvider),
+              : () => unawaited(_refreshLaundry()),
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
@@ -207,14 +217,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1120),
             child: RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(preferredLaundryRoomsProvider);
-                try {
-                  await ref.read(preferredLaundryRoomsProvider.future);
-                } on Object {
-                  // Error state is rendered by the provider watcher.
-                }
-              },
+              onRefresh: _refreshLaundry,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
@@ -277,8 +280,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                       loading: () => const ThudoLaundryGridSkeleton(),
                       error: (error, _) => _LaundryErrorCard(
                         message: _laundryErrorMessage(error),
-                        onRetry: () =>
-                            ref.invalidate(preferredLaundryRoomsProvider),
+                        onRetry: () => unawaited(_refreshLaundry()),
                         onEditLocation: () =>
                             _editLocation(context, preferences),
                       ),
@@ -307,10 +309,23 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
   Future<void> _editLocation(
     BuildContext context,
     ResidencePreferences value,
-  ) => showThudoDialog<void>(
-    context: context,
-    builder: (_) => ResidenceSettingsDialog(initialValue: value),
-  );
+  ) async {
+    final before = value.laundryBuilding;
+    await showThudoDialog<void>(
+      context: context,
+      builder: (_) => ResidenceSettingsDialog(initialValue: value),
+    );
+    if (!mounted) return;
+    final after = ref.read(residencePreferencesProvider).value?.laundryBuilding;
+    if (before != after) {
+      try {
+        await ref.read(preferredLaundryRoomsProvider.future);
+      } on Object {
+        // Error state is rendered by the provider watcher.
+      }
+      notifyLaundrySyncFromProvider();
+    }
+  }
 }
 
 class _LaundryLocationHeader extends StatelessWidget {

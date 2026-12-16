@@ -818,12 +818,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
     final deptDesc = rawInfoDesc.isNotEmpty
         ? rawInfoDesc
         : (_template?.description?.trim() ?? '');
-    final deptUrl = _pickDeptText(infoMap, const [
-      'url',
-      'wz',
-      'website',
-      'homeUrl',
-    ]);
+    final deptUrl = extractDepartmentWebsiteUrl(infoMap);
 
     final mergedColumns = _mergeColumns(
       columnsAsync.value ?? const <Map<String, dynamic>>[],
@@ -1081,23 +1076,10 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                         separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (context, index) {
                           final item = rotations[index];
-                          final title = _pickDeptText(item, const [
-                            'bt',
-                            'title',
-                            'name',
-                            'mc',
-                          ]);
-                          final subtitle = _pickDeptText(item, const [
-                            'subtitle',
-                            'desc',
-                            'fbsj',
-                            'date',
-                          ]);
-                          final url = _pickDeptText(item, const [
-                            'url',
-                            'link',
-                            'href',
-                          ]);
+                          final parsed = extractDepartmentRotationItem(item);
+                          final title = parsed.title;
+                          final subtitle = parsed.subtitle;
+                          final url = parsed.linkUrl;
                           return ConstrainedBox(
                             constraints: const BoxConstraints(
                               minWidth: 220,
@@ -1863,4 +1845,31 @@ String _pickDeptText(Map<String, dynamic> map, List<String> keys) {
     }
   }
   return '';
+}
+
+String extractDepartmentWebsiteUrl(Map<String, dynamic> infoMap) {
+  return _pickDeptText(infoMap, const [
+    'website_url',
+    'url',
+    'wz',
+    'website',
+    'homeUrl',
+  ]);
+}
+
+({String title, String subtitle, String linkUrl, String imageUrl})
+extractDepartmentRotationItem(Map<String, dynamic> item) {
+  return (
+    title: _pickDeptText(item, const ['bt', 'title', 'name', 'mc']),
+    subtitle: _pickDeptText(item, const ['subtitle', 'desc', 'fbsj', 'date']),
+    linkUrl: _pickDeptText(item, const ['link_url', 'url', 'link', 'href']),
+    imageUrl: _pickDeptText(item, const [
+      'image_url',
+      'imageUrl',
+      'cover_url',
+      'coverUrl',
+      'picUrl',
+      'imgUrl',
+    ]),
+  );
 }

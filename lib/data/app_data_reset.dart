@@ -29,8 +29,10 @@ import '../state/thukit_client_provider.dart';
 import '../state/thukit_finance_controller.dart';
 import '../state/thukit_laundry_controller.dart';
 import '../state/thukit_sports_controller.dart';
+import '../core/refresh_policy.dart';
+import '../core/service_data_sync.dart';
+import '../core/webview/campus_webview_registry.dart';
 import 'app_storage_layout.dart';
-import 'service_glance_cache.dart';
 import 'campus_runtime.dart';
 
 /// Resolves the private Rust application-data directory (overridable in tests
@@ -93,7 +95,7 @@ Future<AppDataResetReport> resetAllLocalAppData(
   WidgetRef ref, {
   void Function()? onAfterInvalidate,
 }) async {
-  ServiceGlanceCacheStore.instance.clearMemory();
+  ServiceDataSyncBus.instance.reset();
   // 1. Quiesce any currently live local runtime handles without issuing HTTP
   // requests so files/locks are released before wiping disk storage.
   final activeRuntime = ref.read(campusRuntimeProvider).value;
@@ -128,6 +130,8 @@ Future<AppDataResetReport> resetAllLocalAppData(
     // Allow recovery even when the native bridge is unavailable.
   }
   clearCampusLifeExtraPrefsMemoryCache();
+  CampusWebViewRegistry.clearCanonicalUrlCache();
+  ServiceRefreshCoordinator.instance.resetAll();
 
   // 3. Scrub shared widget storage (App Group / SharedPreferences).
   var widgetCleared = false;

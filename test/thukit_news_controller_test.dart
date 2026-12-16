@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_news_read.dart';
 import 'package:thudo/state/thukit_news_controller.dart';
@@ -185,6 +186,32 @@ void main() {
       expect(actions.downloadedFileIds, ['file-99']);
       expect(file.filename, 'notice_file-99.pdf');
       expect(file.bytes, isNotEmpty);
+    },
+  );
+
+  test(
+    'news feed emits info sync on refresh without looping and reloads on external info sync',
+    () async {
+      final read = _FakeNewsRead();
+      final container = _containerFor(read);
+
+      final sub = container.listen(thuKitNewsFeedProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      await container.read(thuKitNewsFeedProvider.future);
+      expect(read.articleCalls.length, 1);
+
+      final revBefore = ServiceDataSyncBus.instance.revisionOf('info');
+      await container.read(thuKitNewsFeedProvider.notifier).refresh();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(ServiceDataSyncBus.instance.revisionOf('info'), revBefore + 1);
+      expect(read.articleCalls.length, 2);
+
+      // External update (e.g. homepage INFO card refresh) invalidates the controller.
+      ServiceDataSyncBus.instance.notifyUpdated('info');
+      await container.read(thuKitNewsFeedProvider.future);
+      expect(read.articleCalls.length, 3);
     },
   );
 }

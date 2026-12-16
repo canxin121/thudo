@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'swr_async_value.dart';
 
+import '../core/service_data_sync.dart';
 import '../data/campus_runtime.dart';
 import 'campus_auth_controller.dart';
 
@@ -244,19 +245,47 @@ ThosServices validateThosServices(ThosServices value) {
 }
 
 class ThosPendingController extends AsyncNotifier<ThosPending> {
+  static const _syncServiceId = 'thos';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<ThosPending> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final gateway = await ref.watch(campusRuntimeProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('待办会话已改变');
     }
-    final result = await _load(gateway, false);
+    _notifyingSync = true;
+    final ThosPending result;
+    try {
+      result = await _load(gateway, false);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
     if (!ref.mounted || generation != _generation) {
       throw StateError('待办会话已改变');
     }
@@ -280,16 +309,29 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
     final generation = _generation;
     state = state.toSwrLoading();
     return _refresh = () async {
+      final revBefore = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+      _notifyingSync = true;
       try {
         final gateway = await ref.read(campusRuntimeProvider.future);
         if (!ref.mounted || generation != _generation) return;
         final result = await _load(gateway, true);
-        if (ref.mounted && generation == _generation) state = AsyncData(result);
+        if (ref.mounted && generation == _generation) {
+          state = AsyncData(result);
+          if (result.source == 'live' &&
+              ServiceDataSyncBus.instance.revisionOf(_syncServiceId) ==
+                  revBefore) {
+            ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+          }
+        }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
           state = AsyncError(error, stack);
         }
       } finally {
+        _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+          _syncServiceId,
+        );
+        _notifyingSync = false;
         if (generation == _generation) _refresh = null;
       }
     }();

@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/core/webview/campus_webview_registry.dart';
+import 'package:thudo/data/app_data_reset.dart';
 import 'package:thudo/data/app_storage_layout.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 
@@ -127,6 +131,9 @@ void main() {
               appSupportDirectoryProvider.overrideWithValue(
                 () async => tempDir,
               ),
+              rustApplicationDataDirectoryProvider.overrideWithValue(
+                () async => null,
+              ),
               extraServiceCacheClearerProvider.overrideWithValue(() async {
                 extraCleared = true;
               }),
@@ -149,6 +156,145 @@ void main() {
           expect(await syncFile.exists(), isTrue);
           expect(await localFile.exists(), isTrue);
           expect(await vaultFile.exists(), isTrue);
+        });
+      },
+    );
+
+    testWidgets(
+      'clearLocalCampusCaches removes disposable Rust caches while preserving session, credential, and personal files, and resets sync bus last',
+      (tester) async {
+        final rustDir = Directory.systemTemp.createTempSync(
+          'thudo_rust_cache_test_',
+        );
+        addTearDown(() {
+          if (rustDir.existsSync()) {
+            rustDir.deleteSync(recursive: true);
+          }
+          CampusWebViewRegistry.debugCanonicalUrlLoader = null;
+          CampusWebViewRegistry.clearCanonicalUrlCache();
+          ServiceRefreshCoordinator.instance.resetAll();
+          ServiceDataSyncBus.instance.reset();
+        });
+
+        final sep = Platform.pathSeparator;
+        final disposableFiles = <File>[
+          File('${rustDir.path}${sep}cache${sep}overview.json'),
+          File('${rustDir.path}${sep}service_cache${sep}library.json'),
+          File('${rustDir.path}${sep}cache-learn.json'),
+          File('${rustDir.path}${sep}cache-learn.json.lock'),
+          File('${rustDir.path}${sep}thudo-overview-2026-04-12.json'),
+          File('${rustDir.path}${sep}thudo-overview-2026-04-12.lock'),
+          File('${rustDir.path}${sep}2025-2026-2-semester-schedule.json'),
+          File('${rustDir.path}${sep}2025-2026-2-semester-schedule.json.lock'),
+        ];
+        final preservedFiles = <File>[
+          File('${rustDir.path}${sep}auth-credentials'),
+          File('${rustDir.path}${sep}auth-credentials.lock'),
+          File('${rustDir.path}${sep}cookies.json'),
+          File('${rustDir.path}$sep.thudo-device-fingerprint'),
+          File('${rustDir.path}${sep}experience-v1.json'),
+          File('${rustDir.path}${sep}personal-schedule.json'),
+          File('${rustDir.path}${sep}schedule_edits_2025.json'),
+          File('${rustDir.path}${sep}sync${sep}preferences.json'),
+        ];
+
+        await tester.runAsync(() async {
+          for (final file in [...disposableFiles, ...preservedFiles]) {
+            await file.parent.create(recursive: true);
+            await file.writeAsString('{"synthetic":true}');
+          }
+        });
+
+        // Seed in-memory caches and sync bus before clearing.
+        CampusWebViewRegistry.debugCanonicalUrlLoader = (_) async =>
+            'https://example.tsinghua.edu.cn/canonical';
+        await tester.runAsync(() async {
+          await CampusWebViewRegistry.canonicalFlowUrl(
+            CampusWebViewRegistry.flowElectricityRecharge,
+          );
+        });
+        expect(
+          CampusWebViewRegistry.cachedCanonicalUrl(
+            CampusWebViewRegistry.flowElectricityRecharge,
+          ),
+          isNotNull,
+        );
+        ServiceRefreshCoordinator.instance.recordFailure('campus_card');
+        expect(
+          ServiceRefreshCoordinator.instance.isInBackoff('campus_card'),
+          isTrue,
+        );
+        ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+        expect(ServiceDataSyncBus.instance.revisionOf('campus_card'), 1);
+
+        var diskClearedBeforeBusReset = false;
+        void onBusEvent() {
+          if (ServiceDataSyncBus.instance.revisionOf('campus_card') == 0) {
+            diskClearedBeforeBusReset = !disposableFiles.first.existsSync();
+          }
+        }
+
+        ServiceDataSyncBus.instance.addListener(onBusEvent);
+        addTearDown(() => ServiceDataSyncBus.instance.removeListener(onBusEvent));
+
+        late WidgetRef capturedRef;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appSupportDirectoryProvider.overrideWithValue(
+                () async => tempDir,
+              ),
+              rustApplicationDataDirectoryProvider.overrideWithValue(
+                () async => rustDir,
+              ),
+              extraServiceCacheClearerProvider.overrideWithValue(() async {}),
+            ],
+            child: Consumer(
+              builder: (context, ref, _) {
+                capturedRef = ref;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+
+        await tester.runAsync(() async {
+          await clearLocalCampusCaches(capturedRef);
+
+          for (final file in disposableFiles) {
+            expect(
+              await file.exists(),
+              isFalse,
+              reason: 'Expected disposable cache to be removed: ${file.path}',
+            );
+          }
+          expect(
+            await Directory('${rustDir.path}${sep}cache').exists(),
+            isFalse,
+          );
+          expect(
+            await Directory('${rustDir.path}${sep}service_cache').exists(),
+            isFalse,
+          );
+          for (final file in preservedFiles) {
+            expect(
+              await file.exists(),
+              isTrue,
+              reason: 'Expected session/personal file to be preserved: ${file.path}',
+            );
+          }
+          expect(
+            CampusWebViewRegistry.cachedCanonicalUrl(
+              CampusWebViewRegistry.flowElectricityRecharge,
+            ),
+            isNull,
+          );
+          expect(
+            ServiceRefreshCoordinator.instance.isInBackoff('campus_card'),
+            isFalse,
+          );
+          expect(ServiceDataSyncBus.instance.revisionOf('campus_card'), 0);
+          expect(diskClearedBeforeBusReset, isTrue);
         });
       },
     );

@@ -5,6 +5,7 @@ import 'swr_async_value.dart';
 import 'package:thukit/electricity.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_electricity_read.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
@@ -34,20 +35,51 @@ final thuKitElectricityRemainderProvider =
 
 class ThuKitElectricityRemainderController
     extends AsyncNotifier<provenance.ReadResult<sdk.ElectricityRemainder>> {
+  static const _syncServiceId = 'electricity';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ElectricityRemainder>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitElectricityReadProvider.future);
     final result = await read.remainder();
     if (!ref.mounted || generation != _generation) {
       throw StateError('电费会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -62,6 +94,7 @@ class ThuKitElectricityRemainderController
         final result = await read.remainder();
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
@@ -82,20 +115,51 @@ final thuKitElectricityHistoryProvider =
 
 class ThuKitElectricityHistoryController
     extends AsyncNotifier<provenance.ReadResult<sdk.ElectricityPaymentHistory>> {
+  static const _syncServiceId = 'electricity';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitElectricityReadProvider.future);
     final result = await read.paymentHistory();
     if (!ref.mounted || generation != _generation) {
       throw StateError('电费历史会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -110,6 +174,7 @@ class ThuKitElectricityHistoryController
         final result = await read.paymentHistory();
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {

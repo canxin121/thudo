@@ -193,6 +193,18 @@ class ServiceRefreshCoordinator {
     ),
   };
 
+  static const Map<String, String> _serviceIdAliases = <String, String>{
+    'extra_library_traffic': 'library_traffic',
+    'extra_cloud': 'cloud',
+    'extra_hall': 'hall',
+    'extra_career': 'career',
+    'extra_bus': 'campus_bus',
+    'registrar': 'grades',
+  };
+
+  static String _canonicalKey(String serviceId) =>
+      _serviceIdAliases[serviceId] ?? serviceId;
+
   final DateTime Function() _clock;
   final Map<String, int> _failureCounts = <String, int>{};
   final Map<String, DateTime> _backoffUntil = <String, DateTime>{};
@@ -201,14 +213,15 @@ class ServiceRefreshCoordinator {
   /// Returns the canonical [ServiceRefreshSpec] for [serviceId], or
   /// [defaultSpec] if [serviceId] is unknown.
   ServiceRefreshSpec specFor(String serviceId) =>
-      specs[serviceId] ?? defaultSpec;
+      specs[_canonicalKey(serviceId)] ?? defaultSpec;
 
   /// Records a failed refresh attempt for [serviceId], incrementing the
   /// consecutive failure counter and setting exponential backoff cooldown:
   /// 1st = 2 min, 2nd = 5 min, 3rd+ = 15 min.
   void recordFailure(String serviceId) {
-    final failures = (_failureCounts[serviceId] ?? 0) + 1;
-    _failureCounts[serviceId] = failures;
+    final key = _canonicalKey(serviceId);
+    final failures = (_failureCounts[key] ?? 0) + 1;
+    _failureCounts[key] = failures;
 
     final Duration cooldown;
     if (failures == 1) {
@@ -218,22 +231,24 @@ class ServiceRefreshCoordinator {
     } else {
       cooldown = _backoffThirdPlus;
     }
-    _backoffUntil[serviceId] = _clock().add(cooldown);
+    _backoffUntil[key] = _clock().add(cooldown);
   }
 
   /// Records a successful refresh for [serviceId], resetting failure count and
   /// backoff cooldown, and storing the observation timestamp.
   void recordSuccess(String serviceId, {DateTime? at}) {
-    _failureCounts.remove(serviceId);
-    _backoffUntil.remove(serviceId);
-    _lastSuccessAt[serviceId] = at ?? _clock();
+    final key = _canonicalKey(serviceId);
+    _failureCounts.remove(key);
+    _backoffUntil.remove(key);
+    _lastSuccessAt[key] = at ?? _clock();
   }
 
   /// Clears failure cooldown and consecutive failure count for [serviceId].
   /// Called when the user manually triggers a refresh.
   void clearBackoff(String serviceId) {
-    _failureCounts.remove(serviceId);
-    _backoffUntil.remove(serviceId);
+    final key = _canonicalKey(serviceId);
+    _failureCounts.remove(key);
+    _backoffUntil.remove(key);
   }
 
   /// Clears all backoff and observation state (e.g. on account switch/logout).
@@ -246,12 +261,13 @@ class ServiceRefreshCoordinator {
   /// Returns the remaining backoff duration for [serviceId], or `null` if no
   /// active cooldown applies.
   Duration? remainingBackoff(String serviceId) {
-    final until = _backoffUntil[serviceId];
+    final key = _canonicalKey(serviceId);
+    final until = _backoffUntil[key];
     if (until == null) return null;
 
     final remaining = until.difference(_clock());
     if (remaining <= Duration.zero) {
-      _backoffUntil.remove(serviceId);
+      _backoffUntil.remove(key);
       return null;
     }
     return remaining;
@@ -269,11 +285,12 @@ class ServiceRefreshCoordinator {
   /// - Returns `true` when no observation timestamp is known.
   /// - Returns `true` iff elapsed time is at least `specFor(serviceId).softTtl`.
   bool shouldAutoRefresh(String serviceId, {DateTime? observedAt}) {
-    if (isInBackoff(serviceId)) {
+    final key = _canonicalKey(serviceId);
+    if (isInBackoff(key)) {
       return false;
     }
 
-    final lastSuccess = _lastSuccessAt[serviceId];
+    final lastSuccess = _lastSuccessAt[key];
     final DateTime? effectiveObservedAt;
     if (observedAt != null && lastSuccess != null) {
       effectiveObservedAt =
@@ -286,8 +303,7 @@ class ServiceRefreshCoordinator {
       return true;
     }
 
-    return _clock().difference(effectiveObservedAt) >=
-        specFor(serviceId).softTtl;
+    return _clock().difference(effectiveObservedAt) >= specFor(key).softTtl;
   }
 
   /// Determines whether a cached response returned by Rust should trigger an

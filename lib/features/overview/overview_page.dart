@@ -28,12 +28,13 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/widgets/thudo_responsive.dart';
 
 import '../../data/experience_preferences.dart';
+import '../../data/overview_repository.dart';
 import '../../data/residence_preferences.dart';
 import '../../data/campus_clock.dart';
 import '../../data/runtime_lifecycle.dart';
 import 'widgets/overview_customization_dialog.dart';
 import 'widgets/overview_glance_strip.dart';
-import '../../state/thukit_registrar_controller.dart';
+import '../../state/overview_controller.dart';
 import 'overview_data.dart';
 import 'overview_theme.dart';
 import 'pages/overview_destination_pages.dart';
@@ -1045,11 +1046,13 @@ class _OverviewContent extends StatelessWidget {
         ? buildScheduleCard(data.tomorrowCourses)
         : Consumer(
             builder: (context, ref, _) {
-              final scheduleAsync = ref.watch(thuKitSemesterScheduleProvider);
-              final semesterSchedule = scheduleAsync.asData?.value.data;
+              final scheduleAsync = ref.watch(overviewSemesterScheduleProvider);
+              final semesterSchedule = scheduleAsync.asData?.value;
               final tomorrow = semesterSchedule == null
                   ? const <Course>[]
-                  : tomorrowCoursesFromSemesterSchedule(semesterSchedule);
+                  : const OverviewRepository().extractTomorrowCourses(
+                      semesterSchedule,
+                    );
               return buildScheduleCard(tomorrow);
             },
           );
@@ -1267,7 +1270,7 @@ class _OverviewHeader extends StatelessWidget {
       final schedule = ProviderScope.containerOf(
         context,
         listen: false,
-      ).read(thuKitSemesterScheduleProvider).asData?.value.data;
+      ).read(overviewSemesterScheduleProvider).asData?.value;
       if (schedule != null && schedule.currentWeek > 0) {
         resolvedWeek = schedule.currentWeek;
         resolvedWeekCount = schedule.weekCount;
@@ -1490,18 +1493,17 @@ class _OverviewCurrentWeekBadge extends StatelessWidget {
     }
     return Consumer(
       builder: (context, ref, _) {
-        final scheduleAsync = ref.watch(thuKitSemesterScheduleProvider);
-        final result = scheduleAsync.asData?.value;
-        if (result != null) {
+        final scheduleAsync = ref.watch(overviewSemesterScheduleProvider);
+        final schedule = scheduleAsync.asData?.value;
+        if (schedule != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!context.mounted) return;
             final container = ProviderScope.containerOf(context, listen: false);
             activeWidgetCoordinatorOrNull(
               container,
-            )?.recordSdkSemesterSchedule(result);
+            )?.recordSemesterSchedule(schedule);
           });
         }
-        final schedule = result?.data;
         if (schedule == null || schedule.currentWeek <= 0) {
           return const SizedBox.shrink();
         }

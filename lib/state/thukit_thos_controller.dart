@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'swr_async_value.dart';
 import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/service_hall.dart' as sdk;
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_service_hall_read.dart';
 import 'thukit_client_provider.dart';
@@ -41,20 +42,51 @@ final thuKitThosPendingProvider =
 
 class ThuKitThosPendingController
     extends AsyncNotifier<provenance.ReadResult<sdk.ServiceHallPending>> {
+  static const _syncServiceId = 'thos';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ServiceHallPending>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     final result = await read.pending(policy: _initialPolicy);
     if (!ref.mounted || generation != _generation) {
       throw StateError('待办会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -69,6 +101,7 @@ class ThuKitThosPendingController
         final result = await read.pending(policy: _refreshPolicy);
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
@@ -89,20 +122,51 @@ final thuKitThosServicesProvider =
 
 class ThuKitThosServicesController
     extends AsyncNotifier<provenance.ReadResult<sdk.ServiceHallDirectory>> {
+  static const _syncServiceId = 'thos';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ServiceHallDirectory>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     final result = await read.services(policy: _initialPolicy);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务目录会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -117,6 +181,7 @@ class ThuKitThosServicesController
         final result = await read.services(policy: _refreshPolicy);
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
@@ -171,21 +236,52 @@ class ThuKitThosTaskListController
     extends AsyncNotifier<provenance.ReadResult<sdk.ServiceHallTaskList>> {
   ThuKitThosTaskListController(this.view);
 
+  static const _syncServiceId = 'thos';
+
   final sdk.ServiceHallTaskView view;
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ServiceHallTaskList>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     final result = await read.tasks(view: view, policy: _initialPolicy);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务大厅事项会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -200,6 +296,7 @@ class ThuKitThosTaskListController
         final result = await read.tasks(view: view, policy: _refreshPolicy);
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {

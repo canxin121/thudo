@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 
@@ -45,6 +46,114 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   bool _isStale = false;
   bool _refreshing = false;
   int _generation = 0;
+  final Map<String, int> _seenRevisions = <String, int>{};
+  int _seenResetGeneration = 0;
+  bool _selfNotifying = false;
+
+  static const _syncKeys = <String>[
+    'extra_library_traffic',
+    'extra_hall',
+    'extra_career',
+    'extra_bus',
+  ];
+
+  void _captureSyncState() {
+    final bus = ServiceDataSyncBus.instance;
+    _seenResetGeneration = bus.resetGeneration;
+    for (final key in _syncKeys) {
+      _seenRevisions[key] = bus.revisionOf(key);
+    }
+  }
+
+  void _notifySyncUpdated(List<String> keys) {
+    _selfNotifying = true;
+    try {
+      if (keys.length == 1) {
+        ServiceDataSyncBus.instance.notifyUpdated(keys.first);
+      } else {
+        ServiceDataSyncBus.instance.notifyMany(keys);
+      }
+      _captureSyncState();
+    } finally {
+      _selfNotifying = false;
+    }
+  }
+
+  void _onServiceDataSync() {
+    if (!mounted || _selfNotifying) return;
+    final bus = ServiceDataSyncBus.instance;
+    final currentResetGen = bus.resetGeneration;
+    final didReset = currentResetGen != _seenResetGeneration;
+    final changedLibrary =
+        bus.revisionOf('extra_library_traffic') !=
+        (_seenRevisions['extra_library_traffic'] ?? 0);
+    final changedHall =
+        bus.revisionOf('extra_hall') != (_seenRevisions['extra_hall'] ?? 0);
+    final changedCareer =
+        bus.revisionOf('extra_career') != (_seenRevisions['extra_career'] ?? 0);
+    final changedBus =
+        bus.revisionOf('extra_bus') != (_seenRevisions['extra_bus'] ?? 0);
+    if (!didReset &&
+        !changedLibrary &&
+        !changedHall &&
+        !changedCareer &&
+        !changedBus) {
+      return;
+    }
+    _captureSyncState();
+    if (didReset) {
+      final generation = ++_generation;
+      setState(() {
+        _libraryInCount = null;
+        _libraryOccupancyRatio = null;
+        _hallEventCount = null;
+        _careerTalkCount = null;
+        _busRouteCount = null;
+        _busOperating = null;
+        _lastObservedAt = null;
+        _fromCache = true;
+        _isStale = false;
+      });
+      unawaited(
+        _repeekChanged(
+          generation: generation,
+          library: true,
+          hall: true,
+          career: true,
+          bus: true,
+        ),
+      );
+      return;
+    }
+    if (_refreshing) return;
+    final generation = _generation;
+    unawaited(
+      _repeekChanged(
+        generation: generation,
+        library: changedLibrary,
+        hall: changedHall,
+        career: changedCareer,
+        bus: changedBus,
+      ),
+    );
+  }
+
+  Future<void> _repeekChanged({
+    required int generation,
+    required bool library,
+    required bool hall,
+    required bool career,
+    required bool bus,
+  }) async {
+    final today = _todayYyyymmdd();
+    await Future.wait<void>([
+      if (library) _fetchLibraryTraffic(ExtraReadPolicy.cacheOnly, generation),
+      if (hall) _fetchHallEvents(ExtraReadPolicy.cacheOnly, generation),
+      if (career)
+        _fetchCareerTalks(ExtraReadPolicy.cacheOnly, today, generation),
+      if (bus) _fetchBusInfo(ExtraReadPolicy.cacheOnly, generation),
+    ]);
+  }
 
   void _recordObserved(DateTime? observedAt, ExtraReadPolicy policy) {
     if (observedAt != null &&
@@ -66,6 +175,8 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   @override
   void initState() {
     super.initState();
+    _captureSyncState();
+    ServiceDataSyncBus.instance.addListener(_onServiceDataSync);
     unawaited(_loadSwr());
   }
 
@@ -75,6 +186,13 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     if (oldWidget.repository != widget.repository) {
       unawaited(_loadSwr());
     }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    ServiceDataSyncBus.instance.removeListener(_onServiceDataSync);
+    super.dispose();
   }
 
   String _todayYyyymmdd() {
@@ -195,6 +313,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
             'library_traffic',
             at: res.metadata.observedAt,
           );
+          _notifySyncUpdated(const ['extra_library_traffic', 'library']);
         }
         if (mounted && generation == _generation) {
           setState(() {
@@ -228,6 +347,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       if (res != null) {
         if (policy == ExtraReadPolicy.refresh) {
           _coordinator.recordSuccess('hall', at: res.metadata.observedAt);
+          _notifySyncUpdated(const ['extra_hall']);
         }
         if (mounted && generation == _generation) {
           setState(() {
@@ -259,6 +379,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       if (res != null) {
         if (policy == ExtraReadPolicy.refresh) {
           _coordinator.recordSuccess('career', at: res.metadata.observedAt);
+          _notifySyncUpdated(const ['extra_career']);
         }
         if (mounted && generation == _generation) {
           setState(() {
@@ -288,6 +409,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       if (res != null) {
         if (policy == ExtraReadPolicy.refresh) {
           _coordinator.recordSuccess('campus_bus', at: res.metadata.observedAt);
+          _notifySyncUpdated(const ['extra_bus']);
         }
         if (mounted && generation == _generation) {
           setState(() {

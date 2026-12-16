@@ -5,6 +5,7 @@ import 'swr_async_value.dart';
 import 'package:thukit/library.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_library_read.dart';
 import 'thukit_client_provider.dart';
@@ -37,20 +38,51 @@ final thuKitLibraryDirectoryProvider =
 
 class ThuKitLibraryDirectoryController
     extends AsyncNotifier<provenance.ReadResult<sdk.LibraryDirectory>> {
+  static const _syncServiceId = 'library';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.LibraryDirectory>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitLibraryReadProvider.future);
     final result = await read.directory();
     if (!ref.mounted || generation != _generation) {
       throw StateError('图书馆会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -65,6 +97,7 @@ class ThuKitLibraryDirectoryController
         final result = await read.directory();
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {

@@ -29,6 +29,7 @@ import 'protocol.dart';
 import 'reserves_read.dart';
 import 'sports_read.dart';
 import 'sports_write.dart';
+import 'thos.dart';
 import 'webview_session.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -430,6 +431,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScheduleEditDto dco_decode_box_autoadd_schedule_edit_dto(dynamic raw);
+
+  @protected
+  ThosServiceFilter dco_decode_box_autoadd_thos_service_filter(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -1289,6 +1293,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<(String, String, String)> dco_decode_list_record_string_string_string(
+    dynamic raw,
+  );
+
+  @protected
   List<ReservesChapter> dco_decode_list_reserves_chapter(dynamic raw);
 
   @protected
@@ -1534,6 +1543,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_record_campus_runtime_status_dto_bool(dynamic raw);
 
   @protected
+  (String, String, String) dco_decode_record_string_string_string(dynamic raw);
+
+  @protected
   ReservesBookDetail dco_decode_reserves_book_detail(dynamic raw);
 
   @protected
@@ -1656,6 +1668,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ThosServiceDto dco_decode_thos_service_dto(dynamic raw);
+
+  @protected
+  ThosServiceFilter dco_decode_thos_service_filter(dynamic raw);
 
   @protected
   ThosServicesDto dco_decode_thos_services_dto(dynamic raw);
@@ -2143,6 +2158,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScheduleEditDto sse_decode_box_autoadd_schedule_edit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ThosServiceFilter sse_decode_box_autoadd_thos_service_filter(
     SseDeserializer deserializer,
   );
 
@@ -3248,6 +3268,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<(String, String, String)> sse_decode_list_record_string_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReservesChapter> sse_decode_list_reserves_chapter(
     SseDeserializer deserializer,
   );
@@ -3565,6 +3590,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, String, String) sse_decode_record_string_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReservesBookDetail sse_decode_reserves_book_detail(
     SseDeserializer deserializer,
   );
@@ -3731,6 +3761,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ThosServiceDto sse_decode_thos_service_dto(SseDeserializer deserializer);
+
+  @protected
+  ThosServiceFilter sse_decode_thos_service_filter(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ThosServicesDto sse_decode_thos_services_dto(SseDeserializer deserializer);
@@ -4299,6 +4334,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_schedule_edit_dto(
     ScheduleEditDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_thos_service_filter(
+    ThosServiceFilter self,
     SseSerializer serializer,
   );
 
@@ -5666,6 +5707,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_string_string(
+    List<(String, String, String)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reserves_chapter(
     List<ReservesChapter> self,
     SseSerializer serializer,
@@ -6038,6 +6085,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_record_string_string_string(
+    (String, String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_reserves_book_detail(
     ReservesBookDetail self,
     SseSerializer serializer,
@@ -6253,6 +6306,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_thos_service_dto(
     ThosServiceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_service_filter(
+    ThosServiceFilter self,
     SseSerializer serializer,
   );
 

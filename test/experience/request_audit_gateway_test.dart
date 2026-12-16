@@ -29,6 +29,28 @@ class NativeFixture extends Fake implements native.CampusRuntime {
   }
 }
 
+class _StatusCoalescingNativeFixture extends Fake implements native.CampusRuntime {
+  final List<Completer<native.CampusRuntimeStatusDto>> pending = [];
+  int statusCalls = 0;
+
+  @override
+  Future<native.CampusRuntimeStatusDto> status() {
+    statusCalls++;
+    final completer = Completer<native.CampusRuntimeStatusDto>();
+    pending.add(completer);
+    return completer.future;
+  }
+}
+
+native.CampusRuntimeStatusDto _authenticatedStatus(String username) =>
+    native.CampusRuntimeStatusDto(
+      state: 'authenticated',
+      username: username,
+      secondFactorMethods: const [],
+      overviewAvailable: true,
+      automaticRecoveryEnabled: true,
+    );
+
 void main() {
   test(
     'experience request audit identical filtered reads share the native request',
@@ -118,6 +140,59 @@ void main() {
         throwsStateError,
       );
       expect(runtime.calls.length, 2);
+    },
+  );
+
+  test(
+    'FrbCampusRuntimeGateway.status coalesces concurrent in-flight calls and re-fetches after completion',
+    () async {
+      final runtime = _StatusCoalescingNativeFixture();
+      final gateway = FrbCampusRuntimeGateway(runtime);
+      addTearDown(gateway.disposeLifecycle);
+
+      final first = gateway.status();
+      final second = gateway.status();
+      final hydrated = gateway.hydrateLocalSession();
+      expect(identical(first, second), isTrue);
+      expect(identical(first, hydrated), isTrue);
+      expect(runtime.statusCalls, 1);
+
+      final expectedFirst = _authenticatedStatus('first-user');
+      runtime.pending.single.complete(expectedFirst);
+      final results = await Future.wait([first, second, hydrated]);
+      expect(results, [expectedFirst, expectedFirst, expectedFirst]);
+
+      final next = gateway.status();
+      expect(runtime.statusCalls, 2);
+      final expectedSecond = _authenticatedStatus('second-user');
+      runtime.pending.last.complete(expectedSecond);
+      expect(await next, expectedSecond);
+    },
+  );
+
+  test(
+    'FrbCampusRuntimeGateway.status clears in-flight state after failure so subsequent calls can succeed',
+    () async {
+      final runtime = _StatusCoalescingNativeFixture();
+      final gateway = FrbCampusRuntimeGateway(runtime);
+      addTearDown(gateway.disposeLifecycle);
+
+      final first = gateway.status();
+      final second = gateway.status();
+      expect(runtime.statusCalls, 1);
+
+      final firstCheck = expectLater(first, throwsStateError);
+      final secondCheck = expectLater(second, throwsStateError);
+      runtime.pending.single.completeError(
+        StateError('登录恢复权限暂时不可读，已暂停在线请求，请稍后重试'),
+      );
+      await Future.wait([firstCheck, secondCheck]);
+
+      final retry = gateway.status();
+      expect(runtime.statusCalls, 2);
+      final recovered = _authenticatedStatus('recovered-user');
+      runtime.pending.last.complete(recovered);
+      expect(await retry, recovered);
     },
   );
 }

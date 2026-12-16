@@ -14,6 +14,7 @@ import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' as frb;
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/core/webview/campus_webview_models.dart';
 import 'package:thudo/src/rust/api/experience.dart' as experience_api;
 import 'package:thudo/src/rust/api/extra_services.dart' as extra_services_api;
@@ -741,7 +742,15 @@ LearnHomeworkList validateLearnHomeworkList(
             !_isTimestamp(item.dueAt) ||
             (item.lateDueAt != null && !_isTimestamp(item.lateDueAt!)) ||
             (item.submittedAt != null && !_isTimestamp(item.submittedAt!)) ||
-            (item.gradedAt != null && !_isTimestamp(item.gradedAt!)),
+            (item.gradedAt != null && !_isTimestamp(item.gradedAt!)) ||
+            (item.grade != null && !item.grade!.isFinite) ||
+            !_isSafeOptionalRuntimeText(item.gradeLevel) ||
+            !_isSafeOptionalRuntimeText(item.gradeDisplay) ||
+            !_isSafeOptionalRuntimeText(item.graderName) ||
+            !_isSafeOptionalRuntimeText(
+              item.gradeContent,
+              allowMultiline: true,
+            ),
       )) {
     throw StateError('网络学堂课程作业数据格式未确认，请稍后重试');
   }
@@ -756,11 +765,21 @@ LearnHomeworkDetail validateLearnHomeworkDetail(
       value.source != 'live' ||
       value.status != 'ready' ||
       !_isTimestamp(value.generatedAt) ||
+      (value.grade != null && !value.grade!.isFinite) ||
+      (value.gradedAt != null && !_isTimestamp(value.gradedAt!)) ||
+      ![
+        value.gradeLevel,
+        value.gradeDisplay,
+        value.graderName,
+      ].every(_isSafeOptionalRuntimeText) ||
       ![
         value.description,
         value.answerContent,
         value.submittedContent,
-      ].every(_isSafeOptionalRuntimeText) ||
+        value.gradeContent,
+      ].every(
+        (text) => _isSafeOptionalRuntimeText(text, allowMultiline: true),
+      ) ||
       value.attachments.length > 4 ||
       value.attachments.any(
         (file) =>
@@ -2111,6 +2130,65 @@ abstract interface class P3CampusRuntimeGateway {
   });
 }
 
+String _formatCloudLibraryBytes(BigInt bytes) {
+  final value = bytes.toDouble();
+  if (value < 1024) return '${bytes.toInt()} B';
+  if (value < 1024 * 1024) {
+    return '${(value / 1024).toStringAsFixed(1)} KB';
+  }
+  if (value < 1024 * 1024 * 1024) {
+    return '${(value / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+  return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+}
+
+/// Builds the unified [ServiceGlanceData] summary for Tsinghua Cloud
+/// (`extra_cloud`) from a [runtime_api.CloudLibrariesResultDto].
+ServiceGlanceData? buildCloudLibrariesGlance(
+  runtime_api.CloudLibrariesResultDto res,
+) {
+  if (res.error != null &&
+      res.error!.trim().isNotEmpty &&
+      res.libraries.isEmpty) {
+    return null;
+  }
+  if (res.libraries.isEmpty) {
+    return ServiceGlanceData(
+      headline: '暂无资料库',
+      detail: '点开进入清华云盘创建或同步文件',
+      source: res.source,
+      status: res.status,
+      generatedAt: res.generatedAt,
+      visualSpec: null,
+    );
+  }
+  final sorted = List<runtime_api.CloudLibraryDto>.of(res.libraries)
+    ..sort((a, b) => b.mtime.compareTo(a.mtime));
+  final totalBytes = sorted.fold<BigInt>(
+    BigInt.zero,
+    (acc, lib) => acc + lib.size,
+  );
+  final usageLabel =
+      totalBytes > BigInt.zero ? '已用 ${_formatCloudLibraryBytes(totalBytes)}' : null;
+  final chips = <String>[
+    for (final lib in sorted.take(2)) lib.name,
+    if (sorted.length > 2) '+${sorted.length - 2}',
+  ];
+  return ServiceGlanceData(
+    headline: '${sorted.length} 个资料库',
+    detail: usageLabel != null
+        ? '$usageLabel · 最近：${sorted.first.name}'
+        : '最近：${sorted.first.name}',
+    source: res.source,
+    status: res.status,
+    generatedAt: res.generatedAt,
+    visualSpec: GlanceChipsSpec(
+      chips: chips,
+      headerChip: usageLabel ?? '云盘资料库',
+    ),
+  );
+}
+
 class FrbCampusRuntimeGateway
     implements
         P3CampusRuntimeGateway,
@@ -2167,23 +2245,132 @@ class FrbCampusRuntimeGateway
         LearnDiscussionsRuntimeGateway,
         LearnHomeworkRuntimeGateway,
         NetworkRuntimeGateway {
-  FrbCampusRuntimeGateway(this._runtime);
+  FrbCampusRuntimeGateway(this._runtime) {
+    ServiceDataSyncBus.instance.addListener(_onSyncBusEvent);
+  }
 
   final runtime_api.CampusRuntime _runtime;
+  Future<CampusRuntimeStatus>? _inFlightStatus;
+  final Map<String, ServiceGlanceData> _sessionGlanceMemory =
+      <String, ServiceGlanceData>{};
+  int _seenSyncResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
   late final _lifecycle = RuntimeOperationLifecycle(
     readStatus: () async =>
         validateCampusRuntimeStatus(await _runtime.status()),
   );
 
+  void _onSyncBusEvent() {
+    final gen = ServiceDataSyncBus.instance.resetGeneration;
+    if (gen != _seenSyncResetGeneration) {
+      _seenSyncResetGeneration = gen;
+      _sessionGlanceMemory.clear();
+    }
+  }
+
+  ServiceGlanceData? _peekSessionGlance(String serviceId) {
+    _onSyncBusEvent();
+    return _sessionGlanceMemory[serviceId];
+  }
+
+  void _rememberSessionGlance(String serviceId, ServiceGlanceData glance) {
+    _onSyncBusEvent();
+    _sessionGlanceMemory[serviceId] = glance;
+  }
+
   @override
   Stream<CampusRuntimeStatus> get statusChanges => _lifecycle.changes;
 
   @override
-  void disposeLifecycle() => _lifecycle.dispose();
+  void disposeLifecycle() {
+    ServiceDataSyncBus.instance.removeListener(_onSyncBusEvent);
+    _sessionGlanceMemory.clear();
+    _lifecycle.dispose();
+  }
+
+  void _notifyServiceUpdatedIfLive(String serviceId, String? source) {
+    if (source == 'live') {
+      if (serviceId == 'library' || serviceId == 'extra_library_traffic') {
+        ServiceDataSyncBus.instance.notifyMany(const [
+          'library',
+          'extra_library_traffic',
+        ]);
+      } else {
+        ServiceDataSyncBus.instance.notifyUpdated(serviceId);
+      }
+    }
+  }
+
+  ServiceGlanceData _buildThosGlance(ThosPending pending) {
+    final thosCount = pending.items.length;
+    return ServiceGlanceData(
+      headline: thosCount == 0 ? '暂无待办' : '$thosCount 项待办',
+      detail: thosCount == 0 ? '办事大厅' : pending.items.first.title,
+      source: pending.source,
+      status: pending.status,
+      generatedAt: pending.generatedAt,
+      visualSpec: GlanceEventBadgeSpec(
+        topLabel: '待办',
+        mainLabel: '$thosCount',
+        chipLabel: thosCount == 0
+            ? '全部已清'
+            : (thosCount <= 3 ? '待处理' : '待办较多'),
+        highlight: thosCount > 3,
+      ),
+    );
+  }
+
+  ServiceGlanceData _buildTunetGlanceFromStatus(TunetNetworkStatus status) {
+    final detail = status.signal.trim().isNotEmpty
+        ? status.signal.trim()
+        : status.state.trim();
+    return ServiceGlanceData(
+      headline: status.online ? '校园网已连接' : '校园网未连接',
+      detail: detail,
+      source: 'live',
+      status: 'ready',
+      generatedAt: DateTime.now().toUtc().toIso8601String(),
+      visualSpec: GlancePulseSpec(
+        online: status.online,
+        statusLabel: status.online ? '已在线' : '未连接',
+      ),
+    );
+  }
+
+  ServiceGlanceData _buildUseregGlanceFromBalance(UseregBalance balance) {
+    final used = balance.usedBytes.trim();
+    final product = balance.productName.trim();
+    final accountBalance = balance.accountBalance.trim();
+    return normalizeUseregGlanceData(
+      ServiceGlanceData(
+        headline: used.isNotEmpty
+            ? '已用 $used'
+            : (accountBalance.isNotEmpty ? '余额 $accountBalance' : '校园网账户'),
+        detail: [
+          if (product.isNotEmpty) product,
+          if (accountBalance.isNotEmpty) '余额 $accountBalance',
+        ].join(' · '),
+        source: 'live',
+        status: 'ready',
+        generatedAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+    );
+  }
 
   @override
-  Future<CampusRuntimeStatus> status() async =>
-      validateCampusRuntimeStatus(await _runtime.status());
+  Future<CampusRuntimeStatus> status() {
+    final existing = _inFlightStatus;
+    if (existing != null) return existing;
+    late final Future<CampusRuntimeStatus> future;
+    future = Future<runtime_api.CampusRuntimeStatusDto>.sync(_runtime.status)
+        .then(validateCampusRuntimeStatus)
+        .whenComplete(() {
+          if (identical(_inFlightStatus, future)) {
+            _inFlightStatus = null;
+          }
+        });
+    _inFlightStatus = future;
+    return future;
+  }
 
   @override
   Future<CampusRuntimeStatus> hydrateLocalSession() => status();
@@ -2283,40 +2470,62 @@ class FrbCampusRuntimeGateway
   }
 
   @override
-  Future<CampusOverviewFacade> refreshOverview({required String date}) =>
-      _runLearnRuntimeOperation(
-        () => _lifecycle.run(
-          () => _runtime.refreshOverview(date: date),
-          accountBound: true,
-          coalesceKey: 'overview-refresh:$date',
-        ),
-      );
+  Future<CampusOverviewFacade> refreshOverview({required String date}) async {
+    final result = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.refreshOverview(date: date),
+        accountBound: true,
+        coalesceKey: 'overview-refresh:$date',
+      ),
+    );
+    if (result.source == 'live') {
+      ServiceDataSyncBus.instance.notifyMany(const ['schedule', 'learn']);
+    }
+    return result;
+  }
 
   @override
-  Future<ThosPending> loadThosPending({bool forceRefresh = false}) =>
-      _lifecycle.run(
-        () => _runtime.loadThosPending(forceRefresh: forceRefresh),
-        accountBound: true,
-        coalesceKey: 'thos-pending:$forceRefresh',
-      );
+  Future<ThosPending> loadThosPending({bool forceRefresh = false}) async {
+    final pending = await _lifecycle.run(
+      () => _runtime.loadThosPending(forceRefresh: forceRefresh),
+      accountBound: true,
+      coalesceKey: 'thos-pending:$forceRefresh',
+    );
+    _rememberSessionGlance('thos', _buildThosGlance(pending));
+    if (forceRefresh || pending.source == 'live') {
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
+    }
+    return pending;
+  }
 
   @override
-  Future<ThosServices> loadThosServices({bool forceRefresh = false}) =>
-      _lifecycle.run(
-        () => _runtime.loadThosServices(forceRefresh: forceRefresh),
-        accountBound: true,
-        coalesceKey: 'thos-services:$forceRefresh',
-      );
+  Future<ThosServices> loadThosServices({bool forceRefresh = false}) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadThosServices(forceRefresh: forceRefresh),
+      accountBound: true,
+      coalesceKey: 'thos-services:$forceRefresh',
+    );
+    if (forceRefresh || result.source == 'live') {
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
+    }
+    return result;
+  }
 
   @override
   Future<ThosTaskList> loadThosTaskList({
     required String kind,
     bool forceRefresh = false,
-  }) => _lifecycle.run(
-    () => _runtime.loadThosTaskList(kind: kind, forceRefresh: forceRefresh),
-    accountBound: true,
-    coalesceKey: 'thos-task-list:$kind:$forceRefresh',
-  );
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadThosTaskList(kind: kind, forceRefresh: forceRefresh),
+      accountBound: true,
+      coalesceKey: 'thos-task-list:$kind:$forceRefresh',
+    );
+    if (forceRefresh || result.source == 'live') {
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
+    }
+    return result;
+  }
 
   @override
   Future<ThosPhaseSteps> loadThosPhaseSteps({
@@ -2400,6 +2609,7 @@ class FrbCampusRuntimeGateway
     if (result == null) {
       throw StateError('此服务没有已验证的首页摘要');
     }
+    _notifyServiceUpdatedIfLive(serviceId, result.source);
     return result;
   }
 
@@ -2424,6 +2634,7 @@ class FrbCampusRuntimeGateway
     if (result == null) {
       throw StateError('此服务没有已验证的首页摘要');
     }
+    _notifyServiceUpdatedIfLive(serviceId, result.source);
     return result;
   }
 
@@ -2440,7 +2651,7 @@ class FrbCampusRuntimeGateway
       case 'usereg':
       case 'tunet':
         if (policy == RuntimeReadPolicy.cacheOnly) {
-          return null;
+          return _peekSessionGlance(serviceId);
         }
         final value = await _lifecycle.run(
           () => _runtime.loadNetworkGlance(service: serviceId),
@@ -2449,7 +2660,7 @@ class FrbCampusRuntimeGateway
           priority: priority,
         );
         if (serviceId == 'usereg') {
-          return normalizeUseregGlanceData(
+          final glance = normalizeUseregGlanceData(
             ServiceGlanceData(
               headline: value.headline,
               detail: value.detail,
@@ -2458,13 +2669,15 @@ class FrbCampusRuntimeGateway
               generatedAt: value.generatedAt,
             ),
           );
+          _rememberSessionGlance('usereg', glance);
+          return glance;
         }
         final offline =
             value.headline.contains('未连接') ||
             value.headline.contains('离线') ||
             value.headline.contains('断开') ||
             value.headline.contains('无法');
-        return ServiceGlanceData(
+        final tunetGlance = ServiceGlanceData(
           headline: value.headline,
           detail: value.detail,
           source: value.source,
@@ -2475,9 +2688,11 @@ class FrbCampusRuntimeGateway
             statusLabel: offline ? '未连接' : '已在线',
           ),
         );
+        _rememberSessionGlance('tunet', tunetGlance);
+        return tunetGlance;
       case 'thos':
         if (policy == RuntimeReadPolicy.cacheOnly) {
-          return null;
+          return _peekSessionGlance('thos');
         }
         final pending = await _lifecycle.run(
           () => _runtime.loadThosPending(
@@ -2487,22 +2702,24 @@ class FrbCampusRuntimeGateway
           coalesceKey: 'thos-pending:${policy.name}',
           priority: priority,
         );
-        final thosCount = pending.items.length;
-        return ServiceGlanceData(
-          headline: thosCount == 0 ? '暂无待办' : '$thosCount 项待办',
-          detail: thosCount == 0 ? '办事大厅' : pending.items.first.title,
-          source: pending.source,
-          status: pending.status,
-          generatedAt: pending.generatedAt,
-          visualSpec: GlanceEventBadgeSpec(
-            topLabel: '待办',
-            mainLabel: '$thosCount',
-            chipLabel: thosCount == 0
-                ? '全部已清'
-                : (thosCount <= 3 ? '待处理' : '待办较多'),
-            highlight: thosCount > 3,
-          ),
+        final thosGlance = _buildThosGlance(pending);
+        _rememberSessionGlance('thos', thosGlance);
+        return thosGlance;
+      case 'extra_cloud':
+        if (policy == RuntimeReadPolicy.cacheOnly) {
+          return _peekSessionGlance('extra_cloud');
+        }
+        final res = await _lifecycle.run(
+          () => _runtime.loadCloudLibraries(),
+          accountBound: true,
+          coalesceKey: 'p2-cloud-libraries:${policy.name}',
+          priority: priority,
         );
+        final cloudGlance = buildCloudLibrariesGlance(res);
+        if (cloudGlance != null) {
+          _rememberSessionGlance('extra_cloud', cloudGlance);
+        }
+        return cloudGlance;
       case 'library':
         final raw = policy == RuntimeReadPolicy.cacheOnly
             ? await _peekCacheOnlyFastThenRuntime(
@@ -2982,7 +3199,7 @@ class FrbCampusRuntimeGateway
   Future<void> prefetchCourses() async {
     // Overview has already proven Learn before the coordinator enables this.
     // Share the exact read with an opening Courses page; no Flutter data cache.
-    validateLearnCourseList(
+    final courses = validateLearnCourseList(
       await _lifecycle.run(
         () => _runtime.loadLearnCourses(),
         accountBound: true,
@@ -2990,6 +3207,7 @@ class FrbCampusRuntimeGateway
         priority: RuntimeOperationPriority.prefetch,
       ),
     );
+    _notifyServiceUpdatedIfLive('learn', courses.source);
   }
 
   @override
@@ -3040,14 +3258,19 @@ class FrbCampusRuntimeGateway
   );
 
   @override
-  Future<CampusOverviewFacade> loadOverview({required String date}) =>
-      _runLearnRuntimeOperation(
-        () => _lifecycle.run(
-          () => _runtime.loadOverview(date: date),
-          accountBound: true,
-          coalesceKey: 'overview:$date',
-        ),
-      );
+  Future<CampusOverviewFacade> loadOverview({required String date}) async {
+    final result = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadOverview(date: date),
+        accountBound: true,
+        coalesceKey: 'overview:$date',
+      ),
+    );
+    if (result.source == 'live') {
+      ServiceDataSyncBus.instance.notifyMany(const ['schedule', 'learn']);
+    }
+    return result;
+  }
 
   @override
   Future<CampusSemesterSchedule> loadSemesterSchedule() async {
@@ -3055,51 +3278,71 @@ class FrbCampusRuntimeGateway
     // must be readable after a restart without an eager Learn/Registrar
     // handoff from Flutter; a cache miss is established lazily by the Rust
     // read path through the shared transport.
-    return _lifecycle.run(
+    final result = await _lifecycle.run(
       () => _runtime.loadSemesterSchedule(),
       accountBound: true,
       coalesceKey: 'semester-schedule',
     );
+    _notifyServiceUpdatedIfLive('schedule', result.source);
+    return result;
   }
 
   @override
-  Future<ScheduleWorkspace> loadScheduleWorkspace() => _lifecycle.run(
-    () => _runtime.loadScheduleWorkspace(),
-    accountBound: true,
-    coalesceKey: 'schedule-workspace',
-  );
+  Future<ScheduleWorkspace> loadScheduleWorkspace() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadScheduleWorkspace(),
+      accountBound: true,
+      coalesceKey: 'schedule-workspace',
+    );
+    _notifyServiceUpdatedIfLive('schedule', result.schedule.source);
+    return result;
+  }
 
   @override
-  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) => _lifecycle
-      .run(() => _runtime.saveScheduleEvent(input: input), accountBound: true);
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) async {
+    final result = await _lifecycle.run(
+      () => _runtime.saveScheduleEvent(input: input),
+      accountBound: true,
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('schedule');
+    return result;
+  }
 
   @override
   Future<ScheduleWorkspace> changeScheduleEvent({
     required String eventId,
     required String scope,
     required String action,
-  }) => _lifecycle.run(
-    () => _runtime.changeScheduleEvent(
-      eventId: eventId,
-      scope: scope,
-      action: action,
-    ),
-    accountBound: true,
-  );
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.changeScheduleEvent(
+        eventId: eventId,
+        scope: scope,
+        action: action,
+      ),
+      accountBound: true,
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('schedule');
+    return result;
+  }
 
   @override
   Future<ScheduleWorkspace> linkScheduleCourse({
     required String eventId,
     String? courseId,
     required bool automatic,
-  }) => _lifecycle.run(
-    () => _runtime.linkScheduleCourse(
-      eventId: eventId,
-      courseId: courseId,
-      automatic: automatic,
-    ),
-    accountBound: true,
-  );
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.linkScheduleCourse(
+        eventId: eventId,
+        courseId: courseId,
+        automatic: automatic,
+      ),
+      accountBound: true,
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('schedule');
+    return result;
+  }
 
   @override
   Future<CampusGradeReport> loadGrades() async {
@@ -3111,7 +3354,9 @@ class FrbCampusRuntimeGateway
       accountBound: true,
       coalesceKey: 'registrar-grades',
     );
-    return registrar.validateRegistrarGradeReport(report);
+    final validated = registrar.validateRegistrarGradeReport(report);
+    _notifyServiceUpdatedIfLive('registrar', validated.source);
+    return validated;
   }
 
   @override
@@ -3130,7 +3375,9 @@ class FrbCampusRuntimeGateway
       accountBound: true,
       coalesceKey: jsonEncode(['registrar-exams', startDate, endDate]),
     );
-    return registrar.validateRegistrarExamReport(report);
+    final validated = registrar.validateRegistrarExamReport(report);
+    _notifyServiceUpdatedIfLive('registrar', validated.source);
+    return validated;
   }
 
   /// Legacy adapter name for the stage-bound Rust exam reader. Empty dates
@@ -3145,26 +3392,30 @@ class FrbCampusRuntimeGateway
     required int pageSize,
     String? sourceId,
     String? channelId,
-  }) async => validateInfoNewsPage(
-    await _lifecycle.run(
-      () => _runtime.loadInfoNews(
-        page: page,
-        pageSize: pageSize,
-        sourceId: sourceId,
-        channelId: channelId,
+  }) async {
+    final validated = validateInfoNewsPage(
+      await _lifecycle.run(
+        () => _runtime.loadInfoNews(
+          page: page,
+          pageSize: pageSize,
+          sourceId: sourceId,
+          channelId: channelId,
+        ),
+        accountBound: true,
+        coalesceKey: sourceId == null && channelId == null
+            ? 'info-news:$page:$pageSize'
+            : jsonEncode([
+                'info-news-filtered',
+                page,
+                pageSize,
+                sourceId,
+                channelId,
+              ]),
       ),
-      accountBound: true,
-      coalesceKey: sourceId == null && channelId == null
-          ? 'info-news:$page:$pageSize'
-          : jsonEncode([
-              'info-news-filtered',
-              page,
-              pageSize,
-              sourceId,
-              channelId,
-            ]),
-    ),
-  );
+    );
+    _notifyServiceUpdatedIfLive('info', validated.source);
+    return validated;
+  }
 
   @override
   Future<InfoNewsCatalog> loadInfoNewsCatalog() async =>
@@ -3279,7 +3530,9 @@ class FrbCampusRuntimeGateway
         coalesceKey: 'learn-course-list',
       ),
     );
-    return validateLearnCourseList(payload);
+    final validated = validateLearnCourseList(payload);
+    _notifyServiceUpdatedIfLive('learn', validated.source);
+    return validated;
   }
 
   @override
@@ -3329,7 +3582,12 @@ class FrbCampusRuntimeGateway
         coalesceKey: jsonEncode(['learn-announcements', courseId]),
       ),
     );
-    return validateLearnAnnouncements(announcements, courseId: courseId);
+    final validated = validateLearnAnnouncements(
+      announcements,
+      courseId: courseId,
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('learn');
+    return validated;
   }
 
   @override
@@ -3435,31 +3693,53 @@ class FrbCampusRuntimeGateway
   }
 
   @override
-  Future<TunetNetworkStatus> loadTunetStatus() =>
-      _lifecycle.run(() => _runtime.loadTunetStatus());
+  Future<TunetNetworkStatus> loadTunetStatus() async {
+    final result = await _lifecycle.run(() => _runtime.loadTunetStatus());
+    _rememberSessionGlance('tunet', _buildTunetGlanceFromStatus(result));
+    ServiceDataSyncBus.instance.notifyUpdated('tunet');
+    return result;
+  }
 
   @override
-  Future<TunetNetworkStatus> disconnectTunet() =>
-      _lifecycle.run(() => _runtime.disconnectTunet());
+  Future<TunetNetworkStatus> disconnectTunet() async {
+    final result = await _lifecycle.run(() => _runtime.disconnectTunet());
+    _rememberSessionGlance('tunet', _buildTunetGlanceFromStatus(result));
+    ServiceDataSyncBus.instance.notifyUpdated('tunet');
+    return result;
+  }
 
   @override
-  Future<UseregAccount> loadUseregAccount() =>
-      _lifecycle.run(() => _runtime.loadUseregAccount());
+  Future<UseregAccount> loadUseregAccount() async {
+    final result = await _lifecycle.run(() => _runtime.loadUseregAccount());
+    ServiceDataSyncBus.instance.notifyUpdated('usereg');
+    return result;
+  }
 
   @override
-  Future<UseregBalance> loadUseregBalance() =>
-      _lifecycle.run(() => _runtime.loadUseregBalance());
+  Future<UseregBalance> loadUseregBalance() async {
+    final result = await _lifecycle.run(() => _runtime.loadUseregBalance());
+    _rememberSessionGlance('usereg', _buildUseregGlanceFromBalance(result));
+    ServiceDataSyncBus.instance.notifyUpdated('usereg');
+    return result;
+  }
 
   @override
-  Future<List<UseregDevice>> loadUseregDevices() =>
-      _lifecycle.run(() => _runtime.loadUseregDevices());
+  Future<List<UseregDevice>> loadUseregDevices() async {
+    final result = await _lifecycle.run(() => _runtime.loadUseregDevices());
+    ServiceDataSyncBus.instance.notifyUpdated('usereg');
+    return result;
+  }
 
   @override
   Future<CampusRuntimeStatus> disconnectUseregDevice({
     required int index,
-  }) async => validateCampusRuntimeStatus(
-    await _lifecycle.run(() => _runtime.disconnectUseregDevice(index: index)),
-  );
+  }) async {
+    final status = validateCampusRuntimeStatus(
+      await _lifecycle.run(() => _runtime.disconnectUseregDevice(index: index)),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('usereg');
+    return status;
+  }
 
   /// Loads the catalog from the same opaque Rust runtime that owns the
   /// authenticated cookies and service session registry.
@@ -3476,11 +3756,15 @@ class FrbCampusRuntimeGateway
   Future<CampusRuntimeStatus> loginTunet({
     required String username,
     required String password,
-  }) async => validateCampusRuntimeStatus(
-    await _lifecycle.run(
-      () => _runtime.loginTunet(username: username, password: password),
-    ),
-  );
+  }) async {
+    final status = validateCampusRuntimeStatus(
+      await _lifecycle.run(
+        () => _runtime.loginTunet(username: username, password: password),
+      ),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('tunet');
+    return status;
+  }
 
   /// Retries a service handoff with the already authenticated identity
   /// session.  The service key is presentation metadata; session material
@@ -3496,7 +3780,9 @@ class FrbCampusRuntimeGateway
 
   @override
   Future<CampusRuntimeStatus> logout() async {
+    _sessionGlanceMemory.clear();
     ServiceRefreshCoordinator.instance.resetAll();
+    ServiceDataSyncBus.instance.reset();
     return validateCampusRuntimeStatus(
       await _lifecycle.run(() => _runtime.logout(), sessionBoundary: true),
     );
@@ -3520,17 +3806,24 @@ class FrbCampusRuntimeGateway
       );
 
   @override
-  Future<CampusRuntimeStatus> logoutIdentity() async =>
-      validateCampusRuntimeStatus(
-        await _lifecycle.run(
-          () => _runtime.logoutCampusAccount(),
-          sessionBoundary: true,
-        ),
-      );
+  Future<CampusRuntimeStatus> logoutIdentity() async {
+    _sessionGlanceMemory.clear();
+    ServiceDataSyncBus.instance.reset();
+    return validateCampusRuntimeStatus(
+      await _lifecycle.run(
+        () => _runtime.logoutCampusAccount(),
+        sessionBoundary: true,
+      ),
+    );
+  }
 
   @override
-  Future<CampusAccountSessions> logoutUsereg() =>
-      _lifecycle.run(() => _runtime.logoutUsereg());
+  Future<CampusAccountSessions> logoutUsereg() async {
+    final sessions = await _lifecycle.run(() => _runtime.logoutUsereg());
+    _sessionGlanceMemory.remove('usereg');
+    ServiceDataSyncBus.instance.notifyUpdated('usereg');
+    return sessions;
+  }
 
   @override
   Future<UseregLoginPhase> useregLoginPhase() async {
@@ -3590,25 +3883,34 @@ class FrbCampusRuntimeGateway
         smsCode: smsCode,
       ),
     );
-    return validateCampusRuntimeStatus(result);
+    final status = validateCampusRuntimeStatus(result);
+    ServiceDataSyncBus.instance.notifyUpdated('usereg');
+    return status;
   }
 
   @override
-  Future<LibraryAreaTree> loadLibraryAreaTree() => _lifecycle.run(
-    () => _runtime.loadLibraryAreaTree(),
-    accountBound: true,
-    coalesceKey: 'library-areas-legacy',
-  );
+  Future<LibraryAreaTree> loadLibraryAreaTree() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadLibraryAreaTree(),
+      accountBound: true,
+      coalesceKey: 'library-areas-legacy',
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('library');
+    return result;
+  }
 
   @override
-  Future<LibraryAreaTreeResult> loadLibraryAreaTreeResult() async =>
-      validateLibraryAreaTreeResult(
-        await _lifecycle.run(
-          () => _runtime.loadLibraryAreaTreeResult(),
-          accountBound: true,
-          coalesceKey: 'library-areas',
-        ),
-      );
+  Future<LibraryAreaTreeResult> loadLibraryAreaTreeResult() async {
+    final validated = validateLibraryAreaTreeResult(
+      await _lifecycle.run(
+        () => _runtime.loadLibraryAreaTreeResult(),
+        accountBound: true,
+        coalesceKey: 'library-areas',
+      ),
+    );
+    _notifyServiceUpdatedIfLive('library', validated.source);
+    return validated;
+  }
 
   @override
   Future<LibraryAreaTree> loadLibraryFloors({required BigInt libraryId}) =>
@@ -3686,24 +3988,28 @@ class FrbCampusRuntimeGateway
     required String day,
     required String startTime,
     required String endTime,
-  }) => _lifecycle.run(
-    () => _runtime.loadLibrarySeats(
-      areaId: areaId,
-      segmentId: segmentId,
-      day: day,
-      startTime: startTime,
-      endTime: endTime,
-    ),
-    accountBound: true,
-    coalesceKey: jsonEncode([
-      'library-seats',
-      areaId.toString(),
-      segmentId.toString(),
-      day,
-      startTime,
-      endTime,
-    ]),
-  );
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadLibrarySeats(
+        areaId: areaId,
+        segmentId: segmentId,
+        day: day,
+        startTime: startTime,
+        endTime: endTime,
+      ),
+      accountBound: true,
+      coalesceKey: jsonEncode([
+        'library-seats',
+        areaId.toString(),
+        segmentId.toString(),
+        day,
+        startTime,
+        endTime,
+      ]),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('library');
+    return result;
+  }
 
   @override
   Future<LibrarySeatBrowseResult> loadLibrarySeatsWithSockets({
@@ -3741,34 +4047,45 @@ class FrbCampusRuntimeGateway
   );
 
   @override
-  Future<CampusCardAccount> loadCampusCardAccount() => _lifecycle.run(
-    () => _runtime.loadCampusCardAccount(),
-    accountBound: true,
-    coalesceKey: 'card-account-legacy',
-  );
+  Future<CampusCardAccount> loadCampusCardAccount() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadCampusCardAccount(),
+      accountBound: true,
+      coalesceKey: 'card-account-legacy',
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+    return result;
+  }
 
   @override
-  Future<CampusCardAccountResult> loadCampusCardAccountResult() async =>
-      validateCampusCardAccountResult(
-        await _lifecycle.run(
-          () => _runtime.loadCampusCardAccountResult(),
-          accountBound: true,
-          coalesceKey: 'card-account',
-        ),
-      );
+  Future<CampusCardAccountResult> loadCampusCardAccountResult() async {
+    final validated = validateCampusCardAccountResult(
+      await _lifecycle.run(
+        () => _runtime.loadCampusCardAccountResult(),
+        accountBound: true,
+        coalesceKey: 'card-account',
+      ),
+    );
+    _notifyServiceUpdatedIfLive('campus_card', validated.source);
+    return validated;
+  }
 
   @override
   Future<CampusCardTransactionReport> loadCampusCardTransactions({
     required String startDate,
     required String endDate,
-  }) => _lifecycle.run(
-    () => _runtime.loadCampusCardTransactions(
-      startDate: startDate,
-      endDate: endDate,
-    ),
-    accountBound: true,
-    coalesceKey: jsonEncode(['card-transactions', startDate, endDate]),
-  );
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadCampusCardTransactions(
+        startDate: startDate,
+        endDate: endDate,
+      ),
+      accountBound: true,
+      coalesceKey: jsonEncode(['card-transactions', startDate, endDate]),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+    return result;
+  }
 
   @override
   Future<CampusCardTransactionsResult> loadCampusCardTransactionsResult({
@@ -3790,79 +4107,105 @@ class FrbCampusRuntimeGateway
         transactionType,
       ]),
     );
-    return validateCampusCardTransactionsResult(
+    final validated = validateCampusCardTransactionsResult(
       result,
       startDate: startDate,
       endDate: endDate,
       transactionType: transactionType,
     );
+    _notifyServiceUpdatedIfLive('campus_card', validated.source);
+    return validated;
   }
 
   @override
-  Future<List<ClassroomBuilding>> loadClassroomBuildings() => _lifecycle.run(
-    () => _runtime.loadClassroomBuildings(),
-    accountBound: true,
-    coalesceKey: 'classroom-buildings-legacy',
-  );
+  Future<List<ClassroomBuilding>> loadClassroomBuildings() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadClassroomBuildings(),
+      accountBound: true,
+      coalesceKey: 'classroom-buildings-legacy',
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('classroom');
+    return result;
+  }
 
   @override
-  Future<ClassroomBuildingsResult> loadClassroomBuildingsResult() async =>
-      validateClassroomBuildingsResult(
-        await _lifecycle.run(
-          () => _runtime.loadClassroomBuildingsResult(),
-          accountBound: true,
-          coalesceKey: 'classroom-buildings',
-        ),
-      );
+  Future<ClassroomBuildingsResult> loadClassroomBuildingsResult() async {
+    final validated = validateClassroomBuildingsResult(
+      await _lifecycle.run(
+        () => _runtime.loadClassroomBuildingsResult(),
+        accountBound: true,
+        coalesceKey: 'classroom-buildings',
+      ),
+    );
+    _notifyServiceUpdatedIfLive('classroom', validated.source);
+    return validated;
+  }
 
   @override
   Future<ClassroomStateResult> loadClassroomState({
     required int buildingIndex,
     required int weekNumber,
-  }) => _lifecycle.run(
-    () => _runtime.loadClassroomState(
-      buildingIndex: buildingIndex,
-      weekNumber: weekNumber,
-    ),
-    accountBound: true,
-    coalesceKey: jsonEncode(['classroom-state', buildingIndex, weekNumber]),
-  );
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadClassroomState(
+        buildingIndex: buildingIndex,
+        weekNumber: weekNumber,
+      ),
+      accountBound: true,
+      coalesceKey: jsonEncode(['classroom-state', buildingIndex, weekNumber]),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('classroom');
+    return result;
+  }
 
   @override
-  Future<ElectricityRemainder> loadElectricityRemainder() => _lifecycle.run(
-    () => _runtime.loadElectricityRemainder(),
-    accountBound: true,
-    coalesceKey: 'electricity-remainder-legacy',
-  );
+  Future<ElectricityRemainder> loadElectricityRemainder() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadElectricityRemainder(),
+      accountBound: true,
+      coalesceKey: 'electricity-remainder-legacy',
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('electricity');
+    return result;
+  }
 
   @override
-  Future<ElectricityRemainderResult> loadElectricityRemainderResult() async =>
-      validateElectricityRemainderResult(
-        await _lifecycle.run(
-          () => _runtime.loadElectricityRemainderResult(),
-          accountBound: true,
-          coalesceKey: 'electricity-remainder',
-        ),
-      );
-
-  @override
-  Future<ElectricityPaymentHistory> loadElectricityPaymentHistory() =>
-      _lifecycle.run(
-        () => _runtime.loadElectricityPaymentHistory(),
+  Future<ElectricityRemainderResult> loadElectricityRemainderResult() async {
+    final validated = validateElectricityRemainderResult(
+      await _lifecycle.run(
+        () => _runtime.loadElectricityRemainderResult(),
         accountBound: true,
-        coalesceKey: 'electricity-history-legacy',
-      );
+        coalesceKey: 'electricity-remainder',
+      ),
+    );
+    _notifyServiceUpdatedIfLive('electricity', validated.source);
+    return validated;
+  }
+
+  @override
+  Future<ElectricityPaymentHistory> loadElectricityPaymentHistory() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadElectricityPaymentHistory(),
+      accountBound: true,
+      coalesceKey: 'electricity-history-legacy',
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('electricity');
+    return result;
+  }
 
   @override
   Future<ElectricityPaymentHistoryResult>
-  loadElectricityPaymentHistoryResult() async =>
-      validateElectricityPaymentHistoryResult(
-        await _lifecycle.run(
-          () => _runtime.loadElectricityPaymentHistoryResult(),
-          accountBound: true,
-          coalesceKey: 'electricity-history-result',
-        ),
-      );
+  loadElectricityPaymentHistoryResult() async {
+    final validated = validateElectricityPaymentHistoryResult(
+      await _lifecycle.run(
+        () => _runtime.loadElectricityPaymentHistoryResult(),
+        accountBound: true,
+        coalesceKey: 'electricity-history-result',
+      ),
+    );
+    _notifyServiceUpdatedIfLive('electricity', validated.source);
+    return validated;
+  }
 
   RuntimeOperationPriority _policyPriority(RuntimeReadPolicy policy) =>
       policy == RuntimeReadPolicy.cacheOnly
@@ -3872,22 +4215,34 @@ class FrbCampusRuntimeGateway
   @override
   Future<ScheduleWorkspace> loadScheduleWorkspaceWithPolicy(
     RuntimeReadPolicy policy,
-  ) => _lifecycle.run(
-    () => _runtime.loadScheduleWorkspaceWithPolicy(policy: policy),
-    accountBound: true,
-    coalesceKey: 'schedule-workspace:${policy.name}',
-    priority: _policyPriority(policy),
-  );
+  ) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadScheduleWorkspaceWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'schedule-workspace:${policy.name}',
+      priority: _policyPriority(policy),
+    );
+    if (policy != RuntimeReadPolicy.cacheOnly) {
+      _notifyServiceUpdatedIfLive('schedule', result.schedule.source);
+    }
+    return result;
+  }
 
   @override
   Future<CampusSemesterSchedule> loadSemesterScheduleWithPolicy(
     RuntimeReadPolicy policy,
-  ) => _lifecycle.run(
-    () => _runtime.loadSemesterScheduleWithPolicy(policy: policy),
-    accountBound: true,
-    coalesceKey: 'semester-schedule:${policy.name}',
-    priority: _policyPriority(policy),
-  );
+  ) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadSemesterScheduleWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'semester-schedule:${policy.name}',
+      priority: _policyPriority(policy),
+    );
+    if (policy != RuntimeReadPolicy.cacheOnly) {
+      _notifyServiceUpdatedIfLive('schedule', result.source);
+    }
+    return result;
+  }
 
   @override
   Future<CampusGradeReport> loadRegistrarGradesWithPolicy(
@@ -3907,7 +4262,9 @@ class FrbCampusRuntimeGateway
       priority: _policyPriority(policy),
       coalesceKey: 'registrar-grades:${policy.name}',
     );
-    return registrar.validateRegistrarGradeReport(report);
+    final validated = registrar.validateRegistrarGradeReport(report);
+    _notifyServiceUpdatedIfLive('registrar', validated.source);
+    return validated;
   }
 
   @override
@@ -3936,7 +4293,9 @@ class FrbCampusRuntimeGateway
       priority: _policyPriority(policy),
       coalesceKey: 'registrar-exams:${policy.name}',
     );
-    return registrar.validateRegistrarExamReport(report);
+    final validated = registrar.validateRegistrarExamReport(report);
+    _notifyServiceUpdatedIfLive('registrar', validated.source);
+    return validated;
   }
 
   @override
@@ -3951,7 +4310,11 @@ class FrbCampusRuntimeGateway
         priority: _policyPriority(policy),
       ),
     );
-    return validateLearnCourseList(payload);
+    final validated = validateLearnCourseList(payload);
+    if (policy != RuntimeReadPolicy.cacheOnly) {
+      _notifyServiceUpdatedIfLive('learn', validated.source);
+    }
+    return validated;
   }
 
   @override
@@ -3974,7 +4337,12 @@ class FrbCampusRuntimeGateway
         priority: _policyPriority(policy),
       ),
     );
-    return validateLearnAnnouncementList(payload, courseId: courseId);
+    final validated = validateLearnAnnouncementList(
+      payload,
+      courseId: courseId,
+    );
+    _notifyServiceUpdatedIfLive('learn', validated.source);
+    return validated;
   }
 
   @override
@@ -4002,7 +4370,7 @@ class FrbCampusRuntimeGateway
       );
       return validateInfoNewsPage(cached);
     }
-    return validateInfoNewsPage(
+    final validated = validateInfoNewsPage(
       await _lifecycle.run(
         () => _runtime.loadInfoNewsWithPolicyApi(
           page: page,
@@ -4025,6 +4393,10 @@ class FrbCampusRuntimeGateway
               ]),
       ),
     );
+    if (policy != RuntimeReadPolicy.cacheOnly) {
+      _notifyServiceUpdatedIfLive('info', validated.source);
+    }
+    return validated;
   }
 
   @override
@@ -4040,7 +4412,7 @@ class FrbCampusRuntimeGateway
       );
       return validateCampusCardAccountResult(cached);
     }
-    return validateCampusCardAccountResult(
+    final validated = validateCampusCardAccountResult(
       await _lifecycle.run(
         () => _runtime.loadCampusCardAccountResultWithPolicy(policy: policy),
         accountBound: true,
@@ -4048,6 +4420,8 @@ class FrbCampusRuntimeGateway
         coalesceKey: 'card-account:${policy.name}',
       ),
     );
+    _notifyServiceUpdatedIfLive('campus_card', validated.source);
+    return validated;
   }
 
   @override
@@ -4074,12 +4448,16 @@ class FrbCampusRuntimeGateway
         policy.name,
       ]),
     );
-    return validateCampusCardTransactionsResult(
+    final validated = validateCampusCardTransactionsResult(
       result,
       startDate: startDate,
       endDate: endDate,
       transactionType: transactionType,
     );
+    if (policy != RuntimeReadPolicy.cacheOnly) {
+      _notifyServiceUpdatedIfLive('campus_card', validated.source);
+    }
+    return validated;
   }
 
   @override
@@ -4095,7 +4473,7 @@ class FrbCampusRuntimeGateway
       );
       return validateElectricityRemainderResult(cached);
     }
-    return validateElectricityRemainderResult(
+    final validated = validateElectricityRemainderResult(
       await _lifecycle.run(
         () => _runtime.loadElectricityRemainderResultWithPolicy(policy: policy),
         accountBound: true,
@@ -4103,21 +4481,29 @@ class FrbCampusRuntimeGateway
         coalesceKey: 'electricity-remainder:${policy.name}',
       ),
     );
+    _notifyServiceUpdatedIfLive('electricity', validated.source);
+    return validated;
   }
 
   @override
   Future<ElectricityPaymentHistoryResult> loadElectricityHistoryWithPolicy(
     RuntimeReadPolicy policy,
-  ) async => validateElectricityPaymentHistoryResult(
-    await _lifecycle.run(
-      () => _runtime.loadElectricityPaymentHistoryResultWithPolicy(
-        policy: policy,
+  ) async {
+    final validated = validateElectricityPaymentHistoryResult(
+      await _lifecycle.run(
+        () => _runtime.loadElectricityPaymentHistoryResultWithPolicy(
+          policy: policy,
+        ),
+        accountBound: true,
+        priority: _policyPriority(policy),
+        coalesceKey: 'electricity-history-result:${policy.name}',
       ),
-      accountBound: true,
-      priority: _policyPriority(policy),
-      coalesceKey: 'electricity-history-result:${policy.name}',
-    ),
-  );
+    );
+    if (policy != RuntimeReadPolicy.cacheOnly) {
+      _notifyServiceUpdatedIfLive('electricity', validated.source);
+    }
+    return validated;
+  }
 
   @override
   Future<LibraryAreaTreeResult> loadLibraryAreaTreeWithPolicy(
@@ -4132,7 +4518,7 @@ class FrbCampusRuntimeGateway
       );
       return validateLibraryAreaTreeResult(cached);
     }
-    return validateLibraryAreaTreeResult(
+    final validated = validateLibraryAreaTreeResult(
       await _lifecycle.run(
         () => _runtime.loadLibraryAreaTreeResultWithPolicy(policy: policy),
         accountBound: true,
@@ -4140,6 +4526,8 @@ class FrbCampusRuntimeGateway
         coalesceKey: 'library-areas:${policy.name}',
       ),
     );
+    _notifyServiceUpdatedIfLive('library', validated.source);
+    return validated;
   }
 
   @override
@@ -4155,7 +4543,7 @@ class FrbCampusRuntimeGateway
       );
       return validateClassroomBuildingsResult(cached);
     }
-    return validateClassroomBuildingsResult(
+    final validated = validateClassroomBuildingsResult(
       await _lifecycle.run(
         () => _runtime.loadClassroomBuildingsResultWithPolicy(policy: policy),
         accountBound: true,
@@ -4163,6 +4551,8 @@ class FrbCampusRuntimeGateway
         coalesceKey: 'classroom-buildings:${policy.name}',
       ),
     );
+    _notifyServiceUpdatedIfLive('classroom', validated.source);
+    return validated;
   }
 
   @override
@@ -4553,12 +4943,19 @@ class FrbCampusRuntimeGateway
       );
 
   @override
-  Future<runtime_api.CloudLibrariesResultDto> loadCloudLibraries() =>
-      _lifecycle.run(
-        () => _runtime.loadCloudLibraries(),
-        accountBound: true,
-        coalesceKey: 'p2-cloud-libraries',
-      );
+  Future<runtime_api.CloudLibrariesResultDto> loadCloudLibraries() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadCloudLibraries(),
+      accountBound: true,
+      coalesceKey: 'p2-cloud-libraries',
+    );
+    final glance = buildCloudLibrariesGlance(result);
+    if (glance != null) {
+      _rememberSessionGlance('extra_cloud', glance);
+    }
+    _notifyServiceUpdatedIfLive('extra_cloud', result.source);
+    return result;
+  }
 
   @override
   Future<runtime_api.CloudDirEntriesResultDto> listCloudDir({
@@ -5010,29 +5407,41 @@ class FrbCampusRuntimeGateway
     required BigInt sectionId,
     required BigInt segmentId,
     required BigInt seatId,
-  }) => _lifecycle.run(
-    () => _runtime.bookLibrarySeat(
-      sectionId: sectionId,
-      segmentId: segmentId,
-      seatId: seatId,
-    ),
-    accountBound: true,
-  );
+  }) async {
+    final status = await _lifecycle.run(
+      () => _runtime.bookLibrarySeat(
+        sectionId: sectionId,
+        segmentId: segmentId,
+        seatId: seatId,
+      ),
+      accountBound: true,
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('library');
+    return status;
+  }
 
   @override
   Future<CampusRuntimeStatus> cancelLibraryBooking({
     required String selector,
-  }) => _lifecycle.run(
-    () => _runtime.cancelLibraryBooking(selector: selector),
-    accountBound: true,
-  );
+  }) async {
+    final status = await _lifecycle.run(
+      () => _runtime.cancelLibraryBooking(selector: selector),
+      accountBound: true,
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('library');
+    return status;
+  }
 
   @override
-  Future<LibraryReservations> loadLibraryReservations() => _lifecycle.run(
-    () => _runtime.loadLibraryReservations(),
-    accountBound: true,
-    coalesceKey: 'library-reservations',
-  );
+  Future<LibraryReservations> loadLibraryReservations() async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadLibraryReservations(),
+      accountBound: true,
+      coalesceKey: 'library-reservations',
+    );
+    _notifyServiceUpdatedIfLive('library', result.source);
+    return result;
+  }
 
   @override
   Future<CampusRuntimeStatus> setLibrarySocketState({

@@ -228,4 +228,106 @@ void main() {
       findsOneWidget,
     );
   });
+
+  group('OverviewFreshnessBadge SWR pill thresholds', () {
+    final now = DateTime.utc(2026, 10, 3, 2, 30);
+
+    testWidgets('cache under 15 minutes shows non-stale 缓存 pill; at 15 minutes turns red 过期', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          OverviewFreshnessBadge(
+            scope: '课程',
+            source: OverviewSource.cache,
+            freshness: OverviewFreshness.ready,
+            generatedAt: now.subtract(const Duration(minutes: 14)),
+            now: now,
+          ),
+        ),
+      );
+      expect(find.text('缓存 10:16'), findsOneWidget);
+      expect(
+        tester
+            .widget<ThudoCardHeaderStatusPill>(
+              find.byType(ThudoCardHeaderStatusPill),
+            )
+            .isStale,
+        isFalse,
+      );
+
+      await tester.pumpWidget(
+        host(
+          OverviewFreshnessBadge(
+            scope: '课程',
+            source: OverviewSource.cache,
+            freshness: OverviewFreshness.ready,
+            generatedAt: now.subtract(const Duration(minutes: 15)),
+            now: now,
+          ),
+        ),
+      );
+      expect(find.text('过期 10:15'), findsOneWidget);
+      expect(
+        tester
+            .widget<ThudoCardHeaderStatusPill>(
+              find.byType(ThudoCardHeaderStatusPill),
+            )
+            .isStale,
+        isTrue,
+      );
+    });
+
+    testWidgets('live ready shows 在线 pill, hasError forces red 过期 pill, and onTap is clickable', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        host(
+          OverviewFreshnessBadge(
+            scope: '课程',
+            source: OverviewSource.live,
+            freshness: OverviewFreshness.ready,
+            generatedAt: now.subtract(const Duration(minutes: 2)),
+            now: now,
+            onTap: () => taps++,
+          ),
+        ),
+      );
+      expect(find.text('在线 10:28'), findsOneWidget);
+      expect(
+        tester
+            .widget<ThudoCardHeaderStatusPill>(
+              find.byType(ThudoCardHeaderStatusPill),
+            )
+            .isStale,
+        isFalse,
+      );
+      await tester.tap(find.byType(ThudoCardHeaderStatusPill));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+
+      await tester.pumpWidget(
+        host(
+          OverviewFreshnessBadge(
+            scope: '课程',
+            source: OverviewSource.live,
+            freshness: OverviewFreshness.ready,
+            generatedAt: now.subtract(const Duration(minutes: 2)),
+            now: now,
+            hasError: true,
+          ),
+        ),
+      );
+      expect(find.text('过期 10:28'), findsOneWidget);
+      expect(
+        tester
+            .widget<ThudoCardHeaderStatusPill>(
+              find.byType(ThudoCardHeaderStatusPill),
+            )
+            .isStale,
+        isTrue,
+      );
+    });
+  });
 }

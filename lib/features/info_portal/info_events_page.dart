@@ -46,12 +46,16 @@ Future<String?> resolveEventAttachmentUrl(
   final payload = await gateway.eventAttachmentUrl(wjid);
   final candidates = <dynamic>[
     payload['url'],
+    payload['download_url'],
     payload['downloadUrl'],
+    payload['file_url'],
     payload['fileUrl'],
     payload['path'],
     if (payload['data'] is Map<String, dynamic>) ...[
       (payload['data'] as Map<String, dynamic>)['url'],
+      (payload['data'] as Map<String, dynamic>)['download_url'],
       (payload['data'] as Map<String, dynamic>)['downloadUrl'],
+      (payload['data'] as Map<String, dynamic>)['file_url'],
       (payload['data'] as Map<String, dynamic>)['fileUrl'],
     ],
   ];

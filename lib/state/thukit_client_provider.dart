@@ -39,6 +39,26 @@ IdentitySessionPersistence resolveSharedIdentitySessionPersistence(
   );
 }
 
+/// Resolves the disk service cache persistence policy for [thuKitClientProvider].
+///
+/// `CampusRuntime` stores its Rust service caches directly inside
+/// [AppStorageLayout.resolveRustApplicationDataDir]. Sharing that exact
+/// directory lets [ThuKitClient] and [CampusRuntime] read and write the same
+/// Rust disk cache root instead of maintaining two disconnected cache folders.
+ClientCachePersistence resolveSharedServiceCachePersistence(
+  AppStorageLayout layout, {
+  Directory? rustSessionDirectory,
+}) {
+  final sharedDir =
+      rustSessionDirectory ?? AppStorageLayout.resolveRustApplicationDataDir();
+  if (sharedDir != null) {
+    return ClientCachePersistence.directory(root: sharedDir.path);
+  }
+  return ClientCachePersistence.directory(
+    root: layout.thukitClientCacheDir.path,
+  );
+}
+
 /// Promotes a restored-unverified Identity session on [client] to verified
 /// authenticated state so SDK domain calls do not fail with `session_required`.
 ///
@@ -141,11 +161,13 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
     layout,
     rustSessionDirectory: rustSessionDir,
   );
+  final cache = resolveSharedServiceCachePersistence(
+    layout,
+    rustSessionDirectory: rustSessionDir,
+  );
   final createClient = ref.read(thuKitClientCreatorProvider);
   final created = await createClient(
-    cache: ClientCachePersistence.directory(
-      root: layout.thukitClientCacheDir.path,
-    ),
+    cache: cache,
     authCredentials: AuthCredentialPersistence.jsonDirectory(
       root: layout.vaultCredentialsDir.path,
       namespace: 'io.github.canxin121.thudo',

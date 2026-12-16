@@ -8,6 +8,7 @@ import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 import 'package:widgets_kit/widgets_kit.dart';
 
 import '../../core/course_color.dart';
+import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
 import '../../data/campus_runtime.dart';
 import '../../data/experience_preferences.dart';
@@ -109,6 +110,18 @@ final thudoWidgetCoordinatorProvider =
 class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   static const Duration debounceDuration = Duration(milliseconds: 400);
   static const Duration startupCoalesceDuration = Duration(milliseconds: 1200);
+  static const List<String> _syncedServiceIds = <String>[
+    'campus_card',
+    'electricity',
+    'tunet',
+    'usereg',
+    'library',
+    'registrar',
+    'learn',
+    'schedule',
+    'thos',
+    'laundry',
+  ];
 
   Timer? _debounceTimer;
   Timer? _desktopTimer;
@@ -121,6 +134,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   bool _hasPushedOverviewSinceAuth = false;
   String? _lastAccountUsername;
   String? _lastPushedContentKey;
+  final Map<String, int> _lastServiceRevisions = <String, int>{};
 
   DateTime _now() => ref.read(thudoWidgetClockProvider)();
 
@@ -193,6 +207,13 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       }
     });
 
+    _lastServiceRevisions.clear();
+    for (final serviceId in _syncedServiceIds) {
+      _lastServiceRevisions[serviceId] =
+          ServiceDataSyncBus.instance.revisionOf(serviceId);
+    }
+    ServiceDataSyncBus.instance.addListener(_handleServiceDataSync);
+
     unawaited(_bootstrap());
     _armMidnightTimer();
     if (initialAuth?.isAuthenticated == true) {
@@ -205,6 +226,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   }
 
   void _disposeTimersAndHooks() {
+    ServiceDataSyncBus.instance.removeListener(_handleServiceDataSync);
     _debounceTimer?.cancel();
     _debounceTimer = null;
     _desktopTimer?.cancel();
@@ -213,6 +235,64 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     _midnightTimer?.cancel();
     _midnightTimer = null;
     ThudoWidgetSyncService.registerBackgroundRefreshHandler(null);
+  }
+
+  void _handleServiceDataSync() {
+    if (!ref.mounted) return;
+    final updatedServices = <String>[];
+    for (final serviceId in _syncedServiceIds) {
+      final nextRev = ServiceDataSyncBus.instance.revisionOf(serviceId);
+      final prevRev = _lastServiceRevisions[serviceId] ?? 0;
+      _lastServiceRevisions[serviceId] = nextRev;
+      if (nextRev > prevRev) {
+        updatedServices.add(serviceId);
+      }
+    }
+    if (updatedServices.isEmpty || _isSignedOutForDataUpdate()) {
+      return;
+    }
+    for (final serviceId in updatedServices) {
+      unawaited(_peekSyncedService(serviceId));
+    }
+  }
+
+  Future<void> _peekSyncedService(String serviceId) async {
+    if (!ref.mounted || _isSignedOutForDataUpdate()) return;
+    CampusRuntimeGateway? gateway;
+    try {
+      gateway =
+          ref.read(campusRuntimeProvider).value ??
+          await ref.read(campusRuntimeProvider.future);
+    } on Object {
+      return;
+    }
+    if (!ref.mounted || _isSignedOutForDataUpdate()) return;
+
+    if (gateway is SwrGlanceRuntimeGateway) {
+      try {
+        final glance = await (gateway as SwrGlanceRuntimeGateway)
+            .peekServiceGlance(serviceId);
+        if (ref.mounted && glance != null) {
+          recordServiceGlance(serviceId, glance);
+        }
+      } on Object {
+        // Cache-only peek must never block or trigger live network fetches.
+      }
+    }
+
+    if (serviceId == 'schedule' &&
+        ref.mounted &&
+        gateway is SwrPolicyRuntimeGateway) {
+      try {
+        final report = await (gateway as SwrPolicyRuntimeGateway)
+            .loadSemesterScheduleWithPolicy(RuntimeReadPolicy.cacheOnly);
+        if (ref.mounted) {
+          recordSemesterSchedule(report);
+        }
+      } on Object {
+        // Best-effort cache-only schedule peek.
+      }
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -1352,6 +1432,28 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       ),
     );
     _scheduleDebouncedPush();
+  }
+
+  /// Wipes all cached campus data sections in memory and in shared widget
+  /// storage while keeping the current authentication state, account label,
+  /// and user widget configuration intact.
+  Future<void> clearCachedCampusData() async {
+    if (!ref.mounted) return;
+    final now = _now();
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    _hasSemesterScheduleEvents = false;
+    _hasPushedOverviewSinceAuth = false;
+    _lastPushedContentKey = null;
+
+    final cleared = ThudoWidgetSnapshot.empty(
+      now: now,
+      authState: state.snapshot.authState,
+      config: state.snapshot.config,
+    ).copyWith(accountLabel: state.snapshot.accountLabel);
+
+    state = state.copyWith(snapshot: cleared, clearLastError: true);
+    await _pushImmediately(cleared, force: true);
   }
 
   /// Cancels any pending debounce timer and pushes the latest snapshot now.

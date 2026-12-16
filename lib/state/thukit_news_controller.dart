@@ -7,6 +7,7 @@ import 'package:thukit/info_portal.dart' as info_sdk;
 import 'package:thukit/news.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_news_read.dart';
 import 'thukit_client_provider.dart';
@@ -44,20 +45,51 @@ final thuKitNewsFeedProvider =
 
 class ThuKitNewsFeedController
     extends AsyncNotifier<provenance.ReadResult<sdk.NewsPage>> {
+  static const _syncServiceId = 'info';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.NewsPage>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitNewsReadProvider.future);
     final result = await read.articles(page: 1, policy: _initialPolicy);
     if (!ref.mounted || generation != _generation) {
       throw StateError('信息列表会话已改变');
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -76,6 +108,7 @@ class ThuKitNewsFeedController
         );
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
@@ -168,11 +201,26 @@ final thuKitNewsActionsProvider = FutureProvider<ThuKitNewsActions>((
   return ClientNewsActions(client);
 });
 
+void _listenNewsSync(Ref ref) {
+  var lastRevision = ServiceDataSyncBus.instance.revisionOf('info');
+  void handleSync() {
+    if (!ref.mounted) return;
+    final nextRevision = ServiceDataSyncBus.instance.revisionOf('info');
+    if (nextRevision == lastRevision) return;
+    lastRevision = nextRevision;
+    ref.invalidateSelf();
+  }
+
+  ServiceDataSyncBus.instance.addListener(handleSync);
+  ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleSync));
+}
+
 /// Channel and source catalog for subscription creation and filtering.
 final thuKitNewsCatalogProvider =
     FutureProvider.autoDispose<provenance.ReadResult<sdk.NewsCatalog>>((
       ref,
     ) async {
+      _listenNewsSync(ref);
       final read = await ref.watch(thuKitNewsReadProvider.future);
       return read.catalog();
     });
@@ -182,6 +230,7 @@ final thuKitNewsFavoritesProvider =
     FutureProvider.autoDispose<provenance.ReadResult<sdk.NewsFavorites>>((
       ref,
     ) async {
+      _listenNewsSync(ref);
       final read = await ref.watch(thuKitNewsReadProvider.future);
       return read.favorites();
     });
@@ -191,6 +240,7 @@ final thuKitNewsSubscriptionsProvider =
     FutureProvider.autoDispose<provenance.ReadResult<sdk.NewsSubscriptions>>((
       ref,
     ) async {
+      _listenNewsSync(ref);
       final read = await ref.watch(thuKitNewsReadProvider.future);
       return read.subscriptions();
     });

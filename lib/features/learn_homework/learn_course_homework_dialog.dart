@@ -331,6 +331,83 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         : campusDeadlineLabel(instant, DateTime.now());
   }
 
+  String _formatNumericGrade(double value) {
+    if ((value - value.roundToDouble()).abs() < 1e-6) {
+      return value.round().toString();
+    }
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  String? _formatGradeLabel({
+    double? grade,
+    String? gradeLevel,
+    String? gradeDisplay,
+  }) {
+    final level = gradeLevel?.trim();
+    if (grade != null && grade.isFinite) {
+      final score = _formatNumericGrade(grade);
+      if (level != null && level.isNotEmpty) {
+        return '$score 分 · $level';
+      }
+      return '$score 分';
+    }
+    final display = gradeDisplay?.trim();
+    if (display != null && display.isNotEmpty) {
+      return display;
+    }
+    if (level != null && level.isNotEmpty) {
+      return level;
+    }
+    return null;
+  }
+
+  Widget _buildGradeBadge(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required double? grade,
+  }) {
+    final theme = Theme.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = grade == null
+        ? scheme.primary
+        : (grade < 60 ? tokens.warning : tokens.success);
+    return Container(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(ThudoRadius.pill),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.42 : 0.28),
+        ),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: accent,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  String _buildListSummaryText(List<LearnHomework> items) {
+    final numericGrades = items
+        .map((e) => e.grade)
+        .whereType<double>()
+        .where((g) => g.isFinite)
+        .toList();
+    if (numericGrades.isEmpty) {
+      return '课程作业 ${items.length} 项 · 实时读取';
+    }
+    final avg = numericGrades.reduce((a, b) => a + b) / numericGrades.length;
+    return '课程作业 ${items.length} 项 · 已评分 ${numericGrades.length} 项 · 均分 ${_formatNumericGrade(avg)} · 实时读取';
+  }
+
   List<LearnHomework> _filteredItems(List<LearnHomework> raw) {
     final q = _searchQuery.trim().toLowerCase();
     return raw.where((item) {
@@ -577,7 +654,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         ],
         Row(
           children: [
-            Expanded(child: Text('课程作业 ${list.items.length} 项 · 实时读取')),
+            Expanded(child: Text(_buildListSummaryText(list.items))),
             if (_listLoading)
               Text('正在更新', style: Theme.of(context).textTheme.bodySmall),
             OverviewFreshnessBadge(
@@ -648,6 +725,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final gradedHint = item.state == 'graded' && item.gradedAt != null
         ? '已批改'
         : _stateLabel(item.state);
+    final gradeLabel = _formatGradeLabel(
+      grade: item.grade,
+      gradeLevel: item.gradeLevel,
+      gradeDisplay: item.gradeDisplay,
+    );
     final isOverdue = stateStyle.urgency == 2;
     final isImminent = stateStyle.urgency == 1;
     final isHighContrast = isOverdue || isImminent;
@@ -691,6 +773,13 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                       icon: stateStyle.icon,
                       compact: true,
                     ),
+                    if (item.isLateSubmission == true)
+                      const ThudoStatusPill(
+                        label: '补交',
+                        tone: ThudoStatusTone.warning,
+                        icon: Icons.history_toggle_off_rounded,
+                        compact: true,
+                      ),
                     if (countdown != null)
                       ThudoStatusPill(
                         label: countdown.label,
@@ -725,6 +814,15 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             ),
           ),
           const SizedBox(width: 8),
+          if (gradeLabel != null) ...[
+            _buildGradeBadge(
+              context,
+              key: ValueKey<String>('learn-homework-grade-${item.selector}'),
+              label: gradeLabel,
+              grade: item.grade,
+            ),
+            const SizedBox(width: 6),
+          ],
           if (item.detailAvailable)
             Icon(
               Icons.chevron_right,
@@ -769,6 +867,17 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     if (item == null || detail == null) return const SizedBox.shrink();
     final stateStyle = _stateStyle(context, item);
     final countdown = _countdownBadge(item);
+    final resolvedGrade = detail.grade ?? item.grade;
+    final resolvedGradeLevel = detail.gradeLevel ?? item.gradeLevel;
+    final resolvedGradeDisplay = detail.gradeDisplay ?? item.gradeDisplay;
+    final resolvedGraderName = detail.graderName ?? item.graderName;
+    final resolvedGradeContent = detail.gradeContent ?? item.gradeContent;
+    final resolvedGradedAt = detail.gradedAt ?? item.gradedAt;
+    final detailGradeLabel = _formatGradeLabel(
+      grade: resolvedGrade,
+      gradeLevel: resolvedGradeLevel,
+      gradeDisplay: resolvedGradeDisplay,
+    );
     final tabularSmallStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -828,6 +937,15 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                     icon: stateStyle.icon,
                     compact: true,
                   ),
+                  if (detailGradeLabel != null)
+                    _buildGradeBadge(
+                      context,
+                      key: ValueKey<String>(
+                        'learn-homework-detail-grade-${item.selector}',
+                      ),
+                      label: detailGradeLabel,
+                      grade: resolvedGrade,
+                    ),
                   if (countdown != null)
                     ThudoStatusPill(
                       label: countdown.label,
@@ -844,9 +962,9 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                       '提交于 ${_deadline(item.submittedAt!)}',
                       style: tabularSmallStyle,
                     ),
-                  if (item.gradedAt != null)
+                  if (resolvedGradedAt != null)
                     Text(
-                      '批改于 ${_deadline(item.gradedAt!)}',
+                      '批改于 ${_deadline(resolvedGradedAt)}',
                       style: tabularSmallStyle,
                     ),
                 ],
@@ -867,6 +985,14 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           ),
         ),
         const SizedBox(height: 14),
+        _buildGradeDetailCard(
+          context,
+          gradeLabel: detailGradeLabel,
+          grade: resolvedGrade,
+          graderName: resolvedGraderName,
+          gradedAt: resolvedGradedAt,
+          gradeContent: resolvedGradeContent,
+        ),
         _detailSection(
           context,
           title: '作业说明',
@@ -927,6 +1053,94 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           ],
         ],
       ],
+    );
+  }
+
+  Widget _buildGradeDetailCard(
+    BuildContext context, {
+    required String? gradeLabel,
+    required double? grade,
+    required String? graderName,
+    required String? gradedAt,
+    required String? gradeContent,
+  }) {
+    final cleanedComment =
+        gradeContent == null ? '' : _cleanHomeworkHtml(gradeContent);
+    final grader = graderName?.trim() ?? '';
+    final hasAny =
+        gradeLabel != null ||
+        grader.isNotEmpty ||
+        cleanedComment.isNotEmpty;
+    if (!hasAny) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final accent = grade == null
+        ? scheme.primary
+        : (grade < 60 ? tokens.warning : tokens.success);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ThudoSurface(
+        leadingAccentColor: accent,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.grade_outlined, size: 17, color: accent),
+                const SizedBox(width: 8),
+                Text(
+                  '批阅与成绩',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                if (gradeLabel != null)
+                  Text(
+                    gradeLabel,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+            if (grader.isNotEmpty || gradedAt != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  if (grader.isNotEmpty)
+                    Text(
+                      '批阅人：$grader',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  if (gradedAt != null)
+                    Text(
+                      '批改时间：${_deadline(gradedAt)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (cleanedComment.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _HomeworkStructuredContent(text: cleanedComment),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
+import 'package:thudo/core/service_data_sync.dart';
 import '../../data/campus_runtime.dart';
 import '../../data/runtime_lifecycle.dart' show RuntimeOperationCancelled;
 import '../../src/rust/api/runtime.dart' as runtime_api;
@@ -830,6 +831,9 @@ class CloudLibrariesBrowserCardState
     }
     try {
       final res = await gw.loadCloudLibraries();
+      if (res.source == 'live' && gw is! FrbCampusRuntimeGateway) {
+        ServiceDataSyncBus.instance.notifyUpdated('extra_cloud');
+      }
       if (!mounted) return;
       final resError = res.error?.trim();
       setState(() {

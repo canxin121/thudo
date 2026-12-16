@@ -23,19 +23,11 @@ import '../../../core/core.dart'
         courseAccentColor;
 import 'package:intl/intl.dart';
 import 'package:thudo/core/refresh_policy.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import '../../../data/campus_clock.dart';
-import '../../../data/campus_runtime.dart' show P2ReadOnlyCampusRuntimeGateway;
 import '../../../data/experience_preferences.dart';
 import '../../../data/runtime_lifecycle.dart';
-import '../../../data/service_glance_cache.dart';
-import '../../../src/rust/api/runtime.dart' as runtime_api;
-import '../../../state/campus_auth_controller.dart'
-    show
-        CampusAuthPhase,
-        campusAuthProvider,
-        campusRuntimeProvider,
-        runtimeErrorMessage;
+import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../services/service_models.dart';
 import '../../services/widgets/service_card.dart'
     show ServiceCardHeaderConsumer, ServiceCardHeaderContext;
@@ -113,6 +105,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   bool _wasVisible = false;
   int _visibilityEpoch = 0;
   int _generation = 0;
+  int _seenRevision = 0;
+  int _seenResetGeneration = 0;
   DateTime? _nextRefresh;
   Timer? _timer;
   Timer? _stagedRefreshTimer;
@@ -132,6 +126,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _seenRevision = ServiceDataSyncBus.instance.revisionOf(widget.serviceId);
+    _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
+    ServiceDataSyncBus.instance.addListener(_onServiceDataSync);
     _foreground = !const {
       AppLifecycleState.paused,
       AppLifecycleState.hidden,
@@ -166,6 +163,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _peekAttempted = false;
       _peekInFlight = false;
       _liveRefreshAttempted = false;
+      _seenRevision = ServiceDataSyncBus.instance.revisionOf(widget.serviceId);
+      _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
       _nextRefresh = null;
       _triggerPeek();
     } else if (oldWidget.refreshKey != widget.refreshKey &&
@@ -204,15 +203,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _visibilityChanged();
   }
 
-  String? _resolveAccountScope() {
-    try {
-      final container = ProviderScope.containerOf(context, listen: false);
-      return container.read(campusAuthProvider).value?.username;
-    } catch (_) {
-      return null;
-    }
-  }
-
   bool _isValueStale(ServiceGlanceData? value, DateTime? date) {
     if (value == null) return false;
     if (value.status == 'stale') return true;
@@ -226,32 +216,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
 
   void _triggerPeek() {
     if (_peekAttempted || _value != null) return;
-    final account = _resolveAccountScope();
-    final syncCached = account == null
-        ? null
-        : ServiceGlanceCacheStore.instance.peekSync(
-            account: account,
-            serviceId: widget.serviceId,
-          );
-    if (syncCached != null && !_isLegacyCloudServerGlance(syncCached)) {
-      _peekAttempted = true;
-      final observedAt = parseCampusInstant(syncCached.generatedAt);
-      final shouldRefresh =
-          _isValueStale(syncCached, observedAt) ||
-          _coordinator.shouldAutoRefresh(
-            widget.serviceId,
-            observedAt: observedAt,
-          );
-      _value = syncCached;
-      _needsLoad = shouldRefresh;
-      _pendingForceRefresh = shouldRefresh;
-      if (!shouldRefresh) {
-        _liveRefreshAttempted = true;
-        _nextRefresh = DateTime.now().add(widget.refreshInterval);
-      }
-      return;
-    }
-    if (widget.peek == null && account == null) {
+    if (widget.peek == null) {
       _peekAttempted = true;
       return;
     }
@@ -259,6 +224,100 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _peekInFlight = true;
     final generation = _generation;
     unawaited(_runPeek(widget.peek, generation));
+  }
+
+  void _onServiceDataSync() {
+    if (!mounted) return;
+    final bus = ServiceDataSyncBus.instance;
+    final currentRevision = bus.revisionOf(widget.serviceId);
+    final currentResetGen = bus.resetGeneration;
+    final didReset = currentResetGen != _seenResetGeneration;
+    if (!didReset && currentRevision == _seenRevision) return;
+    if (!_visible || _loading) return;
+    if (widget.peek == null) {
+      _seenRevision = currentRevision;
+      _seenResetGeneration = currentResetGen;
+      if (didReset && _value != null) {
+        _stagedRefreshTimer?.cancel();
+        _stagedRefreshTimer = null;
+        _timer?.cancel();
+        setState(() {
+          _value = null;
+          _failed = false;
+          _errorMessage = null;
+          _needsLoad = true;
+          _pendingForceRefresh = false;
+          _liveRefreshAttempted = false;
+          _nextRefresh = null;
+        });
+        _prepare();
+      }
+      return;
+    }
+    _seenRevision = currentRevision;
+    _seenResetGeneration = currentResetGen;
+    unawaited(_repeekFromRustCache(_generation, clearIfNull: didReset));
+  }
+
+  Future<void> _repeekFromRustCache(
+    int generation, {
+    bool clearIfNull = false,
+  }) async {
+    final peek = widget.peek;
+    if (peek == null) return;
+    try {
+      final cached = await peek(widget.serviceId);
+      if (!mounted || generation != _generation) return;
+      if (cached == null) {
+        if (clearIfNull && _value != null) {
+          _stagedRefreshTimer?.cancel();
+          _stagedRefreshTimer = null;
+          _timer?.cancel();
+          setState(() {
+            _value = null;
+            _failed = false;
+            _errorMessage = null;
+            _needsLoad = true;
+            _pendingForceRefresh = false;
+            _liveRefreshAttempted = false;
+            _nextRefresh = null;
+          });
+          if (_visible && !_loading) {
+            _prepare();
+          }
+        }
+        return;
+      }
+      final observedAt = parseCampusInstant(cached.generatedAt);
+      final shouldRefresh =
+          _isValueStale(cached, observedAt) ||
+          _coordinator.shouldAutoRefresh(
+            widget.serviceId,
+            observedAt: observedAt,
+          );
+      _stagedRefreshTimer?.cancel();
+      _stagedRefreshTimer = null;
+      setState(() {
+        _value = cached;
+        _failed = false;
+        _errorMessage = null;
+        _needsLoad = shouldRefresh;
+        _pendingForceRefresh = shouldRefresh;
+        if (!shouldRefresh) {
+          _liveRefreshAttempted = true;
+          _nextRefresh = DateTime.now().add(widget.refreshInterval);
+        }
+      });
+      if (!shouldRefresh) {
+        if (_visible && !_loading && !_failed) {
+          _armRefresh();
+        }
+      } else if (_visible && !_loading && !_failed && !_liveRefreshAttempted) {
+        _scheduleStagedLiveRefresh(generation);
+      }
+    } on Object {
+      // Best-effort re-peek from Rust cache never marks the card as failed.
+    }
   }
 
   void _scheduleStagedLiveRefresh(int generation) {
@@ -280,113 +339,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     });
   }
 
-  bool _isLegacyCloudServerGlance(ServiceGlanceData data) {
-    final headline = data.headline.trim();
-    return widget.serviceId == 'extra_cloud' &&
-        (headline.startsWith('Seafile ') ||
-            data.detail.contains('项服务特性') ||
-            data.detail == '清华云盘服务正常');
-  }
-
-  static String _formatCloudBytes(BigInt bytes) {
-    final value = bytes.toDouble();
-    if (value < 1024) return '${bytes.toInt()} B';
-    if (value < 1024 * 1024) {
-      return '${(value / 1024).toStringAsFixed(1)} KB';
-    }
-    if (value < 1024 * 1024 * 1024) {
-      return '${(value / (1024 * 1024)).toStringAsFixed(1)} MB';
-    }
-    return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
-  }
-
-  ServiceGlanceData _buildCloudFallbackGlance(
-    ServiceGlanceData base, {
-    required bool authenticated,
-  }) {
-    return ServiceGlanceData(
-      headline: authenticated ? '暂未获取资料库' : '登录后查看资料库',
-      detail: authenticated
-          ? '点开重试加载或免登录打开清华云盘'
-          : '点开支持资料库浏览与免登录网页打开',
-      source: base.source,
-      status: base.status,
-      generatedAt: base.generatedAt,
-      visualSpec: null,
-    );
-  }
-
-  Future<({ServiceGlanceData? data, bool authenticated})>
-  _tryLoadCloudLibrariesGlance() async {
-    ProviderContainer? container;
-    try {
-      container = ProviderScope.containerOf(context, listen: false);
-    } catch (_) {
-      return (data: null, authenticated: false);
-    }
-    final auth = container.read(campusAuthProvider).value;
-    final isAuthenticated = auth?.phase == CampusAuthPhase.authenticated;
-    if (!isAuthenticated) {
-      return (data: null, authenticated: false);
-    }
-    try {
-      final gw = await container.read(campusRuntimeProvider.future);
-      final p2 = gw is P2ReadOnlyCampusRuntimeGateway
-          ? gw as P2ReadOnlyCampusRuntimeGateway
-          : null;
-      if (p2 == null) {
-        return (data: null, authenticated: true);
-      }
-      final res = await p2.loadCloudLibraries();
-      if (res.error != null && res.error!.trim().isNotEmpty && res.libraries.isEmpty) {
-        return (data: null, authenticated: true);
-      }
-      if (res.libraries.isEmpty) {
-        return (
-          data: ServiceGlanceData(
-            headline: '暂无资料库',
-            detail: '点开进入清华云盘创建或同步文件',
-            source: res.source,
-            status: res.status,
-            generatedAt: res.generatedAt,
-            visualSpec: null,
-          ),
-          authenticated: true,
-        );
-      }
-      final sorted = List<runtime_api.CloudLibraryDto>.of(res.libraries)
-        ..sort((a, b) => b.mtime.compareTo(a.mtime));
-      final totalBytes = sorted.fold<BigInt>(
-        BigInt.zero,
-        (acc, lib) => acc + lib.size,
-      );
-      final usageLabel =
-          totalBytes > BigInt.zero ? '已用 ${_formatCloudBytes(totalBytes)}' : null;
-      final chips = <String>[
-        for (final lib in sorted.take(2)) lib.name,
-        if (sorted.length > 2) '+${sorted.length - 2}',
-      ];
-      return (
-        data: ServiceGlanceData(
-          headline: '${sorted.length} 个资料库',
-          detail: usageLabel != null
-              ? '$usageLabel · 最近：${sorted.first.name}'
-              : '最近：${sorted.first.name}',
-          source: res.source,
-          status: res.status,
-          generatedAt: res.generatedAt,
-          visualSpec: GlanceChipsSpec(
-            chips: chips,
-            headerChip: usageLabel ?? '云盘资料库',
-          ),
-        ),
-        authenticated: true,
-      );
-    } on Object {
-      return (data: null, authenticated: true);
-    }
-  }
-
   Future<void> _runPeek(
     Future<ServiceGlanceData?> Function(String)? peek,
     int generation,
@@ -400,23 +352,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           cached = null;
         }
       }
-      final account = _resolveAccountScope();
-      if (account != null &&
-          (cached == null || _isLegacyCloudServerGlance(cached))) {
-        final diskCached = await ServiceGlanceCacheStore.instance.read(
-          account: account,
-          serviceId: widget.serviceId,
-        );
-        if (diskCached != null && !_isLegacyCloudServerGlance(diskCached)) {
-          cached = diskCached;
-        }
-      }
       if (!mounted || generation != _generation || cached == null) return;
       if (_value == null) {
-        if (_isLegacyCloudServerGlance(cached)) {
-          // Do not display Seafile version/features; let _load fetch user's libraries.
-          return;
-        }
         final observedAt = parseCampusInstant(cached.generatedAt);
         final shouldRefresh =
             _isValueStale(cached, observedAt) ||
@@ -457,9 +394,43 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
 
   void _visibilityChanged() {
     final visible = _visible;
+    var repeeked = false;
     if (visible && !_wasVisible) {
       _visibilityEpoch++;
       _triggerPeek();
+      final bus = ServiceDataSyncBus.instance;
+      final currentRevision = bus.revisionOf(widget.serviceId);
+      final currentResetGen = bus.resetGeneration;
+      final didReset = currentResetGen != _seenResetGeneration;
+      if (didReset || currentRevision != _seenRevision) {
+        if (!_loading && widget.peek != null) {
+          _seenRevision = currentRevision;
+          _seenResetGeneration = currentResetGen;
+          _stagedRefreshTimer?.cancel();
+          _stagedRefreshTimer = null;
+          _needsLoad = false;
+          _pendingForceRefresh = false;
+          repeeked = true;
+          unawaited(_repeekFromRustCache(_generation, clearIfNull: didReset));
+        } else if (widget.peek == null) {
+          _seenRevision = currentRevision;
+          _seenResetGeneration = currentResetGen;
+          if (didReset && _value != null) {
+            _stagedRefreshTimer?.cancel();
+            _stagedRefreshTimer = null;
+            _timer?.cancel();
+            setState(() {
+              _value = null;
+              _failed = false;
+              _errorMessage = null;
+              _needsLoad = true;
+              _pendingForceRefresh = false;
+              _liveRefreshAttempted = false;
+              _nextRefresh = null;
+            });
+          }
+        }
+      }
     }
     _wasVisible = visible;
     if (!visible) {
@@ -469,6 +440,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _readScope?.dispose(); // Only queued reads with no other consumer.
       return;
     }
+    if (repeeked) return;
     if (_value?.source == 'cache' &&
         !_liveRefreshAttempted &&
         !_failed &&
@@ -562,40 +534,18 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         ? (widget.refresh ?? widget.load)
         : widget.load;
     try {
-      ServiceGlanceData result;
-      if (widget.serviceId == 'extra_cloud') {
-        final cloud = await scope.run(_tryLoadCloudLibrariesGlance);
-        if (cloud.data != null) {
-          result = cloud.data!;
-        } else {
-          final fallback = await scope.run(() => loader(widget.serviceId));
-          result = _isLegacyCloudServerGlance(fallback)
-              ? _buildCloudFallbackGlance(
-                  fallback,
-                  authenticated: cloud.authenticated,
-                )
-              : fallback;
-        }
-      } else {
-        result = await scope.run(() => loader(widget.serviceId));
-      }
+      final result = await scope.run(() => loader(widget.serviceId));
       if (forceRefresh || interactive || result.source != 'cache') {
         _coordinator.recordSuccess(
           widget.serviceId,
           at: parseCampusInstant(result.generatedAt),
         );
       }
-      final account = _resolveAccountScope();
-      if (account != null && !_isLegacyCloudServerGlance(result)) {
-        unawaited(
-          ServiceGlanceCacheStore.instance.write(
-            account: account,
-            serviceId: widget.serviceId,
-            data: result,
-          ),
-        );
-      }
       if (mounted && generation == _generation) {
+        _seenRevision = ServiceDataSyncBus.instance.revisionOf(
+          widget.serviceId,
+        );
+        _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
         setState(() {
           _value = result;
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
@@ -658,6 +608,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
     _readScope?.dispose();
+    ServiceDataSyncBus.instance.removeListener(_onServiceDataSync);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

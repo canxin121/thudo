@@ -595,10 +595,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final scheduleCallsBeforeTap = runtime.scheduleCalls;
     await tester.tap(find.text('课表').first);
     await tester.pumpAndSettle();
 
-    expect(runtime.scheduleCalls, 1);
+    expect(runtime.scheduleCalls, scheduleCallsBeforeTap + 1);
     expect(runtime.overviewCalls, 1);
     expect(find.text('来自真实 overview gateway'), findsOneWidget);
     expect(find.text('概览数据未确认'), findsNothing);

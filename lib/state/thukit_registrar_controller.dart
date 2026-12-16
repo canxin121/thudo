@@ -5,6 +5,7 @@ import 'swr_async_value.dart';
 import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/registrar_calendar.dart' as sdk;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_registrar_read.dart';
 import 'thukit_client_provider.dart';
@@ -65,6 +66,18 @@ final thuKitExamCourseGatewayProvider =
 final thuKitExamCourseProvider = FutureProvider.autoDispose
     .family<provenance.ReadResult<sdk.ExamReport>, RegistrarExamCourseQuery>(
   (ref, query) async {
+    var lastRevision = ServiceDataSyncBus.instance.revisionOf('registrar');
+    void handleSync() {
+      if (!ref.mounted) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf('registrar');
+      if (nextRevision == lastRevision) return;
+      lastRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleSync));
+
     final gateway = await ref.watch(thuKitExamCourseGatewayProvider.future);
     return gateway.examCourse(
       courseCode: query.courseCode,
@@ -88,8 +101,12 @@ String registrarFailureMessage(Object error) => switch (error) {
 /// error instead of keeping a stale success state silently.
 abstract class _RegistrarReadController<T>
     extends AsyncNotifier<provenance.ReadResult<T>> {
+  static const _syncServiceId = 'registrar';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  bool _notifyingSync = false;
 
   /// Fixed Chinese message used when the page's session changed.
   String get changeLabel;
@@ -100,13 +117,40 @@ abstract class _RegistrarReadController<T>
   Future<provenance.ReadResult<T>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      if (nextRevision == _lastSyncRevision) return;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitRegistrarReadProvider.future);
     final result = await load(read);
     if (!ref.mounted || generation != _generation) {
       throw StateError(changeLabel);
     }
     return result;
+  }
+
+  void _notifySyncUpdated() {
+    _notifyingSync = true;
+    try {
+      ServiceDataSyncBus.instance.notifyUpdated(_syncServiceId);
+    } finally {
+      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
+        _syncServiceId,
+      );
+      _notifyingSync = false;
+    }
   }
 
   Future<void> refresh() {
@@ -121,6 +165,7 @@ abstract class _RegistrarReadController<T>
         final result = await load(read);
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
+          _notifySyncUpdated();
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {

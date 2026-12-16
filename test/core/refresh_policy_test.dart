@@ -623,4 +623,43 @@ void main() {
       );
     });
   });
+
+  group('Service ID alias normalization', () {
+    test('aliases share canonical specs, timestamps, and backoff state', () {
+      var now = DateTime.utc(2026, 12, 15, 10, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+
+      const aliases = <String, String>{
+        'extra_library_traffic': 'library_traffic',
+        'extra_cloud': 'cloud',
+        'extra_hall': 'hall',
+        'extra_career': 'career',
+        'extra_bus': 'campus_bus',
+        'registrar': 'grades',
+      };
+
+      for (final entry in aliases.entries) {
+        expect(
+          coordinator.specFor(entry.key),
+          coordinator.specFor(entry.value),
+          reason: '${entry.key} should match canonical spec ${entry.value}',
+        );
+      }
+
+      // Recording success via alias suppresses auto-refresh on canonical key.
+      coordinator.recordSuccess('extra_library_traffic', at: now);
+      expect(coordinator.shouldAutoRefresh('library_traffic'), isFalse);
+      expect(coordinator.shouldAutoRefresh('extra_library_traffic'), isFalse);
+
+      // Recording failure via canonical key applies backoff to alias.
+      coordinator.recordFailure('grades');
+      expect(coordinator.isInBackoff('registrar'), isTrue);
+      coordinator.clearBackoff('registrar');
+      expect(coordinator.isInBackoff('grades'), isFalse);
+
+      // resetAll clears aliased state too.
+      coordinator.resetAll();
+      expect(coordinator.shouldAutoRefresh('library_traffic'), isTrue);
+    });
+  });
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/residence_preferences.dart';
 import 'package:thudo/features/services/laundry_page.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
@@ -108,6 +109,43 @@ void main() {
     expect(find.text('vendor-private-category'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'laundry page refresh notifies ServiceDataSyncBus without infinite invalidation',
+    (tester) async {
+      var loads = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            residencePreferencesProvider.overrideWith(
+              _ResidencePreferencesController.new,
+            ),
+            preferredLaundryRoomsProvider.overrideWith((ref) async {
+              loads++;
+              return _report;
+            }),
+          ],
+          child: MaterialApp(
+            theme: ThudoTheme.light(),
+            home: const LaundryPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(loads, 1);
+
+      final beforeRev = ServiceDataSyncBus.instance.revisionOf('laundry');
+      await tester.tap(find.byTooltip('刷新设备状态'));
+      await tester.pumpAndSettle();
+
+      expect(loads, 2);
+      expect(
+        ServiceDataSyncBus.instance.revisionOf('laundry'),
+        greaterThan(beforeRev),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _ResidencePreferencesController extends ResidencePreferencesController {

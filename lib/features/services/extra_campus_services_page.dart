@@ -6,6 +6,7 @@ import 'p2_campus_read_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
@@ -136,23 +137,6 @@ class _PublicCampusServicePageState
     super.dispose();
   }
 
-  final extra_sdk.HallChannel _hallChannel = extra_sdk.HallChannel.performance;
-
-  Future<extra_sdk.ThuKitClient?> _tryLiveThuKitClient() async {
-    if (widget.repository.runtimeType != ThukitExtraServicesRepository) {
-      return null;
-    }
-    try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      if (runtime is! FrbCampusRuntimeGateway) return null;
-      return await ref.read(thuKitClientProvider.future);
-    } on Object {
-      return null;
-    }
-  }
-
-  String _todayIsoDate() => campusDate(DateTime.now());
-
   bool _shouldRevalidateExtra(String serviceId, SwrPayload<dynamic> cached) =>
       ServiceRefreshCoordinator.instance.shouldRevalidateCached(
         serviceId,
@@ -170,26 +154,20 @@ class _PublicCampusServicePageState
           shouldRevalidate: (cached) =>
               _shouldRevalidateExtra('library_traffic', cached),
           fetchLive: () async {
-            final client = await _tryLiveThuKitClient();
-            if (client != null) {
-              final traffic = await _loadLibraryTrafficFromSdk(
-                client.libraryTraffic,
-              );
-              return SwrPayload(
-                data: traffic,
-                metadata: SwrMetadata(
-                  source: SwrDataSource.live,
-                  observedAt: DateTime.now(),
-                  isStale: false,
-                ),
-              );
-            }
             final res = await widget.repository.fetchLibraryTrafficWithPolicy(
               policy: ExtraReadPolicy.refresh,
             );
             if (res == null) {
               throw StateError('未返回图书馆馆情数据');
             }
+            ServiceRefreshCoordinator.instance.recordSuccess(
+              'extra_library_traffic',
+              at: res.metadata.observedAt,
+            );
+            ServiceDataSyncBus.instance.notifyMany(const [
+              'extra_library_traffic',
+              'library',
+            ]);
             return res;
           },
         );
@@ -204,21 +182,6 @@ class _PublicCampusServicePageState
           ),
           shouldRevalidate: (cached) => _shouldRevalidateExtra('hall', cached),
           fetchLive: () async {
-            final client = await _tryLiveThuKitClient();
-            if (client != null) {
-              final events = await _loadHallEventsFromSdk(
-                client.hall,
-                channel: _hallChannel,
-              );
-              return SwrPayload(
-                data: events,
-                metadata: SwrMetadata(
-                  source: SwrDataSource.live,
-                  observedAt: DateTime.now(),
-                  isStale: false,
-                ),
-              );
-            }
             final res = await widget.repository.fetchHallEventsWithPolicy(
               page: 1,
               policy: ExtraReadPolicy.refresh,
@@ -226,6 +189,11 @@ class _PublicCampusServicePageState
             if (res == null) {
               throw StateError('未返回新清华学堂演出数据');
             }
+            ServiceRefreshCoordinator.instance.recordSuccess(
+              'extra_hall',
+              at: res.metadata.observedAt,
+            );
+            ServiceDataSyncBus.instance.notifyUpdated('extra_hall');
             return res;
           },
         );
@@ -239,21 +207,6 @@ class _PublicCampusServicePageState
           shouldRevalidate: (cached) =>
               _shouldRevalidateExtra('career', cached),
           fetchLive: () async {
-            final client = await _tryLiveThuKitClient();
-            if (client != null) {
-              final talks = await _loadCareerTalksFromSdk(
-                client.career,
-                isoDate: _todayIsoDate(),
-              );
-              return SwrPayload(
-                data: talks,
-                metadata: SwrMetadata(
-                  source: SwrDataSource.live,
-                  observedAt: DateTime.now(),
-                  isStale: false,
-                ),
-              );
-            }
             final res = await widget.repository.fetchCareerTalksWithPolicy(
               dateYyyymmdd: _todayYyyymmdd(),
               policy: ExtraReadPolicy.refresh,
@@ -261,6 +214,11 @@ class _PublicCampusServicePageState
             if (res == null) {
               throw StateError('未返回今日宣讲会数据');
             }
+            ServiceRefreshCoordinator.instance.recordSuccess(
+              'extra_career',
+              at: res.metadata.observedAt,
+            );
+            ServiceDataSyncBus.instance.notifyUpdated('extra_career');
             return res;
           },
         );
@@ -278,24 +236,17 @@ class _PublicCampusServicePageState
           shouldRevalidate: (cached) =>
               _shouldRevalidateExtra('campus_bus', cached),
           fetchLive: () async {
-            final client = await _tryLiveThuKitClient();
-            if (client != null) {
-              final bus = await _loadCampusBusFromSdk(client.campusBus);
-              return SwrPayload(
-                data: bus,
-                metadata: SwrMetadata(
-                  source: SwrDataSource.live,
-                  observedAt: DateTime.now(),
-                  isStale: false,
-                ),
-              );
-            }
             final res = await widget.repository.fetchCampusBusInfoWithPolicy(
               policy: ExtraReadPolicy.refresh,
             );
             if (res == null) {
               throw StateError('未返回校园班车信息');
             }
+            ServiceRefreshCoordinator.instance.recordSuccess(
+              'extra_bus',
+              at: res.metadata.observedAt,
+            );
+            ServiceDataSyncBus.instance.notifyUpdated('extra_bus');
             return res;
           },
         );
@@ -4278,22 +4229,27 @@ Widget _foruiButton(
 
 int _exInt(dynamic value, [int fallback = 0]) {
   if (value is int) return value;
-  if (value is num) return value.toInt();
+  if (value is num) return value.isFinite ? value.toInt() : fallback;
   if (value is String) return int.tryParse(value.trim()) ?? fallback;
   return fallback;
 }
 
 double? _exDoubleOrNull(dynamic value) {
-  if (value is double) return value;
-  if (value is num) return value.toDouble();
-  if (value is String) return double.tryParse(value.trim());
+  if (value is double) return value.isFinite ? value : null;
+  if (value is num) return value.isFinite ? value.toDouble() : null;
+  if (value is String) {
+    final parsed = double.tryParse(value.trim());
+    return (parsed != null && parsed.isFinite) ? parsed : null;
+  }
   return null;
 }
 
 BigInt _exBigInt(dynamic value, [BigInt? fallback]) {
   if (value is BigInt) return value;
   if (value is int) return BigInt.from(value);
-  if (value is num) return BigInt.from(value.toInt());
+  if (value is num) {
+    return value.isFinite ? BigInt.from(value.toInt()) : (fallback ?? BigInt.zero);
+  }
   if (value is String) {
     final parsed = BigInt.tryParse(value.trim());
     if (parsed != null) return parsed;
@@ -4343,31 +4299,54 @@ LibraryTrafficDto parseLibraryTrafficFromJson({
   if (inLibrary < 0) {
     inLibrary = fallbackInsideCount ?? 0;
   }
+  if (inLibrary < 0) {
+    inLibrary = 0;
+  }
   if ((totalSeats < 0 || usedSeats < 0) && fallbackOverview != null) {
     var sumUsed = 0;
     var sumTotal = 0;
     var sumAvail = 0;
+    var hasAnyAvail = false;
     for (final row in fallbackOverview) {
-      sumUsed += _exInt(
+      final rowTotal = _exInt(
+        row['total_seats'] ?? row['totalSeats'] ?? row['total'],
+      );
+      final rawAvail = _exInt(
+        row['available_seats'] ?? row['availableSeats'] ?? row['available'],
+        -1,
+      );
+      final rawUsed = _exInt(
         row['occupied_seats'] ??
             row['occupiedSeats'] ??
             row['used'] ??
             row['used_seats'],
+        -1,
       );
-      sumTotal += _exInt(row['total_seats'] ?? row['totalSeats'] ?? row['total']);
-      sumAvail += _exInt(
-        row['available_seats'] ?? row['availableSeats'] ?? row['available'],
-      );
+      final safeTotal = rowTotal < 0 ? 0 : rowTotal;
+      final rowUsed = rawUsed >= 0
+          ? rawUsed
+          : (rawAvail >= 0 && safeTotal > 0
+                ? (safeTotal - rawAvail).clamp(0, safeTotal)
+                : 0);
+      sumTotal += safeTotal;
+      sumUsed += rowUsed;
+      if (rawAvail >= 0) {
+        hasAnyAvail = true;
+        sumAvail += rawAvail;
+      }
     }
     if (totalSeats < 0) totalSeats = sumTotal;
     if (usedSeats < 0) usedSeats = sumUsed;
     if (availableSeats < 0) {
-      availableSeats = sumAvail > 0
+      availableSeats = hasAnyAvail
           ? sumAvail
           : (totalSeats - usedSeats).clamp(0, totalSeats);
     }
   }
   totalSeats = totalSeats < 0 ? 0 : totalSeats;
+  if (usedSeats < 0 && totalSeats > 0 && availableSeats >= 0) {
+    usedSeats = (totalSeats - availableSeats).clamp(0, totalSeats);
+  }
   usedSeats = usedSeats < 0 ? 0 : usedSeats;
   if (availableSeats < 0) {
     availableSeats = (totalSeats - usedSeats).clamp(0, totalSeats);
@@ -4377,43 +4356,6 @@ LibraryTrafficDto parseLibraryTrafficFromJson({
     usedSeats: usedSeats,
     totalSeats: totalSeats,
     availableSeats: availableSeats,
-  );
-}
-
-Future<LibraryTrafficDto> _loadLibraryTrafficFromSdk(
-  extra_sdk.LibraryTrafficClient client,
-) async {
-  final snapshot = await client.snapshot();
-  final hasInside = _exInt(
-        snapshot['in_library_count'] ??
-            snapshot['inLibraryCount'] ??
-            snapshot['inside_count'],
-        -1,
-      ) >=
-      0;
-  int? fallbackInside;
-  if (!hasInside) {
-    try {
-      fallbackInside = await client.insideCount();
-    } on Object {
-      fallbackInside = 0;
-    }
-  }
-  final hasSeats =
-      _exInt(snapshot['total_seats'] ?? snapshot['totalSeats'], -1) >= 0 &&
-      _exInt(snapshot['used_seats'] ?? snapshot['usedSeats'], -1) >= 0;
-  List<Map<String, dynamic>>? fallbackOverview;
-  if (!hasSeats) {
-    try {
-      fallbackOverview = await client.seatOverview();
-    } on Object {
-      fallbackOverview = null;
-    }
-  }
-  return parseLibraryTrafficFromJson(
-    snapshot: snapshot,
-    fallbackInsideCount: fallbackInside,
-    fallbackOverview: fallbackOverview,
   );
 }
 
@@ -4437,23 +4379,6 @@ HallEventDto parseHallEventSummaryJson(
     ]),
     detailUrl: _exFirstNonEmptyStr([m['detail_url'], m['detailUrl'], m['url']]),
   );
-}
-
-Future<List<HallEventDto>> _loadHallEventsFromSdk(
-  extra_sdk.HallClient client, {
-  required extra_sdk.HallChannel channel,
-}) async {
-  var rawList = await client.recentEvents(channel: channel, top: 20);
-  if (rawList.isEmpty) {
-    final schedule = await client.schedule(page: 1);
-    final items = schedule['items'] ?? schedule['events'] ?? schedule['list'];
-    if (items is List<dynamic>) {
-      rawList = items.whereType<Map<String, dynamic>>().toList(growable: false);
-    }
-  }
-  return rawList
-      .map((m) => parseHallEventSummaryJson(m, fallbackCategory: channel.wireValue))
-      .toList(growable: false);
 }
 
 @visibleForTesting
@@ -4487,19 +4412,6 @@ CareerTalkDto parseCareerTalkJson(
     ]),
     detailUrl: _exFirstNonEmptyStr([m['detail_url'], m['detailUrl'], m['url']]),
   );
-}
-
-Future<List<CareerTalkDto>> _loadCareerTalksFromSdk(
-  extra_sdk.CareerClient client, {
-  required String isoDate,
-}) async {
-  var raw = await client.dayEvents(isoDate);
-  if (raw.isEmpty) {
-    raw = await client.todayFairs();
-  }
-  return raw
-      .map((m) => parseCareerTalkJson(m, fallbackDate: isoDate))
-      .toList(growable: false);
 }
 
 List<String> _parseCampusBusStops(dynamic rawStops) {
@@ -4613,13 +4525,6 @@ String resolveDefaultDiscoverScope(List<Map<String, dynamic>> scopes) {
     first['scope'],
   ]);
   return resolved.isEmpty ? 'default_scope' : resolved;
-}
-
-Future<CampusBusInfoDto> _loadCampusBusFromSdk(
-  extra_sdk.CampusBusClient client,
-) async {
-  final map = await client.liveOrFallback();
-  return parseCampusBusSnapshotJson(map);
 }
 
 /// Adapts [extra_sdk.CourseSelectionClient] (`package:thukit/extra_services.dart`)

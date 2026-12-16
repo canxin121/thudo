@@ -5,9 +5,8 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/overview_page.dart';
-import 'package:thudo/state/thukit_registrar_controller.dart';
-import 'package:thukit/read.dart' as provenance;
-import 'package:thukit/registrar_calendar.dart' as sdk;
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/state/overview_controller.dart';
 
 Widget _host(Widget child) => MaterialApp(
   theme: ThudoTheme.light(),
@@ -17,16 +16,6 @@ Widget _host(Widget child) => MaterialApp(
     child: child,
   ),
 );
-
-class _StaticSemesterScheduleController
-    extends ThuKitSemesterScheduleController {
-  _StaticSemesterScheduleController(this._result);
-
-  final provenance.ReadResult<sdk.SemesterSchedule> _result;
-
-  @override
-  Future<provenance.ReadResult<sdk.SemesterSchedule>> build() async => _result;
-}
 
 void main() {
   testWidgets('displays current week with total weeks from OverviewData', (
@@ -90,36 +79,28 @@ void main() {
   });
 
   testWidgets(
-    'falls back to thuKitSemesterScheduleProvider when OverviewData.currentWeek is null',
+    'falls back to overviewSemesterScheduleProvider when OverviewData.currentWeek is null',
     (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.binding.setSurfaceSize(const Size(390, 844));
 
-      final schedule = sdk.SemesterSchedule(
+      const schedule = campus_api.CampusSemesterScheduleDto(
         semester: '2025-2026-1',
-        stage: sdk.AcademicStage.undergraduate,
+        stage: 'undergraduate',
         firstDay: '2025-09-15',
         lastDay: '2026-01-18',
         weekCount: 18,
         currentWeek: 14,
-        events: const [],
-      );
-      final result = provenance.ReadResult<sdk.SemesterSchedule>(
-        data: schedule,
-        metadata: provenance.ReadMetadata(
-          source: provenance.ReadSource.live,
-          freshness: provenance.CacheFreshness.fresh,
-          observedAt: DateTime.utc(2025, 12, 18, 1, 0),
-          coverage: provenance.ReadCoverage.complete,
-        ),
+        source: 'live',
+        status: 'ready',
+        generatedAt: '2025-12-18T01:00:00Z',
+        events: [],
       );
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            thuKitSemesterScheduleProvider.overrideWith(
-              () => _StaticSemesterScheduleController(result),
-            ),
+            overviewSemesterScheduleProvider.overrideWith((_) async => schedule),
           ],
           child: _host(
             const OverviewPage(

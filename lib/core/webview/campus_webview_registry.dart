@@ -244,9 +244,14 @@ abstract final class CampusWebViewRegistry {
   @visibleForTesting
   static Future<String> Function(String serviceId)? debugThosServiceUrlLoader;
 
+  /// Clears the in-memory cache of canonical high-risk WebView URLs.
+  static void clearCanonicalUrlCache() {
+    _canonicalUrlCache.clear();
+  }
+
   @visibleForTesting
   static void resetCanonicalUrlCache() {
-    _canonicalUrlCache.clear();
+    clearCanonicalUrlCache();
   }
 
   /// Returns all canonical high-risk WebView entries from [CampusWebViewCatalog].

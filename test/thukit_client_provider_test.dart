@@ -14,7 +14,8 @@ import 'package:thukit/auth.dart'
         IdentityAuthClient,
         IdentitySessionPersistence,
         SharedDirectoryIdentitySessionPersistence;
-import 'package:thukit/core.dart' show ThuKitClient;
+import 'package:thukit/core.dart'
+    show ClientCachePersistence, DirectoryClientCachePersistence, ThuKitClient;
 import 'package:thukit/sports.dart' as sdk;
 
 class _FakeIdentityAuthClient implements IdentityAuthClient {
@@ -194,6 +195,7 @@ void main() {
         });
 
         IdentitySessionPersistence? capturedIdentityPolicy;
+        ClientCachePersistence? capturedCachePolicy;
         final createdClients = <_FakeThuKitClient>[];
 
         final container = ProviderContainer(
@@ -211,6 +213,7 @@ void main() {
               required networkProfiles,
             }) async {
               capturedIdentityPolicy = identitySession;
+              capturedCachePolicy = cache;
               final client = _FakeThuKitClient(
                 identityState: AccountState.restoredUnverified,
               );
@@ -225,6 +228,14 @@ void main() {
         expect(
           capturedIdentityPolicy,
           isA<SharedDirectoryIdentitySessionPersistence>().having(
+            (p) => p.root,
+            'root',
+            tempRustSession.path,
+          ),
+        );
+        expect(
+          capturedCachePolicy,
+          isA<DirectoryClientCachePersistence>().having(
             (p) => p.root,
             'root',
             tempRustSession.path,

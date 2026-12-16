@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/data/residence_preferences.dart';
@@ -187,6 +188,32 @@ class _MemoryResidenceStore implements ResidencePreferencesStore {
     stored = value;
     return value;
   }
+}
+
+class _FakePeekGlanceRuntime
+    implements CampusRuntimeGateway, SwrGlanceRuntimeGateway {
+  _FakePeekGlanceRuntime({
+    required this.onPeek,
+    required this.onLiveLoad,
+  });
+
+  final Future<ServiceGlanceData?> Function(String serviceId) onPeek;
+  final Future<ServiceGlanceData> Function(String serviceId) onLiveLoad;
+
+  @override
+  Future<ServiceGlanceData?> peekServiceGlance(String serviceId) =>
+      onPeek(serviceId);
+
+  @override
+  Future<ServiceGlanceData> loadServiceGlance(String serviceId) =>
+      onLiveLoad(serviceId);
+
+  @override
+  Future<ServiceGlanceData> refreshServiceGlance(String serviceId) =>
+      onLiveLoad(serviceId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeAuthController extends CampusAuthController {
@@ -1780,6 +1807,147 @@ void main() {
       expect(afterOverdueOnly.todos.pendingCount, 0);
       expect(afterOverdueOnly.todos.items, isEmpty);
     });
+
+    test(
+      'subscribes to ServiceDataSyncBus for cache-only peeks and clears cached campus data without signing out',
+      () async {
+        final adapter = _FakeWidgetsKitAdapter();
+        final configStore = _MemoryWidgetConfigStore()
+          ..stored = const ThudoWidgetConfig(
+            showCourseLocation: false,
+            electricityLowThreshold: 15.0,
+          );
+        final appSettingsStore = _MemoryAppSettingsStore();
+        final residenceStore = _MemoryResidenceStore();
+        final now = DateTime.utc(2026, 12, 13, 2, 0);
+        final peekedServices = <String>[];
+        var liveLoadCalls = 0;
+
+        final fakeRuntime = _FakePeekGlanceRuntime(
+          onPeek: (serviceId) async {
+            peekedServices.add(serviceId);
+            if (serviceId == 'campus_card') {
+              return const ServiceGlanceData(
+                headline: '余额 88.50 元',
+                detail: '校园卡',
+                source: 'cache',
+                status: 'ok',
+                generatedAt: '2026-12-13T10:00:00+08:00',
+                visualSpec: GlanceThresholdBarSpec(
+                  value: 88.5,
+                  maxValue: 200.0,
+                  warningThreshold: 30.0,
+                  isWarning: false,
+                ),
+              );
+            }
+            return null;
+          },
+          onLiveLoad: (_) async {
+            liveLoadCalls++;
+            throw StateError('Live load must not be called by sync bus');
+          },
+        );
+
+        final fakeAuth = _FakeAuthController(
+          const CampusAuthState(
+            phase: CampusAuthPhase.authenticated,
+            username: '2024010001',
+          ),
+        );
+        final fakeOverview = _FakeOverviewController(
+          OverviewData(
+            source: OverviewSource.live,
+            generatedAt: now,
+            date: '2026-12-13',
+            semesterLabel: '2026-2027-1',
+            currentWeek: 13,
+            weekCount: 16,
+          ),
+        );
+        final fakeThos = _FakeThosPendingController(
+          const ThosPending(
+            source: 'live',
+            status: 'ok',
+            generatedAt: '2026-12-13T10:00:00+08:00',
+            reportedTodoCount: 1,
+            complete: true,
+            items: [],
+          ),
+        );
+
+        ServiceDataSyncBus.instance.reset();
+        addTearDown(ServiceDataSyncBus.instance.reset);
+
+        final container = ProviderContainer(
+          overrides: [
+            campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
+            thudoWidgetClockProvider.overrideWithValue(() => now),
+            thudoWidgetSyncServiceProvider.overrideWithValue(
+              ThudoWidgetSyncService(
+                adapter: adapter,
+                clock: () => now,
+                platformResolver: () => TargetPlatform.macOS,
+                isWebOverride: false,
+              ),
+            ),
+            thudoWidgetConfigStoreProvider.overrideWithValue(configStore),
+            appSettingsStoreProvider.overrideWithValue(appSettingsStore),
+            residencePreferencesStoreProvider.overrideWithValue(residenceStore),
+            campusAuthProvider.overrideWith(() => fakeAuth),
+            overviewProvider.overrideWith(() => fakeOverview),
+            thosPendingProvider.overrideWith(() => fakeThos),
+          ],
+        );
+
+        await container.read(campusRuntimeProvider.future);
+        await container.read(campusAuthProvider.future);
+        await container.read(overviewProvider.future);
+        await container.read(thosPendingProvider.future);
+        container.read(thudoWidgetConfigProvider);
+        container.read(thudoWidgetCoordinatorProvider);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        // Notify ServiceDataSyncBus and verify cache-only peek updates snapshot.
+        ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(peekedServices, contains('campus_card'));
+        expect(liveLoadCalls, 0);
+        final afterPeek =
+            container.read(thudoWidgetCoordinatorProvider).snapshot;
+        expect(afterPeek.campusStatus.campusCardBalance, 88.5);
+
+        // Clear cached campus data while staying signed in and preserving config.
+        await container
+            .read(thudoWidgetCoordinatorProvider.notifier)
+            .clearCachedCampusData();
+        final afterClear =
+            container.read(thudoWidgetCoordinatorProvider).snapshot;
+        expect(afterClear.authState, ThudoWidgetAuthState.authenticated);
+        expect(afterClear.accountLabel, '2024010001');
+        expect(afterClear.config.showCourseLocation, isFalse);
+        expect(afterClear.config.electricityLowThreshold, 15.0);
+        expect(afterClear.campusStatus.campusCardBalance, isNull);
+        expect(afterClear.schedule.events, isEmpty);
+        expect(afterClear.todos.items, isEmpty);
+
+        // Verify persisted widget snapshot was also wiped without signing out.
+        final savedRaw = adapter.storage[kThudoWidgetSnapshotKey] as String?;
+        final saved = ThudoWidgetSnapshot.tryDecode(savedRaw);
+        expect(saved, isNotNull);
+        expect(saved!.authState, ThudoWidgetAuthState.authenticated);
+        expect(saved.accountLabel, '2024010001');
+        expect(saved.campusStatus.campusCardBalance, isNull);
+
+        // Disposing container must remove the ServiceDataSyncBus listener.
+        final peekCountBeforeDispose = peekedServices.length;
+        container.dispose();
+        ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(peekedServices.length, peekCountBeforeDispose);
+      },
+    );
   });
 
   group('ThudoWidgetCenterDialog UI', () {
