@@ -37,12 +37,18 @@ import '../../../core/course_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
+
+import '../../../core/service_data_sync.dart';
 import '../../../data/app_storage_layout.dart';
+import '../../../data/campus_clock.dart';
 import '../../../data/campus_runtime.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../../state/overview_controller.dart';
 import '../../../state/service_action_state.dart' show isServiceSessionProblem;
 import '../../../state/thos_controller.dart';
+import '../../../state/thukit_registrar_controller.dart';
+import '../../../data/experience_preferences.dart';
 import '../../thos/thos_pending.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
@@ -54,15 +60,205 @@ import 'overview_states.dart';
 enum CampusTodoSourceFilter {
   all,
   homework,
+  exam,
   thos,
   custom;
 
   String get label => switch (this) {
     CampusTodoSourceFilter.all => '全部',
     CampusTodoSourceFilter.homework => '学堂作业',
+    CampusTodoSourceFilter.exam => '考试',
     CampusTodoSourceFilter.thos => 'THOS',
     CampusTodoSourceFilter.custom => '自定义',
   };
+}
+
+/// Normalized upcoming exam entry projected into the campus todos stream.
+class ExamTodoItem {
+  const ExamTodoItem({
+    required this.id,
+    required this.courseName,
+    required this.courseCode,
+    required this.courseSequence,
+    required this.scheduleLabel,
+    required this.location,
+    required this.startWall,
+    required this.endWall,
+  });
+
+  final String id;
+  final String courseName;
+  final String courseCode;
+  final String courseSequence;
+  final String scheduleLabel;
+  final String location;
+  final DateTime startWall;
+  final DateTime endWall;
+}
+
+final RegExp _examTimeRangePattern = RegExp(
+  r'(\d{1,2}):(\d{2})\s*(?:[-~–—至到]\s*(\d{1,2}):(\d{2}))?',
+);
+
+/// Projects registrar [exams] into deduplicated, chronologically sorted
+/// upcoming [ExamTodoItem] entries, filtering out exams that have already ended.
+List<ExamTodoItem> upcomingExamTodos(
+  List<registrar_sdk.Exam> exams, {
+  DateTime? now,
+}) {
+  if (exams.isEmpty) return const <ExamTodoItem>[];
+  final nowWall = campusWallTime(now ?? DateTime.now());
+  final todayWall = DateTime.utc(nowWall.year, nowWall.month, nowWall.day);
+  final seenKeys = <String>{};
+  final items = <ExamTodoItem>[];
+
+  for (final exam in exams) {
+    final name = exam.courseName.trim();
+    if (name.isEmpty) continue;
+    final month = exam.month;
+    final day = exam.day;
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      continue;
+    }
+
+    var year = todayWall.year;
+    var examDate = DateTime.utc(year, month, day);
+    if (examDate.month != month || examDate.day != day) {
+      continue;
+    }
+    if (examDate.isBefore(todayWall.subtract(const Duration(days: 60)))) {
+      year += 1;
+      examDate = DateTime.utc(year, month, day);
+    }
+
+    final scheduleLabel = exam.scheduleLabel.trim();
+    final match = _examTimeRangePattern.firstMatch(scheduleLabel);
+    var startHour = 8;
+    var startMinute = 0;
+    var endHour = 23;
+    var endMinute = 59;
+    if (match != null) {
+      startHour = (int.tryParse(match.group(1) ?? '') ?? 8).clamp(0, 23);
+      startMinute = (int.tryParse(match.group(2) ?? '') ?? 0).clamp(0, 59);
+      if (match.group(3) != null && match.group(4) != null) {
+        endHour = (int.tryParse(match.group(3) ?? '') ?? startHour).clamp(0, 23);
+        endMinute = (int.tryParse(match.group(4) ?? '') ?? startMinute).clamp(0, 59);
+      } else {
+        final endEstimate = DateTime.utc(
+          examDate.year,
+          examDate.month,
+          examDate.day,
+          startHour,
+          startMinute,
+        ).add(const Duration(hours: 2));
+        endHour = endEstimate.hour;
+        endMinute = endEstimate.minute;
+      }
+    }
+
+    final startWall = DateTime.utc(
+      examDate.year,
+      examDate.month,
+      examDate.day,
+      startHour,
+      startMinute,
+    );
+    final endWall = DateTime.utc(
+      examDate.year,
+      examDate.month,
+      examDate.day,
+      endHour,
+      endMinute,
+    );
+    if (endWall.isBefore(nowWall)) {
+      continue;
+    }
+
+    final code = exam.courseCode.trim();
+    final seq = exam.courseSequence.trim();
+    final dedupeKey = code.isNotEmpty
+        ? '$code|$seq|$year-$month-$day|$startHour:$startMinute'
+        : '$name|$year-$month-$day|$startHour:$startMinute';
+    if (!seenKeys.add(dedupeKey)) continue;
+
+    items.add(
+      ExamTodoItem(
+        id: dedupeKey,
+        courseName: name,
+        courseCode: code,
+        courseSequence: seq,
+        scheduleLabel: scheduleLabel.isNotEmpty
+            ? scheduleLabel
+            : '$month月$day日',
+        location: exam.location.trim(),
+        startWall: startWall,
+        endWall: endWall,
+      ),
+    );
+  }
+
+  items.sort((a, b) => a.startWall.compareTo(b.startWall));
+  return items;
+}
+
+/// Builds the aggregated ServiceCard glance data for the `thos` ("待办事项" / "办事待办")
+/// card by combining upcoming homework, upcoming exams, THOS pending tasks, and
+/// uncompleted custom todos so the card count matches [CampusTodosPage].
+ServiceGlanceData buildAggregatedTodosGlance({
+  OverviewData? overview,
+  int thosCount = 0,
+  String? firstThosTitle,
+  List<CustomTodoItem> customTodos = const <CustomTodoItem>[],
+  List<registrar_sdk.Exam> exams = const <registrar_sdk.Exam>[],
+  String source = 'live',
+  String status = 'complete',
+  String generatedAt = '',
+  DateTime? now,
+}) {
+  final homeworkCount = () {
+    if (overview == null) return 0;
+    if (overview.todos.isNotEmpty) {
+      return partitionTodos(overview.todos, now: now).upcoming.length;
+    }
+    return overview.pendingTodoCount ?? 0;
+  }();
+  final upcomingExams = upcomingExamTodos(exams, now: now);
+  final examCount = upcomingExams.length;
+  final customCount = customTodos.where((item) => !item.completed).length;
+  final totalCount = homeworkCount + examCount + thosCount + customCount;
+
+  final parts = <String>[
+    if (homeworkCount > 0) '作业 $homeworkCount',
+    if (examCount > 0) '考试 $examCount',
+    if (thosCount > 0) '办事 $thosCount',
+    if (customCount > 0) '自定义 $customCount',
+  ];
+
+  final detail = parts.isNotEmpty
+      ? parts.join(' · ')
+      : (firstThosTitle != null && firstThosTitle.trim().isNotEmpty
+            ? firstThosTitle.trim()
+            : '学堂作业 · 考试 · 办事待办');
+
+  final chipLabel = totalCount == 0
+      ? '全部已清'
+      : examCount > 0
+      ? '含 $examCount 场考试'
+      : (totalCount <= 3 ? '待处理' : '待办较多');
+
+  return ServiceGlanceData(
+    headline: totalCount == 0 ? '暂无待办' : '$totalCount 项待办',
+    detail: detail,
+    source: source,
+    status: status,
+    generatedAt: generatedAt,
+    visualSpec: GlanceEventBadgeSpec(
+      topLabel: '待办',
+      mainLabel: '$totalCount',
+      chipLabel: chipLabel,
+      highlight: totalCount > 0,
+    ),
+  );
 }
 
 /// Locally persisted user-created todo item.
@@ -243,6 +439,7 @@ class CustomTodosController extends Notifier<List<CustomTodoItem>> {
     final loaded = await store.load();
     if (!ref.mounted || _mutationVersion != version) return;
     state = List.unmodifiable(_sorted(loaded));
+    ServiceDataSyncBus.instance.notifyUpdated('thos');
   }
 
   /// Explicitly reloads persisted custom todos from [CustomTodoStore].
@@ -252,6 +449,7 @@ class CustomTodosController extends Notifier<List<CustomTodoItem>> {
     final loaded = await store.load();
     if (!ref.mounted || _mutationVersion != version) return;
     state = List.unmodifiable(_sorted(loaded));
+    ServiceDataSyncBus.instance.notifyUpdated('thos');
   }
 
   Future<CustomTodoItem> add({
@@ -793,11 +991,15 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final overview = ref.watch(overviewProvider);
     final thos = ref.watch(thosPendingProvider);
     final customTodos = ref.watch(customTodosProvider);
+    final examsAsync = ref.watch(thuKitExamsProvider);
     final data = overview.value;
     final thosData = thos.value;
+    final examsData =
+        examsAsync.value?.data.exams ?? const <registrar_sdk.Exam>[];
 
     final homework = data?.todos ?? const <TodoItem>[];
     final hall = thosData?.items ?? const <ThosTask>[];
+    final upcomingExams = upcomingExamTodos(examsData, now: widget.now);
     final (:upcoming, :overdue) = partitionTodos(homework, now: widget.now);
     final upcomingHomework = upcoming;
     final overdueHomework = overdue;
@@ -805,6 +1007,9 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final showHomework =
         _filter == CampusTodoSourceFilter.all ||
         _filter == CampusTodoSourceFilter.homework;
+    final showExam =
+        _filter == CampusTodoSourceFilter.all ||
+        _filter == CampusTodoSourceFilter.exam;
     final showHall =
         _filter == CampusTodoSourceFilter.all ||
         _filter == CampusTodoSourceFilter.thos;
@@ -813,7 +1018,17 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         _filter == CampusTodoSourceFilter.custom;
 
     final homeworkLoading = showHomework && overview.isLoading && data == null;
+    final examLoading =
+        _filter == CampusTodoSourceFilter.exam &&
+        examsAsync.isLoading &&
+        !examsAsync.hasValue;
     final hallLoading = showHall && thos.isLoading && thosData == null;
+    final String? examError =
+        _filter == CampusTodoSourceFilter.exam &&
+            examsAsync.hasError &&
+            !examsAsync.hasValue
+        ? registrarFailureMessage(examsAsync.error!)
+        : null;
 
     final String? homeworkError;
     if (!showHomework) {
@@ -855,6 +1070,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             data.source != OverviewSource.unknown &&
             upcomingHomework.isEmpty &&
             overdueHomework.isEmpty &&
+            upcomingExams.isEmpty &&
             !hallLoading &&
             hallError == null &&
             thosData != null &&
@@ -868,6 +1084,8 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             data.source != OverviewSource.unknown &&
             upcomingHomework.isEmpty &&
             overdueHomework.isEmpty,
+      CampusTodoSourceFilter.exam =>
+        !examLoading && examError == null && upcomingExams.isEmpty,
       CampusTodoSourceFilter.thos =>
         !hallLoading &&
             hallError == null &&
@@ -878,6 +1096,9 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     };
 
     final eligibleCustom = showCustom ? customTodos : const <CustomTodoItem>[];
+    final eligibleExams = showExam && examError == null
+        ? upcomingExams
+        : const <ExamTodoItem>[];
     final eligibleHomework = showHomework && homeworkError == null
         ? upcomingHomework
         : const <TodoItem>[];
@@ -897,6 +1118,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     }
 
     final customRows = slicePreview(eligibleCustom);
+    final examRows = slicePreview(eligibleExams);
     final homeworkRows = slicePreview(eligibleHomework);
     final hallRows = slicePreview(eligibleHall);
     final visibleOverdueHomework = showHomework && homeworkError == null
@@ -917,6 +1139,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         data != null &&
         upcomingHomework.isEmpty &&
         visibleOverdueHomework.isNotEmpty &&
+        (!showExam || upcomingExams.isEmpty) &&
         (!showHall || (!hallLoading && hallError == null && hall.isEmpty)) &&
         (!showCustom || customTodos.isEmpty);
 
@@ -924,6 +1147,9 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       unawaited(ref.read(overviewProvider.notifier).refresh());
       if (thosData != null || thos.hasError) {
         unawaited(ref.read(thosPendingProvider.notifier).refresh());
+      }
+      if (examsAsync.hasValue || examsAsync.hasError) {
+        unawaited(ref.read(thuKitExamsProvider.notifier).refresh());
       }
     }
 
@@ -951,6 +1177,17 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
           color: scheme.primary,
           label: '作业 ${upcomingHomework.length}',
           onTap: () => setState(() => _filter = CampusTodoSourceFilter.homework),
+        ),
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          showExam &&
+          examError == null &&
+          upcomingExams.isNotEmpty)
+        ThudoSegment(
+          value: upcomingExams.length.toDouble(),
+          color: tokens.warning,
+          label: '考试 ${upcomingExams.length}',
+          onTap: () => setState(() => _filter = CampusTodoSourceFilter.exam),
         ),
       if (!verifiedEmpty &&
           !allHomeworkOverdueOnly &&
@@ -987,20 +1224,24 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final emptyMessage = switch (_filter) {
       CampusTodoSourceFilter.all => '暂无待办',
       CampusTodoSourceFilter.homework => '暂无学堂作业',
+      CampusTodoSourceFilter.exam => '暂无即将到来的考试',
       CampusTodoSourceFilter.thos => '暂无 THOS 待办',
       CampusTodoSourceFilter.custom => '暂无自定义待办',
     };
 
     final showInitialSkeleton =
-        (homeworkLoading || hallLoading) &&
+        (homeworkLoading || examLoading || hallLoading) &&
         customRows.isEmpty &&
+        examRows.isEmpty &&
         homeworkRows.isEmpty &&
         hallRows.isEmpty &&
         visibleOverdueHomework.isEmpty &&
         homeworkError == null &&
+        examError == null &&
         hallError == null;
     final showSwrProgress =
-        !showInitialSkeleton && (refreshing || homeworkLoading || hallLoading);
+        !showInitialSkeleton &&
+        (refreshing || homeworkLoading || examLoading || hallLoading);
 
     return ThudoSurface(
       padding: const EdgeInsets.all(12),
@@ -1166,6 +1407,14 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                   }
                 },
               ),
+            for (final exam in examRows)
+              _ExamTodoRow(exam: exam, now: widget.now),
+            if (examError != null)
+              _TodoSourceMessage(
+                message: examError,
+                onAction: () =>
+                    ref.read(thuKitExamsProvider.notifier).refresh(),
+              ),
             for (final item in homeworkRows)
               _HomeworkTodoRow(
                 item: item,
@@ -1221,10 +1470,14 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             ...() {
               final totalEligible =
                   eligibleCustom.length +
+                  eligibleExams.length +
                   eligibleHomework.length +
                   eligibleHall.length;
               final shownCount =
-                  customRows.length + homeworkRows.length + hallRows.length;
+                  customRows.length +
+                  examRows.length +
+                  homeworkRows.length +
+                  hallRows.length;
               final hiddenCount = widget.preview
                   ? (totalEligible - shownCount).clamp(0, totalEligible)
                   : 0;
@@ -1422,7 +1675,7 @@ class _TodoToolbar extends StatelessWidget {
                   spacing: 5,
                   runSpacing: 5,
                   minItemWidth: 36,
-                  maxColumns: 4,
+                  maxColumns: CampusTodoSourceFilter.values.length,
                   children: [
                     for (final filter in CampusTodoSourceFilter.values)
                       _FilterPill(
@@ -2267,6 +2520,10 @@ class CampusTodosPage extends ConsumerWidget {
                       await Future.wait([
                         ref.read(overviewProvider.notifier).refresh(),
                         ref.read(thosPendingProvider.notifier).refresh(),
+                        ref
+                            .read(thuKitExamsProvider.notifier)
+                            .refresh()
+                            .catchError((_) {}),
                       ]);
                     },
               icon: AnimatedSwitcher(
@@ -2312,4 +2569,113 @@ Widget _foruiSafe(BuildContext context, Widget child) {
     data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
     child: child,
   );
+}
+
+
+class _ExamTodoRow extends StatelessWidget {
+  const _ExamTodoRow({required this.exam, this.now});
+
+  final ExamTodoItem exam;
+  final DateTime? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final nowWall = campusWallTime(now ?? DateTime.now());
+    final todayWall = DateTime.utc(nowWall.year, nowWall.month, nowWall.day);
+    final examDay = DateTime.utc(
+      exam.startWall.year,
+      exam.startWall.month,
+      exam.startWall.day,
+    );
+    final diffDays = examDay.difference(todayWall).inDays;
+    final countdownLabel = switch (diffDays) {
+      <= 0 => '今天考试',
+      1 => '明天考试',
+      _ => '$diffDays 天后',
+    };
+    final countdownTone = diffDays <= 1
+        ? ThudoStatusTone.danger
+        : diffDays <= 7
+        ? ThudoStatusTone.warning
+        : ThudoStatusTone.info;
+    final subtitleParts = <String>[
+      exam.scheduleLabel,
+      if (exam.location.isNotEmpty) exam.location,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: DecoratedBox(
+        key: ValueKey<String>('campus-todo-exam-${exam.id}'),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: tokens.warning.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.event_note_rounded,
+                size: 18,
+                color: tokens.warning,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            exam.courseName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const ThudoStatusPill(
+                          label: '考试',
+                          tone: ThudoStatusTone.warning,
+                          compact: true,
+                        ),
+                      ],
+                    ),
+                    if (subtitleParts.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ThudoStatusPill(
+                label: countdownLabel,
+                tone: countdownTone,
+                compact: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

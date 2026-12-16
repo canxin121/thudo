@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -366,30 +367,25 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     });
 
     try {
-      final subUnits = await _callSubUnits(unit.name);
+      final results = await Future.wait<Object>([
+        _callSubUnits(unit.name).catchError((_) => const <PhonebookSubUnit>[]),
+        _callListByUnit(unit.name).catchError((_) => const <PhonebookEntry>[]),
+      ]);
       if (!mounted || generation != _detailRequestGeneration) return;
-      if (subUnits.isEmpty) {
-        final entries = await _callListByUnit(unit.name);
-        if (!mounted || generation != _detailRequestGeneration) return;
-        setState(() {
-          _subUnits = const <PhonebookSubUnit>[];
-          _entries = entries;
-          _showingAllEntriesForTopUnit = true;
-          _loadingDetail = false;
-          _detailError = null;
-        });
-      } else {
-        setState(() {
-          _subUnits = subUnits;
-          _loadingDetail = false;
-          _detailError = null;
-        });
-      }
+      final subUnits = results[0] as List<PhonebookSubUnit>;
+      final entries = results[1] as List<PhonebookEntry>;
+      setState(() {
+        _subUnits = subUnits;
+        _entries = entries;
+        _showingAllEntriesForTopUnit = true;
+        _loadingDetail = false;
+        _detailError = null;
+      });
     } catch (error) {
       if (!mounted || generation != _detailRequestGeneration) return;
       setState(() {
         _loadingDetail = false;
-        _detailError = '加载「${unit.name}」下属单位失败：$error';
+        _detailError = '加载「${unit.name}」电话信息失败：$error';
       });
     }
   }
@@ -449,16 +445,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     });
   }
 
-  void _backToSubUnits() {
-    _detailRequestGeneration++;
-    setState(() {
-      _selectedSubUnitName = null;
-      _showingAllEntriesForTopUnit = false;
-      _entries = const <PhonebookEntry>[];
-      _loadingDetail = false;
-      _detailError = null;
-    });
-  }
+
 
   // ---------------------------------------------------------------------------
   // 校机关服务导引 (xjgfwxx) Handlers
@@ -661,6 +648,24 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     showThudoToast(context, '已复制号码：$trimmed');
   }
 
+  Future<void> _dialPhone(String phone) async {
+    final trimmed = phone.trim();
+    if (trimmed.isEmpty) return;
+    final sanitized = trimmed.replaceAll(RegExp(r'[^0-9+#*]'), '');
+    if (sanitized.isEmpty) return;
+    final uri = Uri(scheme: 'tel', path: sanitized);
+    try {
+      final launched = await launchUrl(uri);
+      if (!launched && mounted) {
+        await _copyPhone(trimmed);
+      }
+    } on Object {
+      if (mounted) {
+        await _copyPhone(trimmed);
+      }
+    }
+  }
+
   Future<void> _copyText(String label, String value) async {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return;
@@ -726,13 +731,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
         .toList(growable: false);
   }
 
-  List<PhonebookSubUnit> get _filteredSubUnits {
-    final query = _localFilterQuery;
-    if (query.isEmpty) return _subUnits;
-    return _subUnits
-        .where((sub) => sub.name.toLowerCase().contains(query))
-        .toList(growable: false);
-  }
+
 
   List<XjgDepartmentSummary> get _filteredXjgDepartments {
     final query = _xjgLocalFilterQuery;
@@ -843,15 +842,6 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     final isXjgTab = _activeTab == _PhonebookTab.xjgGuide;
 
     final isSearching = _activeKeyword.isNotEmpty;
-    final inSubUnitsView =
-        !isSearching &&
-        _selectedTopUnit != null &&
-        _selectedSubUnitName == null &&
-        !_showingAllEntriesForTopUnit;
-    final inEntriesView =
-        !isSearching &&
-        _selectedTopUnit != null &&
-        (_selectedSubUnitName != null || _showingAllEntriesForTopUnit);
 
     final isBusy = isXjgTab
         ? (_loadingXjgDepartments ||
@@ -901,12 +891,8 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
                 else ...[
                   _buildSearchAndFilterHeader(context, colors),
                   const SizedBox(height: 10),
-                  if (!isSearching && _selectedTopUnit != null) ...[
-                    _buildBreadcrumbBar(context, colors, inEntriesView),
-                    const SizedBox(height: 8),
-                  ],
                   ThudoAnimatedSwitcher(
-                    slideOffset: isSearching || inEntriesView || inSubUnitsView
+                    slideOffset: isSearching
                         ? const Offset(0.04, 0)
                         : const Offset(-0.04, 0),
                     child: isSearching
@@ -916,26 +902,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
                               context,
                               colors,
                               emptyTitle: '未找到“$_activeKeyword”相关的校内电话',
-                              emptySubtitle: '可尝试缩短关键词或通过下方单位目录逐级查找',
-                            ),
-                          )
-                        : inSubUnitsView
-                        ? KeyedSubtree(
-                            key: ValueKey(
-                              'phonebook-subunits-${_selectedTopUnit!.name}',
-                            ),
-                            child: _buildSubUnitsSection(context, colors),
-                          )
-                        : inEntriesView
-                        ? KeyedSubtree(
-                            key: ValueKey(
-                              'phonebook-entries-${_selectedTopUnit!.name}-${_selectedSubUnitName ?? 'all'}',
-                            ),
-                            child: _buildEntriesSection(
-                              context,
-                              colors,
-                              emptyTitle: '该单位暂无公开电话记录',
-                              emptySubtitle: '可返回上级单位或切换关键词搜索',
+                              emptySubtitle: '可尝试缩短关键词或在下方单位列表中直接展开查看',
                             ),
                           )
                         : KeyedSubtree(
@@ -1764,58 +1731,172 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     );
   }
 
-  Widget _buildBreadcrumbBar(
+  static const List<({String label, String phone})> _commonCampusHotlines = [
+    (label: '校内查号台', phone: '010-62793001'),
+    (label: '保卫处 24h 报警', phone: '010-62782001'),
+    (label: '校医院急诊', phone: '010-62782185'),
+    (label: '信息化服务', phone: '010-62784859'),
+    (label: '学生心理中心', phone: '010-62782007'),
+  ];
+
+  Widget _buildQuickHotlinesSection(
     BuildContext context,
     OverviewColors colors,
-    bool inEntriesView,
   ) {
-    final topUnit = _selectedTopUnit!;
-    final tokens = ThudoThemeExtension.of(context);
+    final theme = Theme.of(context);
     return overview.ThudoSurface(
-      leadingAccentColor: tokens.info,
-      padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      key: const ValueKey<String>('phonebook-quick-hotlines'),
+      tone: overview.ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ThudoButton(
-            key: const Key('phonebook_back_root'),
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.xs,
-            onPress: _backToTopUnits,
-            prefix: const Icon(Icons.arrow_back_rounded, size: 15),
-            child: const Text('全部单位'),
+          Row(
+            children: [
+              Icon(Icons.bolt_rounded, size: 15, color: colors.primary),
+              const SizedBox(width: 5),
+              Text(
+                '常用校园热线（点击复制 / 一键拨打）',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+              ),
+            ],
           ),
-          Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
-          if (inEntriesView && _subUnits.isNotEmpty)
-            ThudoStatusPill(
-              key: const Key('phonebook_back_subunits'),
-              icon: Icons.apartment_rounded,
-              label: topUnit.name,
-              tone: ThudoStatusTone.neutral,
-              onTap: _backToSubUnits,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final item in _commonCampusHotlines)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(9, 4, 4, 4),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: theme.colorScheme.outlineVariant.withValues(
+                        alpha: 0.7,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => unawaited(_copyPhone(item.phone)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            '${item.label} ${item.phone}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      ThudoIconButton(
+                        tooltip: '拨打 ${item.label}',
+                        onPressed: () => unawaited(_dialPhone(item.phone)),
+                        icon: Icon(
+                          Icons.call_rounded,
+                          size: 14,
+                          color: colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExpandedUnitBody(
+    BuildContext context,
+    OverviewColors colors,
+    PhonebookTopUnit unit,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: ValueKey<String>('phonebook-expanded-${unit.name}'),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border(
+          top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
+        borderRadius: const BorderRadius.only(
+          bottomLeft: Radius.circular(ThudoMetrics.cardRadius),
+          bottomRight: Radius.circular(ThudoMetrics.cardRadius),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_subUnits.isNotEmpty) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ThudoFilterPill(
+                  key: const ValueKey<String>('phonebook-subunit-all'),
+                  label: '全部下属单位',
+                  selected: _selectedSubUnitName == null,
+                  expand: false,
+                  onPressed: () => unawaited(_selectSubUnit(null)),
+                ),
+                for (final sub in _subUnits)
+                  ThudoFilterPill(
+                    label: sub.name,
+                    selected: _selectedSubUnitName == sub.name,
+                    expand: false,
+                    onPressed: () => unawaited(_selectSubUnit(sub.name)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (_loadingDetail && _entries.isEmpty)
+            const ThudoListSkeleton(itemCount: 2, dense: true)
+          else if (_detailError != null && _entries.isEmpty)
+            _PhonebookErrorCard(
+              message: _detailError!,
+              onRetry: () => unawaited(_selectTopUnit(unit)),
+              onOpenWebView: _openWebPortal,
             )
-          else
-            ThudoStatusPill(
-              icon: Icons.apartment_rounded,
-              label: topUnit.name,
-              tone: ThudoStatusTone.primary,
-            ),
-          if (_selectedSubUnitName != null) ...[
-            Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
-            ThudoStatusPill(
-              icon: Icons.meeting_room_outlined,
-              label: _selectedSubUnitName!,
-              tone: ThudoStatusTone.primary,
-            ),
-          ] else if (_showingAllEntriesForTopUnit && _subUnits.isNotEmpty) ...[
-            Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
-            const ThudoStatusPill(
-              icon: Icons.list_alt_rounded,
-              label: '全部电话',
-              tone: ThudoStatusTone.primary,
-            ),
+          else if (_entries.isEmpty)
+            _PhonebookStatusCard(
+              icon: Icons.phone_disabled_rounded,
+              title: _selectedSubUnitName != null
+                  ? '「$_selectedSubUnitName」暂无公开电话'
+                  : '请点击上方下属单位查看电话',
+              subtitle: _subUnits.isNotEmpty
+                  ? '可在上方切换下属科室直接查看对应电话'
+                  : '也可在顶部输入关键词全局检索',
+            )
+          else ...[
+            for (var i = 0; i < _entries.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _PhonebookEntryCard(
+                entry: _entries[i],
+                colors: colors,
+                onCopyPhone: _copyPhone,
+                onDialPhone: _dialPhone,
+              ),
+            ],
           ],
         ],
       ),
@@ -1869,10 +1950,14 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (rawQuery.isEmpty && _selectedCategory == _PhonebookCategoryFilter.all) ...[
+          _buildQuickHotlinesSection(context, colors),
+          const SizedBox(height: 12),
+        ],
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 6),
           child: Text(
-            '${_selectedCategory.label}（${units.length} 个单位）',
+            '${_selectedCategory.label}（${units.length} 个单位 · 点击直接展开电话）',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.muted),
@@ -1882,199 +1967,72 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
           Builder(
             builder: (context) {
               final visual = _categoryVisualForUnit(context, colors, unit);
+              final isExpanded = _selectedTopUnit?.name == unit.name;
               return overview.ThudoSurface(
                 leadingAccentColor: visual.accent,
                 padding: EdgeInsets.zero,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(ThudoMetrics.cardRadius),
-                  onTap: () => _selectTopUnit(unit),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-                    child: Row(
-                      children: [
-                        _SoftMonogramBadge(
-                          label: unit.name,
-                          accentColor: visual.accent,
-                          size: 30,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(
+                        ThudoMetrics.cardRadius,
+                      ),
+                      onTap: () {
+                        if (isExpanded) {
+                          _backToTopUnits();
+                        } else {
+                          unawaited(_selectTopUnit(unit));
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+                        child: Row(
+                          children: [
+                            _SoftMonogramBadge(
+                              label: unit.name,
+                              accentColor: visual.accent,
+                              size: 30,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                unit.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.ink,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ThudoStatusPill(
+                              label: _categoryLabelForUnit(unit),
+                              tone: visual.tone,
+                              compact: true,
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              isExpanded
+                                  ? Icons.expand_less_rounded
+                                  : Icons.expand_more_rounded,
+                              size: 20,
+                              color: colors.muted,
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            unit.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.ink,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ThudoStatusPill(
-                          label: _categoryLabelForUnit(unit),
-                          tone: visual.tone,
-                          compact: true,
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: colors.muted,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    if (isExpanded) _buildExpandedUnitBody(context, colors, unit),
+                  ],
                 ),
               );
             },
           ),
           const SizedBox(height: 6),
         ],
-      ],
-    );
-  }
-
-  Widget _buildSubUnitsSection(BuildContext context, OverviewColors colors) {
-    if (_loadingDetail && _subUnits.isEmpty) {
-      return const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true);
-    }
-    if (_detailError != null && _subUnits.isEmpty) {
-      return _PhonebookErrorCard(
-        message: _detailError!,
-        onRetry: () => _selectTopUnit(_selectedTopUnit!),
-        onOpenWebView: _openWebPortal,
-      );
-    }
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final visibleSubUnits = _filteredSubUnits;
-    final rawQuery = _searchController.text.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        overview.ThudoSurface(
-          leadingAccentColor: colors.primary,
-          padding: EdgeInsets.zero,
-          child: InkWell(
-            key: const Key('phonebook_view_all_in_top_unit'),
-            borderRadius: BorderRadius.circular(ThudoMetrics.cardRadius),
-            onTap: () => _selectSubUnit(null),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: colors.primary.withValues(
-                        alpha: isDark ? 0.20 : 0.12,
-                      ),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: colors.primary.withValues(
-                          alpha: isDark ? 0.30 : 0.22,
-                        ),
-                        width: 0.8,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.list_alt_rounded,
-                      size: 16,
-                      color: colors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '查看「${_selectedTopUnit!.name}」全部电话',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colors.muted,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (visibleSubUnits.isEmpty && rawQuery.isNotEmpty) ...[
-          _PhonebookStatusCard(
-            icon: Icons.search_off_rounded,
-            title: '下属科室中未匹配“$rawQuery”',
-            subtitle: '可点击下方按钮在全校别名中检索',
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: ThudoButton(
-              variant: FButtonVariant.primary,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              prefix: const Icon(Icons.search_rounded, size: 15),
-              onPress: _submitSearch,
-              child: Text('全局搜索“$rawQuery”'),
-            ),
-          ),
-        ] else
-          for (final sub in visibleSubUnits) ...[
-            Builder(
-              builder: (context) {
-                final subAccent = _accentForLabel(context, colors, sub.name);
-                return overview.ThudoSurface(
-                  leadingAccentColor: subAccent,
-                  padding: EdgeInsets.zero,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(
-                      ThudoMetrics.cardRadius,
-                    ),
-                    onTap: () => _selectSubUnit(sub.name),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-                      child: Row(
-                        children: [
-                          _SoftMonogramBadge(
-                            label: sub.name,
-                            accentColor: subAccent,
-                            size: 30,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              sub.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.ink,
-                                  ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: colors.muted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 6),
-          ],
       ],
     );
   }
@@ -2111,6 +2069,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
             entry: entry,
             colors: colors,
             onCopyPhone: _copyPhone,
+            onDialPhone: _dialPhone,
           ),
           const SizedBox(height: 8),
         ],
@@ -2877,11 +2836,13 @@ class _PhonebookEntryCard extends StatelessWidget {
     required this.entry,
     required this.colors,
     required this.onCopyPhone,
+    this.onDialPhone,
   });
 
   final PhonebookEntry entry;
   final OverviewColors colors;
   final Future<void> Function(String phone) onCopyPhone;
+  final Future<void> Function(String phone)? onDialPhone;
 
   String get _displayTitle {
     final alias = entry.companyAlias?.trim() ?? '';
@@ -2984,10 +2945,27 @@ class _PhonebookEntryCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final phone in phones)
-                  _PhoneNumberCapsule(
-                    phone: phone,
-                    colors: colors,
-                    onTap: () => onCopyPhone(phone),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _PhoneNumberCapsule(
+                        phone: phone,
+                        colors: colors,
+                        onTap: () => onCopyPhone(phone),
+                      ),
+                      if (onDialPhone != null) ...[
+                        const SizedBox(width: 2),
+                        ThudoIconButton(
+                          tooltip: '拨打 $phone',
+                          onPressed: () => unawaited(onDialPhone!(phone)),
+                          icon: Icon(
+                            Icons.call_rounded,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
               ],
             ),

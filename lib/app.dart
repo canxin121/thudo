@@ -39,6 +39,7 @@ import 'features/schedule/semester_schedule_page.dart';
 import 'features/overview/overview_data.dart';
 import 'features/overview/widgets/campus_todos.dart';
 import 'features/services/peer_service_registry.dart';
+import 'features/services/yuketang_read_page.dart';
 import 'features/services/service_models.dart';
 import 'features/services/service_workspace_page.dart';
 import 'features/services/laundry_page.dart';
@@ -54,6 +55,7 @@ import 'state/app_settings_controller.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
 import 'state/thos_controller.dart';
+import 'state/thukit_registrar_controller.dart';
 import 'state/experience_controller.dart';
 import 'state/thukit_academic_extra_controller.dart';
 import 'state/thukit_campus_life_extra_controller.dart';
@@ -75,6 +77,96 @@ const _publicExtraGlanceIds = <String>{
 };
 
 const _extraServicesRepository = ThukitExtraServicesRepository();
+
+Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
+  WidgetRef ref,
+  CampusRuntimeGateway? gateway, {
+  required bool peekOnly,
+  required bool forceRefresh,
+}) async {
+  ServiceGlanceData? thosGlance;
+  try {
+    final current = gateway;
+    if (peekOnly) {
+      if (current is SwrGlanceRuntimeGateway) {
+        thosGlance = await (current as SwrGlanceRuntimeGateway)
+            .peekServiceGlance('thos');
+      }
+    } else if (forceRefresh && current is SwrGlanceRuntimeGateway) {
+      thosGlance = await (current as SwrGlanceRuntimeGateway)
+          .refreshServiceGlance('thos');
+    } else if (current is HomepageGlanceRuntimeGateway) {
+      thosGlance = await (current as HomepageGlanceRuntimeGateway)
+          .loadServiceGlance('thos');
+    }
+  } on Object {
+    // Non-fatal: homework, exams, and custom todos can still populate the card.
+  }
+
+  var overviewData = ref.read(overviewProvider).value;
+  if (!peekOnly && overviewData == null) {
+    try {
+      overviewData = await ref.read(overviewProvider.future);
+    } on Object {
+      overviewData = ref.read(overviewProvider).value;
+    }
+  } else if (forceRefresh) {
+    unawaited(ref.read(overviewProvider.notifier).refresh());
+  }
+
+  var thosPending = ref.read(thosPendingProvider).value;
+  if (!peekOnly && thosPending == null) {
+    try {
+      thosPending = await ref.read(thosPendingProvider.future);
+    } on Object {
+      thosPending = ref.read(thosPendingProvider).value;
+    }
+  } else if (forceRefresh) {
+    unawaited(ref.read(thosPendingProvider.notifier).refresh());
+  }
+
+  final examsState = ref.read(thuKitExamsProvider);
+  final exams = examsState.value?.data.exams;
+  if (forceRefresh && (examsState.hasValue || examsState.hasError)) {
+    unawaited(
+      ref.read(thuKitExamsProvider.notifier).refresh().catchError((_) {}),
+    );
+  }
+
+  final customTodos = ref.read(customTodosProvider);
+  if (peekOnly &&
+      thosGlance == null &&
+      overviewData == null &&
+      thosPending == null &&
+      exams == null &&
+      customTodos.isEmpty) {
+    return null;
+  }
+
+  final thosCount = thosPending?.items.length ??
+      () {
+        final spec = thosGlance?.visualSpec;
+        if (spec is GlanceEventBadgeSpec) {
+          return int.tryParse(spec.mainLabel.trim()) ?? 0;
+        }
+        return 0;
+      }();
+  final firstThosTitle = thosPending != null && thosPending.items.isNotEmpty
+      ? thosPending.items.first.title
+      : thosGlance?.detail;
+
+  return buildAggregatedTodosGlance(
+    overview: overviewData,
+    thosCount: thosCount,
+    firstThosTitle: firstThosTitle,
+    customTodos: customTodos,
+    exams: exams ?? const [],
+    source: thosGlance?.source ?? (peekOnly ? 'cache' : 'live'),
+    status: thosGlance?.status ?? 'complete',
+    generatedAt: thosGlance?.generatedAt ?? overviewData?.generatedAt?.toIso8601String() ?? '',
+  );
+}
+
 
 bool _isPublicExtraGlanceId(String serviceId) =>
     _publicExtraGlanceIds.contains(serviceId);
@@ -280,38 +372,67 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
       );
     case 'extra_career':
       final now = campusWallTime(DateTime.now());
-      final yyyymmdd =
-          '${now.year.toString().padLeft(4, '0')}'
-          '${now.month.toString().padLeft(2, '0')}'
-          '${now.day.toString().padLeft(2, '0')}';
+      String formatYyyymmdd(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}'
+          '${d.month.toString().padLeft(2, '0')}'
+          '${d.day.toString().padLeft(2, '0')}';
       final payload = await _extraServicesRepository.fetchCareerTalksWithPolicy(
-        dateYyyymmdd: yyyymmdd,
+        dateYyyymmdd: formatYyyymmdd(now),
         policy: policy,
       );
       if (payload == null) return null;
       final items = payload.data;
-      final careerSpec = items.isEmpty
-          ? const GlanceEventBadgeSpec(
-              topLabel: '今日',
-              mainLabel: '0场',
-              chipLabel: '暂无宣讲',
-              highlight: false,
-            )
-          : GlanceEventBadgeSpec(
-              topLabel: '今日',
-              mainLabel: items.first.time.trim().isNotEmpty
-                  ? items.first.time.trim()
-                  : '${items.length}场',
-              chipLabel: items.first.location.trim().isNotEmpty
-                  ? items.first.location.trim()
-                  : null,
-              highlight: true,
+      if (items.isNotEmpty) {
+        return _publicExtraGlance(
+          headline: '今日 ${items.length} 场宣讲会',
+          detail: items.first.title,
+          metadata: payload.metadata,
+          visualSpec: GlanceEventBadgeSpec(
+            topLabel: '今日',
+            mainLabel: items.first.time.trim().isNotEmpty
+                ? items.first.time.trim()
+                : '${items.length}场',
+            chipLabel: items.first.location.trim().isNotEmpty
+                ? items.first.location.trim()
+                : '${items.length}场宣讲',
+            highlight: true,
+          ),
+        );
+      }
+      List<CareerTalkDto> tomorrowItems = const <CareerTalkDto>[];
+      try {
+        final tomorrowPayload = await _extraServicesRepository
+            .fetchCareerTalksWithPolicy(
+              dateYyyymmdd: formatYyyymmdd(now.add(const Duration(days: 1))),
+              policy: policy,
             );
+        tomorrowItems = tomorrowPayload?.data ?? const <CareerTalkDto>[];
+      } on Object {
+        // Non-fatal: fall back to job-post summary below.
+      }
+      if (tomorrowItems.isNotEmpty) {
+        return _publicExtraGlance(
+          headline: '明日 ${tomorrowItems.length} 场宣讲会',
+          detail: tomorrowItems.first.title,
+          metadata: payload.metadata,
+          visualSpec: GlanceEventBadgeSpec(
+            topLabel: '明日',
+            mainLabel: '${tomorrowItems.length}场',
+            chipLabel: '宣讲预告',
+            highlight: true,
+          ),
+        );
+      }
       return _publicExtraGlance(
-        headline: '今日 ${items.length} 场宣讲会',
-        detail: items.isEmpty ? '今日暂无宣讲安排' : items.first.title,
+        headline: '今日暂无宣讲',
+        detail: '点击查看招聘岗位与近期宣讲',
         metadata: payload.metadata,
-        visualSpec: careerSpec,
+        visualSpec: const GlanceEventBadgeSpec(
+          topLabel: '就业',
+          mainLabel: '招聘',
+          chipLabel: '今日无宣讲',
+          highlight: false,
+        ),
       );
     case 'extra_bus':
       final payload = await _extraServicesRepository
@@ -474,6 +595,7 @@ CampusServiceActionRoute serviceActionRouteFor(
     ) =>
       CampusServiceActionRoute.refresh,
     ('learn', 'read_courses') => CampusServiceActionRoute.learnCourses,
+    ('learn', 'read_yuketang') => CampusServiceActionRoute.learnCourses,
     ('learn', 'read_term_calendar') => CampusServiceActionRoute.learnCalendar,
     ('learn', 'read_school_calendar') =>
       CampusServiceActionRoute.schoolCalendar,
@@ -1172,6 +1294,20 @@ class ThudoApp extends ConsumerWidget {
               visualSpec: _buildLaundryDotMatrixSpec(report),
             );
           }
+          if (serviceId == 'thos') {
+            final data = await _loadAggregatedTodosGlance(
+              ref,
+              gateway,
+              peekOnly: false,
+              forceRefresh: false,
+            );
+            if (data != null) {
+              ref
+                  .read(thudoWidgetCoordinatorProvider.notifier)
+                  .recordServiceGlance(serviceId, data);
+              return data;
+            }
+          }
           if (serviceId == 'extra_cloud') {
             return _loadExtraCloudGlance(
               gateway: gateway,
@@ -1220,6 +1356,13 @@ class ThudoApp extends ConsumerWidget {
                 visualSpec: _buildLaundryDotMatrixSpec(report),
               );
             }
+          } else if (serviceId == 'thos') {
+            data = await _loadAggregatedTodosGlance(
+              ref,
+              gateway,
+              peekOnly: true,
+              forceRefresh: false,
+            );
           } else if (serviceId == 'extra_cloud') {
             final current = gateway;
             if (current is SwrGlanceRuntimeGateway) {
@@ -1266,6 +1409,20 @@ class ThudoApp extends ConsumerWidget {
               generatedAt: report.fetchedAt?.toIso8601String() ?? '',
               visualSpec: _buildLaundryDotMatrixSpec(report),
             );
+          }
+          if (serviceId == 'thos') {
+            final data = await _loadAggregatedTodosGlance(
+              ref,
+              gateway,
+              peekOnly: false,
+              forceRefresh: true,
+            );
+            if (data != null) {
+              ref
+                  .read(thudoWidgetCoordinatorProvider.notifier)
+                  .recordServiceGlance(serviceId, data);
+              return data;
+            }
           }
           if (serviceId == 'extra_cloud') {
             return _loadExtraCloudGlance(

@@ -93,7 +93,7 @@ class CourseScoreLookupPage extends ConsumerWidget {
       thuKitGradesProvider.select((state) => state.isLoading),
     );
     return _AcademicStandaloneScaffold(
-      title: '我的成绩',
+      title: '成绩查询',
       showRefresh: true,
       onRefresh: isLoading
           ? null
@@ -195,11 +195,11 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     ),
                   ),
                   ThudoTabItem(
-                    label: '课程成绩',
+                    label: '成绩查询',
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1440),
-                        child: const _CourseScoreTab(initialModeIndex: 1),
+                        child: const _CourseScoreTab(),
                       ),
                     ),
                   ),
@@ -276,19 +276,39 @@ class _ProgramCompletionTab extends ConsumerWidget {
   }
 }
 
-class _ProgramCompletionView extends StatelessWidget {
+enum _ProgramCourseFilter {
+  all,
+  completed,
+  inProgress,
+  notCompleted,
+}
+
+class _ProgramCompletionView extends StatefulWidget {
   const _ProgramCompletionView({required this.completion});
 
   final ProgramCompletion completion;
 
   @override
+  State<_ProgramCompletionView> createState() => _ProgramCompletionViewState();
+}
+
+class _ProgramCompletionViewState extends State<_ProgramCompletionView> {
+  _ProgramCourseFilter _filter = _ProgramCourseFilter.all;
+
+  @override
   Widget build(BuildContext context) {
+    final completion = widget.completion;
     final colors = ThudoColors.of(context);
     final tokens = colors.tokens;
     final textTheme = Theme.of(context).textTheme;
 
     double totalRequiredCredit = 0;
     int completedSetCount = 0;
+    int totalCourseCount = 0;
+    int completedCourseCount = 0;
+    int inProgressCourseCount = 0;
+    int notCompletedCourseCount = 0;
+    double inProgressCredit = 0;
     for (final set in completion.courseSets) {
       if (set.fullCompleted) {
         completedSetCount++;
@@ -297,6 +317,18 @@ class _ProgramCompletionView extends StatelessWidget {
           set.requiredCredit != null &&
           set.requiredCredit! > 0) {
         totalRequiredCredit += set.requiredCredit!;
+      }
+      for (final course in set.courses) {
+        totalCourseCount++;
+        switch (course.state) {
+          case ProgramCourseState.completed:
+            completedCourseCount++;
+          case ProgramCourseState.elected:
+            inProgressCourseCount++;
+            inProgressCredit += course.credit;
+          case ProgramCourseState.notCompleted:
+            notCompletedCourseCount++;
+        }
       }
     }
     final allSetsCompleted =
@@ -470,6 +502,13 @@ class _ProgramCompletionView extends StatelessWidget {
                     label: '任选',
                     value: '${_formatCredit(completion.electiveCredit)} 学分',
                   ),
+                  _MetricChip(
+                    key: const Key('program_in_progress_metric'),
+                    label: '进行中',
+                    value: inProgressCredit > 0
+                        ? '$inProgressCourseCount 门 · ${_formatCredit(inProgressCredit)} 学分'
+                        : '$inProgressCourseCount 门',
+                  ),
                   if (completion.excludedCredit != null)
                     _MetricChip(
                       label: '计划外',
@@ -504,20 +543,90 @@ class _ProgramCompletionView extends StatelessWidget {
       ],
     );
 
+    final ProgramCourseState? requiredState = switch (_filter) {
+      _ProgramCourseFilter.all => null,
+      _ProgramCourseFilter.completed => ProgramCourseState.completed,
+      _ProgramCourseFilter.inProgress => ProgramCourseState.elected,
+      _ProgramCourseFilter.notCompleted => ProgramCourseState.notCompleted,
+    };
+    final visibleCourseSets = requiredState == null
+        ? completion.courseSets
+        : completion.courseSets
+              .where(
+                (set) => set.courses.any((c) => c.state == requiredState),
+              )
+              .toList(growable: false);
+
     final courseSetsColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (totalCourseCount > 0) ...[
+          Wrap(
+            key: const Key('program_course_filter_bar'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ThudoFilterPill(
+                key: const Key('program_filter_all'),
+                label: '全部 ($totalCourseCount)',
+                selected: _filter == _ProgramCourseFilter.all,
+                expand: false,
+                onPressed: () =>
+                    setState(() => _filter = _ProgramCourseFilter.all),
+              ),
+              ThudoFilterPill(
+                key: const Key('program_filter_completed'),
+                label: '已修 ($completedCourseCount)',
+                selected: _filter == _ProgramCourseFilter.completed,
+                expand: false,
+                onPressed: () =>
+                    setState(() => _filter = _ProgramCourseFilter.completed),
+              ),
+              ThudoFilterPill(
+                key: const Key('program_filter_in_progress'),
+                label: '进行中 ($inProgressCourseCount)',
+                selected: _filter == _ProgramCourseFilter.inProgress,
+                expand: false,
+                onPressed: () =>
+                    setState(() => _filter = _ProgramCourseFilter.inProgress),
+              ),
+              ThudoFilterPill(
+                key: const Key('program_filter_not_completed'),
+                label: '未修 ($notCompletedCourseCount)',
+                selected: _filter == _ProgramCourseFilter.notCompleted,
+                expand: false,
+                onPressed: () =>
+                    setState(() => _filter = _ProgramCourseFilter.notCompleted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
         if (completion.courseSets.isEmpty)
           const _EmptyCard(
             icon: Icons.menu_book_outlined,
             title: '暂无培养方案课程组',
             subtitle: '下拉刷新以重新同步培养方案数据。',
           )
+        else if (visibleCourseSets.isEmpty)
+          _EmptyCard(
+            icon: Icons.filter_list_off_rounded,
+            title: switch (_filter) {
+              _ProgramCourseFilter.inProgress => '当前没有进行中的课程',
+              _ProgramCourseFilter.completed => '当前没有已修课程',
+              _ProgramCourseFilter.notCompleted => '当前没有未修课程',
+              _ProgramCourseFilter.all => '暂无课程记录',
+            },
+            subtitle: '可切换上方筛选标签查看其它状态的培养方案课程。',
+          )
         else
-          ...completion.courseSets.map(
+          ...visibleCourseSets.map(
             (courseSet) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: _ProgramCourseSetCard(courseSet: courseSet),
+              child: _ProgramCourseSetCard(
+                courseSet: courseSet,
+                filterState: requiredState,
+              ),
             ),
           ),
       ],
@@ -549,9 +658,13 @@ class _ProgramCompletionView extends StatelessWidget {
 }
 
 class _ProgramCourseSetCard extends StatelessWidget {
-  const _ProgramCourseSetCard({required this.courseSet});
+  const _ProgramCourseSetCard({
+    required this.courseSet,
+    this.filterState,
+  });
 
   final ProgramCourseSet courseSet;
+  final ProgramCourseState? filterState;
 
   @override
   Widget build(BuildContext context) {
@@ -639,6 +752,7 @@ class _ProgramCourseSetCard extends StatelessWidget {
       if (courseSet.completedCourseCount != null &&
           courseSet.requiredCourseCount != null)
         '课程 ${courseSet.completedCourseCount} / ${courseSet.requiredCourseCount} 门',
+      if (electedCourseCount > 0) '进行中 $electedCourseCount 门',
     ];
 
     return ThudoSurface(
@@ -708,39 +822,48 @@ class _ProgramCourseSetCard extends StatelessWidget {
             ],
           ),
           children: [
-            if (courseSet.courses.isEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '该课程组暂无课程记录',
-                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                ),
-              )
-            else
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth >= 680 &&
-                      courseSet.courses.length >= 2) {
-                    return ThudoCardGrid(
-                      minCardWidth: 320,
-                      maxColumns: 2,
-                      gap: 12,
-                      equalHeights: false,
+            Builder(
+              builder: (context) {
+                final displayedCourses = filterState == null
+                    ? courseSet.courses
+                    : courseSet.courses
+                          .where((c) => c.state == filterState)
+                          .toList(growable: false);
+                if (displayedCourses.isEmpty) {
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '该课程组暂无课程记录',
+                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                    ),
+                  );
+                }
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth >= 680 &&
+                        displayedCourses.length >= 2) {
+                      return ThudoCardGrid(
+                        minCardWidth: 320,
+                        maxColumns: 2,
+                        gap: 12,
+                        equalHeights: false,
+                        children: [
+                          for (final course in displayedCourses)
+                            _ProgramCourseRow(course),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final course in courseSet.courses)
+                        for (final course in displayedCourses)
                           _ProgramCourseRow(course),
                       ],
                     );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final course in courseSet.courses)
-                        _ProgramCourseRow(course),
-                    ],
-                  );
-                },
-              ),
+                  },
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -759,7 +882,7 @@ class _ProgramCourseRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final (stateLabel, stateTone) = switch (course.state) {
       ProgramCourseState.completed => ('已修', ThudoStatusTone.success),
-      ProgramCourseState.elected => ('已选', ThudoStatusTone.info),
+      ProgramCourseState.elected => ('进行中', ThudoStatusTone.info),
       ProgramCourseState.notCompleted => ('未修', ThudoStatusTone.neutral),
     };
 
@@ -849,11 +972,70 @@ class _PhysicalExamTab extends ConsumerWidget {
             skipLoadingOnRefresh: true,
             skipLoadingOnReload: true,
             loading: () => const ThudoGaugeWorkspaceSkeleton(listCount: 3),
-            error: (error, _) => _ErrorCard(
-              message: academicExtraErrorMessage(error),
-              onRetry: () => ref.invalidate(physicalExamProvider),
-            ),
+            error: (error, _) => isPhysicalExamPermissionNotice(error)
+                ? _PhysicalExamNoticeCard(
+                    onRetry: () => ref.invalidate(physicalExamProvider),
+                  )
+                : _ErrorCard(
+                    message: academicExtraErrorMessage(error),
+                    onRetry: () => ref.invalidate(physicalExamProvider),
+                  ),
             data: (report) => _PhysicalExamView(report: report),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PhysicalExamNoticeCard extends StatelessWidget {
+  const _PhysicalExamNoticeCard({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final tokens = colors.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    return ThudoSurface(
+      key: const Key('physical_exam_permission_notice'),
+      tone: ThudoSurfaceTone.subtle,
+      leadingAccentColor: tokens.info,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline_rounded, size: 20, color: tokens.info),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '当前账号暂无体测成绩查询权限',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '体质测试成绩查询通常仅面向本科生开放，研究生或暂未参加本学年体测的同学可能无法在体测系统中查到成绩记录。如有疑问可稍后重试或向体育部核实。',
+            style: textTheme.bodySmall?.copyWith(
+              color: colors.muted,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ThudoButton(
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            onPress: onRetry,
+            prefix: const Icon(Icons.refresh_rounded, size: 15),
+            child: const Text('重新查询'),
           ),
         ],
       ),
@@ -872,7 +1054,7 @@ class _PhysicalExamView extends StatelessWidget {
       return const _EmptyCard(
         icon: Icons.directions_run_outlined,
         title: '暂无体测成绩记录',
-        subtitle: '当前账号尚未查询到体质测试成绩。',
+        subtitle: '当前账号尚未查询到体质测试成绩。体测成绩通常仅面向本科生开放，研究生或本学年成绩尚未录入时也会显示为空。',
       );
     }
 
@@ -1966,9 +2148,7 @@ class _ScorePicker extends StatelessWidget {
 }
 
 class _CourseScoreTab extends ConsumerStatefulWidget {
-  const _CourseScoreTab({this.initialModeIndex = 0});
-
-  final int initialModeIndex;
+  const _CourseScoreTab();
 
   @override
   ConsumerState<_CourseScoreTab> createState() => _CourseScoreTabState();
@@ -1976,20 +2156,17 @@ class _CourseScoreTab extends ConsumerStatefulWidget {
 
 class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
   final TextEditingController _courseIdController = TextEditingController();
-  late int _modeIndex; // 0 = 我的成绩 (默认首屏), 1 = 课程给分查询
+  final TextEditingController _gradesSearchController = TextEditingController();
+  int _modeIndex = 0; // 0 = 全部成绩 (默认首屏), 1 = 按课程号查
   String? _selectedSemester;
+  String _gradesQuery = '';
   String _lookupFilter = '';
   registrar_sdk.CourseGrade? _quickSelectedGrade;
 
   @override
-  void initState() {
-    super.initState();
-    _modeIndex = widget.initialModeIndex;
-  }
-
-  @override
   void dispose() {
     _courseIdController.dispose();
+    _gradesSearchController.dispose();
     super.dispose();
   }
 
@@ -2000,9 +2177,6 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
     return Column(
       children: [
         Padding(
@@ -2015,28 +2189,19 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                 runSpacing: 6,
                 children: [
                   ThudoFilterPill(
-                    label: '我的成绩',
+                    label: '全部成绩',
                     selected: _modeIndex == 0,
                     expand: false,
                     onPressed: () => setState(() => _modeIndex = 0),
                   ),
                   ThudoFilterPill(
-                    label: '课程给分查询',
+                    label: '按课程号查',
                     selected: _modeIndex == 1,
                     expand: false,
                     onPressed: () => setState(() => _modeIndex = 1),
                   ),
                 ],
               ),
-              if (_modeIndex == 0) ...[
-                const SizedBox(height: 6),
-                Text(
-                  '自动加载本人成绩单',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                ),
-              ],
             ],
           ),
         ),
@@ -2094,10 +2259,25 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                       semesters.contains(_selectedSemester)
                   ? _selectedSemester
                   : null;
-              final visibleCourses = activeSemester == null
+              final semesterCourses = activeSemester == null
                   ? allCourses
                   : allCourses
                         .where((c) => c.semester.trim() == activeSemester)
+                        .toList(growable: false);
+              final normalizedQuery = _gradesQuery.trim().toLowerCase();
+              final visibleCourses = normalizedQuery.isEmpty
+                  ? semesterCourses
+                  : semesterCourses
+                        .where(
+                          (c) =>
+                              c.courseName.toLowerCase().contains(
+                                normalizedQuery,
+                              ) ||
+                              c.semester.toLowerCase().contains(
+                                normalizedQuery,
+                              ) ||
+                              c.grade.toLowerCase().contains(normalizedQuery),
+                        )
                         .toList(growable: false);
 
               double totalCredits = 0;
@@ -2237,16 +2417,41 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                     ),
                   ],
                   const SizedBox(height: 10),
-                  ThudoCardGrid(
-                    minCardWidth: 300,
-                    maxColumns: 2,
-                    gap: 8,
-                    equalHeights: true,
-                    children: [
-                      for (final course in visibleCourses)
-                        _MyGradeCourseCard(course: course),
-                    ],
+                  ThudoTextField(
+                    key: const ValueKey<String>('grades-search-input'),
+                    controller: _gradesSearchController,
+                    hint: '搜索课程名称、学期或成绩',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    suffixIcon: _gradesQuery.isNotEmpty
+                        ? ThudoIconButton(
+                            tooltip: '清除搜索',
+                            onPressed: () {
+                              _gradesSearchController.clear();
+                              setState(() => _gradesQuery = '');
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                          )
+                        : null,
+                    onChanged: (value) => setState(() => _gradesQuery = value),
                   ),
+                  const SizedBox(height: 10),
+                  if (visibleCourses.isEmpty)
+                    const _EmptyCard(
+                      icon: Icons.search_off_rounded,
+                      title: '没有匹配的成绩记录',
+                      subtitle: '请调整关键词或切换学期筛选条件。',
+                    )
+                  else
+                    ThudoCardGrid(
+                      minCardWidth: 300,
+                      maxColumns: 2,
+                      gap: 8,
+                      equalHeights: true,
+                      children: [
+                        for (final course in visibleCourses)
+                          _MyGradeCourseCard(course: course),
+                      ],
+                    ),
                 ],
               );
             },
@@ -2639,7 +2844,7 @@ class _IconBadge extends StatelessWidget {
 }
 
 class _MetricChip extends StatelessWidget {
-  const _MetricChip({required this.label, required this.value});
+  const _MetricChip({super.key, required this.label, required this.value});
 
   final String label;
   final String value;

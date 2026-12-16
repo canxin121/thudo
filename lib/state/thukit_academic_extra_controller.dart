@@ -295,6 +295,42 @@ final thosCourseScoreProvider =
       retry: (_, _) => null,
     );
 
+/// Returns true when a physical exam error indicates missing permission or
+/// non-undergraduate account (rather than a transient network/server failure).
+bool isPhysicalExamPermissionNotice(Object error) {
+  final failure = switch (error) {
+    ThuKitFailure() => error,
+    ThuKitException() => ThuKitFailure.fromSdk(error),
+    _ => null,
+  };
+  if (failure != null && failure.service == 'physical_exam') {
+    const noticeCodes = <String>{
+      'not_available',
+      'forbidden',
+      'permission_denied',
+      'unsupported',
+      'unauthorized',
+      'not_found',
+    };
+    if (noticeCodes.contains(failure.code)) {
+      return true;
+    }
+  }
+  final raw = error.toString().toLowerCase();
+  const hints = <String>[
+    '本科',
+    '研究生',
+    '无权',
+    '权限',
+    'permission',
+    'forbidden',
+    '403',
+    'not_available',
+    'unsupported',
+  ];
+  return hints.any(raw.contains);
+}
+
 /// Maps structured SDK failures for Academic Extra features to Chinese copy.
 String academicExtraErrorMessage(Object error) {
   if (error is CampusNativeBridgeException) {

@@ -6,7 +6,6 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
-import '../info_portal/info_department_page.dart';
 import '../info_portal/info_events_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
 import '../info_portal/info_service_hall_page.dart';
@@ -27,6 +26,7 @@ import 'widgets/service_state_views.dart';
 const Set<String> _hiddenCatalogServiceIds = <String>{
   'sports_my_records',
   'extra_discover_library_account',
+  'academic_yuketang',
 };
 
 class ServiceCatalogPage extends StatefulWidget {
@@ -1240,27 +1240,6 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
       'service hall',
     ],
     pageBuilder: (_) => const InfoServiceHallPage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'department',
-    title: '院系与单位主页',
-    subtitle: '院系子站门户、轮播横幅、院系栏目与收藏管理',
-    icon: Icons.apartment_outlined,
-    categories: const {
-      ServiceCategory.campus,
-      ServiceCategory.administration,
-      ServiceCategory.academics,
-    },
-    keywords: const [
-      '院系',
-      '院系主页',
-      '单位主页',
-      '子站',
-      '信息门户',
-      '栏目',
-      'department',
-    ],
-    pageBuilder: (_) => const InfoDepartmentPage(),
   ),
 ];
 

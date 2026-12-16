@@ -14,6 +14,7 @@ import '../../core/core.dart' hide ThudoColors;
 import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_finance_controller.dart';
+import 'invoice_preview_page.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
 import '../overview/overview_theme.dart';
@@ -1347,6 +1348,20 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
     );
   }
 
+  void _openInvoicePreview(
+    BuildContext context,
+    invoice_sdk.InvoiceRecord record,
+  ) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => InvoicePreviewPage(
+          record: record,
+          fileOpener: widget.fileOpener,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final asyncResult = ref.watch(invoiceListProvider);
@@ -1385,6 +1400,7 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
                 onOpenSavedPdf: _openSavedPdf,
                 onCopySavedPdfPath: _copySavedPdfPath,
                 onOpenWebView: () => _openInvoiceWebView(context),
+                onPreviewPdf: (record) => _openInvoicePreview(context, record),
                 onOpenInvoice: (record) => showThudoDialog<void>(
                   context: context,
                   builder: (_) => _InvoiceDetailDialog(record: record),
@@ -1411,6 +1427,7 @@ class _InvoiceListBody extends StatelessWidget {
     required this.onOpenSavedPdf,
     required this.onCopySavedPdfPath,
     required this.onOpenWebView,
+    required this.onPreviewPdf,
     required this.onOpenInvoice,
   });
 
@@ -1425,6 +1442,7 @@ class _InvoiceListBody extends StatelessWidget {
   final ValueChanged<String> onOpenSavedPdf;
   final ValueChanged<String> onCopySavedPdfPath;
   final VoidCallback onOpenWebView;
+  final ValueChanged<invoice_sdk.InvoiceRecord> onPreviewPdf;
   final ValueChanged<invoice_sdk.InvoiceRecord> onOpenInvoice;
 
   @override
@@ -1500,6 +1518,7 @@ class _InvoiceListBody extends StatelessWidget {
                     onOpenSavedPdf: () => onOpenSavedPdf(key),
                     onCopySavedPdfPath: () => onCopySavedPdfPath(key),
                     onOpenWebView: onOpenWebView,
+                    onPreviewPdf: () => onPreviewPdf(record),
                     onTap: () => onOpenInvoice(record),
                   );
                 },
@@ -1557,6 +1576,7 @@ class _InvoiceRecordCard extends StatelessWidget {
     required this.onOpenSavedPdf,
     required this.onCopySavedPdfPath,
     required this.onOpenWebView,
+    required this.onPreviewPdf,
     required this.onTap,
   });
 
@@ -1569,6 +1589,7 @@ class _InvoiceRecordCard extends StatelessWidget {
   final VoidCallback onOpenSavedPdf;
   final VoidCallback onCopySavedPdfPath;
   final VoidCallback onOpenWebView;
+  final VoidCallback onPreviewPdf;
   final VoidCallback onTap;
 
   @override
@@ -1579,8 +1600,18 @@ class _InvoiceRecordCard extends StatelessWidget {
         ? record.title
         : (record.paymentItem.isNotEmpty ? record.paymentItem : '电子发票');
     final metaParts = <String>[
+      if (record.paymentItem.isNotEmpty && record.paymentItem != title)
+        record.paymentItem,
       if (record.issuerDepartment.isNotEmpty) record.issuerDepartment,
       if (record.issuedOn.isNotEmpty) record.issuedOn,
+    ];
+    final extraDetails = <String>[
+      if (record.businessNo.isNotEmpty) '业务号 ${record.businessNo}',
+      if (record.billAmountCents != record.invoiceAmountCents &&
+          record.billAmountCents > BigInt.zero)
+        '账单 ${formatFinanceCents(record.billAmountCents)}',
+      if (record.taxAmountCents > BigInt.zero)
+        '税额 ${formatFinanceCents(record.taxAmountCents)}',
     ];
     final hasReference =
         record.referenceId != null && record.referenceId!.isNotEmpty;
@@ -1675,14 +1706,41 @@ class _InvoiceRecordCard extends StatelessWidget {
                     fontFeatures: _tabularFigures,
                   ),
                 ),
+              for (final detail in extraDetails)
+                Text(
+                  detail,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.muted,
+                    fontFeatures: _tabularFigures,
+                  ),
+                ),
             ],
           ),
+          if (record.note.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              '备注：${record.note}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.muted,
+              ),
+            ),
+          ],
           if (hasReference) ...[
             const SizedBox(height: 7),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
+                _foruiButton(
+                  context,
+                  key: ValueKey<String>('invoice-preview-pdf-$recordKey'),
+                  variant: FButtonVariant.primary,
+                  onPress: onPreviewPdf,
+                  prefix: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                  child: const Text('预览 PDF'),
+                ),
                 _foruiButton(
                   context,
                   key: ValueKey<String>('invoice-download-pdf-$recordKey'),
@@ -2080,6 +2138,27 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
         ),
       ),
       actions: [
+        if (hasReference)
+          _foruiButton(
+            context,
+            key: const Key('invoice_detail_preview_button'),
+            variant: FButtonVariant.secondary,
+            onPress: () {
+              final navigator = Navigator.of(context);
+              final loadedDoc = _document;
+              navigator.pop();
+              navigator.push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => InvoicePreviewPage(
+                    record: record,
+                    initialDocument: loadedDoc,
+                  ),
+                ),
+              );
+            },
+            prefix: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+            child: const Text('App 内预览'),
+          ),
         _foruiButton(
           context,
           variant: FButtonVariant.outline,

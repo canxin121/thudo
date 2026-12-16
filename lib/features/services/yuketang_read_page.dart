@@ -23,10 +23,14 @@ import '../../state/thukit_client_provider.dart';
 /// cards/homework/quizzes), and centered [ThudoDialog] details. Interactive
 /// actions stay in the authenticated WebView.
 class YuketangReadPage extends ConsumerStatefulWidget {
-  const YuketangReadPage({super.key, this.gateway});
+  const YuketangReadPage({super.key, this.gateway, this.embedded = false});
 
   /// Optional gateway override for widget/unit tests.
   final P3CampusRuntimeGateway? gateway;
+
+  /// When true, renders without an outer [ThudoPageScaffold] so it can be
+  /// embedded directly inside the main 课程 (learn) workspace.
+  final bool embedded;
 
   @override
   ConsumerState<YuketangReadPage> createState() => _YuketangReadPageState();
@@ -327,27 +331,40 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     final theme = Theme.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 760;
 
-    return ThudoPageScaffold(
-      title: const Text('荷塘雨课堂'),
-      actions: [
-        ThudoIconButton(
-          tooltip: '刷新',
-          onPressed: _loadingCourses ? null : () => unawaited(_refreshAll()),
-          icon: const Icon(Icons.refresh_outlined),
-        ),
-        _foruiButton(
-          context,
-          variant: FButtonVariant.secondary,
-          size: FButtonSizeVariant.sm,
-          onPress: () => _openInWebView(),
-          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
-          child: const Text('在浏览器中打开雨课堂'),
-        ),
-      ],
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+    final innerBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.embedded)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Text(
+                  '荷塘雨课堂',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                ThudoIconButton(
+                  tooltip: '刷新',
+                  onPressed:
+                      _loadingCourses ? null : () => unawaited(_refreshAll()),
+                  icon: const Icon(Icons.refresh_outlined, size: 18),
+                ),
+                const SizedBox(width: 6),
+                _foruiButton(
+                  context,
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => _openInWebView(),
+                  prefix: const Icon(Icons.open_in_browser_outlined, size: 15),
+                  child: const Text('打开网页'),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -411,6 +428,36 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
               ),
             ],
           ),
+        ),
+      ],
+    );
+
+    if (widget.embedded) {
+      return innerBody;
+    }
+
+    return ThudoPageScaffold(
+      title: const Text('荷塘雨课堂'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新',
+          onPressed: _loadingCourses ? null : () => unawaited(_refreshAll()),
+          icon: const Icon(Icons.refresh_outlined),
+        ),
+        _foruiButton(
+          context,
+          variant: FButtonVariant.secondary,
+          size: FButtonSizeVariant.sm,
+          onPress: () => _openInWebView(),
+          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+          child: const Text('在浏览器中打开雨课堂'),
+        ),
+      ],
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: innerBody,
         ),
       ),
     );

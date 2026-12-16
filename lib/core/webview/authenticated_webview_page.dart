@@ -101,6 +101,126 @@ class AuthenticatedWebViewPage extends StatefulWidget {
   final AuthenticatedWebViewBuilder? webViewBuilder;
   final CampusWebViewCookieInjector? cookieInjector;
 
+  /// Returns true when [uri] carries a one-time CAS/SSO ticket (`ticket=` or
+  /// `st=`) in query parameters or hash fragment.
+  @visibleForTesting
+  static bool hasOneTimeSsoTicket(Uri? uri) {
+    if (uri == null) return false;
+    for (final key in uri.queryParameters.keys) {
+      final lower = key.toLowerCase();
+      if (lower == 'ticket' || lower == 'st') {
+        return true;
+      }
+    }
+    final fragment = uri.fragment;
+    if (fragment.isNotEmpty) {
+      final qIdx = fragment.indexOf('?');
+      final fragmentQuery = qIdx >= 0 ? fragment.substring(qIdx + 1) : fragment;
+      for (final pair in fragmentQuery.split('&')) {
+        final eqIdx = pair.indexOf('=');
+        final key = (eqIdx >= 0 ? pair.substring(0, eqIdx) : pair)
+            .trim()
+            .toLowerCase();
+        if (key == 'ticket' || key == 'st') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Returns true when reloading [uri] should re-request a fresh SSO session
+  /// from `thukit` instead of calling `controller.reload()` on a consumed
+  /// ticket or IdP login/2FA page.
+  @visibleForTesting
+  static bool shouldReauthenticateOnReload(Uri? uri) {
+    if (uri == null) return false;
+    return hasOneTimeSsoTicket(uri) ||
+        _AuthenticatedWebViewPageState._isCampusLoginUrl(uri) ||
+        _AuthenticatedWebViewPageState._isIdentityTwoFactorUrl(uri);
+  }
+
+  /// Returns true when a campus app/SPA (such as `93001.tsinghua.edu.cn`)
+  /// redirects to `id.tsinghua.edu.cn` login/2FA and warrants a single
+  /// automatic session refresh.
+  @visibleForTesting
+  static bool isAuthRedirectFromCampusApp({
+    required Uri? destination,
+    required Uri? originalTarget,
+  }) {
+    if (destination == null) return false;
+    if (destination.host.toLowerCase() != 'id.tsinghua.edu.cn') return false;
+    final originalHost = originalTarget?.host.toLowerCase() ?? '';
+    if (originalHost == 'id.tsinghua.edu.cn') return false;
+    return _AuthenticatedWebViewPageState._isCampusLoginUrl(destination) ||
+        _AuthenticatedWebViewPageState._isIdentityTwoFactorUrl(destination);
+  }
+
+  /// Builds ordered platform-compatible cookie candidates for [cookie] and
+  /// [targetUri] so leading-dot domains and host-only cookies are not silently
+  /// skipped by stricter WebView cookie stores.
+  @visibleForTesting
+  static List<CampusWebViewCookie> buildCompatibleCookiesForInjection(
+    CampusWebViewCookie cookie,
+    Uri targetUri,
+  ) {
+    final rawDomain = cookie.domain.trim();
+    final resolvedDomain = rawDomain.isEmpty ? targetUri.host : rawDomain;
+    final rawPath = cookie.path.trim();
+    final resolvedPath = rawPath.isEmpty
+        ? '/'
+        : (rawPath.startsWith('/') ? rawPath : '/$rawPath');
+
+    final candidates = <CampusWebViewCookie>[];
+    final seenKeys = <String>{};
+
+    void addCandidate(CampusWebViewCookie c) {
+      final key = '${c.domain.toLowerCase()}|${c.path}|${c.expiresAt?.millisecondsSinceEpoch}';
+      if (seenKeys.add(key)) {
+        candidates.add(c);
+      }
+    }
+
+    final primary = cookie.copyWith(
+      domain: resolvedDomain,
+      path: resolvedPath,
+    );
+    addCandidate(primary);
+
+    if (resolvedDomain.startsWith('.') && resolvedDomain.length > 1) {
+      final stripped = resolvedDomain.substring(1);
+      addCandidate(
+        cookie.copyWith(domain: stripped, path: resolvedPath),
+      );
+      if (targetUri.host.isNotEmpty &&
+          targetUri.host.toLowerCase() != stripped.toLowerCase() &&
+          targetUri.host.toLowerCase().endsWith(resolvedDomain.toLowerCase())) {
+        addCandidate(
+          cookie.copyWith(domain: targetUri.host, path: resolvedPath),
+        );
+      }
+    }
+
+    // Session-scoped fallback (expiresAt: null) in case a platform store
+    // rejects a specific expiry timestamp.
+    if (cookie.expiresAt != null) {
+      addCandidate(
+        CampusWebViewCookie(
+          name: primary.name,
+          value: primary.value,
+          domain: resolvedDomain.startsWith('.') && resolvedDomain.length > 1
+              ? resolvedDomain.substring(1)
+              : resolvedDomain,
+          path: resolvedPath,
+          secure: primary.secure,
+          httpOnly: primary.httpOnly,
+        ),
+      );
+    }
+
+    return candidates;
+  }
+
   @override
   State<AuthenticatedWebViewPage> createState() =>
       _AuthenticatedWebViewPageState();
@@ -120,6 +240,9 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   String? _loadError;
   bool _didNotifyClosed = false;
   bool _isPickingFiles = false;
+  int _autoReauthAttempts = 0;
+  bool _isReauthenticating = false;
+  static const int _maxAutoReauthAttempts = 1;
   _WebViewDownloadBannerState? _downloadBanner;
   final Map<String, String> _downloadFilenames = <String, String>{};
   final Map<String, String> _downloadTargetPaths = <String, String>{};
@@ -149,6 +272,8 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   }
 
   Future<void> _initializeSessionAndWebView() async {
+    _autoReauthAttempts = 0;
+    _isReauthenticating = false;
     if (mounted) {
       setState(() {
         _isPreparingSession = true;
@@ -205,6 +330,12 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           },
           onPageStarted: (String url) {
             if (!mounted) return;
+            final startedUri = Uri.tryParse(url);
+            if (_shouldInterceptAuthRedirect(startedUri)) {
+              _autoReauthAttempts++;
+              unawaited(_reprepareAndReloadTarget(controller));
+              return;
+            }
             setState(() {
               _currentUrl = url;
               _loadError = null;
@@ -261,6 +392,13 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           }
         },
         reload: () async {
+          if (AuthenticatedWebViewPage.shouldReauthenticateOnReload(
+            _resolvedUri,
+          )) {
+            _autoReauthAttempts = 0;
+            await _reprepareAndReloadTarget(controller);
+            return;
+          }
           if (mounted) {
             setState(() {
               _loadError = null;
@@ -381,6 +519,62 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     }
   }
 
+  bool _shouldInterceptAuthRedirect(Uri? uri) {
+    if (_isReauthenticating) return false;
+    if (_autoReauthAttempts >= _maxAutoReauthAttempts) return false;
+    final originalTarget = _targetUri ?? Uri.tryParse(widget.url);
+    return AuthenticatedWebViewPage.isAuthRedirectFromCampusApp(
+      destination: uri,
+      originalTarget: originalTarget,
+    );
+  }
+
+  Future<void> _reprepareAndReloadTarget(WebViewController controller) async {
+    if (_isReauthenticating || !mounted) return;
+    _isReauthenticating = true;
+    try {
+      setState(() {
+        _loadError = null;
+        _progress = 0.1;
+        _injectedCookies.clear();
+        _skippedCookies.clear();
+      });
+      final freshSession = await AppWebViewBridge.instance.prepareSession(
+        widget.url,
+        overrideLoader: widget.sessionLoader,
+      );
+      if (!mounted) return;
+      final freshTargetUri =
+          Uri.tryParse(freshSession.targetUrl) ?? Uri.tryParse(widget.url);
+      if (freshTargetUri == null || !freshTargetUri.hasScheme) {
+        setState(() {
+          _session = freshSession;
+          _progress = 1.0;
+          _loadError = '无效的网页地址：${freshSession.targetUrl}';
+        });
+        return;
+      }
+      await _injectSessionCookies(freshSession, freshTargetUri);
+      if (!mounted) return;
+      setState(() {
+        _session = freshSession;
+        _targetUri = freshTargetUri;
+        _currentUrl = freshTargetUri.toString();
+        _progress = 0.2;
+      });
+      await controller.loadRequest(freshTargetUri);
+      await _syncNavigationAvailability();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = '重新同步校园登录态失败：$error';
+        _progress = 1.0;
+      });
+    } finally {
+      _isReauthenticating = false;
+    }
+  }
+
   Future<NavigationDecision> _handleNavigationRequest(
     NavigationRequest request,
   ) async {
@@ -391,6 +585,14 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       } catch (_) {}
       return NavigationDecision.prevent;
+    }
+    if (request.isMainFrame && _shouldInterceptAuthRedirect(uri)) {
+      _autoReauthAttempts++;
+      final controller = _controller;
+      if (controller != null) {
+        unawaited(_reprepareAndReloadTarget(controller));
+        return NavigationDecision.prevent;
+      }
     }
     return NavigationDecision.navigate;
   }
@@ -778,39 +980,43 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     }
 
     for (final cookie in session.cookies) {
-      try {
-        if (cookie.name.trim().isEmpty) {
-          throw ArgumentError.value(cookie.name, 'name', 'Cookie name is empty');
-        }
-        final resolvedDomain = cookie.domain.trim().isEmpty
-            ? targetUri.host
-            : cookie.domain.trim();
-        final rawPath = cookie.path.trim();
-        final resolvedPath = rawPath.isEmpty
-            ? '/'
-            : (rawPath.startsWith('/') ? rawPath : '/$rawPath');
-        final normalized = cookie.copyWith(
-          domain: resolvedDomain,
-          path: resolvedPath,
-        );
-
-        if (customInjector != null) {
-          await customInjector(normalized, targetUri);
-        } else {
-          final webViewCookie = WebViewCookie(
-            name: normalized.name,
-            value: normalized.value,
-            domain: normalized.domain,
-            path: normalized.path,
-            expires: normalized.expiresAt,
-            isSecure: normalized.secure,
-            isHttpOnly: normalized.httpOnly,
+      if (cookie.name.trim().isEmpty) {
+        _skippedCookies.add(cookie);
+        continue;
+      }
+      final candidates =
+          AuthenticatedWebViewPage.buildCompatibleCookiesForInjection(
+            cookie,
+            targetUri,
           );
-          webViewCookie.validate();
-          await cookieManager!.setCookie(webViewCookie);
+      CampusWebViewCookie? injected;
+      for (final candidate in candidates) {
+        try {
+          if (customInjector != null) {
+            await customInjector(candidate, targetUri);
+          } else {
+            final webViewCookie = WebViewCookie(
+              name: candidate.name,
+              value: candidate.value,
+              domain: candidate.domain,
+              path: candidate.path,
+              expires: candidate.expiresAt,
+              isSecure: candidate.secure,
+              isHttpOnly: candidate.httpOnly,
+            );
+            webViewCookie.validate();
+            await cookieManager!.setCookie(webViewCookie);
+          }
+          injected = candidate;
+          break;
+        } catch (_) {
+          // Try next platform-compatible candidate (e.g. stripped leading dot
+          // or session-scoped fallback) before giving up.
         }
-        _injectedCookies.add(normalized);
-      } catch (_) {
+      }
+      if (injected != null) {
+        _injectedCookies.add(injected);
+      } else {
         _skippedCookies.add(cookie);
       }
     }
@@ -892,8 +1098,16 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   }
 
   void _handleReload() {
-    if (_loadError != null || !(_session?.authenticated ?? false)) {
-      unawaited(_initializeSessionAndWebView());
+    if (_loadError != null ||
+        !(_session?.authenticated ?? false) ||
+        AuthenticatedWebViewPage.shouldReauthenticateOnReload(_resolvedUri)) {
+      _autoReauthAttempts = 0;
+      final controller = _controller;
+      if (controller != null && widget.webViewBuilder == null) {
+        unawaited(_reprepareAndReloadTarget(controller));
+      } else {
+        unawaited(_initializeSessionAndWebView());
+      }
       return;
     }
     if (_actions != null) {

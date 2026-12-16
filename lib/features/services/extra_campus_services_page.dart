@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'p2_campus_read_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'teaching_study_room_page.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
@@ -33,7 +34,7 @@ enum PublicCampusServiceKind {
     PublicCampusServiceKind.libraryTraffic => '图书馆馆情',
     PublicCampusServiceKind.cloud => '清华云盘',
     PublicCampusServiceKind.hall => '新清华学堂',
-    PublicCampusServiceKind.career => '今日宣讲会',
+    PublicCampusServiceKind.career => '就业宣讲与招聘',
     PublicCampusServiceKind.discover => '水木搜索',
     PublicCampusServiceKind.bus => '校园班车',
     PublicCampusServiceKind.campusExtras => '校园综合服务',
@@ -100,6 +101,8 @@ class _PublicCampusServicePageState
   SwrController<CampusBusInfoDto>? _busCtrl;
   SwrController<List<HallEventDto>>? _hallCtrl;
   SwrController<List<CareerTalkDto>>? _careerCtrl;
+  int _careerDayOffset = 0; // 0 = 今天, 1 = 明天, 2 = 后天
+  String _careerSectionFilter = 'all'; // 'all' | 'talks' | 'categories' | 'jobs'
   SwrController<List<DiscoverSearchHitDto>>? _discoverCtrl;
   TextEditingController? _searchController;
   TextEditingController? _busStopSearchController;
@@ -201,24 +204,26 @@ class _PublicCampusServicePageState
       case PublicCampusServiceKind.career:
         _careerCtrl = SwrController<List<CareerTalkDto>>(
           loadCache: () => widget.repository.fetchCareerTalksWithPolicy(
-            dateYyyymmdd: _todayYyyymmdd(),
+            dateYyyymmdd: _careerDateYyyymmdd(_careerDayOffset),
             policy: ExtraReadPolicy.cacheOnly,
           ),
           shouldRevalidate: (cached) =>
               _shouldRevalidateExtra('career', cached),
           fetchLive: () async {
             final res = await widget.repository.fetchCareerTalksWithPolicy(
-              dateYyyymmdd: _todayYyyymmdd(),
+              dateYyyymmdd: _careerDateYyyymmdd(_careerDayOffset),
               policy: ExtraReadPolicy.refresh,
             );
             if (res == null) {
-              throw StateError('未返回今日宣讲会数据');
+              throw StateError('未返回宣讲会数据');
             }
-            ServiceRefreshCoordinator.instance.recordSuccess(
-              'extra_career',
-              at: res.metadata.observedAt,
-            );
-            ServiceDataSyncBus.instance.notifyUpdated('extra_career');
+            if (_careerDayOffset == 0) {
+              ServiceRefreshCoordinator.instance.recordSuccess(
+                'extra_career',
+                at: res.metadata.observedAt,
+              );
+              ServiceDataSyncBus.instance.notifyUpdated('extra_career');
+            }
             return res;
           },
         );
@@ -303,13 +308,20 @@ class _PublicCampusServicePageState
     _renewingAllLoans = false;
   }
 
-  String _todayYyyymmdd() {
-    final now = campusWallTime(DateTime.now());
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
+  String _careerDateYyyymmdd(int dayOffset) {
+    final dt = campusWallTime(DateTime.now()).add(Duration(days: dayOffset));
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
     return '$y$m$d';
   }
+
+  static String _careerDayLabel(int dayOffset) => switch (dayOffset) {
+    0 => '今天',
+    1 => '明天',
+    2 => '后天',
+    _ => '$dayOffset 天后',
+  };
 
   final GlobalKey<CampusExtrasOverviewSectionState> _campusExtrasKey =
       GlobalKey<CampusExtrasOverviewSectionState>();
@@ -503,6 +515,21 @@ class _PublicCampusServicePageState
             prefix: const Icon(Icons.school_outlined, size: 15),
             child: const Text('选课查询'),
           ),
+        if (widget.kind == PublicCampusServiceKind.cloud)
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('cloud-open-web-action'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '清华云盘',
+              url: CampusWebViewRegistry.campusCloudDriveUrl,
+              subtitle: 'cloud.tsinghua.edu.cn · 免登录文件管理',
+            ),
+            prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+            child: const Text('打开网页'),
+          ),
         ThudoIconButton(
           tooltip: '刷新',
           icon: const Icon(Icons.refresh),
@@ -672,90 +699,8 @@ class _PublicCampusServicePageState
     );
   }
 
-  Widget _buildCloudWebAccessBar(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final openWebButton = _foruiButton(
-      context,
-      variant: FButtonVariant.primary,
-      size: FButtonSizeVariant.sm,
-      onPress: () => openAuthenticatedWebView(
-        context,
-        title: '清华云盘',
-        url: CampusWebViewRegistry.campusCloudDriveUrl,
-        subtitle: 'cloud.tsinghua.edu.cn · 免登录文件管理',
-      ),
-      prefix: const Icon(Icons.cloud_done_outlined, size: 15),
-      child: const Text('免登录打开清华云盘'),
-    );
-
-    final infoContent = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.cloud_outlined, size: 18, color: scheme.primary),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '网页版清华云盘',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '支持完整文件管理、在线编辑与分享管理',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    return ThudoSurface(
-      tone: ThudoSurfaceTone.subtle,
-      leadingAccentColor: scheme.primary,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 560) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: infoContent),
-                const SizedBox(width: 12),
-                openWebButton,
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              infoContent,
-              const SizedBox(height: 10),
-              openWebButton,
-            ],
-          );
-        },
-      ),
-    );
-  }
-
   Widget _buildCloudBody(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CloudLibrariesBrowserCard(key: _cloudLibrariesKey),
-        const SizedBox(height: 12),
-        _buildCloudWebAccessBar(context),
-      ],
-    );
+    return CloudLibrariesBrowserCard(key: _cloudLibrariesKey);
   }
 
   Widget _buildHallBody(BuildContext context) {
@@ -903,33 +848,103 @@ class _PublicCampusServicePageState
       builder: (context, _) {
         final state = ctrl.state;
         final talks = state.data ?? const [];
+        final dayLabel = _careerDayLabel(_careerDayOffset);
+        final showTalks =
+            _careerSectionFilter == 'all' || _careerSectionFilter == 'talks';
+        final showCategories =
+            _careerSectionFilter == 'all' ||
+            _careerSectionFilter == 'categories';
+        final showJobs =
+            _careerSectionFilter == 'all' || _careerSectionFilter == 'jobs';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (state.hasData)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: SwrStatusBanner<List<CareerTalkDto>>(
-                  state: state,
-                  onRetry: ctrl.refresh,
-                  onDismissError: ctrl.dismissRefreshError,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ThudoFilterPill(
+                  key: const ValueKey<String>('career-filter-all'),
+                  label: '全部',
+                  selected: _careerSectionFilter == 'all',
+                  expand: false,
+                  onPressed: () =>
+                      setState(() => _careerSectionFilter = 'all'),
                 ),
+                ThudoFilterPill(
+                  key: const ValueKey<String>('career-filter-talks'),
+                  label: '宣讲会 (${talks.length})',
+                  selected: _careerSectionFilter == 'talks',
+                  expand: false,
+                  onPressed: () =>
+                      setState(() => _careerSectionFilter = 'talks'),
+                ),
+                ThudoFilterPill(
+                  key: const ValueKey<String>('career-filter-categories'),
+                  label: '招聘分类',
+                  selected: _careerSectionFilter == 'categories',
+                  expand: false,
+                  onPressed: () =>
+                      setState(() => _careerSectionFilter = 'categories'),
+                ),
+                ThudoFilterPill(
+                  key: const ValueKey<String>('career-filter-jobs'),
+                  label: '最新岗位',
+                  selected: _careerSectionFilter == 'jobs',
+                  expand: false,
+                  onPressed: () =>
+                      setState(() => _careerSectionFilter = 'jobs'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (showTalks) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _ExtraSectionSummary(
+                      icon: Icons.work_outline_rounded,
+                      title: '$dayLabel宣讲会',
+                      trailing: '${talks.length} 场',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final offset in const [0, 1, 2]) ...[
+                    if (offset > 0) const SizedBox(width: 4),
+                    ThudoFilterPill(
+                      key: ValueKey<String>('career-day-$offset'),
+                      label: _careerDayLabel(offset),
+                      selected: _careerDayOffset == offset,
+                      expand: false,
+                      onPressed: () {
+                        if (_careerDayOffset == offset) return;
+                        setState(() => _careerDayOffset = offset);
+                        unawaited(ctrl.load());
+                      },
+                    ),
+                  ],
+                ],
               ),
-            if (state.isInitialLoading)
-              const _ExtraCompactStatus(loading: true, text: '正在加载今日宣讲会…')
-            else if (state.error != null && !state.hasData)
-              _ExtraCompactError(
-                text: '加载宣讲会失败：${state.error}',
-                onRetry: ctrl.refresh,
-              )
-            else if (talks.isEmpty)
-              const _ExtraCompactStatus(text: '今日暂无宣讲会安排')
-            else ...[
-              _ExtraSectionSummary(
-                icon: Icons.work_outline_rounded,
-                title: '宣讲会列表',
-                trailing: '${talks.length} 场',
-              ),
+              const SizedBox(height: 8),
+              if (state.hasData)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SwrStatusBanner<List<CareerTalkDto>>(
+                    state: state,
+                    onRetry: ctrl.refresh,
+                    onDismissError: ctrl.dismissRefreshError,
+                  ),
+                ),
+              if (state.isInitialLoading)
+                _ExtraCompactStatus(loading: true, text: '正在加载$dayLabel宣讲会…')
+              else if (state.error != null && !state.hasData)
+                _ExtraCompactError(
+                  text: '加载宣讲会失败：${state.error}',
+                  onRetry: ctrl.refresh,
+                )
+              else if (talks.isEmpty)
+                _ExtraCompactStatus(text: '$dayLabel暂无宣讲会安排，可切换其他日期或浏览下方招聘岗位')
+              else ...[
               const SizedBox(height: 8),
               for (var i = 0; i < talks.length; i++) ...[
                 if (i > 0) const SizedBox(height: 6),
@@ -998,10 +1013,15 @@ class _PublicCampusServicePageState
                 ),
               ],
             ],
-            const SizedBox(height: 16),
-            const CareerJobPostTabsSection(),
-            const SizedBox(height: 16),
-            const CareerJobsReadSection(),
+            ],
+            if (showCategories) ...[
+              if (showTalks) const SizedBox(height: 16),
+              const CareerJobPostTabsSection(),
+            ],
+            if (showJobs) ...[
+              if (showTalks || showCategories) const SizedBox(height: 16),
+              const CareerJobsReadSection(),
+            ],
           ],
         );
       },
@@ -2051,6 +2071,72 @@ class _ExtraSectionSummary extends StatelessWidget {
   }
 }
 
+class _CourseSelectionEmptyCard extends StatelessWidget {
+  const _CourseSelectionEmptyCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: muted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: muted,
+                    height: 1.45,
+                  ),
+                ),
+                if (actionLabel != null && onAction != null) ...[
+                  const SizedBox(height: 10),
+                  ThudoButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: onAction,
+                    prefix: const Icon(Icons.refresh_rounded, size: 15),
+                    child: Text(actionLabel!),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ExtraCompactStatus extends StatelessWidget {
   const _ExtraCompactStatus({this.loading = false, required this.text});
 
@@ -2632,7 +2718,14 @@ class _CourseSelectionReadDialogState
           onRetry: () => unawaited(_loadSelectedCourses()),
         )
       else if (selectedCourses.isEmpty)
-        const _ExtraCompactStatus(text: '当前学期暂无已选课程')
+        _CourseSelectionEmptyCard(
+          key: const Key('course_selection_selected_empty'),
+          icon: Icons.event_busy_outlined,
+          title: '当前学期暂无已选课程',
+          subtitle: '可能当前处于非选课时间、尚未开始选课，或所选学期暂未同步课表。可刷新重试或前往选课系统核实。',
+          actionLabel: '重新加载',
+          onAction: () => unawaited(_loadSelectedCourses()),
+        )
       else ...[
         for (var i = 0; i < selectedCourses.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
@@ -2696,9 +2789,21 @@ class _CourseSelectionReadDialogState
             onRetry: () => unawaited(_searchCatalog()),
           )
         else if (!_catalogSearched)
-          const _ExtraCompactStatus(text: '输入关键词以检索开课目录')
+          const _CourseSelectionEmptyCard(
+            key: Key('course_selection_catalog_idle'),
+            icon: Icons.manage_search_rounded,
+            title: '检索全校开课目录',
+            subtitle: '在上方输入课程名、课程号或教师姓名进行检索。非选课时间部分学期开课目录可能暂未开放。',
+          )
         else if (catalogEntries.isEmpty)
-          const _ExtraCompactStatus(text: '未找到匹配的课程目录条目')
+          _CourseSelectionEmptyCard(
+            key: const Key('course_selection_catalog_empty'),
+            icon: Icons.search_off_rounded,
+            title: '未找到匹配的课程目录条目',
+            subtitle: '当前未检索到匹配课程，可能是关键词无结果或当前处于非选课时间，建议更换关键词或稍后重试。',
+            actionLabel: '重新检索',
+            onAction: () => unawaited(_searchCatalog()),
+          )
         else ...[
           for (var i = 0; i < catalogEntries.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
@@ -2773,7 +2878,12 @@ class _CourseSelectionReadDialogState
           onRetry: () => unawaited(_loadWishList()),
         )
       else if (wishCourses.isEmpty)
-        const _ExtraCompactStatus(text: '当前学期志愿单为空')
+        const _CourseSelectionEmptyCard(
+          key: Key('course_selection_wishlist_empty'),
+          icon: Icons.playlist_remove_rounded,
+          title: '当前学期志愿单为空',
+          subtitle: '本科生在选课开放期间填报的志愿课程会显示在此处；非选课时间通常为空。',
+        )
       else ...[
         for (var i = 0; i < wishCourses.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
@@ -5799,7 +5909,6 @@ class CampusExtrasOverviewSectionState
     final scheme = theme.colorScheme;
     final buildings = _extraMapList(data?['buildings']);
     final notices = _extraStringList(data?['notices']);
-    final sourceUrl = _extraStr(data?['source_url']);
     if (buildings.isEmpty && notices.isEmpty) {
       return const _ExtraCompactStatus(text: '暂无教学楼研讨间概览数据');
     }
@@ -5824,22 +5933,21 @@ class CampusExtrasOverviewSectionState
               final avail = b['available_count'];
               final total = b['room_count'];
               final openHours = _extraStr(b['open_hours']);
-              final url = _extraStr(b['booking_url']) ?? sourceUrl ?? '';
               final countLabel = (avail != null && total != null)
                   ? '可用 $avail / $total 间'
                   : (total != null ? '共 $total 间' : null);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: ThudoTappable(
-                  onTap: url.isEmpty
-                      ? null
-                      : () => unawaited(
-                          _openUrl(
-                            title: '$name研讨间预约',
-                            url: url,
-                            subtitle: '教学楼研讨间系统',
-                          ),
+                  onTap: () => unawaited(
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TeachingStudyRoomPage(
+                          initialBuildingName: name,
                         ),
+                      ),
+                    ),
+                  ),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
@@ -5873,12 +5981,11 @@ class CampusExtrasOverviewSectionState
                             ],
                           ),
                         ),
-                        if (url.isNotEmpty)
-                          Icon(
-                            Icons.open_in_new_rounded,
-                            size: 15,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ],
                     ),
                   ),

@@ -4,7 +4,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/thukit_news_read.dart';
-import 'package:thudo/features/info_portal/info_department_page.dart';
 import 'package:thudo/features/info_portal/info_events_page.dart';
 import 'package:thudo/features/info_portal/info_news_page.dart';
 import 'package:thudo/features/info_portal/info_portal_directory_page.dart';
@@ -773,46 +772,6 @@ void main() {
     expect(gateway.savedPreferences, [('theme', 'compact')]);
   });
 
-  testWidgets(
-      'InfoDepartmentPage loads info, rotations, columns, and toggles favorite',
-      (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(1200, 900));
-    final gateway = _FakeRichInfoPortalGateway();
-    await tester.pumpWidget(
-      _wrapPage(
-        const InfoDepartmentPage(initialCode: 'jwc'),
-        [thuKitInfoPortalProvider.overrideWith((_) async => gateway)],
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(const Key('info_department_info_header')),
-      findsOneWidget,
-    );
-    expect(find.text('教务处子站'), findsOneWidget);
-    expect(
-      find.byKey(const Key('info_department_rotations_section')),
-      findsOneWidget,
-    );
-    expect(find.text('春季学期选课轮播公告'), findsOneWidget);
-    expect(
-      find.byKey(const Key('info_department_columns_section')),
-      findsOneWidget,
-    );
-    expect(find.text('教务通知专栏'), findsOneWidget);
-
-    expect(find.text('已收藏'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('info_department_favorite_button')));
-    await tester.pumpAndSettle();
-    expect(gateway.favoriteDeptCodes.contains('jwc'), isFalse);
-    expect(find.text('收藏部门'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('info_department_favorite_button')));
-    await tester.pumpAndSettle();
-    expect(gateway.favoriteDeptCodes.contains('jwc'), isTrue);
-  });
 
   testWidgets(
     'ThuKitNewsPage recent tab & detail dialog call newsMedia and render media pills',

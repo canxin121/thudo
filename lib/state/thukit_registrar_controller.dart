@@ -134,7 +134,21 @@ abstract class _RegistrarReadController<T>
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitRegistrarReadProvider.future);
-    final result = await load(read);
+    provenance.ReadResult<T> result;
+    try {
+      result = await load(read);
+    } on ThuKitFailure catch (failure) {
+      if ((failure.code == 'session_required' ||
+              failure.code == 'session_expired') &&
+          await ensureThuKitClientIdentityVerified(ref) &&
+          ref.mounted &&
+          generation == _generation) {
+        final refreshedRead = await ref.read(thuKitRegistrarReadProvider.future);
+        result = await load(refreshedRead);
+      } else {
+        rethrow;
+      }
+    }
     if (!ref.mounted || generation != _generation) {
       throw StateError(changeLabel);
     }

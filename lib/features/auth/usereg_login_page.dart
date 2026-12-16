@@ -37,6 +37,7 @@ class UseregLoginPage extends StatefulWidget {
     this.autoFetchCaptcha = true,
     this.initialCaptcha,
     this.onFinished,
+    this.embedded = false,
   });
 
   final Future<UseregRuntimeGateway> runtime;
@@ -45,6 +46,7 @@ class UseregLoginPage extends StatefulWidget {
   final bool autoFetchCaptcha;
   final UseregCaptcha? initialCaptcha;
   final ValueChanged<CampusRuntimeStatus?>? onFinished;
+  final bool embedded;
 
   @override
   State<UseregLoginPage> createState() => _UseregLoginPageState();
@@ -284,19 +286,14 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = ThudoThemeExtension.of(context);
-    return thudoEnsureForuiTheme(
-      context,
-      PopScope(
-        canPop: !_busy,
-        child: ServiceFeatureFrame(
-        title: const Text('登录网络自助'),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
+    final formBody = SingleChildScrollView(
+      padding: widget.embedded
+          ? const EdgeInsets.symmetric(vertical: 8)
+          : EdgeInsets.zero,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -476,31 +473,54 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                             : const SizedBox.shrink(),
                       ),
                     ),
+                    if (widget.embedded) ...[
+                      const SizedBox(height: ThudoSpacing.md),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ThudoButton(
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.md,
+                          loading: _submitting,
+                          loadingLabel: '正在登录',
+                          onPress: _busy || _captcha == null ? null : _submit,
+                          child: const Text('登录网络自助'),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
-          ),
+          );
+    if (widget.embedded) {
+      return thudoEnsureForuiTheme(context, formBody);
+    }
+    return thudoEnsureForuiTheme(
+      context,
+      PopScope(
+        canPop: !_busy,
+        child: ServiceFeatureFrame(
+          title: const Text('登录网络自助'),
+          content: SizedBox(width: 440, child: formBody),
+          actions: [
+            ThudoButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              loading: _closing,
+              loadingLabel: '正在关闭',
+              onPress: _busy ? null : _close,
+              child: Text(widget.onFinished == null ? '取消' : '稍后登录网络自助'),
+            ),
+            ThudoButton(
+              variant: FButtonVariant.primary,
+              size: FButtonSizeVariant.sm,
+              loading: _submitting,
+              loadingLabel: '正在登录',
+              onPress: _busy || _captcha == null ? null : _submit,
+              child: const Text('登录'),
+            ),
+          ],
         ),
-        actions: [
-          ThudoButton(
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            loading: _closing,
-            loadingLabel: '正在关闭',
-            onPress: _busy ? null : _close,
-            child: Text(widget.onFinished == null ? '取消' : '稍后登录网络自助'),
-          ),
-          ThudoButton(
-            variant: FButtonVariant.primary,
-            size: FButtonSizeVariant.sm,
-            loading: _submitting,
-            loadingLabel: '正在登录',
-            onPress: _busy || _captcha == null ? null : _submit,
-            child: const Text('登录'),
-          ),
-        ],
-      ),
       ),
     );
   }

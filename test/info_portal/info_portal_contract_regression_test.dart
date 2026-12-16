@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/features/info_portal/info_department_page.dart';
 import 'package:thudo/features/info_portal/info_events_page.dart';
 import 'package:thudo/features/info_portal/info_service_hall_page.dart';
 import 'package:thudo/state/thukit_info_portal_controller.dart';
@@ -14,56 +13,6 @@ class _FakeAttachmentGateway extends Fake implements ThuKitInfoPortalRichGateway
 }
 
 void main() {
-  group('DepartmentInfo & DepartmentRotationItem contract parsing', () {
-    test('extractDepartmentWebsiteUrl prioritizes Rust website_url and falls back to legacy keys', () {
-      expect(
-        extractDepartmentWebsiteUrl(<String, dynamic>{
-          'website_url': ' https://cs.tsinghua.edu.cn/ ',
-          'url': 'https://legacy.example.com/',
-        }),
-        'https://cs.tsinghua.edu.cn/',
-      );
-      expect(
-        extractDepartmentWebsiteUrl(<String, dynamic>{
-          'website_url': '   ',
-          'wz': 'https://legacy-wz.tsinghua.edu.cn/',
-        }),
-        'https://legacy-wz.tsinghua.edu.cn/',
-      );
-      expect(extractDepartmentWebsiteUrl(const <String, dynamic>{}), isEmpty);
-    });
-
-    test('extractDepartmentRotationItem prioritizes Rust link_url and image_url', () {
-      final parsed = extractDepartmentRotationItem(<String, dynamic>{
-        'title': '院系学术论坛',
-        'subtitle': '2026-04-01',
-        'link_url': 'https://info.tsinghua.edu.cn/f/rotation/123',
-        'url': 'https://legacy.example.com/old',
-        'image_url': 'https://info.tsinghua.edu.cn/img/banner.jpg',
-        'picUrl': 'https://legacy.example.com/old.jpg',
-      });
-
-      expect(parsed.title, '院系学术论坛');
-      expect(parsed.subtitle, '2026-04-01');
-      expect(parsed.linkUrl, 'https://info.tsinghua.edu.cn/f/rotation/123');
-      expect(parsed.imageUrl, 'https://info.tsinghua.edu.cn/img/banner.jpg');
-    });
-
-    test('extractDepartmentRotationItem falls back cleanly to legacy keys', () {
-      final parsed = extractDepartmentRotationItem(<String, dynamic>{
-        'bt': '旧版轮播',
-        'fbsj': '2025-11-11',
-        'href': '/f/legacy/rotation',
-        'coverUrl': '/img/legacy.png',
-      });
-
-      expect(parsed.title, '旧版轮播');
-      expect(parsed.subtitle, '2025-11-11');
-      expect(parsed.linkUrl, '/f/legacy/rotation');
-      expect(parsed.imageUrl, '/img/legacy.png');
-    });
-  });
-
   group('InfoServiceHallNotice contract parsing', () {
     test('extractServiceHallNoticeFields prioritizes Rust published_at and falls back to legacy keys', () {
       final rustNotice = extractServiceHallNoticeFields(<String, dynamic>{

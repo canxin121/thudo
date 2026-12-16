@@ -122,10 +122,10 @@ void main() {
       expect(reads, 1);
       expect(connections, 0);
       expect(find.text('已读取课程内容'), findsOneWidget);
-      expect(find.text('网络学堂'), findsNothing);
+      expect(find.text('网络学堂'), findsWidgets);
+      expect(find.text('荷塘雨课堂'), findsOneWidget);
       expect(find.byType(AppBar), findsNothing);
       expect(find.byKey(const ValueKey('workspace-connect')), findsNothing);
-      expect(find.text('我的课程'), findsWidgets);
     },
   );
 

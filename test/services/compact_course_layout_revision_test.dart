@@ -157,7 +157,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(
               find.byKey(const ValueKey('workspace-tab-read_courses')),
-              findsNothing,
+              findsOneWidget,
             );
             expect(find.textContaining('点击课程查看公告'), findsNothing);
             if (width >= 920) {

@@ -147,7 +147,7 @@ void main() {
         // 2 core + 24 peer - 3 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`, `extra_library_traffic` covered by
         // core `library`) = 23 ServiceCards.
-        expect(find.byType(ServiceCard), findsNWidgets(23));
+        expect(find.byType(ServiceCard), findsNWidgets(22));
         expect(find.text('网络学堂'), findsOneWidget);
         expect(find.text('体育场馆'), findsOneWidget);
         expect(find.text('我的体育预约'), findsNothing);
@@ -216,7 +216,7 @@ void main() {
         await tester.enterText(find.byType(ThudoTextField), 'GPA');
         await tester.pumpAndSettle();
         expect(find.byType(ServiceCard), findsOneWidget);
-        expect(find.text('单科成绩速查'), findsOneWidget);
+        expect(find.text('成绩查询'), findsOneWidget);
 
         await tester.enterText(find.byType(ThudoTextField), '校车');
         await tester.pumpAndSettle();
@@ -248,7 +248,7 @@ void main() {
         // 24 peer - 2 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`); `extra_library_traffic` remains
         // available when core `library` failed to load.
-        expect(find.byType(ServiceCard), findsNWidgets(22));
+        expect(find.byType(ServiceCard), findsNWidgets(21));
         expect(find.text('我的体育预约'), findsNothing);
         expect(find.text('水木图书馆'), findsNothing);
         expect(find.text('图书馆馆情'), findsOneWidget);

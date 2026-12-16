@@ -106,11 +106,11 @@ class FixtureGateway extends Fake
             ? [
                 for (final capabilityKey
                     in advertisedCapabilities ??
-                        [
+                        {
                           for (final feature
                               in serviceWorkspaceFeatures[service]!)
                             ...feature.capabilityKeys,
-                        ])
+                        })
                   catalog.ServiceCapabilityMetadataDto(
                     key: capabilityKey,
                     displayNameKey: capabilityKey,
@@ -1629,7 +1629,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(loads, 0);
-    expect(find.text('当前账户未开放我的课程'), findsOneWidget);
+    expect(find.text('当前账户未开放网络学堂'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(

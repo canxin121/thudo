@@ -381,7 +381,7 @@ void main() {
       expect(find.text('培养方案'), findsOneWidget);
       expect(find.text('体测成绩'), findsOneWidget);
       expect(find.text('课程评教'), findsOneWidget);
-      expect(find.text('课程成绩'), findsOneWidget);
+      expect(find.text('成绩查询'), findsOneWidget);
 
       expect(find.text('112.5 学分'), findsOneWidget);
       expect(find.text('专业核心课'), findsOneWidget);
@@ -488,7 +488,10 @@ void main() {
       await tester.pumpWidget(_wrapPage(gateway));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('课程成绩'));
+      await tester.tap(find.text('成绩查询'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('按课程号查'));
       await tester.pumpAndSettle();
 
       expect(find.text('输入课程号开始查询'), findsOneWidget);

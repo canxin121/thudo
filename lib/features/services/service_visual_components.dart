@@ -390,11 +390,15 @@ class _WorkspaceTransactionReport extends StatelessWidget {
               icon: Icons.receipt_long_outlined,
             ),
             _WorkspaceMetricData(
-              label: '金额合计',
-              value: _formatCents(total),
+              label: total.isNegative ? '净支出' : '本期净变动',
+              value: total > BigInt.zero
+                  ? '+${_formatCents(total)}'
+                  : _formatCents(total),
               icon: Icons.account_balance_wallet_outlined,
               accent: total.isNegative
                   ? Theme.of(context).colorScheme.error
+                  : total > BigInt.zero
+                  ? ThudoThemeExtension.of(context).success
                   : null,
             ),
             _WorkspaceMetricData(
@@ -1880,10 +1884,16 @@ List<Widget> _buildCampusCardTransactionWidgets(
           icon: Icons.receipt_long_outlined,
         ),
         _WorkspaceMetricData(
-          label: '金额合计',
-          value: _formatCents(total),
+          label: total.isNegative ? '净支出' : '本期净变动',
+          value: total > BigInt.zero
+              ? '+${_formatCents(total)}'
+              : _formatCents(total),
           icon: Icons.account_balance_wallet_outlined,
-          accent: total.isNegative ? Theme.of(context).colorScheme.error : null,
+          accent: total.isNegative
+              ? Theme.of(context).colorScheme.error
+              : total > BigInt.zero
+              ? ThudoThemeExtension.of(context).success
+              : null,
         ),
         _WorkspaceMetricData(
           label: '最新余额',

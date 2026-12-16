@@ -290,9 +290,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('清华云盘'), findsWidgets);
-      expect(find.text('免登录打开清华云盘'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('cloud-open-web-action')), findsOneWidget);
+      expect(find.text('打开网页'), findsOneWidget);
 
-      await tester.tap(find.text('免登录打开清华云盘'));
+      await tester.tap(find.byKey(const ValueKey<String>('cloud-open-web-action')));
       await tester.pumpAndSettle();
 
       expect(loadedUrls, [CampusWebViewRegistry.campusCloudDriveUrl]);

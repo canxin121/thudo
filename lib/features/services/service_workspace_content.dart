@@ -301,6 +301,14 @@ Widget _workspaceFeature(
 ) {
   final key = feature.key;
   void error(Object _) => changed();
+  if (service.id == 'learn' && key == 'read_yuketang') {
+    return YuketangReadPage(
+      embedded: true,
+      gateway: gateway is P3CampusRuntimeGateway
+          ? gateway as P3CampusRuntimeGateway
+          : null,
+    );
+  }
   if (service.id == 'learn' &&
       key == 'read_schedule' &&
       gateway is SemesterScheduleRuntimeGateway) {
@@ -596,9 +604,20 @@ Widget _workspaceFeature(
     }
     if (service.id == 'usereg') {
       final capabilities = service.capabilities.toSet();
+      var initialUsername = '';
+      try {
+        final authState = ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(campusAuthProvider).value;
+        initialUsername = authState?.username?.trim() ?? '';
+      } on Object {
+        // Tests without a ProviderScope fall back to empty initialUsername.
+      }
       return _WorkspaceUseregOverview(
         gateway: gateway as NetworkRuntimeGateway,
         glanceGateway: glanceGateway,
+        initialUsername: initialUsername,
         canManageDevices: capabilities.contains('manage_online_devices'),
         canReadBalance: capabilities.contains('read_network_balance'),
         canReadAccount: capabilities.contains('read_network_account'),
@@ -2494,12 +2513,19 @@ class _WorkspaceElectricityOverviewState
         ThudoButton(
           variant: FButtonVariant.outline,
           size: FButtonSizeVariant.sm,
-          onPress: () => openAuthenticatedWebView(
-            context,
-            title: '网上报修',
-            url: CampusWebViewRegistry.dormRepairUrl,
-            subtitle: '信息门户 · 免登录直达',
-          ),
+          onPress: () async {
+            final repairUrl = await CampusWebViewRegistry.resolveHighRiskUrl(
+              CampusWebViewRegistry.flowLogisticsRepair,
+              fallbackUrl: CampusWebViewRegistry.logisticsRepairDirectUrl,
+            );
+            if (!context.mounted) return;
+            await openAuthenticatedWebView(
+              context,
+              title: '网上报修',
+              url: repairUrl,
+              subtitle: '后勤 93001 · 免登录直达',
+            );
+          },
           prefix: const Icon(Icons.build_outlined, size: 16),
           child: const Text('报修'),
         ),
@@ -3178,23 +3204,39 @@ class _WorkspaceCampusCardOverviewState
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              '支出 -${_formatCents(expenseTotal)}',
+              expenseTotal > BigInt.zero
+                  ? '消费 -${_formatCents(expenseTotal)}'
+                  : '消费 ${_formatCents(BigInt.zero)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.error,
+                color: expenseTotal > BigInt.zero
+                    ? scheme.error
+                    : scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w600,
               ),
             ),
             Text(
-              '充值 +${_formatCents(incomeTotal)}',
+              incomeTotal > BigInt.zero
+                  ? '充值 +${_formatCents(incomeTotal)}'
+                  : '充值 ${_formatCents(BigInt.zero)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: tokens.success,
+                color: incomeTotal > BigInt.zero
+                    ? tokens.success
+                    : scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w600,
               ),
             ),
             Text(
-              '净额 ${_formatCents(netTotal)}',
+              netTotal < BigInt.zero
+                  ? '净支出 -${_formatCents(-netTotal)}'
+                  : netTotal > BigInt.zero
+                  ? '本期结余 +${_formatCents(netTotal)}'
+                  : '本期收支平衡 ${_formatCents(BigInt.zero)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface,
+                color: netTotal < BigInt.zero
+                    ? scheme.error
+                    : netTotal > BigInt.zero
+                    ? tokens.success
+                    : scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -3492,6 +3534,7 @@ class _WorkspaceUseregOverview extends StatefulWidget {
   const _WorkspaceUseregOverview({
     required this.gateway,
     this.glanceGateway,
+    this.initialUsername = '',
     required this.canManageDevices,
     required this.canReadBalance,
     required this.canReadAccount,
@@ -3501,6 +3544,7 @@ class _WorkspaceUseregOverview extends StatefulWidget {
 
   final NetworkRuntimeGateway gateway;
   final HomepageGlanceRuntimeGateway? glanceGateway;
+  final String initialUsername;
   final bool canManageDevices;
   final bool canReadBalance;
   final bool canReadAccount;
@@ -4176,6 +4220,23 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
       );
     }
     if (_allSessionExpired) {
+      if (widget.gateway is UseregRuntimeGateway) {
+        return UseregLoginPage(
+          key: const ValueKey<String>('usereg-inline-login'),
+          embedded: true,
+          runtime: Future<UseregRuntimeGateway>.value(
+            widget.gateway as UseregRuntimeGateway,
+          ),
+          initialUsername: widget.initialUsername,
+          onSessionChanged: widget.changed,
+          onFinished: (status) {
+            if (status != null) {
+              widget.changed();
+              unawaited(_refreshAll());
+            }
+          },
+        );
+      }
       final message =
           _devices.error ??
           _balance.error ??

@@ -46,8 +46,14 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   'learn': [
     ServiceFeature(
       'read_courses',
-      '我的课程',
+      '网络学堂',
       Icons.auto_stories_outlined,
+      requiredAnyCapabilities: ['read_courses', 'read_announcements'],
+    ),
+    ServiceFeature(
+      'read_yuketang',
+      '荷塘雨课堂',
+      Icons.cast_for_education_outlined,
       requiredAnyCapabilities: ['read_courses', 'read_announcements'],
     ),
   ],

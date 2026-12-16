@@ -573,6 +573,8 @@ abstract final class CampusWebViewRegistry {
       '$infoRoamingBaseUrl?yyfwid=DCD747B37D4A0D9A077278E9AB98EC56';
   static const String dormRepairUrl =
       '$infoRoamingBaseUrl?yyfwid=4AC7B911EE3330B25E87E355A83F3EAD';
+  static const String logisticsRepairDirectUrl =
+      'https://93001.tsinghua.edu.cn/#/repair';
   static const String housingServicesUrl =
       '$infoRoamingBaseUrl?yyfwid=A66975F9F5122E0CCF6AB3BFDA473986';
   static const String phoneDirectoryUrl =

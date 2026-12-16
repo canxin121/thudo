@@ -63,14 +63,14 @@ void main() {
           .onSelected(2);
       await tester.pumpAndSettle();
       expect(find.byType(ServiceWorkspacePage), findsOneWidget);
-      expect(find.text('网络学堂'), findsNothing);
-      expect(find.text('我的课程'), findsWidgets);
+      expect(find.text('网络学堂'), findsWidgets);
+      expect(find.text('荷塘雨课堂'), findsOneWidget);
       expect(find.byKey(const ValueKey('workspace-connect')), findsNothing);
       expect(tester.takeException(), isNull);
       await captureInspection(tester, key, 'clean-courses-desktop');
       await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pumpAndSettle();
-      expect(find.text('网络学堂'), findsNothing);
+      expect(find.text('网络学堂'), findsWidgets);
       expect(tester.takeException(), isNull);
       await captureInspection(tester, key, 'clean-courses-mobile');
       await tester.pumpWidget(const SizedBox());

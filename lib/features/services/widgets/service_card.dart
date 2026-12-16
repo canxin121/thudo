@@ -41,7 +41,7 @@ String serviceQuickActionLabel(ServiceItem service) {
     'academic_assessment' => '查看待评课程',
     'academic_program' => '查看修读进度',
     'academic_physical_exam' => '查询体测记录',
-    'academic_course_score' => '按课号速查',
+    'academic_course_score' => '查看全部成绩',
     'academic_course_selection' => '查看选课目录',
     'finance_graduate_income' => '查看发放明细',
     'finance_bank_ledger' => '核对银行流水',

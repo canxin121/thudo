@@ -15,6 +15,7 @@ import 'extra_campus_services_page.dart';
 import 'p2_campus_read_views.dart';
 import 'service_models.dart';
 import 'yuketang_read_page.dart';
+import 'teaching_study_room_page.dart';
 
 /// Metadata for a peer-level campus service rendered as an equal [ServiceCard]
 /// across the Service Catalog and Overview dashboard.
@@ -260,11 +261,11 @@ const List<PeerServiceSpec> allPeerServices = [
   ),
   PeerServiceSpec(
     id: 'academic_course_score',
-    title: '单科成绩速查',
+    title: '成绩查询',
     category: ServiceCategory.academics,
-    summary: '按课程编号快速查询单科成绩',
+    summary: '查看全部已出成绩、绩点统计与课程检索',
     icon: Icons.school_outlined,
-    keywords: ['成绩', '单科成绩', '绩点', 'gpa', '课程', '学分绩', 'score', 'grade'],
+    keywords: ['成绩', '成绩查询', '单科成绩', '绩点', 'gpa', '课程', '学分绩', 'score', 'grade'],
   ),
   PeerServiceSpec(
     id: 'academic_course_selection',
@@ -349,11 +350,11 @@ const List<PeerServiceSpec> allPeerServices = [
   ),
   PeerServiceSpec(
     id: 'extra_career',
-    title: '今日宣讲会',
+    title: '就业宣讲与招聘',
     category: ServiceCategory.campus,
-    summary: '查看今日校园招聘宣讲会安排',
+    summary: '查看校园宣讲会日程、分类招聘与最新岗位',
     icon: Icons.work_outline_rounded,
-    keywords: ['宣讲会', '就业', '招聘', '求职', 'career', 'job'],
+    keywords: ['宣讲会', '今日宣讲会', '就业', '招聘', '求职', 'career', 'job'],
     supportsSwrGlance: true,
     glanceCapability: 'read_career_talks',
     extraTabIndex: 2,
@@ -549,6 +550,8 @@ bool openPeerService(
     'campus_reserves' => const ReservesPage(),
     'campus_library_rooms' => const LibraryRoomsPage(),
     'campus_water' => const DormWaterPage(),
+    'seminar_room_booking' || 'campus_teaching_study_rooms' =>
+      const TeachingStudyRoomPage(),
     _ => null,
   };
   if (page == null) {
@@ -1324,6 +1327,11 @@ Future<void> openInfoPortalService(
   BuildContext context,
   InfoPortalServiceSpec spec,
 ) {
+  if (spec.destinationId == 'seminar_room_booking') {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const TeachingStudyRoomPage()),
+    );
+  }
   return openAuthenticatedWebView(
     context,
     title: spec.title,

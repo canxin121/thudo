@@ -33,8 +33,8 @@ void main() {
           }
         }
       }
-      expect(destinationCount, 9);
-      expect(capabilityCount, 15);
+      expect(destinationCount, 10);
+      expect(capabilityCount, 17);
       expect(
         serviceWorkspaceFeatureKey('learn', 'read_announcements'),
         'read_courses',

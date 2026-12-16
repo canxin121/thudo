@@ -8,7 +8,6 @@ import 'package:thudo/core/core.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/account_management_panel.dart';
 import 'package:thudo/features/auth/usereg_login_page.dart';
-import 'package:thudo/features/info_portal/info_department_page.dart';
 import 'package:thudo/features/info_portal/info_service_hall_page.dart';
 import 'package:thudo/features/info_portal/info_workbench_page.dart';
 import 'package:thudo/state/app_settings_controller.dart';
@@ -213,54 +212,7 @@ void main() {
     },
   );
 
-  testWidgets(
-    'InfoDepartmentPage hoists my department shortcut chip from InfoUserProfile',
-    (tester) async {
-      const profile = InfoUserProfile(
-        userId: '2024210002',
-        name: '李四',
-        unitCode: '400',
-        unitName: '软件学院',
-        academicStage: 'graduate',
-        rawFields: <String, String>{},
-      );
-      final gateway = _ProfileEnrichmentGateway(profile);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            thuKitInfoPortalProvider.overrideWith((ref) async => gateway),
-            infoUserProfileProvider.overrideWith((ref) async => profile),
-            infoDepartmentGuideUnitsProvider.overrideWith(
-              (ref) async => const <DepartmentGuideUnit>[
-                DepartmentGuideUnit(code: 'jwc', name: '教务处'),
-                DepartmentGuideUnit(code: '400', name: '软件学院'),
-              ],
-            ),
-            infoDepartmentDirectoryProvider.overrideWith(
-              (ref) async => const <DepartmentDirectoryEntry>[],
-            ),
-          ],
-          child: MaterialApp(
-            theme: ThudoTheme.light(),
-            home: FTheme(
-              data: FTheme.neutral.light.desktop,
-              platform: FPlatformVariant.macOS,
-              child: const FToaster(child: InfoDepartmentPage()),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('info_department_my_unit_pill')),
-        findsOneWidget,
-      );
-      expect(find.text('我的院系 · 软件学院'), findsOneWidget);
-      expect(find.byKey(const Key('info_department_unit_400')), findsNothing);
-      expect(find.byKey(const Key('info_department_unit_jwc')), findsOneWidget);
-    },
-  );
 
   testWidgets(
     'InfoServiceHallPage hoists my role and my department chips from InfoUserProfile',
