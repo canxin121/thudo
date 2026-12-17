@@ -20,6 +20,12 @@ final thuKitServiceHallReadProvider =
       return ClientServiceHallRead(client.serviceHall);
     });
 
+final thuKitServiceHallActionsProvider =
+    FutureProvider<ThuKitServiceHallActions>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientServiceHallActions(client.serviceHall);
+    });
+
 /// Message mapping for service-hall failures shown to the user. Only the
 /// SDK's structured error or the generic fallback may be rendered; raw
 /// exception text is never shown.

@@ -64,3 +64,114 @@ final class ClientServiceHallRead implements ThuKitServiceHallRead {
   );
 }
 
+
+
+/// Narrow action & extended-read surface over [sdk.ServiceHallClient].
+abstract interface class ThuKitServiceHallActions {
+  Future<sdk.ServiceHallTaskHistory> taskHistory({required String procInstId});
+
+  Future<List<sdk.ServiceHallService>> collectedServices();
+
+  Future<sdk.ServiceHallFilterMetadata> filterMetadata();
+
+  Future<sdk.ServiceHallServiceReminder> serviceReminder({
+    required String serviceId,
+  });
+
+  Future<void> setServiceCollected({
+    required String serviceId,
+    required bool collected,
+  });
+
+  Future<void> abortTask({required String procInstId});
+
+  Future<void> deleteDraft({required String procInstId});
+
+  Future<void> markUnreadRead({
+    required String procInstId,
+    required String workitemId,
+  });
+
+  Future<void> markAllUnreadRead();
+
+  Future<void> submitServiceComment({
+    required String serviceId,
+    required String procInstId,
+    required int score,
+    String content = '',
+  });
+}
+
+final class ClientServiceHallActions implements ThuKitServiceHallActions {
+  const ClientServiceHallActions(this._client);
+
+  final sdk.ServiceHallClient _client;
+
+  @override
+  Future<sdk.ServiceHallTaskHistory> taskHistory({required String procInstId}) =>
+      ThuKitFailure.guard(() => _client.taskHistory(procInstId: procInstId));
+
+  @override
+  Future<List<sdk.ServiceHallService>> collectedServices() =>
+      ThuKitFailure.guard(() => _client.collectedServices());
+
+  @override
+  Future<sdk.ServiceHallFilterMetadata> filterMetadata() =>
+      ThuKitFailure.guard(() => _client.filterMetadata());
+
+  @override
+  Future<sdk.ServiceHallServiceReminder> serviceReminder({
+    required String serviceId,
+  }) => ThuKitFailure.guard(
+    () => _client.serviceReminder(serviceId: serviceId),
+  );
+
+  @override
+  Future<void> setServiceCollected({
+    required String serviceId,
+    required bool collected,
+  }) => ThuKitFailure.guard(
+    () => _client.setServiceCollected(
+      serviceId: serviceId,
+      collected: collected,
+    ),
+  );
+
+  @override
+  Future<void> abortTask({required String procInstId}) =>
+      ThuKitFailure.guard(() => _client.abortTask(procInstId: procInstId));
+
+  @override
+  Future<void> deleteDraft({required String procInstId}) =>
+      ThuKitFailure.guard(() => _client.deleteDraft(procInstId: procInstId));
+
+  @override
+  Future<void> markUnreadRead({
+    required String procInstId,
+    required String workitemId,
+  }) => ThuKitFailure.guard(
+    () => _client.markUnreadRead(
+      procInstId: procInstId,
+      workitemId: workitemId,
+    ),
+  );
+
+  @override
+  Future<void> markAllUnreadRead() =>
+      ThuKitFailure.guard(() => _client.markAllUnreadRead());
+
+  @override
+  Future<void> submitServiceComment({
+    required String serviceId,
+    required String procInstId,
+    required int score,
+    String content = '',
+  }) => ThuKitFailure.guard(
+    () => _client.submitServiceComment(
+      serviceId: serviceId,
+      procInstId: procInstId,
+      score: score,
+      content: content,
+    ),
+  );
+}

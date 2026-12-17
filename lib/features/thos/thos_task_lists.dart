@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:thukit/service_hall.dart' as sdk;
+
 import '../../core/core.dart';
 import '../../data/campus_clock.dart';
 import '../../state/thukit_thos_controller.dart';
@@ -320,6 +322,19 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
               compact: true,
             ),
             const Spacer(),
+            if (cat.kind == 'unread' &&
+                result.items.any((t) => t.status == '未阅')) ...[
+              _foruiButton(
+                context,
+                key: const ValueKey('thos-unread-mark-all'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: _markAllUnreadRead,
+                prefix: const Icon(Icons.done_all_rounded, size: 15),
+                child: const Text('全部已阅'),
+              ),
+              const SizedBox(width: 8),
+            ],
             Text(
               '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
               style: theme.textTheme.labelSmall?.copyWith(
@@ -342,19 +357,42 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
         for (final task in result.items)
           _TaskRow(
             key: ValueKey(task.id),
+            kind: result.kind,
             task: task,
             loadSteps: result.kind == 'phases' && result.complete,
+            onRefreshKind: () => _refreshKind(result.kind),
           ),
       ],
     );
   }
+
+  Future<void> _markAllUnreadRead() async {
+    try {
+      final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+      await actions.markAllUnreadRead();
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已将全部抄送事项标为已阅'))); }
+      await _refreshKind('unread');
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+    }
+  }
 }
 
 class _TaskRow extends ConsumerStatefulWidget {
-  const _TaskRow({super.key, required this.task, required this.loadSteps});
+  const _TaskRow({
+    super.key,
+    required this.kind,
+    required this.task,
+    required this.loadSteps,
+    required this.onRefreshKind,
+  });
 
+  final String kind;
   final ThosTaskData task;
   final bool loadSteps;
+  final Future<void> Function() onRefreshKind;
 
   @override
   ConsumerState<_TaskRow> createState() => _TaskRowState();
@@ -362,6 +400,174 @@ class _TaskRow extends ConsumerStatefulWidget {
 
 class _TaskRowState extends ConsumerState<_TaskRow> {
   Future<ThosPhaseStepsData>? _steps;
+  Future<sdk.ServiceHallTaskHistory>? _history;
+  bool _actionBusy = false;
+
+  bool get _canLoadHistory =>
+      !widget.loadSteps &&
+      widget.kind != 'drafts' &&
+      (widget.task.procInstId?.trim().isNotEmpty ?? false);
+
+  void _requestHistory() {
+    final pid = widget.task.procInstId?.trim() ?? '';
+    if (pid.isEmpty) return;
+    final req = () async {
+      final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+      return actions.taskHistory(procInstId: pid);
+    }();
+    req.ignore();
+    setState(() {
+      _history = req;
+    });
+  }
+
+  Future<void> _deleteDraft() async {
+    final pid = widget.task.procInstId?.trim() ?? '';
+    if (pid.isEmpty || _actionBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除草稿'),
+        content: Text('确定删除草稿「${widget.task.title}」吗？删除后无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _actionBusy = true);
+    try {
+      final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+      await actions.deleteDraft(procInstId: pid);
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('草稿已删除'))); }
+      await widget.onRefreshKind();
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _markUnreadRead() async {
+    final pid = widget.task.procInstId?.trim() ?? '';
+    final wid = widget.task.workitemId?.trim() ?? '';
+    if (pid.isEmpty || wid.isEmpty || _actionBusy) return;
+    setState(() => _actionBusy = true);
+    try {
+      final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+      await actions.markUnreadRead(procInstId: pid, workitemId: wid);
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已标为已阅'))); }
+      await widget.onRefreshKind();
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _openRatingDialog() async {
+    final sid = widget.task.serviceId?.trim() ?? '';
+    final pid = widget.task.procInstId?.trim() ?? '';
+    if (sid.isEmpty || pid.isEmpty || _actionBusy) return;
+    int score = 5;
+    final commentCtrl = TextEditingController();
+    String? validationError;
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text('评价 · ${widget.task.title}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var star = 1; star <= 5; star++)
+                    IconButton(
+                      key: ValueKey('thos-rating-star-$star'),
+                      onPressed: () => setDialogState(() {
+                        score = star;
+                        validationError = null;
+                      }),
+                      icon: Icon(
+                        star <= score
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: star <= score
+                            ? Colors.amber
+                            : Theme.of(dialogContext).colorScheme.outline,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('thos-rating-comment-field'),
+                controller: commentCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: score <= 3 ? '评价意见（3星及以下必填）' : '评价意见（选填）',
+                  border: const OutlineInputBorder(),
+                  errorText: validationError,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              key: const ValueKey('thos-rating-submit-button'),
+              onPressed: () {
+                if (score <= 3 && commentCtrl.text.trim().isEmpty) {
+                  setDialogState(() => validationError = '3星及以下请填写评价说明');
+                  return;
+                }
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('提交评价'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final content = commentCtrl.text.trim();
+    commentCtrl.dispose();
+    if (submitted != true || !mounted) return;
+    setState(() => _actionBusy = true);
+    try {
+      final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+      await actions.submitServiceComment(
+        serviceId: sid,
+        procInstId: pid,
+        score: score,
+        content: content,
+      );
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('服务评价已提交'))); }
+      await widget.onRefreshKind();
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
 
   void _requestSteps(bool forceRefresh) {
     final taskId = widget.task.id;
@@ -444,6 +650,9 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
             onExpansionChanged: (expanded) {
               if (expanded && widget.loadSteps && _steps == null) {
                 _requestSteps(false);
+              }
+              if (expanded && _canLoadHistory && _history == null) {
+                _requestHistory();
               }
             },
             title: Row(
@@ -538,7 +747,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (widget.task.id.isNotEmpty)
+                    if (!isSyntheticThosId(widget.task.id))
                       _TaskListMetaPill(
                         icon: Icons.tag_rounded,
                         text: '流程号 ${widget.task.id}',
@@ -586,22 +795,191 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 ),
               ],
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: _foruiButton(
-                  context,
-                  variant: FButtonVariant.secondary,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => openAuthenticatedWebView(
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (widget.kind == 'completed' &&
+                      widget.task.starRating != null)
+                    ThudoStatusPill(
+                      icon: Icons.star_rounded,
+                      label: '已评价 ★${widget.task.starRating}',
+                      tone: ThudoStatusTone.success,
+                      compact: true,
+                    ),
+                  if (widget.kind == 'completed' &&
+                      widget.task.starRating == null &&
+                      (widget.task.procInstId?.isNotEmpty ?? false) &&
+                      (widget.task.serviceId?.isNotEmpty ?? false))
+                    _foruiButton(
+                      context,
+                      key: ValueKey('thos-task-rate-${widget.task.procInstId}'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _actionBusy ? null : _openRatingDialog,
+                      prefix: const Icon(Icons.star_outline_rounded, size: 15),
+                      child: const Text('评价'),
+                    ),
+                  if (widget.kind == 'drafts' &&
+                      (widget.task.procInstId?.isNotEmpty ?? false))
+                    _foruiButton(
+                      context,
+                      key: ValueKey('thos-draft-delete-${widget.task.procInstId}'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _actionBusy ? null : _deleteDraft,
+                      prefix: const Icon(Icons.delete_outline_rounded, size: 15),
+                      child: const Text('删除草稿'),
+                    ),
+                  if (widget.kind == 'unread' &&
+                      widget.task.status == '未阅' &&
+                      (widget.task.procInstId?.isNotEmpty ?? false) &&
+                      (widget.task.workitemId?.isNotEmpty ?? false))
+                    _foruiButton(
+                      context,
+                      key: ValueKey('thos-unread-mark-${widget.task.workitemId}'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _actionBusy ? null : _markUnreadRead,
+                      prefix: const Icon(Icons.mark_email_read_outlined, size: 15),
+                      child: const Text('标为已阅'),
+                    ),
+                  _foruiButton(
                     context,
-                    title: widget.task.title,
-                    url: CampusWebViewRegistry.thosTaskUrl(widget.task.id),
-                    subtitle: '在线服务系统 · 办事详情',
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => openAuthenticatedWebView(
+                      context,
+                      title: widget.task.title,
+                      url: isSyntheticThosId(widget.task.id)
+                          ? thosTaskCenterUrl
+                          : CampusWebViewRegistry.thosTaskUrl(widget.task.id),
+                      subtitle: '在线服务系统 · 办事详情',
+                    ),
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                    child: const Text('在免登录网页中查看/办理'),
                   ),
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-                  child: const Text('在免登录网页中查看/办理'),
-                ),
+                ],
               ),
+              if (_canLoadHistory && _history != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '办理详情',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FutureBuilder<sdk.ServiceHallTaskHistory>(
+                  future: _history,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Center(child: ThudoActivityIndicator());
+                    }
+                    if (snapshot.hasError) {
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              thosFailureMessage(snapshot.error!),
+                              style: TextStyle(color: scheme.error),
+                            ),
+                          ),
+                          _foruiButton(
+                            context,
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _requestHistory,
+                            prefix: const Icon(Icons.refresh, size: 15),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      );
+                    }
+                    final entries = snapshot.requireData.items;
+                    if (entries.isEmpty) {
+                      return Text(
+                        '暂无办理记录',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      );
+                    }
+                    return Column(
+                      key: ValueKey('thos-task-history-${widget.task.procInstId}'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final entry in entries)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        entry.nodeName.isNotEmpty
+                                            ? entry.nodeName
+                                            : '审批节点',
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                    if (entry.result.isNotEmpty)
+                                      ThudoStatusPill(
+                                        label: entry.result,
+                                        tone: _statusTone(entry.result),
+                                        compact: true,
+                                      ),
+                                  ],
+                                ),
+                                if (entry.approver.isNotEmpty ||
+                                    entry.time.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    [
+                                      if (entry.approver.isNotEmpty)
+                                        '办理人：${entry.approver}',
+                                      if (entry.time.isNotEmpty) entry.time,
+                                    ].join(' · '),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                                if (entry.opinion.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '意见：${entry.opinion}',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
               if (widget.loadSteps) ...[
                 const SizedBox(height: 12),
                 Text(

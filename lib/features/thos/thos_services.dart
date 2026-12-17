@@ -39,6 +39,9 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   final _search = TextEditingController();
   String _query = '';
   bool _onlyOpen = false;
+  bool _onlyCollected = false;
+  String? _selectedDepartment;
+  final Set<String> _togglingCollect = <String>{};
   bool _searchingServer = false;
   List<ThosServiceData>? _serverItems;
   int? _serverReportedTotal;
@@ -97,10 +100,11 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
       final mapped = response.data.services
           .map(
             (service) => ThosServiceData(
-              id:
-                  idByNameDept['${service.name}\u0000${service.department}'] ??
-                  idByName[service.name] ??
-                  '',
+              id: (service.id != null && service.id!.trim().isNotEmpty)
+                  ? service.id!.trim()
+                  : idByNameDept['${service.name}\u0000${service.department}'] ??
+                        idByName[service.name] ??
+                        '',
               name: service.name,
               department: service.department,
               kind: service.kind ?? '',
@@ -133,19 +137,79 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
     });
   }
 
-  Future<void> _openServiceForm(BuildContext context, ThosServiceData item) async {
-    String url;
+  Future<void> _toggleCollect(ThosServiceData item, bool currentlyCollected) async {
+    if (isSyntheticThosId(item.id) || _togglingCollect.contains(item.id)) return;
+    setState(() => _togglingCollect.add(item.id));
     try {
-      final search = await _resolveSearch();
-      if (search != null && item.id.isNotEmpty) {
-        url = await search.serviceWebViewUrl(item.id);
-      } else if (item.id.isNotEmpty) {
-        url = await sdk.ServiceHallClient.serviceWebViewUrl(item.id);
-      } else {
+      await ref
+          .read(thosCollectedServicesProvider.notifier)
+          .setCollected(item.id, !currentlyCollected);
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(!currentlyCollected ? '已收藏「${item.name}」' : '已取消收藏「${item.name}」'))); }
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+    } finally {
+      if (mounted) {
+        setState(() => _togglingCollect.remove(item.id));
+      }
+    }
+  }
+
+  Future<void> _openServiceForm(BuildContext context, ThosServiceData item) async {
+    if (!isSyntheticThosId(item.id)) {
+      try {
+        final actions = ref.read(thuKitServiceHallActionsProvider).value;
+        final reminder = actions == null
+            ? null
+            : await actions.serviceReminder(serviceId: item.id);
+        if (reminder != null &&
+            context.mounted &&
+            reminder.enabled &&
+            reminder.content.trim().isNotEmpty) {
+          final proceed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(
+                reminder.title.trim().isNotEmpty
+                    ? reminder.title.trim()
+                    : '办理前须知',
+              ),
+              content: SingleChildScrollView(
+                child: Text(reminder.content.trim()),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('已知晓，继续办理'),
+                ),
+              ],
+            ),
+          );
+          if (proceed != true || !context.mounted) return;
+        }
+      } on Object {
+        // Proceed directly when reminder check is unavailable.
+      }
+    }
+    String url;
+    if (isSyntheticThosId(item.id)) {
+      url = CampusWebViewRegistry.thosDirectHomeUrl;
+    } else {
+      try {
+        final search = await _resolveSearch();
+        if (search != null) {
+          url = await search.serviceWebViewUrl(item.id);
+        } else {
+          url = await sdk.ServiceHallClient.serviceWebViewUrl(item.id);
+        }
+      } on Object {
         url = CampusWebViewRegistry.thosServiceUrl(item.id);
       }
-    } on Object {
-      url = CampusWebViewRegistry.thosServiceUrl(item.id);
     }
     if (!context.mounted) return;
     final subtitle = item.department.isNotEmpty ? item.department : '在线服务系统';
@@ -221,21 +285,36 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
       );
     }
     final result = cached ?? value.requireValue;
+    final collectedList =
+        ref.watch(thosCollectedServicesProvider).value ??
+        const <ThosServiceData>[];
+    final collectedIds = <String>{for (final c in collectedList) c.id};
+    final filterMeta = ref.watch(thosFilterMetadataProvider).value;
+    final departments = <String>{
+      for (final item in result.items)
+        if (item.department.trim().isNotEmpty) item.department.trim(),
+      if (filterMeta != null)
+        for (final unit in filterMeta.units)
+          if (unit.name.trim().isNotEmpty) unit.name.trim(),
+    }.toList()..sort();
     final query = _query.trim().toLowerCase();
     final openCount = result.items
         .where((item) => item.inOpenPeriod == true)
         .length;
     final serverItems = _serverItems;
-    final items =
-        serverItems ??
-        result.items
-            .where((item) {
-              if (_onlyOpen && item.inOpenPeriod != true) return false;
-              if (query.isEmpty) return true;
-              return item.name.toLowerCase().contains(query) ||
-                  item.department.toLowerCase().contains(query);
-            })
-            .toList(growable: false);
+    final baseList = _onlyCollected ? collectedList : (serverItems ?? result.items);
+    final items = baseList
+        .where((item) {
+          if (_onlyOpen && item.inOpenPeriod != true) return false;
+          if (_selectedDepartment != null &&
+              item.department.trim() != _selectedDepartment) {
+            return false;
+          }
+          if (query.isEmpty) return true;
+          return item.name.toLowerCase().contains(query) ||
+              item.department.toLowerCase().contains(query);
+        })
+        .toList(growable: false);
     final time = DateFormat(
       'M月d日 HH:mm',
     ).format(campusWallTime(DateTime.parse(result.generatedAt)));
@@ -314,8 +393,67 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                 }
               },
             ),
+            ThudoFilterPill(
+              key: const ValueKey('thos-services-only-collected-toggle'),
+              label: '我的收藏 (${collectedList.length})',
+              selected: _onlyCollected,
+              expand: false,
+              onPressed: () => setState(() => _onlyCollected = !_onlyCollected),
+            ),
+            if (departments.isNotEmpty)
+              PopupMenuButton<String?>(
+                key: const ValueKey('thos-services-unit-filter'),
+                tooltip: '按所属机构筛选',
+                onSelected: (dept) => setState(() {
+                  _selectedDepartment = dept == '' ? null : dept;
+                }),
+                itemBuilder: (context) => [
+                  const PopupMenuItem<String?>(
+                    value: '',
+                    child: Text('全部机构'),
+                  ),
+                  for (final dept in departments)
+                    PopupMenuItem<String?>(
+                      value: dept,
+                      child: Text(dept),
+                    ),
+                ],
+                child: AbsorbPointer(
+                  child: ThudoFilterPill(
+                    label: _selectedDepartment ?? '全部机构',
+                    selected: _selectedDepartment != null,
+                    expand: false,
+                    onPressed: () {},
+                  ),
+                ),
+              ),
           ],
         ),
+        if (filterMeta != null && filterMeta.recentSearches.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '最近搜索：',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              for (final term in filterMeta.recentSearches.take(6))
+                ThudoFilterPill(
+                  label: term,
+                  selected: _query.trim() == term,
+                  expand: false,
+                  onPressed: () {
+                    _search.text = term;
+                    setState(() => _query = term);
+                    _runServerSearch(result.items);
+                  },
+                ),
+            ],
+          ),
+        ],
         if (_serverSearchError != null) ...[
           const SizedBox(height: 8),
           Text(
@@ -355,10 +493,18 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: items.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) => _ServiceRow(
-                      item: items[index],
-                      onOpen: () => _openServiceForm(context, items[index]),
-                    ),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      final isCollected = collectedIds.contains(item.id);
+                      return _ServiceRow(
+                        item: item,
+                        canCollect: !isSyntheticThosId(item.id),
+                        isCollected: isCollected,
+                        collectBusy: _togglingCollect.contains(item.id),
+                        onToggleCollect: () => _toggleCollect(item, isCollected),
+                        onOpen: () => _openServiceForm(context, item),
+                      );
+                    },
                   ),
           ),
         ),
@@ -368,10 +514,21 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
 }
 
 class _ServiceRow extends StatelessWidget {
-  const _ServiceRow({required this.item, required this.onOpen});
+  const _ServiceRow({
+    required this.item,
+    required this.onOpen,
+    this.canCollect = false,
+    this.isCollected = false,
+    this.collectBusy = false,
+    this.onToggleCollect,
+  });
 
   final ThosServiceData item;
   final VoidCallback onOpen;
+  final bool canCollect;
+  final bool isCollected;
+  final bool collectBusy;
+  final VoidCallback? onToggleCollect;
 
   String _kindLabel(String? kind) => switch ((kind ?? '').trim().toLowerCase()) {
     'form' => '在线表单',
@@ -462,7 +619,30 @@ class _ServiceRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          if (canCollect) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              key: ValueKey('thos-service-collect-${item.id}'),
+              tooltip: isCollected ? '取消收藏' : '收藏服务',
+              onPressed: collectBusy ? null : onToggleCollect,
+              icon: collectBusy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: ThudoActivityIndicator(size: 14),
+                    )
+                  : Icon(
+                      isCollected
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      size: 20,
+                      color: isCollected
+                          ? tokens.warning
+                          : scheme.onSurfaceVariant,
+                    ),
+            ),
+          ],
+          const SizedBox(width: 4),
           _foruiButton(
             context,
             variant: FButtonVariant.secondary,

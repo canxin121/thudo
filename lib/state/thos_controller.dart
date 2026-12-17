@@ -12,6 +12,18 @@ import 'swr_async_value.dart';
 import 'thukit_thos_controller.dart';
 
 
+/// Canonical THOS task center root URL used when a task does not have a real
+/// upstream task ID.
+const String thosTaskCenterUrl =
+    'https://thos.tsinghua.edu.cn/fp/view?m=fp#act=fp/taskcenter';
+
+/// Returns true when [id] is empty or a locally fabricated placeholder such as
+/// `'service:0'`, `'pending:0'`, or `'completed:0'` rather than a real THOS ID.
+bool isSyntheticThosId(String id) {
+  final trimmed = id.trim();
+  return trimmed.isEmpty || trimmed.contains(':');
+}
+
 /// Pure-Dart view model for a single THOS workflow task item.
 typedef ThosTask = ThosTaskData;
 
@@ -23,6 +35,11 @@ class ThosTaskData {
     required this.node,
     required this.date,
     this.progress,
+    this.procInstId,
+    this.serviceId,
+    this.workitemId,
+    this.starRating,
+    this.summary,
   });
 
   final String id;
@@ -31,6 +48,11 @@ class ThosTaskData {
   final String node;
   final String date;
   final int? progress;
+  final String? procInstId;
+  final String? serviceId;
+  final String? workitemId;
+  final int? starRating;
+  final String? summary;
 }
 
 /// Pure-Dart view model for pending THOS tasks.
@@ -302,6 +324,11 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskListData> {
           node: task.step,
           date: task.applicationTime,
           progress: task.progressPercent,
+          procInstId: task.procInstId,
+          serviceId: task.serviceId,
+          workitemId: task.workitemId,
+          starRating: task.starRating,
+          summary: task.summary,
         ),
       );
     }
@@ -434,15 +461,22 @@ class ThosServicesController extends AsyncNotifier<ThosServicesData> {
   ) async {
     final result = await read.services(policy: _readPolicy(force));
     final complete = result.data.coverage == provenance.ReadCoverage.complete;
+    final seenIds = <String>{};
     final items = <ThosServiceData>[
       for (var i = 0; i < result.data.services.length; i++)
-        ThosServiceData(
-          id: 'service:$i',
-          name: result.data.services[i].name,
-          department: result.data.services[i].department,
-          kind: result.data.services[i].kind,
-          inOpenPeriod: result.data.services[i].inOpenPeriod,
-        ),
+        () {
+          final rawId = result.data.services[i].id?.trim() ?? '';
+          final id = (rawId.isNotEmpty && seenIds.add(rawId))
+              ? rawId
+              : 'service:$i';
+          return ThosServiceData(
+            id: id,
+            name: result.data.services[i].name,
+            department: result.data.services[i].department,
+            kind: result.data.services[i].kind,
+            inOpenPeriod: result.data.services[i].inOpenPeriod,
+          );
+        }(),
     ];
     final dto = ThosServicesData(
       items: items,
@@ -567,6 +601,11 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
           node: result.data.tasks[i].step,
           date: result.data.tasks[i].applicationTime,
           progress: result.data.tasks[i].progressPercent,
+          procInstId: result.data.tasks[i].procInstId,
+          serviceId: result.data.tasks[i].serviceId,
+          workitemId: result.data.tasks[i].workitemId,
+          starRating: result.data.tasks[i].starRating,
+          summary: result.data.tasks[i].summary,
         ),
     ];
     final dto = ThosPendingData(
@@ -684,3 +723,69 @@ String thosErrorMessage(Object error) {
   }
   return '网上服务大厅待办读取失败，请稍后重试';
 }
+
+
+final thosCollectedServicesProvider =
+    AsyncNotifierProvider.autoDispose<
+      ThosCollectedServicesController,
+      List<ThosServiceData>
+    >(ThosCollectedServicesController.new, retry: (_, _) => null);
+
+class ThosCollectedServicesController
+    extends AsyncNotifier<List<ThosServiceData>> {
+  @override
+  Future<List<ThosServiceData>> build() async {
+    try {
+      final actions = await ref.watch(thuKitServiceHallActionsProvider.future);
+      final items = await actions.collectedServices();
+      return items
+          .map(
+            (s) => ThosServiceData(
+              id: s.id ?? '',
+              name: s.name,
+              department: s.department,
+              kind: s.kind,
+              inOpenPeriod: s.inOpenPeriod,
+            ),
+          )
+          .where((s) => s.id.isNotEmpty)
+          .toList(growable: false);
+    } on Object {
+      return const <ThosServiceData>[];
+    }
+  }
+
+  Future<void> setCollected(String serviceId, bool collected) async {
+    final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+    await actions.setServiceCollected(
+      serviceId: serviceId,
+      collected: collected,
+    );
+    final items = await actions.collectedServices();
+    if (!ref.mounted) return;
+    state = AsyncData(
+      items
+          .map(
+            (s) => ThosServiceData(
+              id: s.id ?? '',
+              name: s.name,
+              department: s.department,
+              kind: s.kind,
+              inOpenPeriod: s.inOpenPeriod,
+            ),
+          )
+          .where((s) => s.id.isNotEmpty)
+          .toList(growable: false),
+    );
+  }
+}
+
+final thosFilterMetadataProvider =
+    FutureProvider.autoDispose<sdk.ServiceHallFilterMetadata?>((ref) async {
+      try {
+        final actions = await ref.watch(thuKitServiceHallActionsProvider.future);
+        return await actions.filterMetadata();
+      } on Object {
+        return null;
+      }
+    });

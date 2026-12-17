@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/core.dart';
 import '../../data/campus_clock.dart';
 import '../../state/thos_controller.dart';
+import '../../state/thukit_thos_controller.dart';
 import '../../state/service_action_state.dart';
 import '../../state/campus_auth_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -236,17 +237,54 @@ class _ThosContents extends StatelessWidget {
   }
 }
 
-class _TaskTile extends StatefulWidget {
+class _TaskTile extends ConsumerStatefulWidget {
   const _TaskTile({required this.task, this.onRefresh});
   final ThosTaskData task;
   final VoidCallback? onRefresh;
 
   @override
-  State<_TaskTile> createState() => _TaskTileState();
+  ConsumerState<_TaskTile> createState() => _TaskTileState();
 }
 
-class _TaskTileState extends State<_TaskTile> {
+class _TaskTileState extends ConsumerState<_TaskTile> {
   bool _expanded = false;
+  bool _aborting = false;
+
+  Future<void> _abortTask() async {
+    final pid = widget.task.procInstId?.trim() ?? '';
+    if (pid.isEmpty || _aborting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('撤回申请'),
+        content: Text('确定撤回在办事项「${widget.task.title}」吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认撤回'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _aborting = true);
+    try {
+      final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+      await actions.abortTask(procInstId: pid);
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('申请已撤回'))); }
+      widget.onRefresh?.call();
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+    } finally {
+      if (mounted) setState(() => _aborting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -403,7 +441,7 @@ class _TaskTileState extends State<_TaskTile> {
                       tone: statusTone,
                       compact: true,
                     ),
-                    if (task.id.isNotEmpty)
+                    if (!isSyntheticThosId(task.id))
                       _TaskMetaPill(
                         icon: Icons.tag_rounded,
                         text: '流程号 ${task.id}',
@@ -450,22 +488,38 @@ class _TaskTileState extends State<_TaskTile> {
                 ),
               ],
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: _foruiButton(
-                  context,
-                  variant: FButtonVariant.secondary,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => openAuthenticatedWebView(
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  if (task.procInstId?.isNotEmpty ?? false)
+                    _foruiButton(
+                      context,
+                      key: ValueKey('thos-pending-abort-${task.procInstId}'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _aborting ? null : _abortTask,
+                      prefix: const Icon(Icons.undo_rounded, size: 15),
+                      child: const Text('撤回申请'),
+                    ),
+                  _foruiButton(
                     context,
-                    title: task.title,
-                    url: CampusWebViewRegistry.thosTaskUrl(task.id),
-                    subtitle: '在线服务系统 · 待办办理',
-                    onClosed: onRefresh,
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => openAuthenticatedWebView(
+                      context,
+                      title: task.title,
+                      url: isSyntheticThosId(task.id)
+                          ? thosTaskCenterUrl
+                          : CampusWebViewRegistry.thosTaskUrl(task.id),
+                      subtitle: '在线服务系统 · 待办办理',
+                      onClosed: onRefresh,
+                    ),
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                    child: const Text('在免登录网页中办理'),
                   ),
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-                  child: const Text('在免登录网页中办理'),
-                ),
+                ],
               ),
             ],
           ),
