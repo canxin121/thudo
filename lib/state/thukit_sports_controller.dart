@@ -337,7 +337,6 @@ abstract interface class SportsV2Gateway {
 
   Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(String resvUuid);
 
-  Future<void> updatePhone(String phone);
 }
 
 /// Production [SportsV2Gateway] delegating directly to [sdk.SportsClient].
@@ -427,9 +426,6 @@ final class ClientSportsV2Gateway implements SportsV2Gateway {
   Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(String resvUuid) =>
       _guardSportsRuntime(() => _client.venueCancelReserve(resvUuid));
 
-  @override
-  Future<void> updatePhone(String phone) =>
-      _guardSportsRuntime(() => _client.updatePhone(phone));
 }
 
 /// Compatibility adapter for isolated widget tests that override
@@ -551,10 +547,6 @@ final class _P3RuntimeSportsV2Adapter implements SportsV2Gateway {
         const ThuKitFailure(service: 'sports', code: 'not_available'),
       );
 
-  @override
-  Future<void> updatePhone(String phone) => Future.error(
-    const ThuKitFailure(service: 'sports', code: 'not_available'),
-  );
 }
 
 /// Shared Sports v2 gateway backed by [ThuKitClient.sports], with automatic
@@ -656,16 +648,6 @@ class SportsV2ActionsController {
     return gateway.venueCancelReserve(resvUuid);
   }
 
-  Future<void> updatePhone(
-    String phone, {
-    SportsResourcesQuery? refreshQuery,
-  }) async {
-    final gateway = await _requireGateway();
-    await gateway.updatePhone(phone);
-    if (refreshQuery != null) {
-      _ref.invalidate(sportsResourcesProvider(refreshQuery));
-    }
-  }
 }
 
 final sportsV2ActionsProvider = Provider<SportsV2ActionsController>(

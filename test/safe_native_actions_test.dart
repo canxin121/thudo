@@ -98,46 +98,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(gateway.loadCalls, 1);
-      expect(find.text('发起讨论'), findsOneWidget);
-      expect(find.text('回复'), findsOneWidget);
-
-      // Test create post in centered dialog
-      await tester.tap(find.text('发起讨论'));
-      await tester.pumpAndSettle();
-      expect(find.text('发起课程讨论'), findsOneWidget);
-      final createInputs = find.descendant(
-        of: find.byType(ThudoDialog).last,
-        matching: find.byType(ThudoTextField),
-      );
-      await tester.enterText(createInputs.at(0), '关于动态规划作业');
-      await tester.pump();
-      await tester.enterText(createInputs.at(1), '请问第2题边界条件如何处理？');
-      await tester.pump();
-      await tester.ensureVisible(find.text('发布'));
-      await tester.tap(find.text('发布'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.createdTitle, '关于动态规划作业');
-      expect(gateway.createdContent, '请问第2题边界条件如何处理？');
-      expect(gateway.loadCalls, 2);
-
-      // Test reply in centered dialog
-      await tester.tap(find.text('回复'));
-      await tester.pumpAndSettle();
-      expect(find.text('回复：期末复习范围答疑'), findsOneWidget);
-      final replyInput = find.descendant(
-        of: find.byType(ThudoDialog).last,
-        matching: find.byType(ThudoTextField),
-      );
-      await tester.enterText(replyInput.first, '谢谢助教！');
-      await tester.pump();
-      await tester.ensureVisible(find.text('发送回复'));
-      await tester.tap(find.text('发送回复'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.repliedTopicId, 'topic_01');
-      expect(gateway.repliedContent, '谢谢助教！');
-      expect(gateway.loadCalls, 3);
+      expect(find.text('发起讨论'), findsNothing);
+      expect(find.text('回复'), findsNothing);
+      expect(find.text('前往网络学堂'), findsOneWidget);
     },
   );
 }

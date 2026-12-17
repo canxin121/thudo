@@ -1849,46 +1849,6 @@ class _WindowBadgeChip extends StatelessWidget {
   }
 }
 
-class _FeedbackOption {
-  const _FeedbackOption({
-    required this.value,
-    required this.label,
-    required this.icon,
-  });
-
-  final String value;
-  final String label;
-  final IconData icon;
-}
-
-const List<_FeedbackOption> _kFeedbackOptions = <_FeedbackOption>[
-  _FeedbackOption(
-    value: 'good',
-    label: '非常满意',
-    icon: Icons.sentiment_very_satisfied_rounded,
-  ),
-  _FeedbackOption(
-    value: 'okay',
-    label: '基本满意',
-    icon: Icons.sentiment_satisfied_rounded,
-  ),
-  _FeedbackOption(
-    value: 'complex',
-    label: '流程较复杂',
-    icon: Icons.account_tree_outlined,
-  ),
-  _FeedbackOption(
-    value: 'improve',
-    label: '有待改进',
-    icon: Icons.build_outlined,
-  ),
-  _FeedbackOption(
-    value: 'other',
-    label: '其他建议',
-    icon: Icons.chat_bubble_outline_rounded,
-  ),
-];
-
 class _ServiceHallDetailDialog extends ConsumerStatefulWidget {
   const _ServiceHallDetailDialog({
     required this.item,
@@ -1916,17 +1876,12 @@ class _ServiceHallDetailDialog extends ConsumerStatefulWidget {
 
 class _ServiceHallDetailDialogState
     extends ConsumerState<_ServiceHallDetailDialog> {
-  static const int _maxFeedbackCommentLength = 200;
 
   late bool _isFavorited;
   bool _togglingFav = false;
   bool _showFullGuide = false;
   final Set<String> _downloadingFileIds = <String>{};
 
-  final TextEditingController _feedbackController = TextEditingController();
-  String? _selectedRating;
-  bool _submittingFeedback = false;
-  bool _feedbackSubmitted = false;
 
   @override
   void initState() {
@@ -1939,7 +1894,6 @@ class _ServiceHallDetailDialogState
 
   @override
   void dispose() {
-    _feedbackController.dispose();
     super.dispose();
   }
 
@@ -2031,43 +1985,6 @@ class _ServiceHallDetailDialogState
     } finally {
       if (mounted) {
         setState(() => _downloadingFileIds.remove(key));
-      }
-    }
-  }
-
-  Future<void> _submitFeedback() async {
-    final rating = _selectedRating;
-    if (rating == null || _submittingFeedback || _feedbackSubmitted) return;
-    final comment = _feedbackController.text.trim();
-    if (comment.length > _maxFeedbackCommentLength) {
-      showThudoToast(context, '补充建议请控制在 200 字以内', isError: true);
-      return;
-    }
-    setState(() => _submittingFeedback = true);
-    try {
-      final client = await ref.read(thuKitClientProvider.future);
-      final sxid = widget.detail.id.trim().isNotEmpty
-          ? widget.detail.id.trim()
-          : widget.item.sxid.trim();
-      await client.infoPortal.submitServiceHallFeedback(
-        sxid,
-        rating: rating,
-        comment: comment.isEmpty ? null : comment,
-      );
-      if (!mounted) return;
-      setState(() => _feedbackSubmitted = true);
-      showThudoToast(context, '感谢您的评价与建议');
-    } on Object catch (error) {
-      if (mounted) {
-        showThudoToast(
-          context,
-          infoPortalFailureMessage(error),
-          isError: true,
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _submittingFeedback = false);
       }
     }
   }
@@ -2291,8 +2208,6 @@ class _ServiceHallDetailDialogState
     final webUrl = widget.normalizePortalUrl(
       detail.detailUrl ?? detail.onlineUrl ?? item.detailUrl,
     );
-    final commentLength = _feedbackController.text.length;
-    final commentOverLimit = commentLength > _maxFeedbackCommentLength;
 
     return ThudoDialog(
       title: Text(detail.title.isNotEmpty ? detail.title : item.name),
@@ -2649,113 +2564,6 @@ class _ServiceHallDetailDialogState
                   _buildAttachmentRow(context, att),
               ],
 
-              // Satisfaction rating feedback (5-choose-1 + 200-char comment)
-              const SizedBox(height: 14),
-              ThudoSurface(
-                key: const Key('info_service_hall_feedback_section'),
-                tone: ThudoSurfaceTone.subtle,
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSectionTitle(
-                      context,
-                      '办事指南满意度评价',
-                      icon: Icons.rate_review_outlined,
-                    ),
-                    const SizedBox(height: 8),
-                    if (_feedbackSubmitted)
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 16,
-                            color: tokens.success,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '已提交您的评价，感谢反馈！',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: tokens.success,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    else ...[
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final option in _kFeedbackOptions)
-                            ThudoFilterPill(
-                              key: Key(
-                                'info_service_hall_feedback_${option.value}',
-                              ),
-                              label: option.label,
-                              icon: option.icon,
-                              selected: _selectedRating == option.value,
-                              expand: false,
-                              onPressed: _submittingFeedback
-                                  ? null
-                                  : () => setState(
-                                      () => _selectedRating = option.value,
-                                    ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ThudoTextField(
-                        key: const Key('info_service_hall_feedback_comment'),
-                        controller: _feedbackController,
-                        hint: '补充建议（选填，200 字以内）',
-                        minLines: 2,
-                        maxLines: 3,
-                        enabled: !_submittingFeedback,
-                        error: commentOverLimit
-                            ? const Text('补充建议不能超过 200 字')
-                            : null,
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Text(
-                            '$commentLength / $_maxFeedbackCommentLength',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: commentOverLimit
-                                  ? tokens.danger
-                                  : colors.muted,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          ThudoButton(
-                            key: const Key('info_service_hall_feedback_submit'),
-                            variant: FButtonVariant.primary,
-                            size: FButtonSizeVariant.xs,
-                            mainAxisSize: MainAxisSize.min,
-                            loading: _submittingFeedback,
-                            loadingLabel: '提交中…',
-                            onPress:
-                                (_selectedRating == null ||
-                                    _submittingFeedback ||
-                                    commentOverLimit)
-                                ? null
-                                : () => unawaited(_submitFeedback()),
-                            prefix: const Icon(Icons.send_rounded, size: 13),
-                            child: const Text('提交评价'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
             ],
           ),
         ),

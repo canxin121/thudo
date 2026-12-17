@@ -198,13 +198,6 @@ class _FakeAcademicExtraGateway implements AcademicExtraGateway {
   }
 
   @override
-  Future<void> submitAssessment({required AssessmentAnswers answers}) async {
-    final failure = _fail('assessment_submit');
-    if (failure != null) throw failure;
-    submittedAnswers.add(answers);
-  }
-
-  @override
   Future<ReadResult<CourseScore>> courseScore({
     required String courseId,
   }) async {
@@ -464,21 +457,8 @@ void main() {
       expect(find.text('王助教'), findsOneWidget);
       expect(find.text('教学内容充实，讲解清晰'), findsOneWidget);
 
-      await tester.enterText(
-        find.widgetWithText(TextField, '课程总体评语（选填）'),
-        '课程收获很大',
-      );
-      await tester.tap(find.text('提交评教'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.submittedAnswers, hasLength(1));
-      final submitted = gateway.submittedAnswers.single;
-      expect(submitted.referenceId, 'ref-ds');
-      expect(submitted.score, 6);
-      expect(submitted.comment, '课程收获很大');
-      expect(submitted.teachers.single.questions.single.score, 6);
-      expect(submitted.assistants.single.questions.single.score, 7);
-      expect(gateway.assessmentListReads, greaterThanOrEqualTo(2));
+      expect(find.text('提交评教'), findsNothing);
+      expect(find.text('前往教务系统评教'), findsOneWidget);
     });
 
     testWidgets('queries course score by courseId on course score tab', (
@@ -556,22 +536,6 @@ void main() {
         expect(form.course, '编译原理');
         expect(form.fieldCount, 3);
         expect(fakeRuntime.lastFormRef, same(fakeRuntime.assessmentRef));
-
-        await gateway.submitAssessment(
-          answers: AssessmentAnswers(
-            referenceId: refId,
-            score: 7,
-            comment: '非常好',
-            teachers: [
-              AssessmentPersonAnswers(
-                questions: const [AssessmentQuestionAnswer(score: 7, comment: '')],
-              ),
-            ],
-            assistants: const [],
-          ),
-        );
-        expect(fakeRuntime.lastSubmittedRef, same(fakeRuntime.assessmentRef));
-        expect(fakeRuntime.lastSubmittedAnswers?.score, 7);
 
         await expectLater(
           gateway.assessmentForm(referenceId: 'stale-ref'),

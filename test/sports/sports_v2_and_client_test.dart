@@ -15,7 +15,6 @@ import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/sports.dart' as sdk;
 
 class _FakeSportsV2Gateway implements SportsV2Gateway {
-  final List<String> updatedPhones = <String>[];
   final List<String> cancelledUuids = <String>[];
   int periodCalls = 0;
   int reserveCalls = 0;
@@ -94,10 +93,6 @@ class _FakeSportsV2Gateway implements SportsV2Gateway {
     );
   }
 
-  @override
-  Future<void> updatePhone(String phone) async {
-    updatedPhones.add(phone);
-  }
 }
 
 class _FakeLegacySportsGateway implements SportsGateway {
@@ -195,11 +190,6 @@ void main() {
     test('dispatches period availability, reserve, cancel, and invalidates resources on updatePhone', () async {
       final v2 = _FakeSportsV2Gateway();
       final legacy = _FakeLegacySportsGateway();
-      const query = SportsResourcesQuery(
-        gymId: '3998000',
-        itemId: '4045681',
-        date: '2026-12-16',
-      );
 
       final container = ProviderContainer(
         overrides: [
@@ -245,16 +235,6 @@ void main() {
       expect(v2.cancelledUuids, ['resv-uuid-1']);
       expect(cancelReceipt.outcome, '已取消预约');
 
-      // Prime resources provider, then updatePhone must invalidate it.
-      final sub = container.listen(sportsResourcesProvider(query), (_, _) {});
-      addTearDown(sub.close);
-      await container.read(sportsResourcesProvider(query).future);
-      expect(legacy.resourcesCalls, 1);
-
-      await actions.updatePhone('13900139000', refreshQuery: query);
-      expect(v2.updatedPhones, ['13900139000']);
-      await container.read(sportsResourcesProvider(query).future);
-      expect(legacy.resourcesCalls, 2);
     });
 
     test('throws ThuKitFailure not_available when SportsV2Gateway is null', () async {
@@ -315,12 +295,6 @@ void main() {
         ),
       );
 
-      await expectLater(
-        gateway.updatePhone('13800138000'),
-        throwsA(
-          isA<ThuKitFailure>().having((e) => e.code, 'code', 'not_available'),
-        ),
-      );
     });
 
     test('sportsFailureMessage maps structured sports codes and bridge errors', () {

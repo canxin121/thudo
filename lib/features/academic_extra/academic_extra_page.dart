@@ -1620,7 +1620,7 @@ class _AssessmentFormDialog extends ConsumerStatefulWidget {
 class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
   AssessmentForm? _form;
   bool _loading = true;
-  bool _submitting = false;
+  final bool _submitting = false;
   String? _loadError;
   String? _submitError;
 
@@ -1806,56 +1806,12 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
     });
   }
 
-  Future<void> _submit() async {
-    final form = _form;
-    if (form == null || _submitting) return;
-    setState(() {
-      _submitting = true;
-      _submitError = null;
-    });
-
-    final answers = AssessmentAnswers(
-      referenceId: form.referenceId,
-      score: _overallScore,
-      comment: form.commentEditable ? _overallCommentController?.text : null,
-      teachers: List.generate(
-        form.teachers.length,
-        (personIndex) => AssessmentPersonAnswers(
-          questions: List.generate(
-            form.teachers[personIndex].questions.length,
-            (qIndex) => AssessmentQuestionAnswer(
-              score: _teacherScores[personIndex][qIndex],
-              comment: _teacherComments[personIndex][qIndex]?.text,
-            ),
-          ),
-        ),
-      ),
-      assistants: List.generate(
-        form.assistants.length,
-        (personIndex) => AssessmentPersonAnswers(
-          questions: List.generate(
-            form.assistants[personIndex].questions.length,
-            (qIndex) => AssessmentQuestionAnswer(
-              score: _assistantScores[personIndex][qIndex],
-              comment: _assistantComments[personIndex][qIndex]?.text,
-            ),
-          ),
-        ),
-      ),
+  Future<void> _openAssessmentWebView() async {
+    await openAuthenticatedWebView(
+      context,
+      title: '学生课程学习反馈 (评教)',
+      url: CampusWebViewRegistry.courseAssessmentUrl,
     );
-
-    try {
-      final gateway = await ref.read(thuKitAcademicExtraGatewayProvider.future);
-      await gateway.submitAssessment(answers: answers);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _submitError = academicExtraErrorMessage(error);
-      });
-    }
   }
 
   @override
@@ -2068,9 +2024,9 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
           ThudoButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
-            loading: _submitting,
-            onPress: _submitting ? null : _submit,
-            child: Text(_submitting ? '提交中…' : '提交评教'),
+            onPress: _openAssessmentWebView,
+            prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+            child: const Text('前往教务系统评教'),
           ),
       ],
     );

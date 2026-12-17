@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -65,9 +64,6 @@ class _LearnCourseDiscussionsDialogState
   String _searchQuery = '';
   _DiscussionSortMode _sortMode = _DiscussionSortMode.latestReply;
 
-  final TextEditingController _inlineReplyCtrl = TextEditingController();
-  String? _inlineReplyError;
-  bool _sendingInlineReply = false;
 
   /// Remembers post bodies and replies submitted in this session so users can
   /// immediately see them in the in-page thread view.
@@ -90,8 +86,6 @@ class _LearnCourseDiscussionsDialogState
       final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
       _searchCtrl.clear();
       _searchQuery = '';
-      _inlineReplyCtrl.clear();
-      _inlineReplyError = null;
       unawaited(_load(switchingCourse: switchedCourse));
     }
   }
@@ -100,7 +94,6 @@ class _LearnCourseDiscussionsDialogState
   void dispose() {
     _generation++;
     _searchCtrl.dispose();
-    _inlineReplyCtrl.dispose();
     super.dispose();
   }
 
@@ -171,171 +164,18 @@ class _LearnCourseDiscussionsDialogState
     return learnRuntimeErrorMessage(error) ?? '网络学堂课程讨论加载失败，请稍后重试';
   }
 
-  bool get _canWrite =>
-      widget.learnActions != null ||
-      widget.gateway is SafeCampusActionsRuntimeGateway;
-
-  Future<ThuKitLearnActions?> _resolveLearnActions() async {
-    if (widget.learnActions != null) return widget.learnActions;
-    if (!mounted) return null;
-    try {
-      final container = ProviderScope.containerOf(context, listen: false);
-      return await container.read(thuKitLearnActionsProvider.future);
-    } on Object {
-      return null;
-    }
-  }
-
-  Future<String?> _submitCreatePost(String title, String content) async {
-    try {
-      final actions = widget.learnActions;
-      final gateway = widget.gateway;
-      if (actions != null) {
-        await actions.createDiscussionPost(
-          courseId: widget.course.courseId,
-          title: title,
-          content: content,
-        );
-      } else if (gateway is SafeCampusActionsRuntimeGateway) {
-        final result = await (gateway as SafeCampusActionsRuntimeGateway)
-            .createLearnDiscussionPost(
-              courseId: widget.course.courseId,
-              title: title,
-              content: content,
-            );
-        if (result.error != null) {
-          return result.error!;
-        }
-      } else {
-        final resolved = await _resolveLearnActions();
-        if (resolved == null) {
-          return '当前会话未启用发起讨论能力，请重新登录后重试';
-        }
-        await resolved.createDiscussionPost(
-          courseId: widget.course.courseId,
-          title: title,
-          content: content,
-        );
-      }
-      if (!mounted) return null;
-      _localPostBodiesByTitle[title] = content;
-      showThudoToast(context, '已发布讨论「$title」');
-      unawaited(_load());
-      return null;
-    } on Object catch (error) {
-      return '发布讨论失败：${learnFailureMessage(error)}';
-    }
-  }
-
-  Future<void> _openCreatePostDialog() async {
-    if (!_canWrite) return;
-    await showThudoDialog<bool>(
-      context: context,
-      builder: (_) => _NewDiscussionDialog(onSubmit: _submitCreatePost),
+  Future<void> _openLearnWebView() async {
+    await openAuthenticatedWebView(
+      context,
+      title: '${widget.course.title} · 网络学堂',
+      url: CampusWebViewRegistry.learnHomeUrl,
     );
-  }
-
-  Future<void> _openReplyDialog(LearnDiscussion item) async {
-    if (!_canWrite) return;
-    await showThudoDialog<bool>(
-      context: context,
-      builder: (_) => _ReplyDiscussionDialog(
-        topicTitle: item.title,
-        onSubmit: (content) =>
-            _submitReply(item, content, preserveDetail: _selected != null),
-      ),
-    );
-  }
-
-  Future<void> _submitInlineReply(LearnDiscussion item) async {
-    if (!_canWrite || _sendingInlineReply) {
-      return;
-    }
-    final content = _inlineReplyCtrl.text.trim();
-    if (content.isEmpty) {
-      setState(() => _inlineReplyError = '请输入回复内容后再发送');
-      return;
-    }
-    setState(() {
-      _inlineReplyError = null;
-      _sendingInlineReply = true;
-    });
-    final error = await _submitReply(
-      item,
-      content,
-      preserveDetail: true,
-    );
-    if (!mounted) return;
-    setState(() {
-      _sendingInlineReply = false;
-      if (error == null) {
-        _inlineReplyCtrl.clear();
-        _inlineReplyError = null;
-      } else {
-        _inlineReplyError = error;
-      }
-    });
-  }
-
-  Future<String?> _submitReply(
-    LearnDiscussion item,
-    String content, {
-    required bool preserveDetail,
-  }) async {
-    try {
-      final actions = widget.learnActions;
-      final gateway = widget.gateway;
-      String? errorMsg;
-      if (actions != null) {
-        await actions.replyDiscussion(
-          courseId: widget.course.courseId,
-          topicId: item.selector,
-          content: content,
-        );
-      } else if (gateway is SafeCampusActionsRuntimeGateway) {
-        final result = await (gateway as SafeCampusActionsRuntimeGateway)
-            .replyLearnDiscussion(
-              courseId: widget.course.courseId,
-              topicId: item.selector,
-              content: content,
-            );
-        errorMsg = result.error;
-      } else {
-        final resolved = await _resolveLearnActions();
-        if (resolved == null) {
-          return '当前会话未启用讨论回复能力，请重新登录后重试';
-        }
-        await resolved.replyDiscussion(
-          courseId: widget.course.courseId,
-          topicId: item.selector,
-          content: content,
-        );
-      }
-      if (errorMsg != null) {
-        return errorMsg;
-      }
-      if (!mounted) return null;
-      final now = DateTime.now();
-      final ts =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
-          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-      (_localRepliesBySelector[item.selector] ??= <_LocalReplyEntry>[]).add(
-        _LocalReplyEntry(author: '我', content: content, sentAt: ts),
-      );
-      showThudoToast(context, '已回复「${item.title}」');
-      unawaited(_load(preserveSelection: preserveDetail));
-      return null;
-    } on Object catch (error) {
-      return '回复失败：${learnFailureMessage(error)}';
-    }
   }
 
   void _openDetail(LearnDiscussion item) {
     setState(() {
       _visitedSelectors.add(item.selector);
       _selected = item;
-      _inlineReplyCtrl.clear();
-      _inlineReplyError = null;
     });
   }
 
@@ -402,15 +242,14 @@ class _LearnCourseDiscussionsDialogState
     final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
 
     final actions = <Widget>[
-      if (_canWrite)
-        _foruiButton(
-          context,
-          variant: FButtonVariant.secondary,
-          size: FButtonSizeVariant.sm,
-          onPress: _loading ? null : _openCreatePostDialog,
-          prefix: const Icon(Icons.edit_note_outlined, size: 16),
-          child: const Text('发起讨论'),
-        ),
+      _foruiButton(
+        context,
+        variant: FButtonVariant.secondary,
+        size: FButtonSizeVariant.sm,
+        onPress: _openLearnWebView,
+        prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+        child: const Text('前往网络学堂'),
+      ),
       if (!_loading && _error == null && _result != null)
         _foruiButton(
           context,
@@ -760,14 +599,6 @@ class _LearnCourseDiscussionsDialogState
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_canWrite)
-                _foruiButton(
-                  context,
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => _openReplyDialog(item),
-                  child: const Text('回复'),
-                ),
               Icon(
                 Icons.chevron_right,
                 size: 18,
@@ -786,7 +617,6 @@ class _LearnCourseDiscussionsDialogState
     final localBody = _localPostBodiesByTitle[item.title];
     final localReplies =
         _localRepliesBySelector[item.selector] ?? const <_LocalReplyEntry>[];
-    final canReply = _canWrite;
 
     return Column(
       key: const ValueKey<String>('learn-discussion-detail-view'),
@@ -800,9 +630,7 @@ class _LearnCourseDiscussionsDialogState
             size: FButtonSizeVariant.sm,
             onPress: () => setState(() {
               _selected = null;
-              _inlineReplyCtrl.clear();
-              _inlineReplyError = null;
-            }),
+                            }),
             prefix: const Icon(Icons.arrow_back, size: 16),
             child: const Text('返回讨论列表'),
           ),
@@ -1019,65 +847,6 @@ class _LearnCourseDiscussionsDialogState
             ],
           ),
         ),
-        if (canReply) ...[
-          const SizedBox(height: 10),
-          const ThudoDivider(),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ThudoTextField(
-                      key: const ValueKey<String>(
-                        'learn-discussion-inline-reply-field',
-                      ),
-                      controller: _inlineReplyCtrl,
-                      enabled: !_sendingInlineReply,
-                      maxLines: 2,
-                      hint: '输入快速回复内容…',
-                      onChanged: (value) {
-                        if (_inlineReplyError != null &&
-                            value.trim().isNotEmpty) {
-                          setState(() => _inlineReplyError = null);
-                        }
-                      },
-                    ),
-                    if (_inlineReplyError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          _inlineReplyError!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.error,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              _foruiButton(
-                context,
-                key: const ValueKey<String>(
-                  'learn-discussion-inline-reply-submit',
-                ),
-                variant: FButtonVariant.primary,
-                size: FButtonSizeVariant.sm,
-                onPress: _sendingInlineReply
-                    ? null
-                    : () => _submitInlineReply(item),
-                prefix: _sendingInlineReply
-                    ? const ThudoActivityIndicator(size: 14)
-                    : const Icon(Icons.send_rounded, size: 15),
-                child: Text(_sendingInlineReply ? '发送中…' : '发送回复'),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }
@@ -1130,240 +899,6 @@ class _AuthorMonogramAvatar extends StatelessWidget {
           fontSize: size * 0.40,
           height: 1.0,
         ),
-      ),
-    );
-  }
-}
-
-class _NewDiscussionDialog extends StatefulWidget {
-  const _NewDiscussionDialog({required this.onSubmit});
-
-  final Future<String?> Function(String title, String content) onSubmit;
-
-  @override
-  State<_NewDiscussionDialog> createState() => _NewDiscussionDialogState();
-}
-
-class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
-  final TextEditingController _titleCtrl = TextEditingController();
-  final TextEditingController _contentCtrl = TextEditingController();
-  String? _titleError;
-  String? _contentError;
-  String? _submitError;
-  bool _submittedOnce = false;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _titleCtrl.dispose();
-    _contentCtrl.dispose();
-    super.dispose();
-  }
-
-  void _validate({bool force = false}) {
-    if (!force && !_submittedOnce) return;
-    setState(() {
-      _titleError = _titleCtrl.text.trim().isEmpty ? '请填写讨论标题' : null;
-      _contentError = _contentCtrl.text.trim().isEmpty ? '请填写讨论正文' : null;
-    });
-  }
-
-  Future<void> _submit() async {
-    if (_submitting) return;
-    _submittedOnce = true;
-    final title = _titleCtrl.text.trim();
-    final content = _contentCtrl.text.trim();
-    _validate(force: true);
-    if (title.isEmpty || content.isEmpty) return;
-    setState(() {
-      _submitting = true;
-      _submitError = null;
-    });
-    final error = await widget.onSubmit(title, content);
-    if (!mounted) return;
-    if (error == null) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() {
-        _submitting = false;
-        _submitError = error;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final errorStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.error,
-    );
-    return PopScope(
-      canPop: !_submitting,
-      child: ThudoDialog(
-        title: const Text('发起课程讨论'),
-        body: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ThudoTextField(
-                  controller: _titleCtrl,
-                  enabled: !_submitting,
-                  label: const Text('讨论标题'),
-                  onChanged: (_) => _validate(),
-                ),
-                if (_titleError != null) ...[
-                  const SizedBox(height: 4),
-                  Text(_titleError!, style: errorStyle),
-                ],
-                const SizedBox(height: 12),
-                ThudoTextField(
-                  controller: _contentCtrl,
-                  enabled: !_submitting,
-                  maxLines: 5,
-                  label: const Text('讨论正文'),
-                  onChanged: (_) => _validate(),
-                ),
-                if (_contentError != null) ...[
-                  const SizedBox(height: 4),
-                  Text(_contentError!, style: errorStyle),
-                ],
-                if (_submitError != null) ...[
-                  const SizedBox(height: 10),
-                  Text(_submitError!, style: errorStyle),
-                ],
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: _submitting ? null : () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          ThudoButton(
-            variant: FButtonVariant.primary,
-            size: FButtonSizeVariant.sm,
-            loading: _submitting,
-            loadingLabel: '发布中…',
-            onPress: _submitting ? null : _submit,
-            child: const Text('发布'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReplyDiscussionDialog extends StatefulWidget {
-  const _ReplyDiscussionDialog({
-    required this.topicTitle,
-    required this.onSubmit,
-  });
-
-  final String topicTitle;
-  final Future<String?> Function(String content) onSubmit;
-
-  @override
-  State<_ReplyDiscussionDialog> createState() => _ReplyDiscussionDialogState();
-}
-
-class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
-  final TextEditingController _replyCtrl = TextEditingController();
-  String? _replyError;
-  String? _submitError;
-  bool _submittedOnce = false;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _replyCtrl.dispose();
-    super.dispose();
-  }
-
-  void _validate({bool force = false}) {
-    if (!force && !_submittedOnce) return;
-    setState(() {
-      _replyError = _replyCtrl.text.trim().isEmpty ? '请填写回复内容' : null;
-    });
-  }
-
-  Future<void> _submit() async {
-    if (_submitting) return;
-    _submittedOnce = true;
-    final content = _replyCtrl.text.trim();
-    _validate(force: true);
-    if (content.isEmpty) return;
-    setState(() {
-      _submitting = true;
-      _submitError = null;
-    });
-    final error = await widget.onSubmit(content);
-    if (!mounted) return;
-    if (error == null) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() {
-        _submitting = false;
-        _submitError = error;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final errorStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.error,
-    );
-    return PopScope(
-      canPop: !_submitting,
-      child: ThudoDialog(
-        title: Text('回复：${widget.topicTitle}'),
-        body: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ThudoTextField(
-                controller: _replyCtrl,
-                enabled: !_submitting,
-                maxLines: 4,
-                label: const Text('回复内容'),
-                onChanged: (_) => _validate(),
-              ),
-              if (_replyError != null) ...[
-                const SizedBox(height: 4),
-                Text(_replyError!, style: errorStyle),
-              ],
-              if (_submitError != null) ...[
-                const SizedBox(height: 10),
-                Text(_submitError!, style: errorStyle),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: _submitting ? null : () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          ThudoButton(
-            variant: FButtonVariant.primary,
-            size: FButtonSizeVariant.sm,
-            loading: _submitting,
-            loadingLabel: '发送中…',
-            onPress: _submitting ? null : _submit,
-            child: const Text('发送回复'),
-          ),
-        ],
       ),
     );
   }

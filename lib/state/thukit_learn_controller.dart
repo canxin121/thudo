@@ -127,19 +127,7 @@ abstract interface class ThuKitLearnActions {
     required bool favorited,
   });
 
-  Future<sdk.LearnWriteReceipt> createDiscussionPost({
-    required String courseId,
-    String? boardId,
-    required String title,
-    required String content,
-  });
 
-  Future<sdk.LearnWriteReceipt> replyDiscussion({
-    required String courseId,
-    required String topicId,
-    String? parentReplyId,
-    required String content,
-  });
 
   Future<String> buildIcsCalendar({
     required String calendarName,
@@ -176,35 +164,7 @@ final class ClientLearnActions implements ThuKitLearnActions {
     ),
   );
 
-  @override
-  Future<sdk.LearnWriteReceipt> createDiscussionPost({
-    required String courseId,
-    String? boardId,
-    required String title,
-    required String content,
-  }) => ThuKitFailure.guard(
-    () => _learn.createDiscussionPost(
-      courseId: courseId,
-      boardId: boardId,
-      title: title,
-      content: content,
-    ),
-  );
 
-  @override
-  Future<sdk.LearnWriteReceipt> replyDiscussion({
-    required String courseId,
-    required String topicId,
-    String? parentReplyId,
-    required String content,
-  }) => ThuKitFailure.guard(
-    () => _learn.replyDiscussion(
-      courseId: courseId,
-      topicId: topicId,
-      parentReplyId: parentReplyId,
-      content: content,
-    ),
-  );
 
   @override
   Future<String> buildIcsCalendar({

@@ -29,7 +29,6 @@ abstract class AcademicExtraGateway {
 
   Future<AssessmentForm> assessmentForm({required String referenceId});
 
-  Future<void> submitAssessment({required AssessmentAnswers answers});
 
   Future<ReadResult<CourseScore>> courseScore({required String courseId});
 }
@@ -127,54 +126,6 @@ class RuntimeAcademicExtraGateway implements AcademicExtraGateway {
               .map(_mapAssessmentPerson)
               .toList(growable: false),
           fieldCount: form.fieldCount.toInt(),
-        );
-      });
-
-  @override
-  Future<void> submitAssessment({required AssessmentAnswers answers}) =>
-      _guardRuntime('assessment', () async {
-        final reference = _assessmentRefs[answers.referenceId];
-        if (reference == null) {
-          throw const ThuKitFailure(
-            service: 'assessment',
-            code: 'context_mismatch',
-          );
-        }
-        final dto = AssessmentAnswersDto(
-          score: answers.score,
-          comment: answers.comment,
-          teachers: answers.teachers
-              .map(
-                (person) => AssessmentPersonAnswersDto(
-                  questions: person.questions
-                      .map(
-                        (question) => AssessmentQuestionAnswerDto(
-                          score: question.score,
-                          comment: question.comment,
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              )
-              .toList(growable: false),
-          assistants: answers.assistants
-              .map(
-                (person) => AssessmentPersonAnswersDto(
-                  questions: person.questions
-                      .map(
-                        (question) => AssessmentQuestionAnswerDto(
-                          score: question.score,
-                          comment: question.comment,
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              )
-              .toList(growable: false),
-        );
-        await _runtime.submitAssessmentFormDto(
-          reference: reference,
-          answers: dto,
         );
       });
 

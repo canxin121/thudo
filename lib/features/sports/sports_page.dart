@@ -250,103 +250,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     }
   }
 
-  Future<void> _openUpdatePhoneDialog(String? currentPhone) async {
-    final controller = TextEditingController(text: currentPhone ?? '');
-    String? errorText;
-    bool submitting = false;
-    try {
-      final updated = await showThudoDialog<bool>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => ThudoDialog(
-            key: const ValueKey('sports-update-phone-dialog'),
-            title: const Text('更新体育场馆联系电话'),
-            body: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '将同步更新 50.tsinghua.edu.cn 体育场馆账户的联系电话。',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: ThudoColors.of(context).muted,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const ValueKey('sports-update-phone-input'),
-                  controller: controller,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: '联系电话',
-                    hintText: '请输入 11 位手机号',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (errorText != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    errorText!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: ThudoColors.of(context).danger,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              _foruiButton(
-                context,
-                variant: FButtonVariant.ghost,
-                onPress: submitting
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(false),
-                child: const Text('取消'),
-              ),
-              _foruiButton(
-                context,
-                key: const ValueKey('sports-update-phone-confirm'),
-                variant: FButtonVariant.primary,
-                onPress: submitting
-                    ? null
-                    : () async {
-                        final phone = controller.text.trim();
-                        if (phone.isEmpty) {
-                          setDialogState(() => errorText = '请输入联系电话');
-                          return;
-                        }
-                        setDialogState(() {
-                          submitting = true;
-                          errorText = null;
-                        });
-                        try {
-                          await ref
-                              .read(sportsV2ActionsProvider)
-                              .updatePhone(phone, refreshQuery: _currentQuery);
-                          if (dialogContext.mounted) {
-                            Navigator.of(dialogContext).pop(true);
-                          }
-                        } on Object catch (error) {
-                          setDialogState(() {
-                            submitting = false;
-                            errorText = sportsFailureMessage(error);
-                          });
-                        }
-                      },
-                child: Text(submitting ? '保存中…' : '确认更新'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (updated == true && mounted) {
-        showThudoToast(context, '体育场馆联系电话已更新');
-      }
-    } finally {
-      controller.dispose();
-    }
-  }
-
   Future<void> _cancelVenueHistoryRecord(sdk.VenueHistoryRecord record) async {
     final confirmed = await showThudoDialog<bool>(
       context: context,
@@ -555,7 +458,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                     matrixView: _matrixView,
                     onToggleView: (isMatrix) =>
                         setState(() => _matrixView = isMatrix),
-                    onUpdatePhone: _openUpdatePhoneDialog,
                   ),
                   const SizedBox(height: 8),
                   if (visibleSlots.isEmpty)
@@ -1023,7 +925,6 @@ class _VenueSummaryCard extends StatelessWidget {
     required this.onToggleOnlyBookable,
     required this.matrixView,
     required this.onToggleView,
-    this.onUpdatePhone,
   });
 
   final sdk.SportsResources resources;
@@ -1032,7 +933,6 @@ class _VenueSummaryCard extends StatelessWidget {
   final VoidCallback onToggleOnlyBookable;
   final bool matrixView;
   final ValueChanged<bool> onToggleView;
-  final ValueChanged<String?>? onUpdatePhone;
 
   @override
   Widget build(BuildContext context) {
@@ -1103,20 +1003,6 @@ class _VenueSummaryCard extends StatelessWidget {
                   label: '已绑定联系电话',
                   tone: ThudoStatusTone.primary,
                   compact: true,
-                ),
-              if (onUpdatePhone != null)
-                _foruiButton(
-                  context,
-                  key: const ValueKey('sports-update-phone-button'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => onUpdatePhone!(resources.phone),
-                  prefix: const Icon(Icons.phone_outlined, size: 13),
-                  child: Text(
-                    resources.phone != null && resources.phone!.isNotEmpty
-                        ? '修改电话'
-                        : '绑定电话',
-                  ),
                 ),
             ],
           ),
