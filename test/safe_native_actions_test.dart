@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/core/core.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
