@@ -7,6 +7,7 @@ import '../../core/core.dart';
 
 import 'package:thukit/campus_card.dart';
 
+import '../../data/thukit_failure.dart';
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 
 /// Minimal password-challenge surface for campus-card verification.
@@ -27,16 +28,16 @@ class _ThuKitCampusCardVerificationAdapter
 
   @override
   Future<bool> campusCardPasswordPending() async =>
-      await _client.pendingInteraction() ==
+      await ThuKitFailure.guard(_client.pendingInteraction) ==
       CampusCardInteraction.passwordRequired;
 
   @override
   Future<void> submitCampusCardPassword(String password) =>
-      _client.submitPassword(password);
+      ThuKitFailure.guard(() => _client.submitPassword(password));
 
   @override
   Future<void> cancelCampusCardPassword() async {
-    await _client.cancelPasswordChallenge();
+    await ThuKitFailure.guard(_client.cancelPasswordChallenge);
   }
 }
 

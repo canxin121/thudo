@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/service_glance_service.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_auth_controller.dart';
-import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 
 /// Foreground events request Rust-owned session reconciliation. This widget
@@ -38,6 +38,13 @@ class _SessionLifecycleObserverState
   String? _syncedUsername;
   int _profileSyncGeneration = 0;
 
+  void _clearServiceGlanceCache() {
+    // ignore: deprecated_member_use
+    if (ref.exists(thuKitServiceGlanceProvider)) {
+      ref.read(thuKitServiceGlanceProvider).value?.clearCache();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -47,16 +54,32 @@ class _SessionLifecycleObserverState
       (previous, next) {
         final prevAuth = previous?.value;
         final nextAuth = next.value;
+        final prevUsername = prevAuth?.username?.trim();
+        final nextUsername = nextAuth?.username?.trim();
+        final switchedAccount =
+            prevUsername != null &&
+            prevUsername.isNotEmpty &&
+            nextUsername != null &&
+            nextUsername.isNotEmpty &&
+            prevUsername != nextUsername;
         if (nextAuth == null || !nextAuth.isAuthenticated) {
+          if (prevAuth != null &&
+              (prevAuth.isAuthenticated ||
+                  (prevUsername != null && prevUsername.isNotEmpty))) {
+            _clearServiceGlanceCache();
+          }
           _syncedUsername = null;
           _profileSyncGeneration++;
           return;
         }
-        final username = nextAuth.username?.trim();
+        if (switchedAccount) {
+          _clearServiceGlanceCache();
+        }
+        final username = nextUsername;
         if (username == null || username.isEmpty) return;
         final isFreshLoginOrSwitch =
             prevAuth?.isAuthenticated != true ||
-            prevAuth?.username?.trim() != username;
+            prevUsername != username;
         if (!isFreshLoginOrSwitch && _syncedUsername == username) return;
         _syncedUsername = username;
         unawaited(
@@ -79,7 +102,6 @@ class _SessionLifecycleObserverState
     final generation = ++_profileSyncGeneration;
     try {
       if (forceUpdateStage) {
-        ref.invalidate(thuKitClientProvider);
         ref.invalidate(infoUserProfileProvider);
       }
       final profile = await ref.read(infoUserProfileProvider.future);

@@ -124,18 +124,26 @@ class ThudoSettingsFileStore {
       return <String, dynamic>{'version': schemaVersion};
     }
     try {
-      if (await file.length() > _maxFileBytes) {
-        return <String, dynamic>{'version': schemaVersion};
-      }
-      final raw = await file.readAsString();
-      final decoded = jsonDecode(raw);
-      if (decoded is Map && decoded['version'] == schemaVersion) {
-        return Map<String, dynamic>.from(decoded);
+      if (await file.length() <= _maxFileBytes) {
+        final raw = await file.readAsString();
+        final decoded = jsonDecode(raw);
+        if (decoded is Map && decoded['version'] == schemaVersion) {
+          return Map<String, dynamic>.from(decoded);
+        }
       }
     } on Object {
       // Corrupt or unreadable settings fall back safely to empty defaults.
     }
+    await _backupCorruptFileUnlocked(file);
     return <String, dynamic>{'version': schemaVersion};
+  }
+
+  Future<void> _backupCorruptFileUnlocked(File file) async {
+    try {
+      await file.copy('${file.path}.corrupt');
+    } on Object {
+      // Best-effort backup; never block safe fallback on I/O failure.
+    }
   }
 
   Future<void> _writeRootUnlocked(File file, Map<String, dynamic> root) async {

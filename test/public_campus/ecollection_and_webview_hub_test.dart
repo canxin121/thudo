@@ -9,9 +9,15 @@ import 'package:thukit/public_campus.dart';
 import 'package:thukit/webview.dart';
 
 class _FakeEcollectionDataSource implements EcollectionDataSource {
-  _FakeEcollectionDataSource({this.failJournals = false});
+  _FakeEcollectionDataSource({
+    this.failJournals = false,
+    this.failJournalSubjects = false,
+    this.failDatabaseTypes = false,
+  });
 
   final bool failJournals;
+  bool failJournalSubjects;
+  bool failDatabaseTypes;
 
   String? lastJournalKeyword;
   String? lastJournalSubjectId;
@@ -23,10 +29,15 @@ class _FakeEcollectionDataSource implements EcollectionDataSource {
   String? lastViewedMmsid;
 
   @override
-  Future<List<EcollectionSubject>> journalSubjects() async => const [
-    EcollectionSubject(id: 'sub-cs', name: '计算机科学', count: 42),
-    EcollectionSubject(id: 'sub-phy', name: '物理学', count: 18),
-  ];
+  Future<List<EcollectionSubject>> journalSubjects() async {
+    if (failJournalSubjects) {
+      throw StateError('simulated subjects error');
+    }
+    return const [
+      EcollectionSubject(id: 'sub-cs', name: '计算机科学', count: 42),
+      EcollectionSubject(id: 'sub-phy', name: '物理学', count: 18),
+    ];
+  }
 
   @override
   Future<EcollectionJournalPage> listJournals({
@@ -89,10 +100,15 @@ class _FakeEcollectionDataSource implements EcollectionDataSource {
   }
 
   @override
-  Future<List<EcollectionDatabaseType>> databaseTypes() async => const [
-    EcollectionDatabaseType(id: 'type-ft', name: '全文数据库', count: 120),
-    EcollectionDatabaseType(id: 'type-abs', name: '文摘索引', count: 35),
-  ];
+  Future<List<EcollectionDatabaseType>> databaseTypes() async {
+    if (failDatabaseTypes) {
+      throw StateError('simulated database types error');
+    }
+    return const [
+      EcollectionDatabaseType(id: 'type-ft', name: '全文数据库', count: 120),
+      EcollectionDatabaseType(id: 'type-abs', name: '文摘索引', count: 35),
+    ];
+  }
 
   @override
   Future<EcollectionDatabasePage> selectDatabasesByLetter({
@@ -358,6 +374,48 @@ void main() {
       expect(find.text('加载失败'), findsOneWidget);
       expect(find.text('重试'), findsOneWidget);
     });
+
+    testWidgets(
+      'surfaces filter metadata errors with retry instead of hiding filters',
+      (tester) async {
+        final fake = _FakeEcollectionDataSource(
+          failJournalSubjects: true,
+          failDatabaseTypes: true,
+        );
+        await tester.pumpWidget(
+          _wrapApp(EcollectionPage(dataSource: fake)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('学科分类加载失败：'), findsOneWidget);
+        expect(
+          find.byKey(const Key('ecollection_retry_journal_subjects')),
+          findsOneWidget,
+        );
+
+        fake.failJournalSubjects = false;
+        await tester.tap(
+          find.byKey(const Key('ecollection_retry_journal_subjects')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('计算机科学 (42)'), findsOneWidget);
+
+        await tester.tap(find.text('数据库导航'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('数据库类型加载失败：'), findsOneWidget);
+        expect(
+          find.byKey(const Key('ecollection_retry_database_types')),
+          findsOneWidget,
+        );
+
+        fake.failDatabaseTypes = false;
+        await tester.tap(
+          find.byKey(const Key('ecollection_retry_database_types')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('全文数据库 (120)'), findsOneWidget);
+      },
+    );
   });
 
   group('CampusWebViewHubPage', () {

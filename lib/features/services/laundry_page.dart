@@ -5,10 +5,12 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart' hide ThudoColors;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/laundry.dart' as sdk;
 
 import '../../data/laundry_read.dart';
 import '../../data/residence_preferences.dart';
+import '../../data/thukit_failure.dart';
 import '../../data/thudo_settings_store.dart';
 import '../../state/residence_preferences_controller.dart';
 import '../../state/thukit_laundry_controller.dart';
@@ -143,10 +145,10 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
     ref.invalidate(preferredLaundryRoomsProvider);
     try {
       await ref.read(preferredLaundryRoomsProvider.future);
+      notifyLaundrySyncFromProvider();
     } on Object {
       // Error state is rendered by the provider watcher.
     }
-    notifyLaundrySyncFromProvider();
   }
 
   Future<void> _selectBuilding(
@@ -320,10 +322,10 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
     if (before != after) {
       try {
         await ref.read(preferredLaundryRoomsProvider.future);
+        notifyLaundrySyncFromProvider();
       } on Object {
         // Error state is rendered by the provider watcher.
       }
-      notifyLaundrySyncFromProvider();
     }
   }
 }
@@ -1598,6 +1600,7 @@ class _LocationPrompt extends StatelessWidget {
 String _laundryErrorMessage(Object error) => switch (error) {
   LaundryLocationNoLongerAvailable() => '默认洗衣楼已不在服务商目录中，请重新选择楼栋。',
   LaundryLocationNotConfigured() => '还没有设置默认洗衣楼栋。',
+  ThuKitFailure() || ThuKitException() => thuKitErrorMessage(error),
   _ => '暂时无法读取洗衣设备状态，请检查网络或稍后重试。',
 };
 

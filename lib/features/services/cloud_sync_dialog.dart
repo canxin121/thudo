@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import '../../data/app_storage_layout.dart';
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_auth_controller.dart';
@@ -237,6 +238,28 @@ bool _existsLocally(String status) =>
 bool _existsRemotely(String status) =>
     status == 'remote_only' || status == 'modified' || status == 'same';
 
+final RegExp _kUnsafeCloudErrorPattern = RegExp(
+  r'https?://|file://|ftp://|\b(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|[a-z0-9-]+(?:\.[a-z0-9-]+)+)\b|#\d+\s|stack\s*trace|backtrace|panicked at|\.dart:|\.rs:|(?:^|\s)(?:[A-Za-z]:\\|/(?:home|Users|tmp|var|etc|opt|usr)/)',
+  caseSensitive: false,
+);
+
+String? _sanitizeCloudSyncError(String? raw) {
+  final trimmed = raw?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  final mapped = runtimeErrorMessage(trimmed);
+  if (mapped != '请求未完成，原因尚未确认，请重试') {
+    return mapped;
+  }
+  final hasUnsafe =
+      trimmed.contains('\n') ||
+      trimmed.contains('\r') ||
+      _kUnsafeCloudErrorPattern.hasMatch(trimmed);
+  if (hasUnsafe || !RegExp(r'[\u4e00-\u9fff]').hasMatch(trimmed)) {
+    return '云盘同步失败，请稍后重试';
+  }
+  return trimmed;
+}
+
 class CloudSyncDialog extends ConsumerStatefulWidget {
   const CloudSyncDialog({
     super.key,
@@ -302,9 +325,11 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
 
-      final raw = await client.cloud.inspectSyncDiff(
-        localSyncDir: syncDir,
-        repoIdOverride: widget.repoId,
+      final raw = await ThuKitFailure.guard(
+        () => client.cloud.inspectSyncDiff(
+          localSyncDir: syncDir,
+          repoIdOverride: widget.repoId,
+        ),
       );
       final result = _parseCloudSyncDiffResult(raw);
       if (!mounted) return;
@@ -316,7 +341,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       final validPaths = {for (final file in result.files) file.relativePath};
       setState(() {
         _diff = result;
-        _error = result.error?.trim().isNotEmpty == true ? result.error : null;
+        _error = _sanitizeCloudSyncError(result.error);
         _selectedPaths
           ..clear()
           ..addAll(nextSelected);
@@ -355,14 +380,14 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   String? _summarizeTransferError(
     _CloudSyncTransferResult result,
   ) {
-    final top = result.error?.trim();
-    if (top != null && top.isNotEmpty) {
+    final top = _sanitizeCloudSyncError(result.error);
+    if (top != null) {
       return top;
     }
     for (final item in result.items) {
       if (item.ok) continue;
-      final itemErr = item.error?.trim();
-      if (itemErr != null && itemErr.isNotEmpty) {
+      final itemErr = _sanitizeCloudSyncError(item.error);
+      if (itemErr != null) {
         final label = cloudSyncFriendlyLabel(item.relativePath);
         return '$label：$itemErr';
       }
@@ -383,10 +408,12 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       final effectiveRepoId =
           widget.repoId ??
           (_diff != null && _diff!.repoId.isNotEmpty ? _diff!.repoId : null);
-      final raw = await client.cloud.pushSync(
-        localSyncDir: syncDir,
-        repoIdOverride: effectiveRepoId,
-        relativePaths: paths,
+      final raw = await ThuKitFailure.guard(
+        () => client.cloud.pushSync(
+          localSyncDir: syncDir,
+          repoIdOverride: effectiveRepoId,
+          relativePaths: paths,
+        ),
       );
       final result = _parseCloudSyncTransferResult(raw);
       if (!mounted) return;
@@ -437,10 +464,12 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       final effectiveRepoId =
           widget.repoId ??
           (_diff != null && _diff!.repoId.isNotEmpty ? _diff!.repoId : null);
-      final raw = await client.cloud.pullSync(
-        localSyncDir: syncDir,
-        repoIdOverride: effectiveRepoId,
-        relativePaths: paths,
+      final raw = await ThuKitFailure.guard(
+        () => client.cloud.pullSync(
+          localSyncDir: syncDir,
+          repoIdOverride: effectiveRepoId,
+          relativePaths: paths,
+        ),
       );
       final result = _parseCloudSyncTransferResult(raw);
       if (!mounted) return;

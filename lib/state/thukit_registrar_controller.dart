@@ -67,11 +67,14 @@ final thuKitExamCourseProvider = FutureProvider.autoDispose
     .family<provenance.ReadResult<sdk.ExamReport>, RegistrarExamCourseQuery>(
   (ref, query) async {
     var lastRevision = ServiceDataSyncBus.instance.revisionOf('registrar');
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
     void handleSync() {
       if (!ref.mounted) return;
       final nextRevision = ServiceDataSyncBus.instance.revisionOf('registrar');
-      if (nextRevision == lastRevision) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextRevision == lastRevision && nextResetGen == lastResetGen) return;
       lastRevision = nextRevision;
+      lastResetGen = nextResetGen;
       ref.invalidateSelf();
     }
 
@@ -118,13 +121,18 @@ abstract class _RegistrarReadController<T>
     final generation = ++_generation;
     _refresh = null;
     _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
       final nextRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextRevision == _lastSyncRevision && nextResetGen == lastResetGen) {
+        return;
+      }
       _lastSyncRevision = nextRevision;
+      lastResetGen = nextResetGen;
       ref.invalidateSelf();
     }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/core.dart';
+import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
 import '../../state/thos_controller.dart';
 import '../../state/thukit_thos_controller.dart';
@@ -79,7 +80,7 @@ class _ThosContents extends StatelessWidget {
   });
   final VoidCallback? onLogin;
   final AsyncValue<ThosPendingData> value;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -178,7 +179,11 @@ class _ThosContents extends StatelessWidget {
             ),
           ),
         for (final task in resolved.items)
-          _TaskTile(task: task, onRefresh: onRefresh),
+          _TaskTile(
+            key: ValueKey(task.id),
+            task: task,
+            onRefresh: onRefresh,
+          ),
         const SizedBox(height: 16),
         overview.ThudoSurface(
           key: const ValueKey('thos-pending-other-tasks-card'),
@@ -238,9 +243,9 @@ class _ThosContents extends StatelessWidget {
 }
 
 class _TaskTile extends ConsumerStatefulWidget {
-  const _TaskTile({required this.task, this.onRefresh});
+  const _TaskTile({super.key, required this.task, this.onRefresh});
   final ThosTaskData task;
-  final VoidCallback? onRefresh;
+  final Future<void> Function()? onRefresh;
 
   @override
   ConsumerState<_TaskTile> createState() => _TaskTileState();
@@ -249,6 +254,15 @@ class _TaskTile extends ConsumerStatefulWidget {
 class _TaskTileState extends ConsumerState<_TaskTile> {
   bool _expanded = false;
   bool _aborting = false;
+
+  @override
+  void didUpdateWidget(covariant _TaskTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.task.procInstId != widget.task.procInstId ||
+        oldWidget.task.id != widget.task.id) {
+      _expanded = false;
+    }
+  }
 
   Future<void> _abortTask() async {
     final pid = widget.task.procInstId?.trim() ?? '';
@@ -275,12 +289,17 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
     try {
       final actions = await ref.read(thuKitServiceHallActionsProvider.future);
       await actions.abortTask(procInstId: pid);
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('申请已撤回'))); }
-      widget.onRefresh?.call();
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('申请已撤回')));
+      await widget.onRefresh?.call();
     } on Object catch (error) {
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(thosFailureMessage(error))));
     } finally {
       if (mounted) setState(() => _aborting = false);
     }
@@ -303,6 +322,7 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
       if (task.node.isNotEmpty) task.node,
     ].join(' · ');
     final progress = task.progress;
+    final procInstId = task.procInstId?.trim() ?? '';
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: overview.ThudoSurface(
@@ -441,10 +461,10 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
                       tone: statusTone,
                       compact: true,
                     ),
-                    if (!isSyntheticThosId(task.id))
+                    if (procInstId.isNotEmpty)
                       _TaskMetaPill(
                         icon: Icons.tag_rounded,
-                        text: '流程号 ${task.id}',
+                        text: '流程号 $procInstId',
                         tabular: true,
                       ),
                     if (task.node.isNotEmpty)
@@ -510,11 +530,11 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
                     onPress: () => openAuthenticatedWebView(
                       context,
                       title: task.title,
-                      url: isSyntheticThosId(task.id)
-                          ? thosTaskCenterUrl
-                          : CampusWebViewRegistry.thosTaskUrl(task.id),
+                      url: procInstId.isNotEmpty
+                          ? CampusWebViewRegistry.thosTaskUrl(procInstId)
+                          : thosTaskCenterUrl,
                       subtitle: '在线服务系统 · 待办办理',
-                      onClosed: onRefresh,
+                      onClosed: onRefresh == null ? null : () => onRefresh(),
                     ),
                     prefix: const Icon(Icons.open_in_new_rounded, size: 15),
                     child: const Text('在免登录网页中办理'),

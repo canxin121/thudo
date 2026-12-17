@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/info_portal.dart';
 import 'package:thukit/registrar_calendar.dart' as calendar_sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
@@ -51,7 +53,10 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
   String _semester = 'autumn';
   String _language = 'zh';
   calendar_sdk.SchoolCalendarImage? _image;
+  calendar_sdk.LearnTermCalendar? _termCalendar;
+  calendar_sdk.SemesterSchedule? _semesterSchedule;
   OfficialSchoolCalendarInfo? _officialCalendar;
+  String? _officialCalendarError;
   bool _officialExpanded = false;
   Object? _error;
   bool _loading = true;
@@ -69,10 +74,51 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
         }
       });
     Future<void>.microtask(_load);
+    Future<void>.microtask(_loadTermMetadata);
     Future<void>.microtask(_loadOfficialCalendar);
   }
 
+  Future<void> _loadTermMetadata() async {
+    try {
+      final read = await ref.read(thuKitRegistrarReadProvider.future);
+      if (!mounted) return;
+      calendar_sdk.LearnTermCalendar? termCalendar;
+      calendar_sdk.SemesterSchedule? semesterSchedule;
+      try {
+        termCalendar = (await read.learnTerms()).data;
+      } on Object {
+        termCalendar = null;
+      }
+      try {
+        semesterSchedule = (await read.semesterSchedule()).data;
+      } on Object {
+        semesterSchedule = null;
+      }
+      if (!mounted) return;
+      if (termCalendar != null || semesterSchedule != null) {
+        setState(() {
+          if (termCalendar != null) _termCalendar = termCalendar;
+          if (semesterSchedule != null) _semesterSchedule = semesterSchedule;
+        });
+      }
+    } on Object {
+      // Term metadata is optional enrichment; the school calendar image still loads.
+    }
+  }
+
+  String _schoolCalendarErrorMessage(Object error) {
+    if (error is ThuKitFailure || error is ThuKitException) {
+      return thuKitErrorMessage(error);
+    }
+    return registrarFailureMessage(error);
+  }
+
   Future<void> _loadOfficialCalendar() async {
+    if (mounted && _officialCalendarError != null) {
+      setState(() {
+        _officialCalendarError = null;
+      });
+    }
     try {
       final OfficialSchoolCalendarInfo info;
       final customLoader = widget.officialCalendarLoader;
@@ -93,9 +139,13 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
       if (!hasContent) return;
       setState(() {
         _officialCalendar = info;
+        _officialCalendarError = null;
       });
-    } on Object {
-      // Silently ignore failures so the existing school calendar view is unaffected.
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _officialCalendarError = _schoolCalendarErrorMessage(error);
+      });
     }
   }
 
@@ -221,8 +271,17 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
   @override
   Widget build(BuildContext context) {
     final error = _error;
+    final errorMessage = error == null
+        ? null
+        : _schoolCalendarErrorMessage(error);
     final sessionProblem =
-        error != null && isServiceSessionProblem(error.toString());
+        error != null &&
+        ((error is ThuKitFailure &&
+                (error.code == 'session_expired' ||
+                    error.code == 'session_required' ||
+                    error.code == 'session_not_established' ||
+                    error.code == 'unauthenticated')) ||
+            isServiceSessionProblem(errorMessage!));
     final screen = MediaQuery.sizeOf(context);
     final contentWidth = (screen.width * 0.92).clamp(320.0, 1080.0);
     final contentHeight = (screen.height * 0.86).clamp(400.0, 780.0);
@@ -345,6 +404,7 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
               ? null
               : () {
                   unawaited(_load());
+                  unawaited(_loadTermMetadata());
                   unawaited(_loadOfficialCalendar());
                 },
           icon: _loading && _image != null
@@ -371,6 +431,8 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
             _SemesterSummaryCard(
               year: selectedYear,
               semester: _semester,
+              termCalendar: _termCalendar,
+              semesterSchedule: _semesterSchedule,
             ),
             const SizedBox(height: 6),
             ThudoSurface(
@@ -394,6 +456,39 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
                 onToggleExpanded: () =>
                     setState(() => _officialExpanded = !_officialExpanded),
               ),
+            ] else if (_officialCalendarError != null) ...[
+              const SizedBox(height: 6),
+              ThudoSurface(
+                key: const ValueKey<String>('official-calendar-error-banner'),
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 16,
+                      color: scheme.error,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '官方校历公告读取失败：$_officialCalendarError',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _loadOfficialCalendar,
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
             ],
             const SizedBox(height: 6),
             ThudoFixedProgressSlot(active: _loading && _image != null),
@@ -409,7 +504,7 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
                     ? KeyedSubtree(
                         key: const ValueKey<String>('school-calendar-error'),
                         child: ServiceActionErrorView(
-                          message: error.toString(),
+                          message: errorMessage!,
                           sessionExpired: sessionProblem,
                           onRetry: _load,
                         ),
@@ -480,16 +575,116 @@ class _CalendarMilestone {
   final ThudoStatusTone tone;
 }
 
+class _ResolvedSemesterDates {
+  const _ResolvedSemesterDates({
+    required this.start,
+    required this.end,
+    required this.weekCount,
+    this.teachingWeekOne,
+    this.reportedCurrentWeek,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final int weekCount;
+  final DateTime? teachingWeekOne;
+  final int? reportedCurrentWeek;
+}
+
 class _SemesterSummaryCard extends StatelessWidget {
   const _SemesterSummaryCard({
     required this.year,
     required this.semester,
+    this.termCalendar,
+    this.semesterSchedule,
   });
 
   final int year;
   final String semester;
+  final calendar_sdk.LearnTermCalendar? termCalendar;
+  final calendar_sdk.SemesterSchedule? semesterSchedule;
 
-  static const int _totalWeeks = 18;
+  static DateTime? _parseIsoDate(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(trimmed);
+    if (match == null) return null;
+    final y = int.tryParse(match.group(1)!);
+    final m = int.tryParse(match.group(2)!);
+    final d = int.tryParse(match.group(3)!);
+    if (y == null || m == null || d == null) return null;
+    return DateTime(y, m, d);
+  }
+
+  static bool _matchesSelectedTerm(String rawLabel, int year, String semester) {
+    final normalized = rawLabel.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    final isAutumn = semester == 'autumn';
+    final termIndex = isAutumn ? '1' : '2';
+    final expectedCode = '$year-${year + 1}-$termIndex';
+    if (normalized == expectedCode || normalized.contains(expectedCode)) {
+      return true;
+    }
+    final yearSpan = '$year-${year + 1}';
+    if (normalized.contains(yearSpan)) {
+      if (isAutumn &&
+          (normalized.contains('秋') ||
+              normalized.contains('fall') ||
+              normalized.contains('autumn'))) {
+        return true;
+      }
+      if (!isAutumn &&
+          (normalized.contains('春') || normalized.contains('spring'))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _ResolvedSemesterDates? _resolveRealDates() {
+    final calendar = termCalendar;
+    if (calendar != null) {
+      final candidates = <calendar_sdk.AcademicTerm>[
+        calendar.current,
+        ...calendar.upcoming,
+      ];
+      for (final term in candidates) {
+        if (!_matchesSelectedTerm(term.label, year, semester)) continue;
+        final start = _parseIsoDate(term.startsOn);
+        final end = _parseIsoDate(term.endsOn);
+        if (start != null && end != null && !end.isBefore(start)) {
+          final weekOne = _parseIsoDate(term.teachingWeekOne);
+          final computedWeeks =
+              ((end.difference(start).inDays ~/ 7) + 1).clamp(1, 52);
+          return _ResolvedSemesterDates(
+            start: start,
+            end: end,
+            weekCount: term.weekCount > 0 ? term.weekCount : computedWeeks,
+            teachingWeekOne: weekOne,
+          );
+        }
+      }
+    }
+
+    final schedule = semesterSchedule;
+    if (schedule != null &&
+        _matchesSelectedTerm(schedule.semester, year, semester)) {
+      final start = _parseIsoDate(schedule.firstDay);
+      final end = _parseIsoDate(schedule.lastDay);
+      if (start != null && end != null && !end.isBefore(start)) {
+        final computedWeeks =
+            ((end.difference(start).inDays ~/ 7) + 1).clamp(1, 52);
+        return _ResolvedSemesterDates(
+          start: start,
+          end: end,
+          weekCount: schedule.weekCount > 0 ? schedule.weekCount : computedWeeks,
+          reportedCurrentWeek:
+              schedule.currentWeek > 0 ? schedule.currentWeek : null,
+        );
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -498,8 +693,56 @@ class _SemesterSummaryCard extends StatelessWidget {
     final tokens = ThudoThemeExtension.of(context);
 
     final isAutumn = semester == 'autumn';
-    final start = isAutumn ? DateTime(year, 9, 14) : DateTime(year + 1, 2, 22);
-    final end = start.add(const Duration(days: _totalWeeks * 7 - 1));
+    final termTitle = isAutumn
+        ? '$year-${year + 1} 秋季学期'
+        : '$year-${year + 1} 春季学期';
+    final resolved = _resolveRealDates();
+
+    if (resolved == null) {
+      return ThudoSurface(
+        key: const ValueKey<String>('school-calendar-summary-card'),
+        leadingAccentColor: scheme.primary,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.calendar_month_outlined,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  termTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const ThudoStatusPill(
+              label: '具体起止与放假安排以官方校历为准',
+              icon: Icons.info_outline_rounded,
+              tone: ThudoStatusTone.neutral,
+              compact: true,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final start = resolved.start;
+    final end = resolved.end;
+    final totalWeeks = resolved.weekCount;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
@@ -512,93 +755,54 @@ class _SemesterSummaryCard extends StatelessWidget {
 
     if (today.isBefore(start)) {
       progress = 0.0;
-      weekLabel = '共 $_totalWeeks 教学周';
+      weekLabel = '共 $totalWeeks 教学周';
       statusLabel = '尚未开课';
       statusTone = ThudoStatusTone.info;
       accentColor = tokens.info;
     } else if (today.isAfter(end)) {
       progress = 1.0;
-      weekLabel = '第 $_totalWeeks / $_totalWeeks 周';
+      weekLabel = '第 $totalWeeks / $totalWeeks 周';
       statusLabel = '已结课';
       statusTone = ThudoStatusTone.success;
       accentColor = tokens.success;
     } else {
       final elapsed = today.difference(start).inDays;
       final remaining = end.difference(today).inDays;
-      final currentWeek = ((elapsed ~/ 7) + 1).clamp(1, _totalWeeks);
+      final currentWeek = (resolved.reportedCurrentWeek ?? ((elapsed ~/ 7) + 1))
+          .clamp(1, totalWeeks);
       progress = (elapsed / totalDays).clamp(0.0, 1.0);
-      weekLabel = '第 $currentWeek / $_totalWeeks 周';
+      weekLabel = '第 $currentWeek / $totalWeeks 周';
       statusLabel = '剩余 $remaining 天';
       statusTone = ThudoStatusTone.primary;
       accentColor = scheme.primary;
     }
 
     final percent = (progress * 100).round();
-    final termTitle = isAutumn
-        ? '$year-${year + 1} 秋季学期'
-        : '$year-${year + 1} 春季学期';
-
-    final milestones = isAutumn
-        ? const <_CalendarMilestone>[
-            _CalendarMilestone(
-              monthLabel: '9月',
-              dayText: '14',
-              title: '开学',
-              subtitle: '第 1 周',
-              tone: ThudoStatusTone.info,
-            ),
-            _CalendarMilestone(
-              monthLabel: '10月',
-              dayText: '1',
-              title: '国庆节',
-              subtitle: '法定假日',
-              tone: ThudoStatusTone.warning,
-            ),
-            _CalendarMilestone(
-              monthLabel: '1月',
-              dayText: '1',
-              title: '元旦',
-              subtitle: '法定假日',
-              tone: ThudoStatusTone.warning,
-            ),
-            _CalendarMilestone(
-              monthLabel: '1月',
-              dayText: '11',
-              title: '期末周',
-              subtitle: '考试周',
-              tone: ThudoStatusTone.danger,
-            ),
-          ]
-        : const <_CalendarMilestone>[
-            _CalendarMilestone(
-              monthLabel: '2月',
-              dayText: '22',
-              title: '开学',
-              subtitle: '第 1 周',
-              tone: ThudoStatusTone.info,
-            ),
-            _CalendarMilestone(
-              monthLabel: '4月',
-              dayText: '5',
-              title: '清明节',
-              subtitle: '法定假日',
-              tone: ThudoStatusTone.warning,
-            ),
-            _CalendarMilestone(
-              monthLabel: '5月',
-              dayText: '1',
-              title: '劳动节',
-              subtitle: '法定假日',
-              tone: ThudoStatusTone.warning,
-            ),
-            _CalendarMilestone(
-              monthLabel: '6月',
-              dayText: '21',
-              title: '期末周',
-              subtitle: '考试周',
-              tone: ThudoStatusTone.danger,
-            ),
-          ];
+    final milestones = <_CalendarMilestone>[
+      _CalendarMilestone(
+        monthLabel: '${start.month}月',
+        dayText: '${start.day}',
+        title: '学期开始',
+        subtitle: '第 1 周',
+        tone: ThudoStatusTone.info,
+      ),
+      if (resolved.teachingWeekOne != null &&
+          resolved.teachingWeekOne != start)
+        _CalendarMilestone(
+          monthLabel: '${resolved.teachingWeekOne!.month}月',
+          dayText: '${resolved.teachingWeekOne!.day}',
+          title: '教学周开始',
+          subtitle: '第 1 教学周',
+          tone: ThudoStatusTone.primary,
+        ),
+      _CalendarMilestone(
+        monthLabel: '${end.month}月',
+        dayText: '${end.day}',
+        title: '学期结束',
+        subtitle: '共 $totalWeeks 周',
+        tone: ThudoStatusTone.success,
+      ),
+    ];
 
     final progressSummary = Row(
       mainAxisSize: MainAxisSize.min,
@@ -655,7 +859,7 @@ class _SemesterSummaryCard extends StatelessWidget {
       spacing: 6,
       runSpacing: 6,
       minItemWidth: 120,
-      maxColumns: 4,
+      maxColumns: milestones.length.clamp(1, 4),
       children: [
         for (final milestone in milestones)
           _CalendarMilestoneChip(milestone: milestone),

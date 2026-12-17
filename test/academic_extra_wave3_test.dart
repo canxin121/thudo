@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/features/academic_extra/academic_extra_page.dart';
 import 'package:thudo/features/campus_life_extra/campus_life_extra_page.dart';
+import 'package:thudo/state/thukit_academic_extra_controller.dart';
 import 'package:thudo/state/thukit_campus_life_extra_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/assessment.dart' show AssessmentClient;
@@ -102,53 +104,6 @@ class _FakeInfoPortalClient implements InfoPortalClient {
     ],
   };
 
-  Future<Map<String, dynamic>> thesisReviewStatus() async => {
-    'thesis_title': '面向校园服务的隐私保护同步架构研究',
-    'overall_status': '评阅通过',
-    'metadata': [
-      {'label': '送审批次', 'value': '2026春季第一批'},
-    ],
-    'reviews': [
-      {
-        'reviewer_label': '评阅人1',
-        'review_type': '双盲评阅',
-        'score': '92',
-        'conclusion': '同意答辩',
-        'sent_date': '2026-04-01',
-        'return_date': '2026-04-20',
-        'comments': '结构清晰，实验充分。',
-      },
-    ],
-  };
-
-  Future<Map<String, dynamic>> thesisDefenseInfo() async => {
-    'thesis_title': '面向校园服务的隐私保护同步架构研究',
-    'english_title': 'Privacy-Preserving Sync Architecture for Campus Services',
-    'defense_status': '已安排',
-    'defense_date': '2026-05-22 09:30',
-    'defense_location': '东主楼 10-310',
-    'committee_chair': '李教授',
-    'secretary': '周老师',
-    'result': '答辩通过',
-    'metadata': const <Map<String, dynamic>>[],
-    'sections': const <Map<String, dynamic>>[],
-  };
-
-  Future<Map<String, dynamic>> graduationPreApplyStatus() async => {
-    'apply_status': '已提交',
-    'expected_graduation_date': '2026-06-30',
-    'degree_type': '工学硕士',
-    'verified': true,
-    'fields': const <Map<String, dynamic>>[],
-    'checks': [
-      {
-        'item': '学分核对',
-        'status': '通过',
-        'detail': '已满足最低学分要求',
-      },
-    ],
-  };
-
   @override
   Future<Map<String, dynamic>> graduationClearanceStatus() async => {
     'student_info': [
@@ -180,45 +135,55 @@ class _FakeInfoPortalClient implements InfoPortalClient {
 }
 
 class _FakeClassroomsClient implements ClassroomsClient {
+  int myApplicationsCalls = 0;
+
   @override
-  Future<Map<String, dynamic>> myApplications() async => {
-    'applications': [
-      {
-        'application_id': 'APP-101',
-        'building': '第六教学楼',
-        'classroom': '6A301',
-        'date': '2026-12-18',
-        'time_slot': '19:00-21:00',
-        'purpose': '学术讨论班',
-        'applicant': '林清',
-        'status': '审核通过',
-        'applied_at': '2026-12-14 10:00',
-        'remarks': '请保持教室整洁',
-      },
-    ],
-  };
+  Future<Map<String, dynamic>> myApplications() async {
+    myApplicationsCalls++;
+    return {
+      'applications': [
+        {
+          'application_id': 'APP-101',
+          'building': '第六教学楼',
+          'classroom': '6A301',
+          'date': '2026-12-18',
+          'time_slot': '19:00-21:00',
+          'purpose': '学术讨论班',
+          'applicant': '林清',
+          'status': '审核通过',
+          'applied_at': '2026-12-14 10:00',
+          'remarks': '请保持教室整洁',
+        },
+      ],
+    };
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeAssessmentClient implements AssessmentClient {
+  int historyEvaluationsCalls = 0;
+
   @override
-  Future<Map<String, dynamic>> historyEvaluations() async => {
-    'items': [
-      {
-        'semester': '2025-2026-1',
-        'course_code': '80240013',
-        'course_sequence': '0',
-        'course_name': '高等计算机体系结构',
-        'teacher': '陈教授',
-        'evaluation_type': '期末评教',
-        'status': '已完成',
-        'evaluated_at': '2026-01-08 16:30',
-        'score': '98',
-      },
-    ],
-  };
+  Future<Map<String, dynamic>> historyEvaluations() async {
+    historyEvaluationsCalls++;
+    return {
+      'items': [
+        {
+          'semester': '2025-2026-1',
+          'course_code': '80240013',
+          'course_sequence': '0',
+          'course_name': '高等计算机体系结构',
+          'teacher': '陈教授',
+          'evaluation_type': '期末评教',
+          'status': '已完成',
+          'evaluated_at': '2026-01-08 16:30',
+          'score': '98',
+        },
+      ],
+    };
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -293,6 +258,47 @@ void main() {
           assessmentHistoryEvaluationsProvider.future,
         );
         expect((historyEvals['items'] as List).length, 1);
+      },
+    );
+
+    test(
+      'ServiceDataSyncBus.reset invalidates mounted academic & campus-life extra providers',
+      () async {
+        final classrooms = _FakeClassroomsClient();
+        final assessment = _FakeAssessmentClient();
+        final fakeClient = _FakeThuKitClient(
+          infoPortal: _FakeInfoPortalClient(),
+          classrooms: classrooms,
+          assessment: assessment,
+        );
+        final container = ProviderContainer(
+          overrides: [thuKitClientProvider.overrideWith((ref) async => fakeClient)],
+        );
+        addTearDown(container.dispose);
+
+        final subApps = container.listen(
+          classroomMyApplicationsProvider,
+          (_, _) {},
+        );
+        final subEvals = container.listen(
+          assessmentHistoryEvaluationsProvider,
+          (_, _) {},
+        );
+        final subScore = container.listen(thosCourseScoreProvider, (_, _) {});
+        addTearDown(subApps.close);
+        addTearDown(subEvals.close);
+        addTearDown(subScore.close);
+
+        await container.read(classroomMyApplicationsProvider.future);
+        await container.read(assessmentHistoryEvaluationsProvider.future);
+        expect(classrooms.myApplicationsCalls, 1);
+        expect(assessment.historyEvaluationsCalls, 1);
+
+        ServiceDataSyncBus.instance.reset();
+        await container.read(classroomMyApplicationsProvider.future);
+        await container.read(assessmentHistoryEvaluationsProvider.future);
+        expect(classrooms.myApplicationsCalls, 2);
+        expect(assessment.historyEvaluationsCalls, 2);
       },
     );
   });

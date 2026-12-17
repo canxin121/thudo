@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'swr_async_value.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/service_hall.dart' as sdk;
 import '../core/service_data_sync.dart';
@@ -31,7 +32,8 @@ final thuKitServiceHallActionsProvider =
 /// exception text is never shown.
 String thosFailureMessage(Object error) => switch (error) {
   ThuKitFailure failure => thuKitErrorMessage(failure),
-  _ => '网上服务大厅读取失败，请稍后重试',
+  ThuKitException exception => thuKitErrorMessage(exception),
+  _ => '网上服务大厅操作失败，请稍后重试',
 };
 
 /// The initial read prefers a fresh cache; an explicit refresh always asks
@@ -53,27 +55,33 @@ class ThuKitThosPendingController
   Future<void>? _refresh;
   int _generation = 0;
   int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
   bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ServiceHallPending>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
-      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
-        _syncServiceId,
-      );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
       _lastSyncRevision = nextRevision;
       ref.invalidateSelf();
     }
 
-    ServiceDataSyncBus.instance.addListener(handleSync);
+    bus.addListener(handleSync);
     ref.onDispose(() {
       _generation++;
-      ServiceDataSyncBus.instance.removeListener(handleSync);
+      bus.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     final result = await read.pending(policy: _initialPolicy);
@@ -91,6 +99,7 @@ class ThuKitThosPendingController
       _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
+      _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
       _notifyingSync = false;
     }
   }
@@ -133,27 +142,33 @@ class ThuKitThosServicesController
   Future<void>? _refresh;
   int _generation = 0;
   int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
   bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ServiceHallDirectory>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
-      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
-        _syncServiceId,
-      );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
       _lastSyncRevision = nextRevision;
       ref.invalidateSelf();
     }
 
-    ServiceDataSyncBus.instance.addListener(handleSync);
+    bus.addListener(handleSync);
     ref.onDispose(() {
       _generation++;
-      ServiceDataSyncBus.instance.removeListener(handleSync);
+      bus.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     final result = await read.services(policy: _initialPolicy);
@@ -171,6 +186,7 @@ class ThuKitThosServicesController
       _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
+      _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
       _notifyingSync = false;
     }
   }
@@ -248,27 +264,33 @@ class ThuKitThosTaskListController
   Future<void>? _refresh;
   int _generation = 0;
   int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
   bool _notifyingSync = false;
 
   @override
   Future<provenance.ReadResult<sdk.ServiceHallTaskList>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
-      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
-        _syncServiceId,
-      );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
       _lastSyncRevision = nextRevision;
       ref.invalidateSelf();
     }
 
-    ServiceDataSyncBus.instance.addListener(handleSync);
+    bus.addListener(handleSync);
     ref.onDispose(() {
       _generation++;
-      ServiceDataSyncBus.instance.removeListener(handleSync);
+      bus.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     final result = await read.tasks(view: view, policy: _initialPolicy);
@@ -286,6 +308,7 @@ class ThuKitThosTaskListController
       _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
+      _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
       _notifyingSync = false;
     }
   }

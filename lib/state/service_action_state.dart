@@ -1,3 +1,7 @@
+import 'package:thukit/core.dart' show ThuKitException;
+
+import '../data/thukit_failure.dart';
+
 /// State shared by the macOS service action views.
 ///
 /// An empty collection is only rendered as an empty result after the Rust
@@ -52,6 +56,30 @@ class ServiceRequestState<T> {
   bool get hasValue => phase == ServiceRequestPhase.ready && value != null;
 }
 
+const Set<String> _serviceSessionErrorCodes = {
+  'session_required',
+  'session_expired',
+  'interaction_required',
+};
+
+/// Inspects structured [ThuKitFailure] / [ThuKitException] error codes before
+/// falling back to public session-problem text classification.
+bool isServiceSessionError(Object error) {
+  final code = switch (error) {
+    ThuKitFailure() => error.code,
+    ThuKitException() => error.code,
+    _ => null,
+  };
+  if (code != null && _serviceSessionErrorCodes.contains(code)) {
+    return true;
+  }
+  if (error is String) {
+    return isServiceSessionProblem(error);
+  }
+  return isServiceSessionProblem(thuKitErrorMessage(error)) ||
+      isServiceSessionProblem(error.toString());
+}
+
 /// Converts the sanitized runtime error text into the state used by the
 /// action surface.  The runtime owns the real classification; this helper
 /// only recognizes the public session-expiry wording and never inspects or
@@ -86,6 +114,9 @@ bool isServiceSessionProblem(String message) {
     '请先完成校园卡认证',
     '请先登录校园网',
     '请重新登录校园网',
+    '请先完成网络自助登录',
+    '二次验证',
+    '重新验证',
     '统一认证自动续接需要交互认证',
     '统一认证已过期',
     '统一认证会话已过期',

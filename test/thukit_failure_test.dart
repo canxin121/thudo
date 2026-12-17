@@ -32,15 +32,19 @@ void main() {
     );
   });
 
-  test('an invalidated phase reference asks for a list refresh', () {
-    for (final code in ['invalid_input', 'context_mismatch']) {
-      expect(
-        thuKitErrorMessage(
-          ThuKitFailure(service: 'service_hall', code: code),
-        ),
-        '阶段性事项引用已失效，请刷新列表后重试',
-      );
-    }
+  test('service_hall invalid_input and context_mismatch use generalized messages', () {
+    expect(
+      thuKitErrorMessage(
+        const ThuKitFailure(service: 'service_hall', code: 'invalid_input'),
+      ),
+      '输入参数无效，请检查后重试',
+    );
+    expect(
+      thuKitErrorMessage(
+        const ThuKitFailure(service: 'service_hall', code: 'context_mismatch'),
+      ),
+      '当前事项引用或会话状态已变化，请刷新后重试',
+    );
   });
 
   test('a refused redirect is reported as a deliberate allowlist stop', () {
@@ -191,6 +195,26 @@ void main() {
       ),
       '教学评估读取失败，请稍后重试',
     );
+    for (final service in [
+      'water',
+      'laundry',
+      'cloud',
+      'mail',
+      'info_portal',
+      'teaching_study_room',
+      'public_campus',
+      'hall',
+      'career',
+      'campus_bus',
+      'yuketang',
+      'course_selection',
+    ]) {
+      expect(
+        thuKitErrorMessage(ThuKitFailure(service: service, code: 'brand_new')),
+        isNot('操作未完成，请稍后重试'),
+        reason: 'expected dedicated fallback for $service',
+      );
+    }
   });
 
   test('covers all 20 Rust ErrorCode values without falling into generic text', () {

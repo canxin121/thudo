@@ -1038,6 +1038,8 @@ class _ThuKitNewsDetailDialogState
     int index,
     sdk.NewsArticleDetail detail,
   ) {
+    final directId = attachment.id?.trim();
+    if (directId != null && directId.isNotEmpty) return directId;
     final explicit = widget.attachmentFileIdResolver?.call(
       attachment,
       index,

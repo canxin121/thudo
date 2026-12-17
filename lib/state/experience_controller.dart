@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/experience.dart';
 
 import '../data/experience_preferences.dart';
+import '../data/thukit_failure.dart';
 import 'campus_auth_controller.dart';
 import 'thukit_client_provider.dart';
 
@@ -13,43 +14,66 @@ final experiencePreferencesProvider =
 
 class ExperienceController extends AsyncNotifier<DashboardPreferences> {
   int _generation = 0;
+  ExperiencePreferences? _lastLoaded;
 
   @override
   Future<DashboardPreferences> build() async {
     _generation++;
-    ref.onDispose(() => _generation++);
+    _lastLoaded = null;
+    ref.onDispose(() {
+      _generation++;
+      _lastLoaded = null;
+    });
     ref.watch(
       campusAuthProvider.select(
         (state) => (state.value?.username, state.value?.phase),
       ),
     );
+    final generation = _generation;
     final client = await ref.watch(thuKitClientProvider.future);
-    final loaded = await client.experience.loadPreferences();
+    final loaded = await ThuKitFailure.guard(
+      () => client.experience.loadPreferences(),
+    );
+    if (generation == _generation) {
+      _lastLoaded = loaded;
+    }
     return _dashboardPreferencesFromSdk(loaded);
   }
 
   Future<void> save(DashboardPreferences preferences) async {
     final generation = _generation;
     final client = await ref.read(thuKitClientProvider.future);
-    ExperiencePreferences? existing;
+    ExperiencePreferences existing;
     try {
-      existing = await client.experience.loadPreferences();
+      existing = await ThuKitFailure.guard(
+        () => client.experience.loadPreferences(),
+      );
+      if (generation == _generation) {
+        _lastLoaded = existing;
+      }
     } on Object {
-      existing = null;
+      final cached = _lastLoaded;
+      if (cached == null) {
+        rethrow;
+      }
+      existing = cached;
     }
-    final saved = await client.experience.savePreferences(
-      ExperiencePreferences(
-        compact: preferences.compact,
-        autoRefresh: preferences.autoRefresh,
-        preload: preferences.preload,
-        sectionOrder: preferences.sectionOrder,
-        hiddenSections: preferences.hiddenSections,
-        pinnedServices: preferences.pinnedServices,
-        dormitory: existing?.dormitory,
-        laundryBuilding: existing?.laundryBuilding,
+    final saved = await ThuKitFailure.guard(
+      () => client.experience.savePreferences(
+        ExperiencePreferences(
+          compact: preferences.compact,
+          autoRefresh: preferences.autoRefresh,
+          preload: preferences.preload,
+          sectionOrder: preferences.sectionOrder,
+          hiddenSections: preferences.hiddenSections,
+          pinnedServices: preferences.pinnedServices,
+          dormitory: existing.dormitory,
+          laundryBuilding: existing.laundryBuilding,
+        ),
       ),
     );
     if (ref.mounted && generation == _generation) {
+      _lastLoaded = saved;
       state = AsyncData(_dashboardPreferencesFromSdk(saved));
     }
   }

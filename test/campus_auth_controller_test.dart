@@ -102,6 +102,7 @@ class _FakeSelfServiceAuthClient implements SelfServiceAuthClient {
     bool rememberCredentials = false,
   }) async {
     _owner.startUseregCalls += 1;
+    _owner.lastUseregRememberCredentials = rememberCredentials;
     return SelfServiceCaptcha(
       contentType: 'image/png',
       bytes: Uint8List.fromList(const [1, 2, 3]),
@@ -177,6 +178,7 @@ class _FakeThuKitClient implements ThuKitClient {
   final Object? loginError;
 
   int startUseregCalls = 0;
+  bool? lastUseregRememberCredentials;
   int refreshCaptchaCalls = 0;
   String? completedVerifyCode;
   String? completedSmsCode;
@@ -237,8 +239,10 @@ void main() {
       final captcha = await controller.startUseregLogin(
         username: 'student',
         password: 'network-password',
+        rememberCredentials: true,
       );
       expect(client.startUseregCalls, 1);
+      expect(client.lastUseregRememberCredentials, isTrue);
       expect(captcha.contentType, 'image/png');
       expect(captcha.bytes, [1, 2, 3]);
 
@@ -305,18 +309,59 @@ void main() {
     },
   );
 
-  test('infers academic stage from canonical 10-digit student IDs', () async {
+  test('infers academic stage via SDK loginStageSuggesterProvider', () async {
     final client = _FakeThuKitClient();
+    final queried = <String>[];
+    final container = ProviderContainer(
+      overrides: [
+        thuKitClientProvider.overrideWith((ref) async => client),
+        loginStageSuggesterProvider.overrideWithValue((username) async {
+          queried.add(username);
+          return switch (username) {
+            '2021010123' => LoginStage.undergraduate,
+            '2023210123' || '2023310456' => LoginStage.graduate,
+            _ => null,
+          };
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(campusAuthProvider.notifier);
+    expect(await controller.inferAcademicStage(' 2021010123 '), isFalse);
+    expect(await controller.inferAcademicStage('2023210123'), isTrue);
+    expect(await controller.inferAcademicStage('2023310456'), isTrue);
+    expect(await controller.inferAcademicStage('faculty'), isNull);
+    expect(queried, ['2021010123', '2023210123', '2023310456', 'faculty']);
+  });
+
+  test('rejects unknown second-factor methods without calling SDK', () async {
+    final client = _FakeThuKitClient()
+      ..identityState = AccountState.needsInteraction;
     final container = ProviderContainer(
       overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
     );
     addTearDown(container.dispose);
 
+    await container.read(campusAuthProvider.future);
     final controller = container.read(campusAuthProvider.notifier);
-    expect(await controller.inferAcademicStage('2021010123'), isFalse);
-    expect(await controller.inferAcademicStage('2023210123'), isTrue);
-    expect(await controller.inferAcademicStage('2023310456'), isTrue);
-    expect(await controller.inferAcademicStage('faculty'), isNull);
+
+    await controller.sendSecondFactorCode('unsupported_method');
+    expect(client.lastMethod, isNull);
+    expect(
+      container.read(campusAuthProvider).value?.error,
+      '未知的验证方式，已停止发送验证码',
+    );
+
+    await controller.completeSecondFactor(
+      method: 'unknown',
+      verificationCode: '123456',
+    );
+    expect(client.lastMethod, isNull);
+    expect(
+      container.read(campusAuthProvider).value?.error,
+      '未知的验证方式，已停止提交',
+    );
   });
 
   test('maps runtime failures to stable UI messages', () {

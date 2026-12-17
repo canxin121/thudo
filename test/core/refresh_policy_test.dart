@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/service_data_sync.dart';
 
 void main() {
   group('ServiceRefreshSpec & canonical specs', () {
@@ -622,6 +623,41 @@ void main() {
         isFalse,
       );
     });
+
+    test('forces revalidation for any non-ready status unless in backoff', () {
+      final now = DateTime.utc(2026, 12, 14, 10, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      final oneMinuteAgo = now.subtract(const Duration(minutes: 1));
+
+      for (final status in ['stale', 'partial', 'degraded', 'error', '']) {
+        expect(
+          coordinator.shouldRevalidateCached(
+            'schedule',
+            status: status,
+            generatedAt: oneMinuteAgo.toIso8601String(),
+          ),
+          isTrue,
+          reason: 'Expected status="$status" to force revalidation',
+        );
+      }
+
+      expect(
+        coordinator.shouldRevalidateCached(
+          'schedule',
+          status: ' READY ',
+          generatedAt: oneMinuteAgo.toIso8601String(),
+        ),
+        isFalse,
+      );
+      expect(
+        coordinator.shouldRevalidateCached(
+          'schedule',
+          status: null,
+          generatedAt: oneMinuteAgo.toIso8601String(),
+        ),
+        isFalse,
+      );
+    });
   });
 
   group('Service ID alias normalization', () {
@@ -660,6 +696,34 @@ void main() {
       // resetAll clears aliased state too.
       coordinator.resetAll();
       expect(coordinator.shouldAutoRefresh('library_traffic'), isTrue);
+    });
+
+    test('ServiceDataSyncBus shares canonical service-ID normalization with aliases', () {
+      final bus = ServiceDataSyncBus();
+      var notifications = 0;
+      bus.addListener(() => notifications++);
+
+      expect(normalizeServiceSyncId('extra_hall'), 'hall');
+      expect(normalizeServiceSyncId('extra_bus'), 'campus_bus');
+      expect(normalizeServiceSyncId('registrar'), 'grades');
+      expect(normalizeServiceSyncId('  extra_career  '), 'career');
+
+      bus.notifyUpdated('extra_hall');
+      expect(bus.revisionOf('hall'), 1);
+      expect(bus.revisionOf('extra_hall'), 1);
+      expect(notifications, 1);
+
+      bus.notifyUpdated('hall');
+      expect(bus.revisionOf('extra_hall'), 2);
+      expect(notifications, 2);
+
+      // notifyMany deduplicates canonical keys in a single pass.
+      bus.notifyMany(['extra_bus', 'campus_bus', 'registrar', 'grades']);
+      expect(bus.revisionOf('campus_bus'), 1);
+      expect(bus.revisionOf('extra_bus'), 1);
+      expect(bus.revisionOf('grades'), 1);
+      expect(bus.revisionOf('registrar'), 1);
+      expect(notifications, 3);
     });
   });
 }

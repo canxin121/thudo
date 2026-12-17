@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thukit/auth.dart';
 
+import '../../data/thukit_failure.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_client_provider.dart';
 
@@ -67,6 +68,8 @@ class _ServiceSecondFactorDialogState
 
   bool get _busy => _sending || _submitting;
   bool get _isTotp => _selectedMethod.toLowerCase() == 'totp';
+  bool get _isUnknownMethod =>
+      _parseMethod(_selectedMethod) == SecondFactorMethod.unknown;
 
   @override
   void dispose() {
@@ -115,7 +118,7 @@ class _ServiceSecondFactorDialogState
     'totp' => SecondFactorMethod.totp,
     'wechat' => SecondFactorMethod.wechat,
     'mobile' => SecondFactorMethod.mobile,
-    _ => SecondFactorMethod.wechat,
+    _ => SecondFactorMethod.unknown,
   };
 
   String _methodWireName(SecondFactorMethod method) => switch (method) {
@@ -123,11 +126,19 @@ class _ServiceSecondFactorDialogState
     SecondFactorMethod.totp => 'totp',
     SecondFactorMethod.wechat => 'wechat',
     SecondFactorMethod.mobile => 'mobile',
-    SecondFactorMethod.unknown => 'wechat',
+    SecondFactorMethod.unknown => 'unknown',
   };
 
   Future<void> _sendCode() async {
     if (_busy || _isTotp || _cooldownSeconds > 0) return;
+    final parsedMethod = _parseMethod(_selectedMethod);
+    if (parsedMethod == SecondFactorMethod.unknown) {
+      setState(() {
+        _statusMessage = '不支持的验证方式，无法发送验证码';
+        _statusIsError = true;
+      });
+      return;
+    }
     setState(() {
       _sending = true;
       _statusMessage = null;
@@ -144,12 +155,14 @@ class _ServiceSecondFactorDialogState
       return;
     }
     try {
-      await client.auth.identity.sendServiceSecondFactorCode(
-        _parseMethod(_selectedMethod),
+      await ThuKitFailure.guard(
+        () => client.auth.identity.sendServiceSecondFactorCode(parsedMethod),
       );
       if (!mounted) return;
       try {
-        final interaction = await client.auth.identity.interaction();
+        final interaction = await ThuKitFailure.guard(
+          client.auth.identity.interaction,
+        );
         if (interaction != null) {
           final methods = interaction.methods
               .where((m) => m != SecondFactorMethod.unknown)
@@ -189,6 +202,14 @@ class _ServiceSecondFactorDialogState
 
   Future<void> _submitVerification() async {
     if (_busy) return;
+    final parsedMethod = _parseMethod(_selectedMethod);
+    if (parsedMethod == SecondFactorMethod.unknown) {
+      setState(() {
+        _statusMessage = '不支持的验证方式，无法提交验证';
+        _statusIsError = true;
+      });
+      return;
+    }
     final code = _codeController.text.trim();
     if (code.isEmpty) {
       setState(() {
@@ -213,16 +234,14 @@ class _ServiceSecondFactorDialogState
       return;
     }
     try {
-      final status = await client.auth.identity.completeServiceSecondFactor(
-        method: _parseMethod(_selectedMethod),
-        verificationCode: code,
+      final status = await ThuKitFailure.guard(
+        () => client.auth.identity.completeServiceSecondFactor(
+          method: parsedMethod,
+          verificationCode: code,
+        ),
       );
       if (!mounted) return;
-      final failed =
-          status.identity.state == AccountState.needsInteraction ||
-          status.identity.state == AccountState.expired ||
-          status.identity.state == AccountState.signedOut;
-      if (failed) {
+      if (status.identity.state != AccountState.authenticated) {
         setState(() {
           _submitting = false;
           _statusMessage = '二次验证未通过，请检查验证码后重试';
@@ -304,7 +323,7 @@ class _ServiceSecondFactorDialogState
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
                   mainAxisSize: MainAxisSize.min,
-                  onPress: _busy || _cooldownSeconds > 0
+                  onPress: _busy || _cooldownSeconds > 0 || _isUnknownMethod
                       ? null
                       : () => unawaited(_sendCode()),
                   prefix: _sending
@@ -333,11 +352,11 @@ class _ServiceSecondFactorDialogState
               label: const Text('验证码'),
               hint: _isTotp ? '请输入验证器 App 中的动态码' : '请输入收到的验证码',
             ),
-            if (_statusMessage != null) ...[
+            if (_statusMessage != null || _isUnknownMethod) ...[
               const SizedBox(height: 12),
               ThudoAlertBanner(
-                title: Text(_statusMessage!),
-                destructive: _statusIsError,
+                title: Text(_statusMessage ?? '不支持的验证方式，请选择其他验证方式'),
+                destructive: _statusIsError || _isUnknownMethod,
               ),
             ],
           ],
@@ -359,7 +378,9 @@ class _ServiceSecondFactorDialogState
               variant: FButtonVariant.primary,
               size: FButtonSizeVariant.sm,
               mainAxisSize: MainAxisSize.min,
-              onPress: _busy ? null : () => unawaited(_submitVerification()),
+              onPress: _busy || _isUnknownMethod
+                  ? null
+                  : () => unawaited(_submitVerification()),
               child: _submitting
                   ? const ThudoActivityIndicator(
                       size: 16,

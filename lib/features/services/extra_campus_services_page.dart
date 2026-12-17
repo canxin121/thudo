@@ -10,6 +10,7 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/extra_services_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/state/student_capabilities_controller.dart';
@@ -388,7 +389,7 @@ class _PublicCampusServicePageState
       if (!mounted || generation != _myLoansGeneration) return;
       setState(() {
         _myLoansLoading = false;
-        _myLoansError = '加载我的借阅失败：$error';
+        _myLoansError = '加载我的借阅失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -420,7 +421,7 @@ class _PublicCampusServicePageState
       await _loadMyLoans();
     } on Object catch (error) {
       if (!mounted) return;
-      showThudoToast(context, '续借失败：$error', isError: true);
+      showThudoToast(context, '续借失败：${thuKitErrorMessage(error)}', isError: true);
     } finally {
       if (mounted) {
         setState(() {
@@ -2370,7 +2371,7 @@ class _CourseSelectionReadDialogState
       if (!mounted || generation != _selectedGeneration) return;
       setState(() {
         _selectedLoading = false;
-        _selectedError = '加载已选课程失败：$error';
+        _selectedError = '加载已选课程失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -2412,7 +2413,7 @@ class _CourseSelectionReadDialogState
       if (!mounted || generation != _catalogGeneration) return;
       setState(() {
         _catalogLoading = false;
-        _catalogError = '检索课程目录失败：$error';
+        _catalogError = '检索课程目录失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -2456,7 +2457,7 @@ class _CourseSelectionReadDialogState
       setState(() {
         _wishListLoading = false;
         _wishListLoaded = true;
-        _wishListError = '加载选课志愿单失败：$error';
+        _wishListError = '加载选课志愿单失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -3227,6 +3228,7 @@ class _DiscoverLibraryAccountDialogState
   bool _historyExpanded = true;
 
   _DiscoverAccountCountersResult? _counters;
+  String? _countersError;
 
   _DiscoverLibLoansResult? _loansResult;
   bool _loansLoading = true;
@@ -3288,9 +3290,15 @@ class _DiscoverLibraryAccountDialogState
       if (!mounted || p3 == null) return;
       final res = await p3.loadDiscoverAccountCounters();
       if (!mounted) return;
-      setState(() => _counters = res);
-    } catch (_) {
-      // Optional top counters strip.
+      setState(() {
+        _counters = res;
+        _countersError = null;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _countersError = thuKitErrorMessage(error);
+      });
     }
   }
 
@@ -3319,11 +3327,11 @@ class _DiscoverLibraryAccountDialogState
         _loansLoading = false;
         _loansError = (err != null && err.isNotEmpty) ? err : null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loansLoading = false;
-        _loansError = '加载当前借阅失败：$e';
+        _loansError = '加载当前借阅失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -3358,9 +3366,9 @@ class _DiscoverLibraryAccountDialogState
           : '续借完成：成功 ${res.renewedCount} 本，失败 ${res.failedCount} 本';
       showThudoToast(context, msg, isError: err != null && err.isNotEmpty);
       await Future.wait<void>([_loadLoans(), _loadCounters()]);
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '续借失败：$e', isError: true);
+      showThudoToast(context, '续借失败：${thuKitErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) {
         setState(() {
@@ -3399,11 +3407,11 @@ class _DiscoverLibraryAccountDialogState
         _historyLoading = false;
         _historyError = (err != null && err.isNotEmpty) ? err : null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _historyLoading = false;
-        _historyError = '加载借阅历史失败：$e';
+        _historyError = '加载借阅历史失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -3433,11 +3441,11 @@ class _DiscoverLibraryAccountDialogState
         _holdsLoading = false;
         _holdsError = (err != null && err.isNotEmpty) ? err : null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _holdsLoading = false;
-        _holdsError = '加载预约书失败：$e';
+        _holdsError = '加载预约书失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -3486,9 +3494,13 @@ class _DiscoverLibraryAccountDialogState
       } else {
         showThudoToast(context, '取消预约失败：${err ?? '请稍后重试'}', isError: true);
       }
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '取消预约失败：$e', isError: true);
+      showThudoToast(
+        context,
+        '取消预约失败：${thuKitErrorMessage(e)}',
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() => _cancellingHoldIds.remove(hold.requestId));
@@ -3521,11 +3533,11 @@ class _DiscoverLibraryAccountDialogState
         _finesLoading = false;
         _finesError = (err != null && err.isNotEmpty) ? err : null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _finesLoading = false;
-        _finesError = '加载欠费记录失败：$e';
+        _finesError = '加载欠费记录失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -3658,6 +3670,15 @@ class _DiscoverLibraryAccountDialogState
               hasUnpaidFines: hasUnpaidFines,
               tokens: tokens,
             ),
+            if (_counters == null && _countersError != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '借阅统计摘要暂不可用：$_countersError',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.error,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Expanded(
               child: LayoutBuilder(
@@ -5115,7 +5136,7 @@ class _CareerJobPostTabsSectionState
           const ThudoListSkeleton(itemCount: 4, dense: true)
         else if (_error != null && _posts.isEmpty)
           _ExtraCompactError(
-            text: '招聘分类加载失败：$_error',
+            text: '招聘分类加载失败：${thuKitErrorMessage(_error!)}',
             onRetry: _loadTabs,
           )
         else if (_posts.isEmpty)
@@ -5341,7 +5362,7 @@ class _CareerJobPostDetailDialogState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '加载岗位详情失败：$_error',
+                    '加载岗位详情失败：${thuKitErrorMessage(_error!)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.error,
                     ),
@@ -5707,7 +5728,10 @@ class CampusExtrasOverviewSectionState
           if (loading && !hasData)
             const ThudoListSkeleton(itemCount: 3, dense: true)
           else if (error != null && !hasData)
-            _ExtraCompactError(text: '加载失败：$error', onRetry: onRetry)
+            _ExtraCompactError(
+              text: '加载失败：${thuKitErrorMessage(error)}',
+              onRetry: onRetry,
+            )
           else
             child,
         ],

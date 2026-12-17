@@ -42,6 +42,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   bool _onlyCollected = false;
   String? _selectedDepartment;
   final Set<String> _togglingCollect = <String>{};
+  String? _openingServiceId;
   bool _searchingServer = false;
   List<ThosServiceData>? _serverItems;
   int? _serverReportedTotal;
@@ -84,8 +85,23 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
         return;
       }
       final trimmed = _query.trim();
+      final selectedDept = _selectedDepartment?.trim();
+      final filterMeta = ref.read(thosFilterMetadataProvider).value;
+      String? matchedUnitId;
+      if (selectedDept != null && selectedDept.isNotEmpty && filterMeta != null) {
+        for (final unit in filterMeta.units) {
+          if (unit.name.trim() == selectedDept && unit.id.trim().isNotEmpty) {
+            matchedUnitId = unit.id.trim();
+            break;
+          }
+        }
+      }
       final response = await search.searchServices(
         keyword: trimmed.isEmpty ? null : trimmed,
+        unitId: matchedUnitId,
+        department: (selectedDept == null || selectedDept.isEmpty)
+            ? null
+            : selectedDept,
         openOnly: _onlyOpen,
         forceRefresh: forceRefresh,
       );
@@ -107,7 +123,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                         '',
               name: service.name,
               department: service.department,
-              kind: service.kind ?? '',
+              kind: service.kind,
               inOpenPeriod: service.inOpenPeriod,
             ),
           )
@@ -145,10 +161,18 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
           .read(thosCollectedServicesProvider.notifier)
           .setCollected(item.id, !currentlyCollected);
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(!currentlyCollected ? '已收藏「${item.name}」' : '已取消收藏「${item.name}」'))); }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            !currentlyCollected ? '已收藏「${item.name}」' : '已取消收藏「${item.name}」',
+          ),
+        ),
+      );
     } on Object catch (error) {
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(thosFailureMessage(error))),
+      );
     } finally {
       if (mounted) {
         setState(() => _togglingCollect.remove(item.id));
@@ -157,77 +181,92 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   }
 
   Future<void> _openServiceForm(BuildContext context, ThosServiceData item) async {
-    if (!isSyntheticThosId(item.id)) {
-      try {
-        final actions = ref.read(thuKitServiceHallActionsProvider).value;
-        final reminder = actions == null
-            ? null
-            : await actions.serviceReminder(serviceId: item.id);
-        if (reminder != null &&
-            context.mounted &&
-            reminder.enabled &&
-            reminder.content.trim().isNotEmpty) {
-          final proceed = await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: Text(
-                reminder.title.trim().isNotEmpty
-                    ? reminder.title.trim()
-                    : '办理前须知',
-              ),
-              content: SingleChildScrollView(
-                child: Text(reminder.content.trim()),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: const Text('已知晓，继续办理'),
-                ),
-              ],
-            ),
+    if (_openingServiceId != null) return;
+    setState(() => _openingServiceId = item.id);
+    try {
+      if (!isSyntheticThosId(item.id)) {
+        try {
+          final actions = await ref.read(
+            thuKitServiceHallActionsProvider.future,
           );
-          if (proceed != true || !context.mounted) return;
+          final reminder = await actions.serviceReminder(serviceId: item.id);
+          if (context.mounted &&
+              reminder.enabled &&
+              reminder.content.trim().isNotEmpty) {
+            final proceed = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: Text(
+                  reminder.title.trim().isNotEmpty
+                      ? reminder.title.trim()
+                      : '办理前须知',
+                ),
+                content: SingleChildScrollView(
+                  child: Text(reminder.content.trim()),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('取消'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: const Text('已知晓，继续办理'),
+                  ),
+                ],
+              ),
+            );
+            if (proceed != true || !context.mounted) return;
+          }
+        } on Object {
+          // Proceed directly when reminder check is unavailable.
         }
-      } on Object {
-        // Proceed directly when reminder check is unavailable.
       }
-    }
-    String url;
-    if (isSyntheticThosId(item.id)) {
-      url = CampusWebViewRegistry.thosDirectHomeUrl;
-    } else {
-      try {
-        final search = await _resolveSearch();
-        if (search != null) {
-          url = await search.serviceWebViewUrl(item.id);
-        } else {
-          url = await sdk.ServiceHallClient.serviceWebViewUrl(item.id);
+      String url;
+      if (isSyntheticThosId(item.id)) {
+        url = CampusWebViewRegistry.thosDirectHomeUrl;
+      } else {
+        try {
+          final search = await _resolveSearch();
+          if (search != null) {
+            url = await search.serviceWebViewUrl(item.id);
+          } else {
+            url = await sdk.ServiceHallClient.serviceWebViewUrl(item.id);
+          }
+        } on Object {
+          url = CampusWebViewRegistry.thosServiceUrl(item.id);
         }
-      } on Object {
-        url = CampusWebViewRegistry.thosServiceUrl(item.id);
       }
-    }
-    if (!context.mounted) return;
-    final subtitle = item.department.isNotEmpty ? item.department : '在线服务系统';
-    if (widget.webViewOpener != null) {
-      await widget.webViewOpener!(
+      if (!context.mounted) return;
+      final subtitle = item.department.isNotEmpty ? item.department : '在线服务系统';
+      if (widget.webViewOpener != null) {
+        await widget.webViewOpener!(
+          context,
+          title: item.name,
+          url: url,
+          subtitle: subtitle,
+        );
+        return;
+      }
+      await openAuthenticatedWebView(
         context,
         title: item.name,
         url: url,
         subtitle: subtitle,
       );
-      return;
+    } finally {
+      if (mounted) {
+        setState(() => _openingServiceId = null);
+      } else {
+        _openingServiceId = null;
+      }
     }
-    await openAuthenticatedWebView(
-      context,
-      title: item.name,
-      url: url,
-      subtitle: subtitle,
-    );
+  }
+
+  Future<void> _refreshAll() {
+    ref.invalidate(thosCollectedServicesProvider);
+    ref.invalidate(thosFilterMetadataProvider);
+    return ref.read(thosServicesProvider.notifier).refresh();
   }
 
   @override
@@ -238,9 +277,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
       actions: [
         ThudoIconButton(
           tooltip: '刷新服务目录',
-          onPressed: value.isLoading
-              ? null
-              : () => ref.read(thosServicesProvider.notifier).refresh(),
+          onPressed: value.isLoading ? null : _refreshAll,
           icon: const Icon(Icons.refresh),
         ),
       ],
@@ -275,8 +312,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
               context,
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              onPress: () =>
-                  ref.read(thosServicesProvider.notifier).refresh(),
+              onPress: _refreshAll,
               prefix: const Icon(Icons.refresh, size: 16),
               child: const Text('重试'),
             ),
@@ -358,7 +394,9 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
         ),
         const SizedBox(height: 10),
         Text(
-          serverItems != null
+          _onlyCollected
+              ? '我的收藏：${items.length}${items.length != collectedList.length ? ' / 共 ${collectedList.length}' : ''} 项'
+              : serverItems != null
               ? '服务端检索结果：${serverItems.length}${_serverReportedTotal != null && _serverReportedTotal! > serverItems.length ? ' / 共 $_serverReportedTotal' : ''} 项'
               : '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务 · '
                     '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
@@ -471,8 +509,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
         const SizedBox(height: 10),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () =>
-                ref.read(thosServicesProvider.notifier).refresh(),
+            onRefresh: _refreshAll,
             child: items.isEmpty
                 ? LayoutBuilder(
                     builder: (context, constraints) => SingleChildScrollView(
@@ -502,7 +539,9 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                         isCollected: isCollected,
                         collectBusy: _togglingCollect.contains(item.id),
                         onToggleCollect: () => _toggleCollect(item, isCollected),
-                        onOpen: () => _openServiceForm(context, item),
+                        onOpen: _openingServiceId != null
+                            ? null
+                            : () => _openServiceForm(context, item),
                       );
                     },
                   ),
@@ -524,7 +563,7 @@ class _ServiceRow extends StatelessWidget {
   });
 
   final ThosServiceData item;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
   final bool canCollect;
   final bool isCollected;
   final bool collectBusy;
@@ -532,6 +571,8 @@ class _ServiceRow extends StatelessWidget {
 
   String _kindLabel(String? kind) => switch ((kind ?? '').trim().toLowerCase()) {
     'form' => '在线表单',
+    'guide' => '办事指南',
+    'integration' => '综合服务',
     'group' => '服务组',
     final other => other,
   };

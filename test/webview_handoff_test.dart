@@ -62,7 +62,29 @@ void main() {
         'https://thos.tsinghua.edu.cn/fp/',
       );
       expect(onError.authenticated, isFalse);
-      expect(onError.note, contains('network offline'));
+      expect(onError.note, '校园登录态同步失败：操作未完成，请稍后重试');
+      expect(onError.note, isNot(contains('network offline')));
+    });
+
+    test('prepareSession allowlists legacy HTTP myhome and rejects userinfo or malformed hosts', () async {
+      final requested = <String>[];
+      AppWebViewBridge.instance.registerSessionLoader((url) async {
+        requested.add(url);
+        return CampusWebViewSession(targetUrl: url, authenticated: true);
+      });
+
+      final myhome = await AppWebViewBridge.instance.prepareSession(
+        CampusWebViewRegistry.dormElectricityPurchaseUrl,
+      );
+      expect(myhome.authenticated, isTrue);
+      expect(requested, [CampusWebViewRegistry.dormElectricityPurchaseUrl]);
+
+      final withUserInfo = await AppWebViewBridge.instance.prepareSession(
+        'https://user:secret@info.tsinghua.edu.cn/',
+      );
+      expect(withUserInfo.authenticated, isFalse);
+      expect(withUserInfo.note, contains('外部站点'));
+      expect(requested, hasLength(1));
     });
 
     test('prepareSession bypasses campus session injection for external hosts', () async {
@@ -141,7 +163,7 @@ void main() {
       );
       expect(
         CampusWebViewRegistry.dormElectricityPurchaseUrl,
-        'https://myhome.tsinghua.edu.cn/netweb_user/recharge_ele.aspx',
+        'http://myhome.tsinghua.edu.cn/web_netweb_user/recharge_ele.aspx',
       );
       expect(
         CampusWebViewRegistry.homePasswordResetUrl,
@@ -177,7 +199,15 @@ void main() {
         expect(seenIds.add(destination.id), isTrue, reason: destination.id);
         final uri = Uri.tryParse(destination.url);
         expect(uri, isNotNull, reason: destination.url);
-        expect(uri!.scheme, 'https', reason: destination.url);
+        final isLegacyHttpCampus =
+            destination.id == 'dorm_electricity_purchase' &&
+            uri!.scheme == 'http' &&
+            uri.host == 'myhome.tsinghua.edu.cn';
+        expect(
+          uri!.scheme == 'https' || isLegacyHttpCampus,
+          isTrue,
+          reason: destination.url,
+        );
         expect(
           uri.host.contains('tsinghua.edu.cn') || uri.host == 'pro.yuketang.cn',
           isTrue,
@@ -654,6 +684,87 @@ void main() {
       expect(formatDownloadBytes(512), '512 B');
       expect(formatDownloadBytes(2048), '2.0 KB');
       expect(formatDownloadBytes(5 * 1024 * 1024), '5.0 MB');
+    });
+  });
+
+  group('AuthenticatedWebViewPage SSO ticket and WebVPN auth-redirect parity', () {
+    test('hasOneTimeSsoTicket matches thukit ticket/token keys and ignores empty or login URLs', () {
+      expect(
+        AuthenticatedWebViewPage.hasOneTimeSsoTicket(
+          Uri.parse('https://93001.tsinghua.edu.cn/?ticket=abc'),
+        ),
+        isTrue,
+      );
+      expect(
+        AuthenticatedWebViewPage.hasOneTimeSsoTicket(
+          Uri.parse('https://50.tsinghua.edu.cn/login?sso_ticket=xyz'),
+        ),
+        isTrue,
+      );
+      expect(
+        AuthenticatedWebViewPage.hasOneTimeSsoTicket(
+          Uri.parse('https://cloud.tsinghua.edu.cn/#/?auth_token=tok123'),
+        ),
+        isTrue,
+      );
+      expect(
+        AuthenticatedWebViewPage.hasOneTimeSsoTicket(
+          Uri.parse('https://learn.tsinghua.edu.cn/?ticket='),
+        ),
+        isFalse,
+      );
+      expect(
+        AuthenticatedWebViewPage.hasOneTimeSsoTicket(
+          Uri.parse('https://id.tsinghua.edu.cn/do/off/ui/auth/login/form?ticket=abc'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('isAuthRedirectFromCampusApp and shouldReauthenticateOnReload cover WebVPN auth paths', () {
+      final originalApp = Uri.parse(
+        'https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421fcf2408e297e7c4377068ea48d546d30ca8cc97bcc/f/wlxt/index',
+      );
+      final webvpnAuthRedirect = Uri.parse(
+        'https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421f9f3/do/off/ui/auth/login/form',
+      );
+      final webvpnDoubleAuth = Uri.parse(
+        'https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421f9f3/doubleauth/check',
+      );
+      final webvpnLogin = Uri.parse('https://webvpn.tsinghua.edu.cn/login');
+
+      expect(
+        AuthenticatedWebViewPage.isAuthRedirectFromCampusApp(
+          destination: webvpnAuthRedirect,
+          originalTarget: originalApp,
+        ),
+        isTrue,
+      );
+      expect(
+        AuthenticatedWebViewPage.isAuthRedirectFromCampusApp(
+          destination: webvpnDoubleAuth,
+          originalTarget: originalApp,
+        ),
+        isTrue,
+      );
+      expect(
+        AuthenticatedWebViewPage.isAuthRedirectFromCampusApp(
+          destination: webvpnLogin,
+          originalTarget: originalApp,
+        ),
+        isTrue,
+      );
+      expect(
+        AuthenticatedWebViewPage.isAuthRedirectFromCampusApp(
+          destination: webvpnLogin,
+          originalTarget: Uri.parse('https://webvpn.tsinghua.edu.cn/'),
+        ),
+        isFalse,
+      );
+      expect(
+        AuthenticatedWebViewPage.shouldReauthenticateOnReload(webvpnDoubleAuth),
+        isTrue,
+      );
     });
   });
 }

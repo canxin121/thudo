@@ -7,8 +7,23 @@ import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/read.dart';
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
+
+void _invalidateOnSyncBusReset(Ref ref) {
+  var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+  void handleReset() {
+    if (!ref.mounted) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == lastResetGen) return;
+    lastResetGen = nextResetGen;
+    ref.invalidateSelf();
+  }
+
+  ServiceDataSyncBus.instance.addListener(handleReset);
+  ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleReset));
+}
 
 /// Gateway wrapping ThuKit's academic progress and evaluation endpoints:
 /// degree-program completion, physical exam results, course assessments, and
@@ -33,25 +48,25 @@ final class ClientAcademicExtraGateway implements AcademicExtraGateway {
 
   @override
   Future<ReadResult<ProgramCompletion>> programCompletion() =>
-      _guardAcademicExtra(_client.program.completion);
+      ThuKitFailure.guard(_client.program.completion);
 
   @override
   Future<ReadResult<PhysicalExamReport>> physicalExamResult() =>
-      _guardAcademicExtra(_client.physicalExam.result);
+      ThuKitFailure.guard(_client.physicalExam.result);
 
   @override
   Future<ReadResult<AssessmentList>> assessmentList() =>
-      _guardAcademicExtra(_client.assessment.list);
+      ThuKitFailure.guard(_client.assessment.list);
 
   @override
   Future<AssessmentForm> assessmentForm({required String referenceId}) =>
-      _guardAcademicExtra(
+      ThuKitFailure.guard(
         () => _client.assessment.form(referenceId: referenceId),
       );
 
   @override
   Future<ReadResult<CourseScore>> courseScore({required String courseId}) =>
-      _guardAcademicExtra(
+      ThuKitFailure.guard(
         () => _client.courseScore.lookup(courseId: courseId),
       );
 }
@@ -67,6 +82,7 @@ final thuKitAcademicExtraGatewayProvider = FutureProvider<AcademicExtraGateway>(
 /// Degree-program completion report.
 final programCompletionProvider = FutureProvider.autoDispose<ProgramCompletion>(
   (ref) async {
+    _invalidateOnSyncBusReset(ref);
     final gateway = await ref.watch(thuKitAcademicExtraGatewayProvider.future);
     final result = await gateway.programCompletion();
     return result.data;
@@ -77,6 +93,7 @@ final programCompletionProvider = FutureProvider.autoDispose<ProgramCompletion>(
 /// Physical-education test report.
 final physicalExamProvider = FutureProvider.autoDispose<PhysicalExamReport>(
   (ref) async {
+    _invalidateOnSyncBusReset(ref);
     final gateway = await ref.watch(thuKitAcademicExtraGatewayProvider.future);
     final result = await gateway.physicalExamResult();
     return result.data;
@@ -87,6 +104,7 @@ final physicalExamProvider = FutureProvider.autoDispose<PhysicalExamReport>(
 /// Course teaching-evaluation questionnaire list.
 final assessmentListProvider = FutureProvider.autoDispose<AssessmentList>(
   (ref) async {
+    _invalidateOnSyncBusReset(ref);
     final gateway = await ref.watch(thuKitAcademicExtraGatewayProvider.future);
     final result = await gateway.assessmentList();
     return result.data;
@@ -102,7 +120,27 @@ class ThosCourseScoreController extends AsyncNotifier<CourseScore?> {
   String get lastCourseId => _lastCourseId;
 
   @override
-  Future<CourseScore?> build() async => null;
+  Future<CourseScore?> build() async {
+    ++_generation;
+    _lastCourseId = '';
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleReset() {
+      if (!ref.mounted) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      _lastCourseId = '';
+      ++_generation;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleReset);
+    ref.onDispose(() {
+      ++_generation;
+      ServiceDataSyncBus.instance.removeListener(handleReset);
+    });
+    return null;
+  }
 
   Future<void> lookup(String courseId) async {
     final trimmed = courseId.trim();
@@ -208,14 +246,4 @@ String academicExtraErrorMessage(Object error) {
     ('assessment', 'invalid_input') => '评教分数或评语格式无效，请检查后重试',
     _ => thuKitErrorMessage(failure),
   };
-}
-
-Future<T> _guardAcademicExtra<T>(Future<T> Function() operation) async {
-  try {
-    return await operation();
-  } on ThuKitFailure {
-    rethrow;
-  } on ThuKitException catch (error) {
-    throw ThuKitFailure.fromSdk(error);
-  }
 }

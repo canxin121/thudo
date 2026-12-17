@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/thukit.dart' as sdk;
 
+import '../core/service_data_sync.dart';
 import '../state/thukit_client_provider.dart';
 import 'experience_preferences.dart';
 import 'registrar_repository.dart';
@@ -57,6 +58,53 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   final Map<int, sdk.SelfServiceDeviceReference> _deviceRefs =
       <int, sdk.SelfServiceDeviceReference>{};
 
+  // Per-adapter in-memory cache slots for RuntimeReadPolicy.cacheOnly /
+  // preferFreshCache reads on SDK endpoints that do not expose a Rust-side
+  // ReadPolicy parameter.
+  String? _cachedAccountUsername;
+  LearnCourseList? _cachedLearnCourses;
+  SemesterScheduleModel? _cachedSemesterSchedule;
+  RegistrarExamReportModel? _cachedRegistrarExams;
+  ElectricityRemainderResult? _cachedElectricityRemainder;
+  ElectricityPaymentHistoryResult? _cachedElectricityHistory;
+  CampusCardAccountResult? _cachedCampusCardAccount;
+  final Map<String, CampusCardTransactionsResult>
+  _cachedCampusCardTransactions = <String, CampusCardTransactionsResult>{};
+  ClassroomBuildingsResult? _cachedClassroomBuildings;
+  LibraryAreaTreeResult? _cachedLibraryAreaTree;
+
+  /// Clears opaque library references and the cached library directory tree.
+  void clearLibraryRefs() {
+    _libraryRefs.clear();
+    _floorRefs.clear();
+    _sectionRefs.clear();
+    _windowRefs.clear();
+    _availabilityRefs.clear();
+    _seatRefs.clear();
+    _reservationRefs.clear();
+    _cachedLibraryAreaTree = null;
+  }
+
+  /// Clears all per-adapter in-memory caches and opaque reference registries.
+  void clearCache() {
+    _cachedLearnCourses = null;
+    _cachedSemesterSchedule = null;
+    _cachedRegistrarExams = null;
+    _cachedElectricityRemainder = null;
+    _cachedElectricityHistory = null;
+    _cachedCampusCardAccount = null;
+    _cachedCampusCardTransactions.clear();
+    _cachedClassroomBuildings = null;
+    clearLibraryRefs();
+    _buildingRefsList.clear();
+    _newsSourceRefs.clear();
+    _newsChannelRefs.clear();
+    _newsChannelRefsByLabel.clear();
+    _newsArticleRefs.clear();
+    _newsSubRefs.clear();
+    _deviceRefs.clear();
+  }
+
   // --- Glance ---
 
   @override
@@ -88,7 +136,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   // --- Auth / Status / Catalog ---
 
   Future<CampusRuntimeStatus> status() async {
-    final s = await client.auth.status();
+    final s = await ThuKitFailure.guard(() => client.auth.status());
     return _mapAuthStatus(s);
   }
 
@@ -96,7 +144,12 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     required String method,
   }) async {
     final sdkMethod = _parseSecondFactorMethod(method);
-    final s = await client.auth.identity.sendServiceSecondFactorCode(sdkMethod);
+    if (sdkMethod == sdk.SecondFactorMethod.unknown) {
+      throw const ThuKitFailure(service: 'identity', code: 'unsupported');
+    }
+    final s = await ThuKitFailure.guard(
+      () => client.auth.identity.sendServiceSecondFactorCode(sdkMethod),
+    );
     return _mapAuthStatus(s);
   }
 
@@ -105,23 +158,38 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     required String verificationCode,
   }) async {
     final sdkMethod = _parseSecondFactorMethod(method);
-    final s = await client.auth.identity.completeServiceSecondFactor(
-      method: sdkMethod,
-      verificationCode: verificationCode,
+    if (sdkMethod == sdk.SecondFactorMethod.unknown) {
+      throw const ThuKitFailure(service: 'identity', code: 'unsupported');
+    }
+    final s = await ThuKitFailure.guard(
+      () => client.auth.identity.completeServiceSecondFactor(
+        method: sdkMethod,
+        verificationCode: verificationCode,
+      ),
     );
     return _mapAuthStatus(s);
   }
 
+  /// Revalidates the shared unified-identity session.
+  ///
+  /// `ThuKitClient` handles per-service SSO handoffs transparently inside Rust
+  /// when each service endpoint is invoked, so [service] is retained for
+  /// caller/gateway compatibility while revalidation always targets the shared
+  /// identity session.
   Future<CampusRuntimeStatus> establishServiceSession({
     required String service,
   }) async {
-    final s = await client.auth.identity.revalidateRestoredSession();
+    final s = await ThuKitFailure.guard(
+      () => client.auth.identity.revalidateRestoredSession(),
+    );
     return _mapAuthStatus(s);
   }
 
   Future<Map<String, Object?>> serviceCatalog() async {
-    final authStatus = await client.auth.status();
+    final authStatus = await ThuKitFailure.guard(() => client.auth.status());
     final authed = authStatus.identity.state == sdk.AccountState.authenticated;
+    final selfServiceAuthed =
+        authStatus.selfService.state == sdk.AccountState.authenticated;
     final services = <Map<String, Object?>>[];
     const titles = <String, String>{
       'identity': '统一身份认证',
@@ -135,21 +203,66 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       'library': '图书馆座位',
       'campus_card': '校园卡',
     };
+    const categories = <String, String>{
+      'identity': 'other',
+      'learn': 'academics',
+      'registrar': 'administration',
+      'info': 'campus',
+      'classroom': 'campus',
+      'electricity': 'life',
+      'usereg': 'connectivity',
+      'tunet': 'connectivity',
+      'library': 'library',
+      'campus_card': 'campus',
+    };
+    const iconKeys = <String, String>{
+      'identity': 'identity',
+      'learn': 'calendar',
+      'registrar': 'grade',
+      'info': 'news',
+      'classroom': 'classroom',
+      'electricity': 'generic',
+      'usereg': 'wifi',
+      'tunet': 'wifi',
+      'library': 'library',
+      'campus_card': 'campus_card',
+    };
+    const authSources = <String, String>{
+      'identity': 'anonymous',
+      'tunet': 'local_network_context',
+      'usereg': 'service_session',
+    };
     for (final entry in serviceCatalogAdvertisedCapabilityMatrix.entries) {
       final id = entry.key;
+      final category = categories[id] ?? 'other';
+      final authSource = authSources[id] ?? 'identity_and_service_session';
+      final availability = switch (id) {
+        'identity' || 'tunet' => 'available',
+        'usereg' =>
+          selfServiceAuthed ? 'available' : 'requires_independent_login',
+        _ => authed ? 'available' : 'requires_authentication',
+      };
       final presentation =
           serviceCatalogCapabilityPresentationMatrix[id] ?? const {};
       final capabilities = entry.value.map((capKey) {
-        final pair = presentation[capKey] ?? const ['read', 'identity'];
+        final pair =
+            presentation[capKey] ?? const ['read', 'identity_and_service_session'];
         return <String, Object?>{
           'key': capKey,
+          'displayNameKey': 'service.$id.capability.$capKey',
           'access': pair[0],
           'authentication': pair[1],
         };
       }).toList();
       services.add(<String, Object?>{
         'id': id,
+        'category': category,
+        'categoryDisplayNameKey': 'service.category.$category',
         'title': titles[id] ?? id,
+        'iconKey': iconKeys[id] ?? 'generic',
+        'availability': availability,
+        'authenticationSource': authSource,
+        'visibleByDefault': id != 'identity',
         'status': authed ? 'ready' : 'requires_login',
         'capabilities': capabilities,
       });
@@ -158,6 +271,19 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   }
 
   CampusRuntimeStatus _mapAuthStatus(sdk.AuthStatus s) {
+    if (s.identity.state == sdk.AccountState.signedOut) {
+      if (_cachedAccountUsername != null) {
+        clearCache();
+      }
+      _cachedAccountUsername = null;
+    } else if (s.identity.username case final username?
+        when username.isNotEmpty) {
+      if (_cachedAccountUsername != null &&
+          _cachedAccountUsername != username) {
+        clearCache();
+      }
+      _cachedAccountUsername = username;
+    }
     final state = switch (s.identity.state) {
       sdk.AccountState.authenticated => 'authenticated',
       sdk.AccountState.expired => 'expired',
@@ -184,7 +310,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     if (normalized.contains('totp') || normalized.contains('token')) {
       return sdk.SecondFactorMethod.totp;
     }
-    return sdk.SecondFactorMethod.sms;
+    return sdk.SecondFactorMethod.unknown;
   }
 
   // --- Learn ---
@@ -200,8 +326,32 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<LearnCourseList> loadLearnCoursesWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    final cached = _cachedLearnCourses;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'learn', code: 'cache_miss');
+      }
+      return LearnCourseList(
+        semester: cached.semester,
+        stage: cached.stage,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+        courses: cached.courses,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return LearnCourseList(
+        semester: cached.semester,
+        stage: cached.stage,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+        courses: cached.courses,
+      );
+    }
     final res = await ThuKitFailure.guard(() => client.learn.courses());
-    return LearnCourseList(
+    final result = LearnCourseList(
       semester: res.data.semester,
       stage: '',
       generatedAt: _isoTime(res.metadata),
@@ -221,6 +371,8 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
           )
           .toList(growable: false),
     );
+    _cachedLearnCourses = result;
+    return result;
   }
 
   // --- Registrar / Schedule ---
@@ -228,14 +380,42 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<SemesterScheduleModel> loadSemesterScheduleWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final res = await ThuKitFailure.guard(() => client.registrar.semesterSchedule());
-    return SemesterScheduleModel.fromSdk(res);
+    final cached = _cachedSemesterSchedule;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'registrar', code: 'cache_miss');
+      }
+      return cached;
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return cached;
+    }
+    final res = await ThuKitFailure.guard(
+      () => client.registrar.semesterSchedule(),
+    );
+    final result = SemesterScheduleModel.fromSdk(res);
+    _cachedSemesterSchedule = result;
+    return result;
   }
 
   Future<RegistrarExamReportModel> loadRegistrarExamsWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    return ThuKitRegistrarGateway(client).loadRegistrarUndergraduateExams();
+    final cached = _cachedRegistrarExams;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'registrar', code: 'cache_miss');
+      }
+      return cached;
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return cached;
+    }
+    final result = await ThuKitRegistrarGateway(
+      client,
+    ).loadRegistrarUndergraduateExams();
+    _cachedRegistrarExams = result;
+    return result;
   }
 
   // --- Electricity ---
@@ -254,14 +434,38 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<ElectricityRemainderResult> loadElectricityRemainderWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    final cached = _cachedElectricityRemainder;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'electricity', code: 'cache_miss');
+      }
+      return ElectricityRemainderResult(
+        remainder: cached.remainder,
+        updateTime: cached.updateTime,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return ElectricityRemainderResult(
+        remainder: cached.remainder,
+        updateTime: cached.updateTime,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
     final res = await ThuKitFailure.guard(() => client.electricity.remainder());
-    return ElectricityRemainderResult(
+    final result = ElectricityRemainderResult(
       remainder: res.data.value,
       updateTime: res.data.updateTime,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
       status: 'ok',
     );
+    _cachedElectricityRemainder = result;
+    return result;
   }
 
   Future<ElectricityPaymentHistory> loadElectricityPaymentHistory() async {
@@ -276,10 +480,32 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<ElectricityPaymentHistoryResult> loadElectricityHistoryWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    final cached = _cachedElectricityHistory;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'electricity', code: 'cache_miss');
+      }
+      return ElectricityPaymentHistoryResult(
+        records: cached.records,
+        empty: cached.empty,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return ElectricityPaymentHistoryResult(
+        records: cached.records,
+        empty: cached.empty,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
     final res = await ThuKitFailure.guard(
       () => client.electricity.paymentHistory(),
     );
-    return ElectricityPaymentHistoryResult(
+    final result = ElectricityPaymentHistoryResult(
       records: res.data.records
           .asMap()
           .entries
@@ -297,6 +523,8 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       source: _sourceLabel(res.metadata),
       status: 'ok',
     );
+    _cachedElectricityHistory = result;
+    return result;
   }
 
   // --- Campus Card ---
@@ -312,9 +540,29 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<CampusCardAccountResult> loadCampusCardAccountWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    final cached = _cachedCampusCardAccount;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'campus_card', code: 'cache_miss');
+      }
+      return CampusCardAccountResult(
+        account: cached.account,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return CampusCardAccountResult(
+        account: cached.account,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
     final res = await ThuKitFailure.guard(() => client.campusCard.account());
     final a = res.data;
-    return CampusCardAccountResult(
+    final result = CampusCardAccountResult(
       account: CampusCardAccount(
         displayName: a.displayName,
         displayNameLatin: a.displayNameLatin,
@@ -334,6 +582,8 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       source: _sourceLabel(res.metadata),
       status: 'ok',
     );
+    _cachedCampusCardAccount = result;
+    return result;
   }
 
   Future<CampusCardTransactionReport> loadCampusCardTransactions({
@@ -369,8 +619,36 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     final sdkType = switch (transactionType.toLowerCase()) {
       'consumption' || 'consume' => sdk.CampusCardTransactionType.consumption,
       'recharge' => sdk.CampusCardTransactionType.recharge,
+      'subsidy' => sdk.CampusCardTransactionType.subsidy,
       _ => sdk.CampusCardTransactionType.any,
     };
+    final cacheKey = '$startDate|$endDate|${sdkType.name}';
+    final cached = _cachedCampusCardTransactions[cacheKey];
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'campus_card', code: 'cache_miss');
+      }
+      return CampusCardTransactionsResult(
+        startDate: cached.startDate,
+        endDate: cached.endDate,
+        transactionType: cached.transactionType,
+        transactions: cached.transactions,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return CampusCardTransactionsResult(
+        startDate: cached.startDate,
+        endDate: cached.endDate,
+        transactionType: cached.transactionType,
+        transactions: cached.transactions,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
     final res = await ThuKitFailure.guard(
       () => client.campusCard.transactions(
         startDate: startDate,
@@ -378,7 +656,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
         type: sdkType,
       ),
     );
-    return CampusCardTransactionsResult(
+    final result = CampusCardTransactionsResult(
       startDate: res.data.startDate,
       endDate: res.data.endDate,
       transactionType: transactionType,
@@ -402,6 +680,8 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       source: _sourceLabel(res.metadata),
       status: 'ok',
     );
+    _cachedCampusCardTransactions[cacheKey] = result;
+    return result;
   }
 
   // --- Classrooms ---
@@ -417,6 +697,26 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<ClassroomBuildingsResult> loadClassroomBuildingsWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    final cached = _cachedClassroomBuildings;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'classrooms', code: 'cache_miss');
+      }
+      return ClassroomBuildingsResult(
+        buildings: cached.buildings,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return ClassroomBuildingsResult(
+        buildings: cached.buildings,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
     final res = await ThuKitFailure.guard(() => client.classrooms.buildings());
     _buildingRefsList.clear();
     final buildings = <ClassroomBuilding>[];
@@ -426,12 +726,14 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
         ClassroomBuilding(name: b.name, weekNumber: b.defaultWeek ?? 1),
       );
     }
-    return ClassroomBuildingsResult(
+    final result = ClassroomBuildingsResult(
       buildings: buildings,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
       status: 'ok',
     );
+    _cachedClassroomBuildings = result;
+    return result;
   }
 
   Future<ClassroomStateResult> loadClassroomState({
@@ -481,8 +783,28 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
   Future<LibraryAreaTreeResult> loadLibraryAreaTreeWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    final cached = _cachedLibraryAreaTree;
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      if (cached == null) {
+        throw const ThuKitFailure(service: 'library', code: 'cache_miss');
+      }
+      return LibraryAreaTreeResult(
+        areas: cached.areas,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
+    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
+      return LibraryAreaTreeResult(
+        areas: cached.areas,
+        generatedAt: cached.generatedAt,
+        source: 'cache',
+        status: cached.status,
+      );
+    }
     final res = await ThuKitFailure.guard(() => client.library.directory());
-    _libraryRefs.clear();
+    clearLibraryRefs();
     final areas = <LibraryArea>[];
     for (var i = 0; i < res.data.libraries.length; i++) {
       final lib = res.data.libraries[i];
@@ -501,12 +823,14 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
         ),
       );
     }
-    return LibraryAreaTreeResult(
+    final result = LibraryAreaTreeResult(
       areas: areas,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
       status: 'ok',
     );
+    _cachedLibraryAreaTree = result;
+    return result;
   }
 
   Future<LibraryAreaTree> loadLibraryFloors({
@@ -666,7 +990,9 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     final availRef = _availabilityRefs[segmentId];
     if (availRef != null) {
       try {
-        final socketsRes = await client.library.sockets(availRef);
+        final socketsRes = await ThuKitFailure.guard(
+          () => client.library.sockets(availRef),
+        );
         for (final item in socketsRes.data.statuses) {
           socketBySeatRef[item.seat] = switch (item.state) {
             sdk.LibrarySocketState.available => LibrarySocketState.available,
@@ -675,7 +1001,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
           };
         }
       } on Object catch (error) {
-        socketError = error.toString();
+        socketError = thuKitErrorMessage(error);
       }
     }
     final seats = avail.seats.map((s) {
@@ -906,7 +1232,13 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       attachments: res.data.attachments
           .asMap()
           .entries
-          .map((e) => InfoNewsAttachment(id: 'att-${e.key}', name: e.value.name))
+          .map((e) {
+            final rawId = e.value.id?.trim();
+            return InfoNewsAttachment(
+              id: (rawId != null && rawId.isNotEmpty) ? rawId : 'att-${e.key}',
+              name: e.value.name,
+            );
+          })
           .toList(growable: false),
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
@@ -1070,7 +1402,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
 
   Future<UseregAccount> loadUseregAccount() async {
     final res = await ThuKitFailure.guard(() => client.selfService.account());
-    final authStatus = await client.auth.status();
+    final authStatus = await ThuKitFailure.guard(() => client.auth.status());
     final a = res.data;
     return UseregAccount(
       username: authStatus.selfService.username ?? '',
@@ -1093,7 +1425,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       usedBytes: u.usedBytes,
       usedSeconds: u.usedSeconds,
       accountBalance: u.accountBalance,
-      settlementDate: '',
+      settlementDate: u.settlementDate,
     );
   }
 
@@ -1134,5 +1466,18 @@ final thuKitWorkspaceAdapterProvider = FutureProvider<ThuKitWorkspaceAdapter>((
   ref,
 ) async {
   final client = await ref.watch(thuKitClientProvider.future);
-  return ThuKitWorkspaceAdapter(client);
+  final adapter = ThuKitWorkspaceAdapter(client);
+  var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+  void handleSync() {
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == lastResetGen) return;
+    lastResetGen = nextResetGen;
+    adapter.clearCache();
+  }
+
+  ServiceDataSyncBus.instance.addListener(handleSync);
+  ref.onDispose(() {
+    ServiceDataSyncBus.instance.removeListener(handleSync);
+  });
+  return adapter;
 });

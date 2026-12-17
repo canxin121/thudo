@@ -1,6 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/data/overview_repository.dart'
+    show OverviewReader, overviewReadMetaOf;
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_overview_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart' as ui;
+import 'package:thudo/state/overview_controller.dart';
 import 'package:thukit/overview.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
@@ -71,7 +76,57 @@ void main() {
       expect(value.courses.single.startTime, '08:00');
       expect(value.todos.single.title, '作业一');
       expect(value.sectionErrors.services, isNotNull);
+      expect(value.sectionErrors.services, isNot('请稍后再试'));
       expect(value.sectionErrors.schedule, isNull);
+      final meta = overviewReadMetaOf(value);
+      expect(meta, isNotNull);
+      expect(meta!.courseCount, 2);
+      expect(meta.completedTodoCount, 0);
+      expect(meta.coverage, provenance.ReadCoverage.partialCompletionUnconfirmed);
+    },
+  );
+
+  test(
+    'preserves refreshFailureCode on refreshError and section failure details',
+    () async {
+      final repository = ThuKitOverviewRepository(
+        clock: () => now,
+        read: ({required date, required policy}) async => sdk.ReadResult(
+          data: sdk.DailyOverview(
+            date: '2026-09-26',
+            semester: '2026-2027-1',
+            courseCount: 4,
+            pendingTodoCount: 1,
+            completedTodoCount: 3,
+            todaySchedule: const [],
+            upcomingTodos: const [],
+            nextSchedule: null,
+            sectionFailures: const sdk.OverviewSectionFailures(
+              courses: false,
+              schedule: false,
+              todos: false,
+              services: true,
+              updates: false,
+            ),
+          ),
+          metadata: provenance.ReadMetadata(
+            source: provenance.ReadSource.persistentCache,
+            freshness: provenance.CacheFreshness.stale,
+            observedAt: now,
+            coverage: provenance.ReadCoverage.partialCompletionUnconfirmed,
+            refreshFailureCode: 'network_unavailable',
+          ),
+        ),
+      );
+
+      final value = await repository.loadCached();
+      expect(value, isNotNull);
+      expect(value!.refreshError, '概览网络连接失败，请稍后重试');
+      expect(value.sectionErrors.services, '网上服务大厅网络连接失败，请稍后重试');
+      final meta = overviewReadMetaOf(value);
+      expect(meta?.courseCount, 4);
+      expect(meta?.completedTodoCount, 3);
+      expect(meta?.refreshFailureCode, 'network_unavailable');
     },
   );
 
@@ -233,4 +288,129 @@ void main() {
       expect(cached.nextSchedule?.startTime, '15:20');
     },
   );
+
+  test(
+    'formats semesterLabel and rejects unknown coverage or negative counts',
+    () async {
+      final repository = ThuKitOverviewRepository(
+        clock: () => now,
+        read: ({required date, required policy}) async => sdk.ReadResult(
+          data: sdk.DailyOverview(
+            date: '2026-09-26',
+            semester: '2026-spring',
+            courseCount: 1,
+            pendingTodoCount: 0,
+            completedTodoCount: 0,
+            todaySchedule: const [],
+            upcomingTodos: const [],
+            nextSchedule: null,
+            sectionFailures: const sdk.OverviewSectionFailures(
+              courses: false,
+              schedule: false,
+              todos: false,
+              services: false,
+              updates: false,
+            ),
+          ),
+          metadata: provenance.ReadMetadata(
+            source: provenance.ReadSource.live,
+            freshness: provenance.CacheFreshness.notApplicable,
+            observedAt: now,
+            coverage: provenance.ReadCoverage.complete,
+          ),
+        ),
+      );
+      final mapped = await repository.load();
+      expect(mapped.semesterLabel, '2026 · 春季学期');
+
+      final unknownCoverageRepo = ThuKitOverviewRepository(
+        clock: () => now,
+        read: ({required date, required policy}) async => sdk.ReadResult(
+          data: sdk.DailyOverview(
+            date: '2026-09-26',
+            semester: '2026-spring',
+            courseCount: 1,
+            pendingTodoCount: 0,
+            completedTodoCount: 0,
+            todaySchedule: const [],
+            upcomingTodos: const [],
+            nextSchedule: null,
+            sectionFailures: const sdk.OverviewSectionFailures(
+              courses: true,
+              schedule: false,
+              todos: false,
+              services: false,
+              updates: false,
+            ),
+          ),
+          metadata: provenance.ReadMetadata(
+            source: provenance.ReadSource.live,
+            freshness: provenance.CacheFreshness.notApplicable,
+            observedAt: now,
+            coverage: provenance.ReadCoverage.unknown,
+          ),
+        ),
+      );
+      await expectLater(unknownCoverageRepo.load(), throwsStateError);
+    },
+  );
+
+  test(
+    'OverviewController.refresh surfaces specific ThuKitFailure message on cached fallback',
+    () async {
+      final cachedData = ui.OverviewData(
+        generatedAt: now,
+        date: '2026-09-26',
+        source: ui.OverviewSource.cache,
+        freshness: ui.OverviewFreshness.ready,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          overviewRepositoryProvider.overrideWithValue(
+            _StubOverviewReader(
+              cached: cachedData,
+              refreshError: const ThuKitFailure(
+                service: 'overview',
+                code: 'session_expired',
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final initial = await container.read(overviewProvider.future);
+      expect(initial.source, ui.OverviewSource.cache);
+
+      await container.read(overviewProvider.notifier).refresh(force: true);
+      final afterRefresh = container.read(overviewProvider).value;
+      expect(afterRefresh, isNotNull);
+      expect(afterRefresh!.isRefreshing, isFalse);
+      expect(
+        afterRefresh.refreshError,
+        contains(
+          thuKitErrorMessage(
+            const ThuKitFailure(service: 'overview', code: 'session_expired'),
+          ),
+        ),
+      );
+      expect(afterRefresh.refreshError, contains('当前显示上次成功读取的内容'));
+    },
+  );
+}
+
+class _StubOverviewReader implements OverviewReader {
+  const _StubOverviewReader({required this.cached, required this.refreshError});
+
+  final ui.OverviewData cached;
+  final Object refreshError;
+
+  @override
+  Future<ui.OverviewData?> loadCached() async => cached;
+
+  @override
+  Future<ui.OverviewData> load() async => cached;
+
+  @override
+  Future<ui.OverviewData> refresh() async => throw refreshError;
 }

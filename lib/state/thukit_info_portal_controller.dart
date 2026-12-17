@@ -3,8 +3,24 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/info_portal.dart';
 
+import '../core/service_data_sync.dart';
+import '../data/campus_clock.dart' show campusWallTime;
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
+
+void _invalidateOnSyncBusReset(Ref ref) {
+  var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+  void handleReset() {
+    if (!ref.mounted) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == lastResetGen) return;
+    lastResetGen = nextResetGen;
+    ref.invalidateSelf();
+  }
+
+  ServiceDataSyncBus.instance.addListener(handleReset);
+  ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleReset));
+}
 
 /// Gateway wrapping ThuKit's INFO portal endpoints: workbench snapshot,
 /// portal messages, campus events, portal apps catalog, department guide &
@@ -186,7 +202,10 @@ abstract class ThuKitInfoPortalRichGateway implements ThuKitInfoPortalGateway {
   // Events
   Future<List<Map<String, dynamic>>> eventWeekCalendar(String dateStr);
 
-  Future<Map<String, dynamic>> eventAttachmentUrl(String wjid);
+  Future<Map<String, dynamic>> eventAttachmentUrl(
+    String wjid, {
+    String? eventId,
+  });
 
   Future<List<Map<String, dynamic>>> eventMedia(List<String> hdrcIds);
 
@@ -254,8 +273,10 @@ mixin ThuKitInfoPortalRichGatewayMixin implements ThuKitInfoPortalRichGateway {
       const <Map<String, dynamic>>[];
 
   @override
-  Future<Map<String, dynamic>> eventAttachmentUrl(String wjid) async =>
-      const <String, dynamic>{};
+  Future<Map<String, dynamic>> eventAttachmentUrl(
+    String wjid, {
+    String? eventId,
+  }) async => const <String, dynamic>{};
 
   @override
   Future<List<Map<String, dynamic>>> eventMedia(List<String> hdrcIds) async =>
@@ -783,10 +804,13 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     );
   }
 
-  Future<Map<String, dynamic>> eventAttachmentUrl(String wjid) {
+  Future<Map<String, dynamic>> eventAttachmentUrl(
+    String wjid, {
+    String? eventId,
+  }) {
     final self = this;
     if (self is ThuKitInfoPortalRichGateway) {
-      return self.eventAttachmentUrl(wjid);
+      return self.eventAttachmentUrl(wjid, eventId: eventId);
     }
     return Future<Map<String, dynamic>>.value(const <String, dynamic>{});
   }
@@ -931,9 +955,44 @@ final class ClientInfoPortalGateway
         ThuKitInfoPortalEventFiltersGateway,
         ThuKitInfoPortalRichGateway,
         ThuKitInfoPortalWave2Gateway {
-  const ClientInfoPortalGateway(this._client);
+  const ClientInfoPortalGateway(this._client, {this._now});
 
   final ThuKitClient _client;
+  final DateTime Function()? _now;
+
+  static const int _maxEventSearchScanPages = 5;
+  static const int _eventSearchPageSize = 20;
+  static final RegExp _eventDatePattern = RegExp(
+    r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})',
+  );
+
+  static DateTime? _parseEventDate(String raw) {
+    final match = _eventDatePattern.firstMatch(raw);
+    if (match == null) return null;
+    final year = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final day = int.tryParse(match.group(3)!);
+    if (year == null || month == null || day == null) return null;
+    return DateTime(year, month, day);
+  }
+
+  static bool _matchesEventScope(
+    InfoEventItem event,
+    String dateLabel,
+    String normalizedScope,
+    DateTime today,
+  ) {
+    if (normalizedScope.isEmpty || normalizedScope == 'all') return true;
+    final parsed =
+        _parseEventDate(event.date) ?? _parseEventDate(dateLabel);
+    if (normalizedScope == 'past') {
+      return parsed != null && parsed.isBefore(today);
+    }
+    if (normalizedScope == 'future') {
+      return parsed == null || !parsed.isBefore(today);
+    }
+    return true;
+  }
 
   @override
   Future<InfoWorkbenchSummary> workbenchSummary() =>
@@ -983,14 +1042,31 @@ final class ClientInfoPortalGateway
     String scope = 'future',
     int page = 1,
   }) => ThuKitFailure.guard(() async {
-    final normalized = keyword.trim().toLowerCase();
-    final eventPage = await _client.infoPortal.events(page: page);
-    if (normalized.isEmpty) return eventPage;
-    final filteredGroups = <InfoEventDateGroup>[];
-    var totalMatched = 0;
-    for (final group in eventPage.groups) {
-      final matched = group.events
-          .where((event) {
+    final normalizedKeyword = keyword.trim().toLowerCase();
+    final normalizedScope = scope.trim().toLowerCase();
+    final requestedPage = page < 1 ? 1 : page;
+    if (normalizedKeyword.isEmpty &&
+        (normalizedScope.isEmpty || normalizedScope == 'all')) {
+      return _client.infoPortal.events(page: requestedPage);
+    }
+
+    final current = campusWallTime(_now?.call() ?? DateTime.now());
+    final today = DateTime(current.year, current.month, current.day);
+    final seenKeys = <String>{};
+    final matchedEntries = <(String dateLabel, InfoEventItem event)>[];
+
+    for (var scanPage = 1; scanPage <= _maxEventSearchScanPages; scanPage++) {
+      final upstream = await _client.infoPortal.events(page: scanPage);
+      for (final group in upstream.groups) {
+        for (final event in group.events) {
+          final dedupKey = event.id.trim().isNotEmpty
+              ? event.id.trim()
+              : '${group.dateLabel}|${event.title}|${event.startTime ?? ''}|${event.location ?? ''}';
+          if (!seenKeys.add(dedupKey)) continue;
+          if (!_matchesEventScope(event, group.dateLabel, normalizedScope, today)) {
+            continue;
+          }
+          if (normalizedKeyword.isNotEmpty) {
             final haystack = [
               event.title,
               event.location ?? '',
@@ -998,22 +1074,66 @@ final class ClientInfoPortalGateway
               event.organizer ?? '',
               event.categoryName ?? '',
             ].join(' ').toLowerCase();
-            return haystack.contains(normalized);
-          })
-          .toList(growable: false);
-      if (matched.isNotEmpty) {
-        totalMatched += matched.length;
-        filteredGroups.add(
-          InfoEventDateGroup(dateLabel: group.dateLabel, events: matched),
-        );
+            if (!haystack.contains(normalizedKeyword)) continue;
+          }
+          matchedEntries.add((group.dateLabel, event));
+        }
+      }
+      if (!upstream.hasMore ||
+          (upstream.totalPages > 0 && scanPage >= upstream.totalPages) ||
+          upstream.groups.isEmpty) {
+        break;
       }
     }
+
+    final totalRows = matchedEntries.length;
+    if (totalRows == 0) {
+      return InfoEventPage(
+        page: requestedPage,
+        totalPages: 0,
+        totalRows: 0,
+        hasMore: false,
+        groups: const <InfoEventDateGroup>[],
+      );
+    }
+
+    final totalPages =
+        (totalRows + _eventSearchPageSize - 1) ~/ _eventSearchPageSize;
+    final start = (requestedPage - 1) * _eventSearchPageSize;
+    if (start >= totalRows) {
+      return InfoEventPage(
+        page: requestedPage,
+        totalPages: totalPages,
+        totalRows: totalRows,
+        hasMore: false,
+        groups: const <InfoEventDateGroup>[],
+      );
+    }
+    final end = (start + _eventSearchPageSize).clamp(0, totalRows);
+    final buckets = <String, List<InfoEventItem>>{};
+    final labelOrder = <String>[];
+    for (final entry in matchedEntries.sublist(start, end)) {
+      final bucket = buckets.putIfAbsent(entry.$1, () {
+        labelOrder.add(entry.$1);
+        return <InfoEventItem>[];
+      });
+      bucket.add(entry.$2);
+    }
+    final pagedGroups = labelOrder
+        .map(
+          (label) => InfoEventDateGroup(
+            dateLabel: label,
+            events: buckets[label]!,
+          ),
+        )
+        .toList(growable: false);
+
     return InfoEventPage(
-      page: eventPage.page,
-      totalPages: eventPage.totalPages,
-      totalRows: totalMatched,
-      hasMore: eventPage.hasMore,
-      groups: filteredGroups,
+      page: requestedPage,
+      totalPages: totalPages,
+      totalRows: totalRows,
+      hasMore: requestedPage < totalPages,
+      groups: pagedGroups,
     );
   });
 
@@ -1148,42 +1268,15 @@ final class ClientInfoPortalGateway
     String? keyword,
     int page = 1,
     int pageSize = 20,
-  }) => ThuKitFailure.guard(() async {
-    final groups = await _client.infoPortal.portalAppsAll();
-    final normalizedKeyword = keyword?.trim().toLowerCase() ?? '';
-    final normalizedCategory = categoryCode?.trim() ?? '';
-    final normalizedDepartment = departmentCode?.trim() ?? '';
-    final matched = <PortalAppEntry>[];
-    for (final group in groups) {
-      if (normalizedCategory.isNotEmpty &&
-          group.categoryName != normalizedCategory) {
-        continue;
-      }
-      for (final app in group.apps) {
-        if (normalizedDepartment.isNotEmpty &&
-            (app.departmentName ?? '') != normalizedDepartment) {
-          continue;
-        }
-        if (normalizedKeyword.isNotEmpty) {
-          final haystack = [
-            app.name,
-            app.departmentName ?? '',
-            app.categoryName ?? '',
-          ].join(' ').toLowerCase();
-          if (!haystack.contains(normalizedKeyword)) {
-            continue;
-          }
-        }
-        matched.add(app);
-      }
-    }
-    final safePage = page < 1 ? 1 : page;
-    final safePageSize = pageSize < 1 ? 20 : pageSize;
-    final start = (safePage - 1) * safePageSize;
-    if (start >= matched.length) return const <PortalAppEntry>[];
-    final end = (start + safePageSize).clamp(0, matched.length);
-    return matched.sublist(start, end);
-  });
+  }) => ThuKitFailure.guard(
+    () => _client.infoPortal.portalApps(
+      categoryCode: categoryCode,
+      departmentCode: departmentCode,
+      keyword: keyword,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
 
   @override
   Future<List<PortalAppEntry>> portalSuggestedApps() =>
@@ -1322,8 +1415,12 @@ final class ClientInfoPortalGateway
       ThuKitFailure.guard(() => _client.infoPortal.eventWeekCalendar(dateStr));
 
   @override
-  Future<Map<String, dynamic>> eventAttachmentUrl(String wjid) =>
-      ThuKitFailure.guard(() => _client.infoPortal.eventAttachmentUrl(wjid));
+  Future<Map<String, dynamic>> eventAttachmentUrl(
+    String wjid, {
+    String? eventId,
+  }) => ThuKitFailure.guard(
+    () => _client.infoPortal.eventAttachmentUrl(wjid, eventId: eventId),
+  );
 
   @override
   Future<List<Map<String, dynamic>>> eventMedia(List<String> hdrcIds) =>
@@ -1584,6 +1681,7 @@ final thuKitInfoPortalProvider = FutureProvider<ThuKitInfoPortalGateway>((
 /// Aggregated INFO workbench snapshot.
 final infoWorkbenchSummaryProvider =
     FutureProvider.autoDispose<InfoWorkbenchSummary>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.workbenchSummary();
     }, retry: (_, _) => null);
@@ -1591,6 +1689,7 @@ final infoWorkbenchSummaryProvider =
 /// Frequent and favorite workbench applications.
 final infoWorkbenchAppsProvider =
     FutureProvider.autoDispose<InfoWorkbenchApps>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.workbenchApps();
     }, retry: (_, _) => null);
@@ -1598,6 +1697,7 @@ final infoWorkbenchAppsProvider =
 /// INFO portal login audit log entries.
 final infoLoginLogsProvider =
     FutureProvider.autoDispose<List<InfoLoginLogEntry>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.loginLogs();
     }, retry: (_, _) => null);
@@ -1609,6 +1709,7 @@ final infoPortalMessagesProvider =
       ref,
       read,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.portalMessages(read: read);
     }, retry: (_, _) => null);
@@ -1616,6 +1717,7 @@ final infoPortalMessagesProvider =
 /// All grouped student portal applications.
 final infoPortalAppsCatalogProvider =
     FutureProvider.autoDispose<List<PortalAppCategoryGroup>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.portalAppsAll();
     }, retry: (_, _) => null);
@@ -1623,6 +1725,7 @@ final infoPortalAppsCatalogProvider =
 /// Department service guide units (`xjgfwcx`).
 final infoDepartmentGuideUnitsProvider =
     FutureProvider.autoDispose<List<DepartmentGuideUnit>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.departmentGuideUnits();
     }, retry: (_, _) => null);
@@ -1633,6 +1736,7 @@ final infoDepartmentPhonebookProvider =
       ref,
       unitCode,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.departmentPhonebook(unitCode);
     }, retry: (_, _) => null);
@@ -1640,6 +1744,7 @@ final infoDepartmentPhonebookProvider =
 /// Read-only graduate academic progress overview from `zhjw`.
 final infoGraduateProgressProvider =
     FutureProvider.autoDispose<GraduateProgressOverview>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.graduateProgressOverview();
     }, retry: (_, _) => null);
@@ -1651,6 +1756,7 @@ final infoWorkbenchTodosDoneProvider =
       ref,
       page,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.workbenchTodosDone(page: page);
     }, retry: (_, _) => null);
@@ -1658,6 +1764,7 @@ final infoWorkbenchTodosDoneProvider =
 /// Additional pending INFO workbench todo groups.
 final infoWorkbenchTodosMoreProvider =
     FutureProvider.autoDispose<List<InfoWorkbenchTodoGroup>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.workbenchTodosMore();
     }, retry: (_, _) => null);
@@ -1665,6 +1772,7 @@ final infoWorkbenchTodosMoreProvider =
 /// Favorited INFO workbench departments.
 final infoWorkbenchFavoriteDepartmentsProvider =
     FutureProvider.autoDispose<List<InfoFavoriteDepartment>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.workbenchFavoriteDepartments();
     }, retry: (_, _) => null);
@@ -1673,6 +1781,7 @@ final infoWorkbenchFavoriteDepartmentsProvider =
 final infoUserProfileProvider = FutureProvider.autoDispose<InfoUserProfile>((
   ref,
 ) async {
+  _invalidateOnSyncBusReset(ref);
   final gateway = await ref.watch(thuKitInfoPortalProvider.future);
   return gateway.userProfile();
 }, retry: (_, _) => null);
@@ -1680,6 +1789,7 @@ final infoUserProfileProvider = FutureProvider.autoDispose<InfoUserProfile>((
 /// Graduate English transcript (`zhjw`).
 final infoGraduateEnglishTranscriptProvider =
     FutureProvider.autoDispose<GraduateEnglishTranscript>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.graduateEnglishTranscript();
     }, retry: (_, _) => null);
@@ -1687,6 +1797,7 @@ final infoGraduateEnglishTranscriptProvider =
 /// 师生综合服务大厅 aggregate counts (`queryServiceCount`).
 final infoServiceHallCountProvider =
     FutureProvider.autoDispose<InfoServiceHallCount>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallCount();
     }, retry: (_, _) => null);
@@ -1694,6 +1805,7 @@ final infoServiceHallCountProvider =
 /// 师生综合服务大厅 filter code dictionaries (`queryServiceInitCode`).
 final infoServiceHallInitCodesProvider =
     FutureProvider.autoDispose<InfoServiceHallInitCodes>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallInitCodes();
     }, retry: (_, _) => null);
@@ -1701,6 +1813,7 @@ final infoServiceHallInitCodesProvider =
 /// Common 师生综合服务大厅 items (`queryCommonServiceList`).
 final infoServiceHallCommonListProvider =
     FutureProvider.autoDispose<List<InfoServiceHallItem>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallCommonList();
     }, retry: (_, _) => null);
@@ -1708,6 +1821,7 @@ final infoServiceHallCommonListProvider =
 /// Favorited 师生综合服务大厅 items (`queryFavoritesServiceList`).
 final infoServiceHallFavoritesListProvider =
     FutureProvider.autoDispose<List<InfoServiceHallItem>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallFavoritesList();
     }, retry: (_, _) => null);
@@ -1716,6 +1830,7 @@ final infoServiceHallFavoritesListProvider =
 final infoEventFiltersProvider = FutureProvider.autoDispose<InfoEventFilters>((
   ref,
 ) async {
+  _invalidateOnSyncBusReset(ref);
   final gateway = await ref.watch(thuKitInfoPortalProvider.future);
   return gateway.eventFilters();
 }, retry: (_, _) => null);
@@ -1723,6 +1838,7 @@ final infoEventFiltersProvider = FutureProvider.autoDispose<InfoEventFilters>((
 /// Campus event subscription rules (`hdrc_fg`).
 final infoEventSubscriptionRulesProvider =
     FutureProvider.autoDispose<List<InfoEventSubscriptionRule>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.eventSubscriptionRules();
     }, retry: (_, _) => null);
@@ -1730,6 +1846,7 @@ final infoEventSubscriptionRulesProvider =
 /// INFO portal category & department filter tree.
 final infoPortalFilterTreeProvider =
     FutureProvider.autoDispose<InfoPortalFilterTree>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.portalFilterTree();
     }, retry: (_, _) => null);
@@ -1740,6 +1857,7 @@ final infoNewsDepartmentsProvider =
       ref,
       lmid,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.newsDepartments(lmid);
     }, retry: (_, _) => null);
@@ -1750,6 +1868,7 @@ final infoNewsSubcategoriesProvider =
       ref,
       lmid,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.newsSubcategories(lmid);
     }, retry: (_, _) => null);
@@ -1760,6 +1879,7 @@ final infoNewsBannerProvider =
       ref,
       lmid,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.newsBanner(lmid: lmid);
     }, retry: (_, _) => null);
@@ -1770,6 +1890,7 @@ final infoEventWeekCalendarProvider =
       ref,
       dateStr,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.eventWeekCalendar(dateStr);
     }, retry: (_, _) => null);
@@ -1780,6 +1901,7 @@ final infoFavoriteEventsByDayProvider =
       ref,
       day,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.favoriteEventsByDay(day);
     }, retry: (_, _) => null);
@@ -1790,6 +1912,7 @@ final infoFavoriteEventsByMonthProvider =
       ref,
       month,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.favoriteEventsByMonth(month);
     }, retry: (_, _) => null);
@@ -1798,6 +1921,7 @@ final infoFavoriteEventsByMonthProvider =
 final infoHotAppsProvider = FutureProvider.autoDispose<List<PortalAppEntry>>((
   ref,
 ) async {
+  _invalidateOnSyncBusReset(ref);
   final gateway = await ref.watch(thuKitInfoPortalProvider.future);
   return gateway.hotApps();
 }, retry: (_, _) => null);
@@ -1808,6 +1932,7 @@ final infoDeptHotAppsProvider =
       ref,
       dwnm,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.deptHotApps(dwnm);
     }, retry: (_, _) => null);
@@ -1815,6 +1940,7 @@ final infoDeptHotAppsProvider =
 /// 师生综合服务大厅 responsible departments (51 departments).
 final infoServiceDepartmentsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceDepartments();
     }, retry: (_, _) => null);
@@ -1822,6 +1948,7 @@ final infoServiceDepartmentsProvider =
 /// 师生综合服务大厅 notices.
 final infoServiceHallNoticesProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallNotices();
     }, retry: (_, _) => null);
@@ -1829,6 +1956,7 @@ final infoServiceHallNoticesProvider =
 /// INFO workbench common services list.
 final infoCommonServicesListProvider =
     FutureProvider.autoDispose<List<InfoWorkbenchApp>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.commonServicesList();
     }, retry: (_, _) => null);
@@ -1836,6 +1964,7 @@ final infoCommonServicesListProvider =
 /// Whether a department (`code`) is favorited on INFO.
 final infoIsDepartmentFavoriteProvider =
     FutureProvider.autoDispose.family<bool, String>((ref, code) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.isDepartmentFavorite(code);
     }, retry: (_, _) => null);
@@ -1846,6 +1975,7 @@ final infoServiceHallDetailProvider =
       ref,
       sxid,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallDetail(sxid);
     }, retry: (_, _) => null);
@@ -1853,6 +1983,7 @@ final infoServiceHallDetailProvider =
 /// Canonical 72-unit Tsinghua department directory from INFO.
 final infoDepartmentDirectoryProvider =
     FutureProvider.autoDispose<List<DepartmentDirectoryEntry>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.departmentDirectory();
     }, retry: (_, _) => null);
@@ -1860,6 +1991,7 @@ final infoDepartmentDirectoryProvider =
 /// Authenticated user's IC card photo bytes from INFO workbench.
 final infoIcCardPictureProvider =
     FutureProvider.autoDispose<InfoDownloadedFile>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.icCardPictureBytes();
     }, retry: (_, _) => null);

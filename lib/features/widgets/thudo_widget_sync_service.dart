@@ -323,8 +323,18 @@ class ThudoWidgetSyncService {
     await initialize();
 
     final encoded = snapshot.encode();
-    final fileSaved = await _writeMacOsSharedSnapshot(encoded);
-    final adapterSaved =
+    final isSignedOut = snapshot.authState == ThudoWidgetAuthState.signedOut;
+    final hasMacOsSharedFileStore = isMacOs && _macOsSharedFileResolver != null;
+
+    var fileSaved = false;
+    if (hasMacOsSharedFileStore) {
+      fileSaved = await _writeMacOsSharedSnapshot(encoded);
+      if (!fileSaved && isSignedOut) {
+        fileSaved = await _deleteMacOsSharedSnapshot();
+      }
+    }
+
+    var adapterSaved =
         await _runSafe<bool?>(
           () => _adapter.saveWidgetData<String>(
             kThudoWidgetSnapshotKey,
@@ -333,6 +343,17 @@ class ThudoWidgetSyncService {
           ),
         ) ??
         false;
+    if (!adapterSaved && isSignedOut) {
+      adapterSaved =
+          await _runSafe<bool?>(
+            () => _adapter.saveWidgetData<String>(
+              kThudoWidgetSnapshotKey,
+              null,
+              appGroupId: kThudoWidgetAppGroupId,
+            ),
+          ) ??
+          false;
+    }
 
     await updateAllWidgets();
 
@@ -358,6 +379,9 @@ class ThudoWidgetSyncService {
       }
     }
 
+    if (isSignedOut && hasMacOsSharedFileStore) {
+      return fileSaved && adapterSaved;
+    }
     return fileSaved || adapterSaved;
   }
 
@@ -389,6 +413,17 @@ class ThudoWidgetSyncService {
     );
     final adapterSnapshot = ThudoWidgetSnapshot.tryDecode(adapterRaw);
     if (fileSnapshot != null && adapterSnapshot != null) {
+      final fileSignedOut =
+          fileSnapshot.authState == ThudoWidgetAuthState.signedOut;
+      final adapterSignedOut =
+          adapterSnapshot.authState == ThudoWidgetAuthState.signedOut;
+      if (fileSignedOut && adapterSignedOut) {
+        return adapterSnapshot.generatedAtMs > fileSnapshot.generatedAtMs
+            ? adapterSnapshot
+            : fileSnapshot;
+      }
+      if (fileSignedOut) return fileSnapshot;
+      if (adapterSignedOut) return adapterSnapshot;
       return adapterSnapshot.generatedAtMs > fileSnapshot.generatedAtMs
           ? adapterSnapshot
           : fileSnapshot;
@@ -446,6 +481,21 @@ class ThudoWidgetSyncService {
       return await file.readAsString();
     } on Object {
       return null;
+    }
+  }
+
+  Future<bool> _deleteMacOsSharedSnapshot() async {
+    final file = await _resolveMacOsSharedFile();
+    if (file == null) return false;
+    try {
+      if (!await file.exists()) return false;
+      await file.delete();
+      return true;
+    } on Object catch (error) {
+      debugPrint(
+        'ThudoWidgetSyncService macOS shared snapshot delete error: $error',
+      );
+      return false;
     }
   }
 

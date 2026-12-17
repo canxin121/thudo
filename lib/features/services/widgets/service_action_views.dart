@@ -2,7 +2,9 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
+import '../../../data/thukit_failure.dart';
 import '../../../state/service_action_state.dart';
 import 'service_feature_frame.dart';
 
@@ -186,12 +188,15 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         return;
       }
       widget.onError?.call(error);
-      final rawMessage = widget.errorMessage?.call(error) ?? '服务暂时无法显示，请重试';
+      final rawMessage =
+          widget.errorMessage?.call(error) ??
+          ((error is ThuKitFailure || error is ThuKitException)
+              ? thuKitErrorMessage(error)
+              : '服务暂时无法显示，请重试');
       final message = rawMessage.trim().isEmpty ? '数据暂时无法确认，请重试' : rawMessage;
       final sessionProblem =
           isServiceSessionProblem(message) ||
-          isServiceSessionProblem(error.toString()) ||
-          error.toString().contains('登录会话已') ||
+          isServiceSessionError(error) ||
           error.toString().contains('账号上下文');
       setState(() {
         if (retainContent && !sessionProblem) {

@@ -94,6 +94,8 @@ void main() {
         _buildHost(
           [
             sdk.LearnAnnouncement(
+              courseId: 'course-1',
+              announcementId: 'ann-1',
               title: '上机作业要求',
               publisher: '蒋承哲',
               publishedAt: DateTime.utc(2026, 10, 8, 11, 25),
@@ -139,6 +141,8 @@ void main() {
         _buildHost(
           [
             sdk.LearnAnnouncement(
+              courseId: 'course-1',
+              announcementId: 'ann-2',
               title: '占位附件测试',
               publisher: '助教',
               publishedAt: DateTime.utc(2026, 10, 9, 2),
@@ -186,6 +190,8 @@ void main() {
         _buildHost(
           [
             sdk.LearnAnnouncement(
+              courseId: 'course-1',
+              announcementId: 'ann-3',
               title: '空链接附件测试',
               publisher: '助教',
               publishedAt: DateTime.utc(2026, 10, 9, 2),
@@ -234,6 +240,8 @@ void main() {
         _buildHost(
           [
             sdk.LearnAnnouncement(
+              courseId: 'course-1',
+              announcementId: 'ann-4',
               title: '关于课程群',
               publisher: '陈俊清',
               publishedAt: DateTime.utc(2026, 10, 12, 8, 54),

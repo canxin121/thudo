@@ -138,19 +138,28 @@ final thuKitRustSessionDirectoryProvider = Provider<Directory? Function()>(
   (ref) => AppStorageLayout.resolveRustApplicationDataDir,
 );
 
-/// One app-scoped SDK Client shared by the new domain controllers.
+/// One app-scoped SDK Client shared by [campusAuthProvider] and all domain
+/// controllers.
 ///
 /// Reading this provider creates one Rust SDK client whose Identity session
-/// directory is shared directly with [CampusRuntime]. When a persisted session
-/// from [CampusRuntime] is present (`restoredUnverified`), this provider
-/// immediately revalidates it so authenticated SDK domains (sports credit,
-/// venue history, INFO portal, finance, academic extras, etc.) share the live
-/// login state. Auth lifecycle transitions (login, 2FA completion, session
-/// recovery, logout) invalidate this provider so it reloads the updated
-/// persisted Identity session.
+/// directory is shared with persisted session storage. When a persisted session
+/// is present (`restoredUnverified`), this provider immediately revalidates it
+/// so authenticated SDK domains (sports credit, venue history, INFO portal,
+/// finance, academic extras, etc.) share the live login state. Auth lifecycle
+/// transitions (login, 2FA completion, session recovery, logout) mutate this
+/// client in place instead of invalidating the provider; invalidation is
+/// reserved for full local data reset or failed in-place revalidation.
 final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
   ThuKitClient? client;
-  ref.onDispose(() => client?.dispose());
+  ref.onDispose(() {
+    AppWebViewBridge.instance.clearSessionLoader();
+    ThukitExtraServicesRepository.registerDefaultClientLoader(
+      () => Future<ThuKitClient>.error(
+        StateError('ThuKitClient has been disposed'),
+      ),
+    );
+    client?.dispose();
+  });
 
   final resolveSupportDir = ref.read(thuKitSupportDirectoryProvider);
   final appDirectory = await resolveSupportDir();

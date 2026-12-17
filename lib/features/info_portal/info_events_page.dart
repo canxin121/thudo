@@ -41,9 +41,10 @@ enum _FavoriteLookupMode { all, byDay, byMonth }
 /// [ThuKitInfoPortalGatewayExtensions.eventAttachmentUrl].
 Future<String?> resolveEventAttachmentUrl(
   ThuKitInfoPortalGateway gateway,
-  String wjid,
-) async {
-  final payload = await gateway.eventAttachmentUrl(wjid);
+  String wjid, {
+  String? eventId,
+}) async {
+  final payload = await gateway.eventAttachmentUrl(wjid, eventId: eventId);
   final candidates = <dynamic>[
     payload['url'],
     payload['download_url'],
@@ -155,6 +156,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   String? _selectedDepartmentCode;
   bool _departmentFilterExpanded = false;
   String _activeKeyword = '';
+  String _searchScope = 'future';
   String? _selectedDate;
   String? _selectedMonth;
   _FavoriteLookupMode _favoriteLookupMode = _FavoriteLookupMode.all;
@@ -264,6 +266,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       } else if (_activeKeyword.isNotEmpty) {
         result = await client.searchEvents(
           _activeKeyword,
+          scope: _searchScope,
           page: targetPage,
         );
       } else if (_selectedFilter.isFavorites) {
@@ -509,6 +512,16 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       _activeKeyword = '';
     });
     unawaited(_loadEvents(reset: true));
+  }
+
+  void _selectSearchScope(String scope) {
+    if (_searchScope == scope) return;
+    setState(() {
+      _searchScope = scope;
+    });
+    if (_activeKeyword.isNotEmpty) {
+      unawaited(_loadEvents(reset: true));
+    }
   }
 
   Future<void> _pickDate() async {
@@ -1254,6 +1267,24 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final option in const [
+                            ('future', '即将开始'),
+                            ('past', '往期活动'),
+                            ('all', '全部时间'),
+                          ])
+                            ChoiceChip(
+                              key: Key('info_events_search_scope_${option.$1}'),
+                              label: Text(option.$2),
+                              selected: _searchScope == option.$1,
+                              onSelected: (_) => _selectSearchScope(option.$1),
+                            ),
+                        ],
+                      ),
                     ],
                   ],
                 ),
@@ -1905,11 +1936,16 @@ class _EventDetailDialogBodyState
 
   Future<void> _openEventAttachment(
     String wjid, {
+    String? eventId,
     String? title,
   }) async {
     try {
       final gateway = await ref.read(thuKitInfoPortalProvider.future);
-      final url = await resolveEventAttachmentUrl(gateway, wjid);
+      final url = await resolveEventAttachmentUrl(
+        gateway,
+        wjid,
+        eventId: eventId,
+      );
       if (!mounted) return;
       if (url == null || url.isEmpty) {
         showThudoToast(context, '未获取到附件下载地址', isError: true);
@@ -1931,7 +1967,12 @@ class _EventDetailDialogBodyState
     }
     final wjid = attachment.wjid?.trim() ?? '';
     if (wjid.isNotEmpty) {
-      await _openEventAttachment(wjid, title: title);
+      final eventId = (_detail?.event ?? widget.event).id.trim();
+      await _openEventAttachment(
+        wjid,
+        eventId: eventId.isEmpty ? null : eventId,
+        title: title,
+      );
     }
   }
 

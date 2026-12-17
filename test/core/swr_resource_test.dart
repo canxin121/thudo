@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/swr_resource.dart';
+import 'package:thudo/data/thukit_failure.dart';
 
 void main() {
   group('SwrState getters and freshnessLabel', () {
@@ -127,7 +128,8 @@ void main() {
       expect(controller.state.data, 'cached-balance');
       expect(controller.state.isRefreshing, isTrue);
 
-      liveCompleter.completeError(Exception('network timeout'));
+      final thrown = Exception('network timeout');
+      liveCompleter.completeError(thrown);
       await loadFuture;
 
       expect(controller.state.hasData, isTrue);
@@ -136,10 +138,13 @@ void main() {
       expect(controller.state.isInitialLoading, isFalse);
       expect(controller.state.isRefreshing, isFalse);
       expect(controller.state.error, isNull);
-      expect(controller.state.refreshError, contains('network timeout'));
+      expect(controller.state.errorObject, isNull);
+      expect(controller.state.refreshError, '操作未完成，请稍后重试');
+      expect(controller.state.refreshErrorObject, same(thrown));
 
       controller.dismissRefreshError();
       expect(controller.state.refreshError, isNull);
+      expect(controller.state.refreshErrorObject, isNull);
       expect(controller.state.data, 'cached-balance');
     });
 
@@ -172,9 +177,10 @@ void main() {
     });
 
     test('cache miss with live failure populates blocking error', () async {
+      final thrown = StateError('server 503');
       final controller = SwrController<String>(
         loadCache: () async => null,
-        fetchLive: () async => throw StateError('server 503'),
+        fetchLive: () async => throw thrown,
       );
       addTearDown(controller.dispose);
 
@@ -184,8 +190,27 @@ void main() {
       expect(controller.state.data, isNull);
       expect(controller.state.isInitialLoading, isFalse);
       expect(controller.state.isRefreshing, isFalse);
-      expect(controller.state.error, contains('server 503'));
+      expect(controller.state.error, '操作未完成，请稍后重试');
+      expect(controller.state.errorObject, same(thrown));
       expect(controller.state.refreshError, isNull);
+      expect(controller.state.refreshErrorObject, isNull);
+    });
+
+    test('defaults formatError to thuKitErrorMessage for ThuKitFailure', () async {
+      const failure = ThuKitFailure(
+        service: 'identity',
+        code: 'session_expired',
+      );
+      final controller = SwrController<String>(
+        loadCache: () async => null,
+        fetchLive: () async => throw failure,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load();
+
+      expect(controller.state.error, thuKitErrorMessage(failure));
+      expect(controller.state.errorObject, same(failure));
     });
 
     test('concurrent refresh generation guard ignores earlier slow responses',

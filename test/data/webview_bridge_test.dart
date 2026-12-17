@@ -195,7 +195,7 @@ void main() {
       expect(session.cookies, isEmpty);
     });
 
-    test('returns unauthenticated session with error note when client throws', () async {
+    test('returns unauthenticated session with redacted error note when client throws', () async {
       final client = _FakeThuKitClient(
         _FakeWebViewClient((_) async {
           throw StateError('domain not allowlisted');
@@ -210,7 +210,7 @@ void main() {
       expect(session.authenticated, isFalse);
       expect(session.targetUrl, 'https://example.com/blocked');
       expect(session.cookies, isEmpty);
-      expect(session.note, contains('domain not allowlisted'));
+      expect(session.note, '操作未完成，请稍后重试');
     });
   });
 }

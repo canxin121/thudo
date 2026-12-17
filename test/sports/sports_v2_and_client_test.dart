@@ -370,7 +370,7 @@ void main() {
             code: 'authentication_rejected',
           ),
         ),
-        contains('验证码错误'),
+        allOf(contains('身份验证未通过'), isNot(contains('验证码'))),
       );
       expect(
         sportsFailureMessage(StateError('unexpected opaque error')),

@@ -4,8 +4,23 @@ import 'swr_async_value.dart';
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/sports.dart' as sdk;
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
+
+void _invalidateOnSyncBusReset(Ref ref) {
+  var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+  void handleReset() {
+    if (!ref.mounted) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == lastResetGen) return;
+    lastResetGen = nextResetGen;
+    ref.invalidateSelf();
+  }
+
+  ServiceDataSyncBus.instance.addListener(handleReset);
+  ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleReset));
+}
 
 /// Immutable query key for a single sports venue/item/date availability read.
 class SportsResourcesQuery {
@@ -127,21 +142,21 @@ final class ClientSportsGateway implements SportsGateway {
     required String gymId,
     required String itemId,
     required String date,
-  }) => _guardSports(
+  }) => ThuKitFailure.guard(
     () => _client.resources(gymId: gymId, itemId: itemId, date: date),
   );
 
   @override
   Future<sdk.ReadResult<List<sdk.SportsReservationRecord>>> records() =>
-      _guardSports(_client.records);
+      ThuKitFailure.guard(_client.records);
 
   @override
   Future<void> makeOrder(sdk.SportsSlotReference slot, String captcha) =>
-      _guardSports(() => _client.makeOrder(slot, captcha));
+      ThuKitFailure.guard(() => _client.makeOrder(slot, captcha));
 
   @override
   Future<void> cancelReservation(sdk.SportsReservationReference reservation) =>
-      _guardSports(() => _client.cancelReservation(reservation));
+      ThuKitFailure.guard(() => _client.cancelReservation(reservation));
 }
 
 /// Maps structured SDK failures to user-facing Chinese messages for sports.
@@ -159,7 +174,7 @@ String sportsFailureMessage(Object error) {
       'outcome_unconfirmed' => '提交结果尚未确认，请勿重复提交，请刷新「我的预约」核实当前状态',
       'context_mismatch' => '当前时段或预约引用已失效，请刷新列表后重试',
       'invalid_input' => '场馆编号、项目编号、日期或验证码格式无效，请检查后重试',
-      'authentication_rejected' => '验证码错误或预约条件不满足，请刷新验证码后重试',
+      'authentication_rejected' => '身份验证未通过或预约条件不满足，请重新登录后重试',
       _ => null,
     };
     if (specific != null) return specific;
@@ -225,7 +240,7 @@ final class ClientSportsV2Gateway implements SportsV2Gateway {
     required String endDate,
     required String startTime,
     required String endTime,
-  }) => _guardSports(
+  }) => ThuKitFailure.guard(
     () => _client.readVenuePeriodAvailability(
       sceneUuid: sceneUuid,
       siteUuid: siteUuid,
@@ -241,7 +256,7 @@ final class ClientSportsV2Gateway implements SportsV2Gateway {
   Future<List<sdk.VenueCreditRecord>> readVenueUserCredit({
     int pageNum = 1,
     int pageSize = 20,
-  }) => _guardSports(
+  }) => ThuKitFailure.guard(
     () => _client.readVenueUserCredit(pageNum: pageNum, pageSize: pageSize),
   );
 
@@ -252,7 +267,7 @@ final class ClientSportsV2Gateway implements SportsV2Gateway {
     required String endDate,
     int pageNum = 1,
     int pageSize = 20,
-  }) => _guardSports(
+  }) => ThuKitFailure.guard(
     () => _client.readVenueHistoryRecords(
       year: year,
       startDate: startDate,
@@ -276,7 +291,7 @@ final class ClientSportsV2Gateway implements SportsV2Gateway {
     String? lockKey,
     int? ignoreError,
     String? captcha,
-  }) => _guardSports(
+  }) => ThuKitFailure.guard(
     () => _client.venueAddReserve(
       sceneUuid: sceneUuid,
       sceneUseType: sceneUseType,
@@ -295,7 +310,7 @@ final class ClientSportsV2Gateway implements SportsV2Gateway {
 
   @override
   Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(String resvUuid) =>
-      _guardSports(() => _client.venueCancelReserve(resvUuid));
+      ThuKitFailure.guard(() => _client.venueCancelReserve(resvUuid));
 }
 
 /// Shared Sports v2 gateway backed directly by [thuKitClientProvider].
@@ -401,6 +416,7 @@ final thuKitSportsGatewayProvider = FutureProvider<SportsGateway>((ref) async {
 final sportsResourcesProvider = FutureProvider.autoDispose
     .family<sdk.ReadResult<sdk.SportsResources>, SportsResourcesQuery>(
       (ref, query) async {
+        _invalidateOnSyncBusReset(ref);
         final gateway = await ref.watch(thuKitSportsGatewayProvider.future);
         return gateway.resources(
           gymId: query.gymId,
@@ -427,7 +443,20 @@ class SportsRecordsController
   Future<sdk.ReadResult<List<sdk.SportsReservationRecord>>> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleReset() {
+      if (!ref.mounted || generation != _generation) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleReset);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleReset);
+    });
     final gateway = await ref.watch(thuKitSportsGatewayProvider.future);
     final result = await gateway.records();
     if (!ref.mounted || generation != _generation) {
@@ -500,15 +529,5 @@ class SportsRecordsController
         ref.invalidateSelf();
       }
     }
-  }
-}
-
-Future<T> _guardSports<T>(Future<T> Function() operation) async {
-  try {
-    return await operation();
-  } on ThuKitFailure {
-    rethrow;
-  } on ThuKitException catch (error) {
-    throw ThuKitFailure.fromSdk(error);
   }
 }

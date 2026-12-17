@@ -111,10 +111,12 @@ Future<void> _pumpPage(
       overrides: overrides.cast(),
       child: MaterialApp(
         theme: ThudoTheme.light(),
-        home: FTheme(
-          data: FTheme.neutral.light.desktop,
-          platform: FPlatformVariant.macOS,
-          child: child,
+        home: Scaffold(
+          body: FTheme(
+            data: FTheme.neutral.light.desktop,
+            platform: FPlatformVariant.macOS,
+            child: child,
+          ),
         ),
       ),
     ),
@@ -355,6 +357,9 @@ void main() {
             },
           ),
           overrides: [
+            thuKitServiceHallActionsProvider.overrideWith(
+              (ref) async => _FakeServiceHallActions(),
+            ),
             thosServicesProvider.overrideWith(
               () => _StubThosServicesController(
                 () async => const ThosServicesData(
@@ -752,6 +757,7 @@ void _registerThosPracticalTests() {
         find.byKey(const ValueKey('thos-services-only-collected-toggle')),
       );
       await tester.pumpAndSettle();
+      expect(find.text('我的收藏：1 项'), findsOneWidget);
       expect(find.text('在学证明在线办理'), findsOneWidget);
 
       // Tapping 办理 shows reminder dialog before opening WebView
@@ -928,6 +934,124 @@ void _registerThosPracticalTests() {
       await tester.tap(find.text('确认撤回'));
       await tester.pumpAndSettle();
       expect(actions.abortedIds, ['proc-400']);
+    },
+  );
+
+  testWidgets(
+    'ThosServicesPage translates guide and integration kinds',
+    (tester) async {
+      await _pumpPage(
+        tester,
+        child: const ThosServicesPage(),
+        overrides: [
+          thosServicesProvider.overrideWith(
+            () => _StubThosServicesController(
+              () async => const ThosServicesData(
+                items: [
+                  ThosServiceData(
+                    id: 'svc-g',
+                    name: '办事指南服务',
+                    department: '教务处',
+                    kind: 'guide',
+                    inOpenPeriod: true,
+                  ),
+                  ThosServiceData(
+                    id: 'svc-i',
+                    name: '综合服务项目',
+                    department: '信息办',
+                    kind: 'integration',
+                    inOpenPeriod: true,
+                  ),
+                ],
+                reportedTotal: 2,
+                complete: true,
+                generatedAt: _ts,
+                source: 'live',
+                status: 'ready',
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('办事指南'), findsOneWidget);
+      expect(find.text('综合服务'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ThosTaskListsPage validates comment byte length and control chars before submitting rating',
+    (tester) async {
+      final actions = _FakeServiceHallActions();
+      await _pumpPage(
+        tester,
+        child: const ThosTaskListsPage(),
+        overrides: [
+          thuKitServiceHallActionsProvider.overrideWith((ref) async => actions),
+          thosCompletedProvider.overrideWith(
+            () => _StubThosTaskListController(
+              'completed',
+              () async => const ThosTaskListData(
+                kind: 'completed',
+                items: [
+                  ThosTaskData(
+                    id: 'proc-100',
+                    title: '外语课程免修申请',
+                    status: '办理成功',
+                    node: '结束',
+                    date: '2026-09-01',
+                    procInstId: 'proc-100',
+                    serviceId: 'srv-100',
+                  ),
+                ],
+                reportedTotal: 1,
+                complete: true,
+                generatedAt: _ts,
+                source: 'live',
+                status: 'ready',
+              ),
+            ),
+          ),
+          thosDraftsProvider.overrideWith(
+            () => _StubThosTaskListController('drafts', () async => _emptyTaskList('drafts')),
+          ),
+          thosUnreadProvider.overrideWith(
+            () => _StubThosTaskListController('unread', () async => _emptyTaskList('unread')),
+          ),
+          thosPhasesProvider.overrideWith(
+            () => _StubThosTaskListController('phases', () async => _emptyTaskList('phases')),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('外语课程免修申请'));
+      await tester.pumpAndSettle();
+      expect(find.text('流程号 proc-100'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('thos-task-rate-proc-100')));
+      await tester.pumpAndSettle();
+
+      // Control character rejected
+      await tester.enterText(
+        find.byKey(const ValueKey('thos-rating-comment-field')),
+        'bad\u0007text',
+      );
+      await tester.tap(find.byKey(const ValueKey('thos-rating-submit-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('评价内容包含不支持的控制字符'), findsOneWidget);
+      expect(actions.lastComment, isNull);
+
+      // Over 2000 UTF-8 bytes rejected
+      await tester.enterText(
+        find.byKey(const ValueKey('thos-rating-comment-field')),
+        '字' * 700,
+      );
+      await tester.tap(find.byKey(const ValueKey('thos-rating-submit-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('评价内容不能超过 2000 字节'), findsOneWidget);
+      expect(actions.lastComment, isNull);
     },
   );
 }

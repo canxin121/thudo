@@ -1,5 +1,22 @@
 import 'package:flutter/foundation.dart';
 
+const Map<String, String> _serviceSyncIdAliases = <String, String>{
+  'extra_library_traffic': 'library_traffic',
+  'extra_cloud': 'cloud',
+  'extra_hall': 'hall',
+  'extra_career': 'career',
+  'extra_bus': 'campus_bus',
+  'registrar': 'grades',
+};
+
+/// Normalizes a campus service identifier by trimming whitespace and resolving
+/// known aliases (e.g. `'extra_hall' -> 'hall'`, `'extra_bus' -> 'campus_bus'`,
+/// `'registrar' -> 'grades'`) to their canonical key.
+String normalizeServiceSyncId(String serviceId) {
+  final trimmed = serviceId.trim();
+  return _serviceSyncIdAliases[trimmed] ?? trimmed;
+}
+
 /// Pure UI invalidation signal bus for campus service data.
 ///
 /// Stores **zero** business records or cached payloads—Rust remains the sole
@@ -22,11 +39,15 @@ class ServiceDataSyncBus extends ChangeNotifier {
   int get resetGeneration => _resetGeneration;
 
   /// Returns the monotonically increasing revision counter for [serviceId].
-  int revisionOf(String serviceId) => _revisions[serviceId] ?? 0;
+  int revisionOf(String serviceId) {
+    final key = normalizeServiceSyncId(serviceId);
+    if (key.isEmpty) return 0;
+    return _revisions[key] ?? 0;
+  }
 
   /// Marks [serviceId] as having fresh data in Rust and notifies listeners.
   void notifyUpdated(String serviceId) {
-    final key = serviceId.trim();
+    final key = normalizeServiceSyncId(serviceId);
     if (key.isEmpty) return;
     _revisions[key] = (_revisions[key] ?? 0) + 1;
     notifyListeners();
@@ -34,14 +55,13 @@ class ServiceDataSyncBus extends ChangeNotifier {
 
   /// Marks multiple [serviceIds] as updated in a single notification pass.
   void notifyMany(Iterable<String> serviceIds) {
-    var changed = false;
+    final seen = <String>{};
     for (final raw in serviceIds) {
-      final key = raw.trim();
-      if (key.isEmpty) continue;
+      final key = normalizeServiceSyncId(raw);
+      if (key.isEmpty || !seen.add(key)) continue;
       _revisions[key] = (_revisions[key] ?? 0) + 1;
-      changed = true;
     }
-    if (changed) {
+    if (seen.isNotEmpty) {
       notifyListeners();
     }
   }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/auth.dart' show AccountState, AccountStatus, AuthStatus;
 
+import '../data/thukit_failure.dart';
 import 'campus_auth_controller.dart';
 import 'thukit_client_provider.dart';
 
@@ -25,7 +26,7 @@ class CampusAccountSessionSnapshot {
       AccountState.needsInteraction => 'requires_second_factor',
       AccountState.authenticated => 'authenticated',
       AccountState.expired => 'expired',
-      AccountState.unknown => 'signed_out',
+      AccountState.unknown => 'unknown',
     },
     username: status.username,
     requiresIdentity: requiresIdentity,
@@ -60,11 +61,10 @@ final campusAccountSessionsProvider =
     FutureProvider.autoDispose<CampusAccountSessionsSnapshot>((ref) async {
       ref.watch(
         campusAuthProvider.select(
-          (value) =>
-              (value.value?.phase, value.value?.username, value.value?.isBusy),
+          (value) => (value.value?.phase, value.value?.username),
         ),
       );
       final client = await ref.watch(thuKitClientProvider.future);
-      final status = await client.auth.status();
+      final status = await ThuKitFailure.guard(() => client.auth.status());
       return CampusAccountSessionsSnapshot.fromAuthStatus(status);
     }, retry: (_, _) => null);

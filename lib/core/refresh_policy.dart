@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'service_data_sync.dart';
+
 /// Staged startup synchronization tier controlling when a service begins
 /// background refresh relative to app launch.
 enum StartupSyncTier {
@@ -193,17 +195,8 @@ class ServiceRefreshCoordinator {
     ),
   };
 
-  static const Map<String, String> _serviceIdAliases = <String, String>{
-    'extra_library_traffic': 'library_traffic',
-    'extra_cloud': 'cloud',
-    'extra_hall': 'hall',
-    'extra_career': 'career',
-    'extra_bus': 'campus_bus',
-    'registrar': 'grades',
-  };
-
   static String _canonicalKey(String serviceId) =>
-      _serviceIdAliases[serviceId] ?? serviceId;
+      normalizeServiceSyncId(serviceId);
 
   final DateTime Function() _clock;
   final Map<String, int> _failureCounts = <String, int>{};
@@ -310,7 +303,8 @@ class ServiceRefreshCoordinator {
   /// automatic background live refresh.
   ///
   /// - Returns `false` while [isInBackoff] is `true`.
-  /// - Always returns `true` when [status] is `'stale'` (Rust TTL expired).
+  /// - Always returns `true` when [status] is provided and is not `'ready'`
+  ///   (e.g. `'stale'`, `'partial'`, `'degraded'`, or `'error'`).
   /// - Otherwise delegates to [shouldAutoRefresh] using [observedAt] or a
   ///   parsed [generatedAt] timestamp so fresh disk caches survive app restarts
   ///   and DMG updates without forcing redundant live reloads.
@@ -323,7 +317,7 @@ class ServiceRefreshCoordinator {
     if (isInBackoff(serviceId)) {
       return false;
     }
-    if (status?.trim().toLowerCase() == 'stale') {
+    if (status != null && status.trim().toLowerCase() != 'ready') {
       return true;
     }
     final parsed =

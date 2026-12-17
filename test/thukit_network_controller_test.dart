@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_network_gateway.dart';
 import 'package:thudo/state/thukit_network_controller.dart';
@@ -163,5 +164,25 @@ void main() {
       networkFailureMessage(StateError('raw detail')),
       '校园网操作未完成，请稍后重试',
     );
+  });
+
+  test('disconnect clears stale portal observation and notifies tunet sync bus', () async {
+    final gateway = _FakeNetworkGateway();
+    final container = _containerFor(gateway);
+    final sub = container.listen(thuKitPortalControllerProvider, (_, _) {});
+    addTearDown(sub.close);
+
+    final notifier = container.read(thuKitPortalControllerProvider.notifier);
+    await notifier.observe();
+    expect(
+      container.read(thuKitPortalControllerProvider).requireValue?.registration,
+      sdk.PortalAddressRegistration.registered,
+    );
+
+    final revBefore = ServiceDataSyncBus.instance.revisionOf('tunet');
+    final result = await notifier.disconnect();
+    expect(result.state, sdk.PortalConnectionState.disconnected);
+    expect(container.read(thuKitPortalControllerProvider).requireValue, isNull);
+    expect(ServiceDataSyncBus.instance.revisionOf('tunet'), revBefore + 1);
   });
 }

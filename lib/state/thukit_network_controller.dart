@@ -48,16 +48,20 @@ class ThuKitNetworkProfilesController
     final generation = ++_generation;
     _lastUseregRevision = ServiceDataSyncBus.instance.revisionOf('usereg');
     _lastTunetRevision = ServiceDataSyncBus.instance.revisionOf('tunet');
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
       final nextUsereg = ServiceDataSyncBus.instance.revisionOf('usereg');
       final nextTunet = ServiceDataSyncBus.instance.revisionOf('tunet');
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
       if (nextUsereg == _lastUseregRevision &&
-          nextTunet == _lastTunetRevision) {
+          nextTunet == _lastTunetRevision &&
+          nextResetGen == lastResetGen) {
         return;
       }
       _lastUseregRevision = nextUsereg;
       _lastTunetRevision = nextTunet;
+      lastResetGen = nextResetGen;
       ref.invalidateSelf();
     }
 
@@ -171,13 +175,18 @@ class ThuKitPortalController extends AsyncNotifier<sdk.PortalObservation?> {
   Future<sdk.PortalObservation?> build() async {
     final generation = ++_generation;
     _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
       final nextRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextRevision == _lastSyncRevision && nextResetGen == lastResetGen) {
+        return;
+      }
       _lastSyncRevision = nextRevision;
+      lastResetGen = nextResetGen;
       ref.invalidateSelf();
     }
 
@@ -225,7 +234,10 @@ class ThuKitPortalController extends AsyncNotifier<sdk.PortalObservation?> {
       profile: profile,
       password: password,
     );
-    if (ref.mounted) _notifySyncUpdated();
+    if (ref.mounted) {
+      state = const AsyncData(null);
+      _notifySyncUpdated();
+    }
     return result;
   }
 
@@ -234,7 +246,10 @@ class ThuKitPortalController extends AsyncNotifier<sdk.PortalObservation?> {
   Future<sdk.PortalConnectionResult> disconnect() async {
     final gateway = await ref.read(thuKitNetworkGatewayProvider.future);
     final result = await gateway.disconnectPortal();
-    if (ref.mounted) _notifySyncUpdated();
+    if (ref.mounted) {
+      state = const AsyncData(null);
+      _notifySyncUpdated();
+    }
     return result;
   }
 }

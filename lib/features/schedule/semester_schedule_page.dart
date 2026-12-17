@@ -16,7 +16,10 @@ import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
 import 'package:thudo/features/schedule/schedule_layout.dart';
+import 'package:thudo/state/campus_auth_controller.dart'
+    show runtimeErrorMessage;
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/learn.dart' as learn_sdk;
 import 'schedule_editor.dart';
 import '../services/widgets/service_feature_frame.dart';
 
@@ -390,37 +393,111 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return '${dt.year}${two(dt.month)}${two(dt.day)}T${two(dt.hour)}${two(dt.minute)}${two(dt.second)}';
   }
 
+  String _formatIcsUtcStamp(DateTime instant) {
+    final utc = instant.toUtc();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${utc.year}${two(utc.month)}${two(utc.day)}T${two(utc.hour)}${two(utc.minute)}${two(utc.second)}Z';
+  }
+
+  String _escapeIcsText(String value) => value
+      .replaceAll(r'\', r'\\')
+      .replaceAll('\r\n', r'\n')
+      .replaceAll('\r', r'\n')
+      .replaceAll('\n', r'\n')
+      .replaceAll(';', r'\;')
+      .replaceAll(',', r'\,');
+
   String _buildIcsContent(SemesterScheduleModel schedule) {
+    const crlf = '\r\n';
+    final dtStamp = _formatIcsUtcStamp(
+      parseCampusInstant(schedule.generatedAt) ?? DateTime.now().toUtc(),
+    );
+    final calName = _escapeIcsText('THUdo ${_semesterLabel(schedule.semester)}');
     final buf = StringBuffer()
-      ..writeln('BEGIN:VCALENDAR')
-      ..writeln('VERSION:2.0')
-      ..writeln('PRODID:-//THUdo//Campus Schedule//ZH');
+      ..write('BEGIN:VCALENDAR$crlf')
+      ..write('VERSION:2.0$crlf')
+      ..write('PRODID:-//THUdo//Campus Schedule//ZH$crlf')
+      ..write('CALSCALE:GREGORIAN$crlf')
+      ..write('X-WR-CALNAME:$calName$crlf')
+      ..write('X-WR-TIMEZONE:Asia/Shanghai$crlf')
+      ..write('BEGIN:VTIMEZONE$crlf')
+      ..write('TZID:Asia/Shanghai$crlf')
+      ..write('X-LIC-LOCATION:Asia/Shanghai$crlf')
+      ..write('BEGIN:STANDARD$crlf')
+      ..write('TZOFFSETFROM:+0800$crlf')
+      ..write('TZOFFSETTO:+0800$crlf')
+      ..write('TZNAME:CST$crlf')
+      ..write('DTSTART:19700101T000000$crlf')
+      ..write('END:STANDARD$crlf')
+      ..write('END:VTIMEZONE$crlf');
     for (final event in schedule.events) {
       final dtStart = _formatIcsTimestamp(event.startsAt);
       final dtEnd = event.endsAt != null && event.endsAt!.trim().isNotEmpty
           ? _formatIcsTimestamp(event.endsAt!)
           : dtStart;
+      final uid = event.id.replaceAll(RegExp(r'[\r\n]'), '');
       buf
-        ..writeln('BEGIN:VEVENT')
-        ..writeln('UID:${event.id}@thudo.tsinghua.edu.cn')
-        ..writeln('SUMMARY:${event.title}')
-        ..writeln('DTSTART;TZID=Asia/Shanghai:$dtStart')
-        ..writeln('DTEND;TZID=Asia/Shanghai:$dtEnd');
+        ..write('BEGIN:VEVENT$crlf')
+        ..write('UID:$uid@thudo.tsinghua.edu.cn$crlf')
+        ..write('DTSTAMP:$dtStamp$crlf')
+        ..write('SUMMARY:${_escapeIcsText(event.title)}$crlf')
+        ..write('DTSTART;TZID=Asia/Shanghai:$dtStart$crlf')
+        ..write('DTEND;TZID=Asia/Shanghai:$dtEnd$crlf');
       if (event.location != null && event.location!.trim().isNotEmpty) {
-        buf.writeln('LOCATION:${event.location!.trim()}');
+        buf.write('LOCATION:${_escapeIcsText(event.location!.trim())}$crlf');
       }
       if (event.description != null && event.description!.trim().isNotEmpty) {
-        final escaped = event.description!.replaceAll('\n', r'\n');
-        buf.writeln('DESCRIPTION:$escaped');
+        buf.write(
+          'DESCRIPTION:${_escapeIcsText(event.description!.trim())}$crlf',
+        );
       }
-      buf.writeln('END:VEVENT');
+      buf.write('END:VEVENT$crlf');
     }
-    buf.writeln('END:VCALENDAR');
+    buf.write('END:VCALENDAR$crlf');
     return buf.toString();
   }
 
+  Future<String> _resolveIcsContent(SemesterScheduleModel schedule) async {
+    final container = _maybeProviderContainer();
+    if (container != null) {
+      try {
+        final client = await container.read(thuKitClientProvider.future);
+        final inputs = <learn_sdk.LearnIcsEventInput>[
+          for (final event in schedule.events)
+            learn_sdk.LearnIcsEventInput(
+              uid: '${event.id}@thudo.tsinghua.edu.cn',
+              summary: event.title,
+              startIso: event.startsAt,
+              endIso: event.endsAt != null && event.endsAt!.trim().isNotEmpty
+                  ? event.endsAt
+                  : null,
+              location:
+                  event.location != null && event.location!.trim().isNotEmpty
+                      ? event.location!.trim()
+                      : null,
+              description: event.description != null &&
+                      event.description!.trim().isNotEmpty
+                  ? event.description!.trim()
+                  : null,
+            ),
+        ];
+        final generated = await client.learn.buildIcsCalendar(
+          calendarName: 'THUdo ${_semesterLabel(schedule.semester)}',
+          events: inputs,
+        );
+        if (generated.trim().isNotEmpty) {
+          return generated;
+        }
+      } on Object {
+        // Fall back to local RFC 5545 serializer when SDK client is unavailable.
+      }
+    }
+    return _buildIcsContent(schedule);
+  }
+
   Future<void> _exportScheduleIcs(SemesterScheduleModel schedule) async {
-    final ics = _buildIcsContent(schedule);
+    final ics = await _resolveIcsContent(schedule);
+    if (!mounted) return;
     final suggestedName = 'thudo_schedule_${schedule.semester}.ics';
     final uniqueCourses = schedule.events
         .map((e) => e.title.trim())
@@ -626,7 +703,11 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                     showThudoToast(context, '已保存课表文件 $suggestedName');
                   } on Object catch (error) {
                     if (!mounted) return;
-                    showThudoToast(context, '保存失败：$error', isError: true);
+                    showThudoToast(
+                      context,
+                      '保存失败：${runtimeErrorMessage(error)}',
+                      isError: true,
+                    );
                   }
                 },
                 prefix: const Icon(Icons.save_alt_rounded, size: 16),

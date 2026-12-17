@@ -9,6 +9,9 @@ import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import 'package:thukit/thukit.dart' as thukit;
 
+import '../../core/service_data_sync.dart';
+import '../../data/campus_clock.dart' show campusWallTime;
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 
 /// Gateway abstraction for Teaching Building Study Room Reservation
@@ -59,11 +62,13 @@ class ThuKitTeachingStudyRoomGateway implements TeachingStudyRoomGateway {
   final thukit.TeachingStudyRoomClient _client;
 
   @override
-  Future<String> scenesJson() => _client.scenesJson();
+  Future<String> scenesJson() => ThuKitFailure.guard(_client.scenesJson);
 
   @override
   Future<String> chooseSitesJson({String sceneUuid = ''}) =>
-      _client.chooseSitesJson(sceneUuid: sceneUuid);
+      ThuKitFailure.guard(
+        () => _client.chooseSitesJson(sceneUuid: sceneUuid),
+      );
 
   @override
   Future<String> availabilityJson({
@@ -71,16 +76,20 @@ class ThuKitTeachingStudyRoomGateway implements TeachingStudyRoomGateway {
     required String date,
     int pageNum = 1,
     int pageSize = 50,
-  }) => _client.availabilityJson(
-    sceneUuid: sceneUuid,
-    date: date,
-    pageNum: pageNum,
-    pageSize: pageSize,
+  }) => ThuKitFailure.guard(
+    () => _client.availabilityJson(
+      sceneUuid: sceneUuid,
+      date: date,
+      pageNum: pageNum,
+      pageSize: pageSize,
+    ),
   );
 
   @override
   Future<String> myReservationsJson({int pageNum = 1, int pageSize = 20}) =>
-      _client.myReservationsJson(pageNum: pageNum, pageSize: pageSize);
+      ThuKitFailure.guard(
+        () => _client.myReservationsJson(pageNum: pageNum, pageSize: pageSize),
+      );
 
   @override
   Future<String> historyReservationsJson({
@@ -89,12 +98,14 @@ class ThuKitTeachingStudyRoomGateway implements TeachingStudyRoomGateway {
     String endDate = '',
     int pageNum = 1,
     int pageSize = 20,
-  }) => _client.historyReservationsJson(
-    year: year,
-    startDate: startDate,
-    endDate: endDate,
-    pageNum: pageNum,
-    pageSize: pageSize,
+  }) => ThuKitFailure.guard(
+    () => _client.historyReservationsJson(
+      year: year,
+      startDate: startDate,
+      endDate: endDate,
+      pageNum: pageNum,
+      pageSize: pageSize,
+    ),
   );
 
   @override
@@ -107,22 +118,26 @@ class ThuKitTeachingStudyRoomGateway implements TeachingStudyRoomGateway {
     String title = '',
     List<String> memberIds = const <String>[],
     String? remark,
-  }) => _client.addReserveJson(
-    sceneUuid: sceneUuid,
-    siteUuid: siteUuid,
-    reserveDate: reserveDate,
-    startTime: startTime,
-    endTime: endTime,
-    title: title,
-    memberIds: memberIds,
-    remark: remark,
+  }) => ThuKitFailure.guard(
+    () => _client.addReserveJson(
+      sceneUuid: sceneUuid,
+      siteUuid: siteUuid,
+      reserveDate: reserveDate,
+      startTime: startTime,
+      endTime: endTime,
+      title: title,
+      memberIds: memberIds,
+      remark: remark,
+    ),
   );
 
   @override
   Future<String> cancelReserveJson({
     required String reserveUuid,
     String? reason,
-  }) => _client.cancelReserveJson(reserveUuid: reserveUuid, reason: reason);
+  }) => ThuKitFailure.guard(
+    () => _client.cancelReserveJson(reserveUuid: reserveUuid, reason: reason),
+  );
 }
 
 class TeachingStudyRoomSceneModel {
@@ -437,8 +452,12 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
   bool _historyLoaded = false;
 
   bool _submitting = false;
+  int _lastResetGeneration = 0;
+  int _sessionGeneration = 0;
 
-  DateTime get _now => (widget.nowProvider ?? DateTime.now)();
+  DateTime get _now => widget.nowProvider != null
+      ? widget.nowProvider!()
+      : campusWallTime(DateTime.now());
 
   @override
   void initState() {
@@ -446,6 +465,47 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
     _tabIndex = widget.initialTabIndex.clamp(0, 2);
     final now = _now;
     _selectedDate = DateTime(now.year, now.month, now.day);
+    _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
+    ServiceDataSyncBus.instance.addListener(_handleSyncReset);
+    unawaited(_loadScenesAndAvailability());
+    if (_tabIndex == 1) {
+      unawaited(_loadMyReservations());
+    } else if (_tabIndex == 2) {
+      unawaited(_loadHistoryReservations());
+    }
+  }
+
+  @override
+  void dispose() {
+    ServiceDataSyncBus.instance.removeListener(_handleSyncReset);
+    super.dispose();
+  }
+
+  void _handleSyncReset() {
+    if (!mounted) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == _lastResetGeneration) return;
+    _lastResetGeneration = nextResetGen;
+    _sessionGeneration++;
+    final now = _now;
+    setState(() {
+      _loadingScenes = false;
+      _scenesError = null;
+      _scenes = const [];
+      _selectedScene = null;
+      _selectedDate = DateTime(now.year, now.month, now.day);
+      _loadingAvailability = false;
+      _availabilityError = null;
+      _rooms = const [];
+      _loadingMyReservations = false;
+      _myReservationsError = null;
+      _myReservations = const [];
+      _myReservationsLoaded = false;
+      _loadingHistory = false;
+      _historyError = null;
+      _historyReservations = const [];
+      _historyLoaded = false;
+    });
     unawaited(_loadScenesAndAvailability());
     if (_tabIndex == 1) {
       unawaited(_loadMyReservations());
@@ -463,15 +523,18 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
   }
 
   String _friendlyError(Object error) {
+    if (error is ThuKitFailure || error is thukit.ThuKitException) {
+      return thuKitErrorMessage(error);
+    }
     final text = error.toString().trim();
-    if (text.isEmpty) return '请求失败，请稍后重试';
     if (text.contains('session') || text.contains('Session')) {
       return '教学楼研讨间会话未就绪或已过期，请刷新重试或点击右上角打开网页';
     }
-    return text.length > 160 ? '${text.substring(0, 160)}…' : text;
+    return thuKitErrorMessage(error);
   }
 
   Future<void> _loadScenesAndAvailability() async {
+    final generation = _sessionGeneration;
     setState(() {
       _loadingScenes = true;
       _scenesError = null;
@@ -482,7 +545,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
       final scenes = _decodeJsonMapList(
         raw,
       ).map(TeachingStudyRoomSceneModel.fromJson).toList(growable: false);
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       TeachingStudyRoomSceneModel? nextSelected = _selectedScene;
       if (nextSelected != null) {
         nextSelected = scenes
@@ -519,7 +582,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingScenes = false;
         _scenesError = _friendlyError(e);
@@ -531,6 +594,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
     TeachingStudyRoomSceneModel scene,
     DateTime date,
   ) async {
+    final generation = _sessionGeneration;
     setState(() {
       _loadingAvailability = true;
       _availabilityError = null;
@@ -551,13 +615,21 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
           fallbackRaw,
         ).map(TeachingStudyRoomItemModel.fromJson).toList(growable: false);
       }
-      if (!mounted || _selectedScene?.uuid != scene.uuid) return;
+      if (!mounted ||
+          generation != _sessionGeneration ||
+          _selectedScene?.uuid != scene.uuid) {
+        return;
+      }
       setState(() {
         _loadingAvailability = false;
         _rooms = rooms;
       });
     } catch (e) {
-      if (!mounted || _selectedScene?.uuid != scene.uuid) return;
+      if (!mounted ||
+          generation != _sessionGeneration ||
+          _selectedScene?.uuid != scene.uuid) {
+        return;
+      }
       setState(() {
         _loadingAvailability = false;
         _availabilityError = _friendlyError(e);
@@ -566,6 +638,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
   }
 
   Future<void> _loadMyReservations() async {
+    final generation = _sessionGeneration;
     setState(() {
       _loadingMyReservations = true;
       _myReservationsError = null;
@@ -576,14 +649,14 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
       final items = _decodeJsonMapList(
         raw,
       ).map(TeachingStudyRoomReservationModel.fromJson).toList(growable: false);
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingMyReservations = false;
         _myReservations = items;
         _myReservationsLoaded = true;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingMyReservations = false;
         _myReservationsError = _friendlyError(e);
@@ -592,6 +665,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
   }
 
   Future<void> _loadHistoryReservations() async {
+    final generation = _sessionGeneration;
     setState(() {
       _loadingHistory = true;
       _historyError = null;
@@ -602,14 +676,14 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
       final items = _decodeJsonMapList(
         raw,
       ).map(TeachingStudyRoomReservationModel.fromJson).toList(growable: false);
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingHistory = false;
         _historyReservations = items;
         _historyLoaded = true;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingHistory = false;
         _historyError = _friendlyError(e);
@@ -790,6 +864,9 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
             : (receipt.accepted ? '预约提交成功' : '预约未通过'),
         isError: !receipt.accepted,
       );
+      if (receipt.accepted) {
+        ServiceDataSyncBus.instance.notifyUpdated('classroom');
+      }
       await _loadAvailabilityFor(scene, _selectedDate);
       unawaited(_loadMyReservations());
     } catch (e) {
@@ -873,6 +950,9 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
             : (receipt.accepted ? '已取消预约' : '取消预约未成功'),
         isError: !receipt.accepted,
       );
+      if (receipt.accepted) {
+        ServiceDataSyncBus.instance.notifyUpdated('classroom');
+      }
       await _loadMyReservations();
       if (_selectedScene != null) {
         unawaited(_loadAvailabilityFor(_selectedScene!, _selectedDate));

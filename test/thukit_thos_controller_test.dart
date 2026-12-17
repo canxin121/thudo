@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_read.dart';
 import 'package:thudo/data/thukit_service_hall_read.dart';
@@ -259,4 +260,263 @@ void main() {
     expect(unread.kind, 'unread');
     expect(read.taskCalls.last.view, sdk.ServiceHallTaskView.copies);
   });
+
+  test('thos_controller derives task IDs from real upstream IDs with fallback', () async {
+    final read = _IdFakeServiceHallRead();
+    final container = _containerFor(read);
+
+    final pending = await container.read(thosPendingProvider.future);
+    expect(pending.items.map((e) => e.id).toList(), [
+      'proc-1/wi-1',
+      'proc-2',
+      'srv-3',
+      'pending:3',
+    ]);
+
+    final completed = await container.read(thosCompletedProvider.future);
+    expect(completed.items.map((e) => e.id).toList(), [
+      'proc-10/wi-10',
+      'completed:1',
+    ]);
+  });
+
+  test('ServiceDataSyncBus.reset invalidates task list and ThuKit controllers', () async {
+    final read = _FakeServiceHallRead();
+    final container = _containerFor(read);
+
+    final sub1 = container.listen(thosCompletedProvider, (_, _) {});
+    final sub2 = container.listen(thuKitThosPendingProvider, (_, _) {});
+    addTearDown(sub1.close);
+    addTearDown(sub2.close);
+
+    await container.read(thosCompletedProvider.future);
+    await container.read(thuKitThosPendingProvider.future);
+    final taskCallsBefore = read.taskCalls.length;
+    final pendingCallsBefore = read.pendingPolicies.length;
+
+    ServiceDataSyncBus.instance.reset();
+
+    await container.read(thosCompletedProvider.future);
+    await container.read(thuKitThosPendingProvider.future);
+    expect(read.taskCalls.length, greaterThan(taskCallsBefore));
+    expect(read.pendingPolicies.length, greaterThan(pendingCallsBefore));
+  });
+
+  test('thosFailureMessage uses neutral fallback for unknown errors', () {
+    expect(thosFailureMessage(StateError('raw')), '网上服务大厅操作失败，请稍后重试');
+  });
+
+  test('ThosServicesController invalidates on ServiceDataSyncBus.reset and notifies on refresh', () async {
+    final read = _FakeServiceHallRead();
+    final container = _containerFor(read);
+
+    final sub = container.listen(thosServicesProvider, (_, _) {});
+    addTearDown(sub.close);
+
+    await container.read(thosServicesProvider.future);
+    final beforeReset = read.servicePolicies.length;
+    ServiceDataSyncBus.instance.reset();
+    await container.read(thosServicesProvider.future);
+    expect(read.servicePolicies.length, greaterThan(beforeReset));
+
+    final revBefore = ServiceDataSyncBus.instance.revisionOf('thos');
+    await container.read(thosServicesProvider.notifier).refresh();
+    expect(ServiceDataSyncBus.instance.revisionOf('thos'), greaterThan(revBefore));
+  });
+
+  test('ThosCollectedServicesController & thosFilterMetadataProvider propagate errors and sync on reset/mutation', () async {
+    final actions = _FakeActionsForControllerTest();
+    final container = ProviderContainer(
+      overrides: [
+        thuKitServiceHallActionsProvider.overrideWith((ref) async => actions),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final subCollected = container.listen(thosCollectedServicesProvider, (_, _) {});
+    final subMeta = container.listen(thosFilterMetadataProvider, (_, _) {});
+    addTearDown(subCollected.close);
+    addTearDown(subMeta.close);
+
+    // Initial load succeeds.
+    final initial = await container.read(thosCollectedServicesProvider.future);
+    expect(initial.single.id, 'svc-1');
+    final meta = await container.read(thosFilterMetadataProvider.future);
+    expect(meta?.units.single.id, 'u-1');
+
+    // Mutation emits ServiceDataSyncBus update for 'thos'.
+    final revBefore = ServiceDataSyncBus.instance.revisionOf('thos');
+    await container
+        .read(thosCollectedServicesProvider.notifier)
+        .setCollected('svc-2', true);
+    expect(ServiceDataSyncBus.instance.revisionOf('thos'), greaterThan(revBefore));
+
+    // Account-switch reset invalidates both providers and errors propagate instead of being swallowed.
+    actions.shouldThrow = true;
+    ServiceDataSyncBus.instance.reset();
+
+    await expectLater(
+      container.read(thosCollectedServicesProvider.future),
+      throwsA(isA<ThuKitFailure>()),
+    );
+    await expectLater(
+      container.read(thosFilterMetadataProvider.future),
+      throwsA(isA<ThuKitFailure>()),
+    );
+  });
+}
+
+class _FakeActionsForControllerTest implements ThuKitServiceHallActions {
+  bool shouldThrow = false;
+  final List<sdk.ServiceHallService> _collected = [
+    const sdk.ServiceHallService(
+      id: 'svc-1',
+      name: '在学证明',
+      department: '教务处',
+      kind: 'form',
+      inOpenPeriod: true,
+    ),
+  ];
+
+  @override
+  Future<List<sdk.ServiceHallService>> collectedServices() async {
+    if (shouldThrow) {
+      throw const ThuKitFailure(service: 'service_hall', code: 'session_expired');
+    }
+    return List.of(_collected);
+  }
+
+  @override
+  Future<sdk.ServiceHallFilterMetadata> filterMetadata() async {
+    if (shouldThrow) {
+      throw const ThuKitFailure(service: 'service_hall', code: 'session_expired');
+    }
+    return sdk.ServiceHallFilterMetadata(
+      units: const [sdk.ServiceHallFilterOption(id: 'u-1', name: '教务处')],
+      categories: const [],
+      scenes: const [],
+      recentSearches: const [],
+    );
+  }
+
+  @override
+  Future<void> setServiceCollected({
+    required String serviceId,
+    required bool collected,
+  }) async {
+    if (collected) {
+      _collected.add(
+        sdk.ServiceHallService(
+          id: serviceId,
+          name: '新收藏服务',
+          department: '教务处',
+          kind: 'form',
+          inOpenPeriod: true,
+        ),
+      );
+    } else {
+      _collected.removeWhere((s) => s.id == serviceId);
+    }
+  }
+
+  @override
+  Future<void> abortTask({required String procInstId}) async {}
+  @override
+  Future<void> deleteDraft({required String procInstId}) async {}
+  @override
+  Future<void> markAllUnreadRead() async {}
+  @override
+  Future<void> markUnreadRead({
+    required String procInstId,
+    required String workitemId,
+  }) async {}
+  @override
+  Future<sdk.ServiceHallServiceReminder> serviceReminder({
+    required String serviceId,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> submitServiceComment({
+    required String serviceId,
+    required String procInstId,
+    required int score,
+    String content = '',
+  }) async {}
+  @override
+  Future<sdk.ServiceHallTaskHistory> taskHistory({
+    required String procInstId,
+  }) => throw UnimplementedError();
+}
+
+class _IdFakeServiceHallRead extends _FakeServiceHallRead {
+  @override
+  Future<provenance.ReadResult<sdk.ServiceHallPending>> pending({
+    required sdk.ServiceHallReadPolicy policy,
+  }) async => provenance.ReadResult(
+    data: sdk.ServiceHallPending(
+      tasks: [
+        sdk.ServiceHallTask(
+          title: '待办A',
+          status: '待我处理',
+          step: '审核',
+          applicationTime: '2026-09-25 10:00',
+          procInstId: 'proc-1',
+          workitemId: 'wi-1',
+        ),
+        sdk.ServiceHallTask(
+          title: '待办B',
+          status: '待我处理',
+          step: '审核',
+          applicationTime: '2026-09-25 10:01',
+          procInstId: 'proc-2',
+        ),
+        sdk.ServiceHallTask(
+          title: '待办C',
+          status: '待我处理',
+          step: '审核',
+          applicationTime: '2026-09-25 10:02',
+          serviceId: 'srv-3',
+        ),
+        sdk.ServiceHallTask(
+          title: '待办D',
+          status: '待我处理',
+          step: '审核',
+          applicationTime: '2026-09-25 10:03',
+        ),
+      ],
+      reportedPendingCount: 4,
+      coverage: provenance.ReadCoverage.complete,
+    ),
+    metadata: _metadata(),
+  );
+
+  @override
+  Future<provenance.ReadResult<sdk.ServiceHallTaskList>> tasks({
+    required sdk.ServiceHallTaskView view,
+    required sdk.ServiceHallReadPolicy policy,
+  }) async => provenance.ReadResult(
+    data: sdk.ServiceHallTaskList(
+      view: view,
+      tasks: [
+        sdk.ServiceHallWorkflowTask(
+          title: '事项A',
+          status: '办理成功',
+          step: '结束',
+          applicationTime: '2026-09-24 09:00',
+          progressPercent: null,
+          procInstId: 'proc-10',
+          workitemId: 'wi-10',
+        ),
+        sdk.ServiceHallWorkflowTask(
+          title: '事项B',
+          status: '办理成功',
+          step: '结束',
+          applicationTime: '2026-09-24 09:05',
+          progressPercent: null,
+        ),
+      ],
+      reportedTotal: 2,
+      coverage: provenance.ReadCoverage.complete,
+    ),
+    metadata: _metadata(),
+  );
 }

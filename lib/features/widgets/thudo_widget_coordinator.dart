@@ -10,6 +10,7 @@ import 'package:widgets_kit/widgets_kit.dart';
 import '../../core/course_color.dart';
 import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
+import '../../data/thukit_failure.dart';
 import 'package:thukit/learn.dart' as learn_sdk;
 import '../../data/registrar_repository.dart' show RegistrarExamReportModel;
 import '../../data/service_glance_service.dart';
@@ -1545,9 +1546,16 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       if (!ref.mounted) return;
       state = state.copyWith(isSyncing: true, clearLastError: true);
       try {
-        await _service.pushSnapshot(snapshot);
-        _lastPushedContentKey = contentKey;
+        final saved = await _service.pushSnapshot(snapshot);
         if (!ref.mounted) return;
+        if (!saved) {
+          state = state.copyWith(
+            isSyncing: false,
+            lastError: '小组件数据写入失败，请稍后重试',
+          );
+          return;
+        }
+        _lastPushedContentKey = contentKey;
         state = state.copyWith(
           isSyncing: false,
           lastSyncedAt: _now(),
@@ -1555,7 +1563,10 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
         );
       } on Object catch (error) {
         if (!ref.mounted) return;
-        state = state.copyWith(isSyncing: false, lastError: error.toString());
+        state = state.copyWith(
+          isSyncing: false,
+          lastError: thuKitErrorMessage(error),
+        );
       } finally {
         _activePush = null;
         if (_pendingPushAfterActive && ref.mounted) {
@@ -1736,7 +1747,7 @@ double? _extractAmountFromGlance(ServiceGlanceData data) {
   if (data.visualSpec case final GlanceSparklineSpec spark when spark.points.isNotEmpty) {
     return spark.points.last;
   }
-  final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(data.headline);
+  final match = RegExp(r'(-?\d+(?:\.\d+)?)').firstMatch(data.headline);
   if (match == null) return null;
   return double.tryParse(match.group(1)!);
 }

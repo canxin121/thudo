@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/thukit.dart' hide AcademicStage;
 
 import '../core/core.dart';
+import '../data/thukit_failure.dart';
 import 'app_settings_controller.dart';
 import 'campus_auth_controller.dart';
 import 'thukit_client_provider.dart';
@@ -28,19 +29,19 @@ class _SdkStudentCapabilitiesGateway implements StudentCapabilitiesGateway {
 
   @override
   Future<StudentIdentitySnapshot> studentIdentitySnapshot() =>
-      _client.studentIdentitySnapshot();
+      ThuKitFailure.guard(() => _client.studentIdentitySnapshot());
 
   @override
   Future<StudentIdentitySnapshot> resolveStudentIdentity() =>
-      _client.resolveStudentIdentity();
+      ThuKitFailure.guard(() => _client.resolveStudentIdentity());
 
   @override
   Future<List<ApiCapabilityStatus>> apiCapabilities({String? domain}) =>
-      _client.apiCapabilities(domain: domain);
+      ThuKitFailure.guard(() => _client.apiCapabilities(domain: domain));
 
   @override
   Future<ApiCapabilityStatus> checkApiAvailability(String apiId) =>
-      _client.checkApiAvailability(apiId);
+      ThuKitFailure.guard(() => _client.checkApiAvailability(apiId));
 }
 
 /// Provides the active [StudentCapabilitiesGateway] backed by [ThuKitClient].
@@ -91,9 +92,12 @@ final studentIdentityProvider = FutureProvider<StudentIdentitySnapshot>((
   final settingsStage = ref.watch(
     appSettingsProvider.select((state) => state.academicStage),
   );
-  final username = ref.watch(
-    campusAuthProvider.select((state) => state.asData?.value.username),
+  final authKey = ref.watch(
+    campusAuthProvider.select(
+      (state) => (state.asData?.value.phase, state.asData?.value.username),
+    ),
   );
+  final username = authKey.$2;
 
   StudentIdentitySnapshot? sdkSnapshot;
   try {
@@ -178,6 +182,29 @@ final apiAvailabilityProvider =
       }
     });
 
+/// Native API IDs removed from `thukit` in recent releases (`3219a86` &
+/// `7cc48e8`) whose static metadata may still be reported by older capability
+/// tables. These must never be treated as available native APIs in Flutter.
+const Set<String> retiredNativeStudentApiIds = <String>{
+  'info_student_photo_bytes',
+  'info_major_training_plan_json',
+  'info_thesis_review_status_json',
+  'info_thesis_defense_info_json',
+  'info_graduation_pre_apply_status_json',
+  'info_degree_application_checklist_json',
+  'info_graduate_personal_plan_json',
+  'self_print_applications_json',
+  'download_self_print_transcript_pdf',
+};
+
+/// Maps frontend capability aliases to their canonical Rust `thukit` API IDs
+/// so `capabilities[apiId]` resolves against the authoritative SDK matrix.
+const Map<String, String> _studentApiAliases = <String, String>{
+  'bank_graduate_income_summary': 'bank_graduate_income_summary_json',
+  'undergraduate_course_wishlist': 'course_selection_wish_list_json',
+  'graduate_progress_overview': 'graduate_progress_overview_json',
+};
+
 /// Static audience fallback table used when the SDK capability list is offline
 /// or does not contain a specific frontend-only capability id.
 const Map<String, StudentAudience> knownStudentApiAudiences =
@@ -185,23 +212,34 @@ const Map<String, StudentAudience> knownStudentApiAudiences =
       // Finance
       'graduate_income_result': StudentAudience.graduateOnly,
       'bank_graduate_income_summary': StudentAudience.graduateOnly,
+      'bank_graduate_income_summary_json': StudentAudience.graduateOnly,
+      'graduate_off_campus_subsidy': StudentAudience.graduateOnly,
       // Physical exam
       'physical_exam_result': StudentAudience.undergraduateOnly,
-      // Course selection
+      // Course selection & exams
       'undergraduate_course_selection': StudentAudience.undergraduateOnly,
       'undergraduate_course_wishlist': StudentAudience.undergraduateOnly,
+      'course_selection_wish_list_json': StudentAudience.undergraduateOnly,
+      'registrar_exam_course': StudentAudience.undergraduateOnly,
       'graduate_course_selection': StudentAudience.graduateOnly,
-      // Academic / ZHJW / BYLX
-      'info_graduate_personal_plan_json': StudentAudience.graduateOnly,
-      'info_major_training_plan_json': StudentAudience.undergraduateOnly,
-      'info_thesis_review_status_json': StudentAudience.graduateOnly,
-      'info_thesis_defense_info_json': StudentAudience.graduateOnly,
-      'info_graduation_pre_apply_status_json': StudentAudience.graduateOnly,
-      'info_degree_application_checklist_json': StudentAudience.graduateOnly,
+      // Academic / ZHJW / BYLX (WebView-scoped & active native capabilities)
+      'major_curriculum_plan': StudentAudience.undergraduateOnly,
+      'program_full_plan': StudentAudience.undergraduateOnly,
+      'student_social_practice': StudentAudience.undergraduateOnly,
+      'personal_study_plan': StudentAudience.graduateOnly,
+      'graduate_full_plan': StudentAudience.graduateOnly,
+      'grad_pre_graduation': StudentAudience.graduateOnly,
       'degree_application': StudentAudience.graduateOnly,
+      'graduate_status_change': StudentAudience.graduateOnly,
+      'transcript_print_apply': StudentAudience.graduateOnly,
+      'enrollment_cert_print_apply': StudentAudience.graduateOnly,
       'info_open_office_hours_json': StudentAudience.undergraduateOnly,
       'info_cet_ticket_info_json': StudentAudience.undergraduateOnly,
+      'info_all_completed_grades_json': StudentAudience.graduateOnly,
+      'info_student_status_info_json': StudentAudience.graduateOnly,
       'graduate_progress_overview': StudentAudience.graduateOnly,
+      'graduate_progress_overview_json': StudentAudience.graduateOnly,
+      'graduate_english_transcript_json': StudentAudience.graduateOnly,
     };
 
 /// Friendly default Chinese reason for an audience restriction.
@@ -210,6 +248,23 @@ String friendlyAudienceUnavailableReason(StudentAudience audience) {
     StudentAudience.undergraduateOnly => '该功能仅面向本科生开放，当前研究生账号暂不支持访问',
     StudentAudience.graduateOnly => '该功能仅面向研究生开放，当前本科生账号暂不支持访问',
     StudentAudience.allStudents => '当前账号身份暂不支持访问该功能',
+  };
+}
+
+String _resolveCapabilityUnavailableReason(ApiCapabilityStatus status) {
+  final raw = status.reason?.trim();
+  if (raw == null || raw.isEmpty) {
+    return friendlyAudienceUnavailableReason(status.audience);
+  }
+  return switch (raw) {
+    'requires_undergraduate' => friendlyAudienceUnavailableReason(
+      StudentAudience.undergraduateOnly,
+    ),
+    'requires_graduate' => friendlyAudienceUnavailableReason(
+      StudentAudience.graduateOnly,
+    ),
+    'student_kind_unknown' => friendlyAudienceUnavailableReason(status.audience),
+    _ => raw,
   };
 }
 
@@ -247,39 +302,64 @@ bool _audienceConflictsWithKind(StudentAudience audience, StudentKind kind) {
 
 /// Synchronously resolves whether [apiId] is available for the current student.
 ///
+/// - Retired native APIs removed from `thukit` are always marked unavailable.
 /// - While [apiAvailabilityProvider] is loading with no cached data yet,
 ///   conservatively returns `available: true` (`isPending: true`).
 /// - Once loaded, uses the authoritative [ApiCapabilityStatus] from `thukit`
-///   when present.
+///   when present (including canonical aliases), localizing raw Rust reason
+///   codes and checking resolved local identity when Rust reports
+///   `student_kind_unknown`.
 /// - If an entry is absent (e.g. offline or frontend-only alias), checks
 ///   [knownStudentApiAudiences] against the resolved student identity and
 ///   blocks with a friendly reason on conflict.
 final featureAvailabilityProvider =
     Provider.family<FeatureAvailability, String>((ref, apiId) {
+      if (retiredNativeStudentApiIds.contains(apiId)) {
+        return FeatureAvailability(
+          apiId: apiId,
+          available: false,
+          reason: '该原生接口已下线，请通过对应校园网页入口访问',
+        );
+      }
+
       final capabilitiesAsync = ref.watch(apiAvailabilityProvider);
       final identityAsync = ref.watch(studentIdentityProvider);
       final settingsStage = ref.watch(
         appSettingsProvider.select((state) => state.academicStage),
       );
+      final identityKind = identityAsync.asData?.value.kind;
+      final resolvedKind =
+          (identityKind != null && identityKind != StudentKind.unknown)
+          ? identityKind
+          : studentKindFromAcademicStage(settingsStage);
 
       final capabilities = capabilitiesAsync.asData?.value;
       if (capabilities != null) {
-        final status = capabilities[apiId];
+        final canonicalId = _studentApiAliases[apiId];
+        final status =
+            capabilities[apiId] ??
+            (canonicalId != null ? capabilities[canonicalId] : null);
         if (status != null) {
           if (status.available) {
+            if (status.reason?.trim() == 'student_kind_unknown' &&
+                _audienceConflictsWithKind(status.audience, resolvedKind)) {
+              return FeatureAvailability(
+                apiId: apiId,
+                available: false,
+                reason: friendlyAudienceUnavailableReason(status.audience),
+                status: status,
+              );
+            }
             return FeatureAvailability(
               apiId: apiId,
               available: true,
               status: status,
             );
           }
-          final reason = status.reason?.trim();
           return FeatureAvailability(
             apiId: apiId,
             available: false,
-            reason: (reason != null && reason.isNotEmpty)
-                ? reason
-                : friendlyAudienceUnavailableReason(status.audience),
+            reason: _resolveCapabilityUnavailableReason(status),
             status: status,
           );
         }
@@ -295,9 +375,6 @@ final featureAvailabilityProvider =
 
       final knownAudience = knownStudentApiAudiences[apiId];
       if (knownAudience != null) {
-        final resolvedKind =
-            identityAsync.asData?.value.kind ??
-            studentKindFromAcademicStage(settingsStage);
         if (_audienceConflictsWithKind(knownAudience, resolvedKind)) {
           return FeatureAvailability(
             apiId: apiId,

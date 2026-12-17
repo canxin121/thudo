@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/thukit_failure.dart';
 import 'design_system/thudo_motion.dart';
 import 'widgets/thudo_activity_indicator.dart';
 import 'widgets/thudo_forui_primitives.dart';
@@ -133,7 +134,9 @@ class SwrState<T> {
     this.isInitialLoading = false,
     this.isRefreshing = false,
     this.error,
+    this.errorObject,
     this.refreshError,
+    this.refreshErrorObject,
   });
 
   const SwrState.initial()
@@ -142,7 +145,9 @@ class SwrState<T> {
         isInitialLoading = false,
         isRefreshing = false,
         error = null,
-        refreshError = null;
+        errorObject = null,
+        refreshError = null,
+        refreshErrorObject = null;
 
   final T? data;
   final SwrMetadata? metadata;
@@ -156,8 +161,14 @@ class SwrState<T> {
   /// Blocking error when [data] is null.
   final String? error;
 
+  /// Raw blocking error object paired with [error].
+  final Object? errorObject;
+
   /// Non-blocking error when [data] is non-null and background refresh failed.
   final String? refreshError;
+
+  /// Raw non-blocking refresh error object paired with [refreshError].
+  final Object? refreshErrorObject;
 
   bool get hasData => data != null;
 
@@ -199,8 +210,10 @@ class SwrState<T> {
     bool? isInitialLoading,
     bool? isRefreshing,
     String? error,
+    Object? errorObject,
     bool clearError = false,
     String? refreshError,
+    Object? refreshErrorObject,
     bool clearRefreshError = false,
   }) {
     return SwrState<T>(
@@ -209,8 +222,12 @@ class SwrState<T> {
       isInitialLoading: isInitialLoading ?? this.isInitialLoading,
       isRefreshing: isRefreshing ?? this.isRefreshing,
       error: clearError ? null : (error ?? this.error),
+      errorObject: clearError ? null : (errorObject ?? this.errorObject),
       refreshError:
           clearRefreshError ? null : (refreshError ?? this.refreshError),
+      refreshErrorObject: clearRefreshError
+          ? null
+          : (refreshErrorObject ?? this.refreshErrorObject),
     );
   }
 
@@ -223,7 +240,9 @@ class SwrState<T> {
         other.isInitialLoading == isInitialLoading &&
         other.isRefreshing == isRefreshing &&
         other.error == error &&
-        other.refreshError == refreshError;
+        other.errorObject == errorObject &&
+        other.refreshError == refreshError &&
+        other.refreshErrorObject == refreshErrorObject;
   }
 
   @override
@@ -233,7 +252,9 @@ class SwrState<T> {
         isInitialLoading,
         isRefreshing,
         error,
+        errorObject,
         refreshError,
+        refreshErrorObject,
       );
 
   @override
@@ -243,7 +264,9 @@ class SwrState<T> {
       'isInitialLoading: $isInitialLoading, '
       'isRefreshing: $isRefreshing, '
       'error: $error, '
-      'refreshError: $refreshError)';
+      'errorObject: $errorObject, '
+      'refreshError: $refreshError, '
+      'refreshErrorObject: $refreshErrorObject)';
 }
 
 /// Controller implementing the Stale-While-Revalidate (SWR) loading pattern:
@@ -357,7 +380,10 @@ class SwrController<T> extends ChangeNotifier {
 
   /// Dismisses a non-blocking [SwrState.refreshError] banner.
   void dismissRefreshError() {
-    if (_disposed || _state.refreshError == null) return;
+    if (_disposed ||
+        (_state.refreshError == null && _state.refreshErrorObject == null)) {
+      return;
+    }
     _emit(_state.copyWith(clearRefreshError: true));
   }
 
@@ -373,12 +399,14 @@ class SwrController<T> extends ChangeNotifier {
           isInitialLoading: false,
           isRefreshing: false,
           error: null,
+          errorObject: null,
           refreshError: null,
+          refreshErrorObject: null,
         ),
       );
     } catch (e) {
       if (_isStaleOrDisposed(gen)) return;
-      final message = formatError?.call(e) ?? e.toString();
+      final message = (formatError ?? thuKitErrorMessage)(e);
 
       if (_state.hasData) {
         _emit(
@@ -387,6 +415,7 @@ class SwrController<T> extends ChangeNotifier {
             isRefreshing: false,
             clearError: true,
             refreshError: message,
+            refreshErrorObject: e,
           ),
         );
       } else {
@@ -397,7 +426,9 @@ class SwrController<T> extends ChangeNotifier {
             isInitialLoading: false,
             isRefreshing: false,
             error: message,
+            errorObject: e,
             refreshError: null,
+            refreshErrorObject: null,
           ),
         );
       }

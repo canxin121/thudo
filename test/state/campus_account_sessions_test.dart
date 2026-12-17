@@ -56,7 +56,7 @@ void main() {
         AccountState.needsInteraction: 'requires_second_factor',
         AccountState.authenticated: 'authenticated',
         AccountState.expired: 'expired',
-        AccountState.unknown: 'signed_out',
+        AccountState.unknown: 'unknown',
       };
 
       for (final entry in expected.entries) {
@@ -99,7 +99,7 @@ void main() {
   });
 
   group('campusAccountSessionsProvider', () {
-    test('reads AuthStatus from client and refreshes when auth phase/username/isBusy changes', () async {
+    test('reads AuthStatus from client and refreshes on phase/username changes without re-fetching on isBusy', () async {
       var currentStatus = const AuthStatus(
         identity: AccountStatus(AccountState.signedOut),
         selfService: AccountStatus(AccountState.signedOut),
@@ -156,6 +156,17 @@ void main() {
       expect(updated.identity.username, 'student1');
       expect(updated.selfService.state, 'restored_unverified');
       expect(updated.selfService.username, 'student1-net');
+
+      // Toggling isBusy alone must not trigger a redundant status() call.
+      authController.setAuthState(
+        const CampusAuthState(
+          phase: CampusAuthPhase.authenticated,
+          username: 'student1',
+          isBusy: true,
+        ),
+      );
+      await container.read(campusAccountSessionsProvider.future);
+      expect(fakeAuth.statusCalls, 2);
     });
 
     test('propagates error when client.auth.status() fails', () async {

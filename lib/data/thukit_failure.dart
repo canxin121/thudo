@@ -18,12 +18,18 @@ class ThuKitFailure implements Exception {
 
   factory ThuKitFailure.fromSdk(ThuKitException error) {
     final retryAfterMs = error.retryAfterMs;
+    Duration? retryAfter;
+    if (retryAfterMs != null) {
+      final maxMs = BigInt.from(3600000);
+      final clamped = retryAfterMs < BigInt.zero
+          ? BigInt.zero
+          : (retryAfterMs > maxMs ? maxMs : retryAfterMs);
+      retryAfter = Duration(milliseconds: clamped.toInt());
+    }
     return ThuKitFailure(
       service: error.service,
       code: error.code,
-      retryAfter: retryAfterMs == null
-          ? null
-          : Duration(milliseconds: retryAfterMs.toInt()),
+      retryAfter: retryAfter,
       diagnosticId: error.diagnosticId,
     );
   }
@@ -132,8 +138,8 @@ String _failureMessage(ThuKitFailure failure) {
     ('service_hall', 'network_unavailable') => '网上服务大厅网络连接失败，请稍后重试',
     ('service_hall', 'rate_limited') => '请求过于频繁，请稍后重试',
     ('service_hall', 'service_unavailable') => '网上服务大厅暂时不可用，请稍后重试',
-    ('service_hall', 'invalid_input') => '阶段性事项引用已失效，请刷新列表后重试',
-    ('service_hall', 'context_mismatch') => '阶段性事项引用已失效，请刷新列表后重试',
+    ('service_hall', 'invalid_input') => '输入参数无效，请检查后重试',
+    ('service_hall', 'context_mismatch') => '当前事项引用或会话状态已变化，请刷新后重试',
     // A redirect refusal is an allowlist decision, not a malformed payload:
     // the read stopped on purpose because the response tried to leave the
     // mapped service route.
@@ -237,6 +243,7 @@ String _serviceFallback(String service) {
     'news' => '信息门户读取失败，请稍后重试',
     'learn' => '网络学堂读取失败，请稍后重试',
     'library' => '图书馆读取失败，请稍后重试',
+    'discover_lib' => '馆藏检索读取失败，请稍后重试',
     'library_room' => '研讨间预约读取失败，请稍后重试',
     'reserves' => '教参书目读取失败，请稍后重试',
     'classrooms' => '教室信息读取失败，请稍后重试',
@@ -253,7 +260,20 @@ String _serviceFallback(String service) {
     'sports' => '体育场馆操作未完成，请稍后重试',
     'network' => '校园网操作未完成，请稍后重试',
     'self_service' => '网络自助数据读取失败，请稍后重试',
+    'webview' => '校园网页登录态同步失败，请稍后重试',
     'local' => '本地数据操作未完成，请稍后重试',
+    'water' => '订水服务操作未完成，请稍后重试',
+    'laundry' => '洗衣房状态读取失败，请稍后重试',
+    'cloud' => '清华云盘操作未完成，请稍后重试',
+    'mail' => '清华邮箱读取失败，请稍后重试',
+    'info_portal' => '信息门户读取失败，请稍后重试',
+    'teaching_study_room' => '研讨室预约操作未完成，请稍后重试',
+    'public_campus' => '校园公共信息读取失败，请稍后重试',
+    'hall' => '新清华学堂读取失败，请稍后重试',
+    'career' => '就业信息读取失败，请稍后重试',
+    'campus_bus' => '校园班车信息读取失败，请稍后重试',
+    'yuketang' => '雨课堂读取失败，请稍后重试',
+    'course_selection' => '选课系统读取失败，请稍后重试',
     _ => '操作未完成，请稍后重试',
   };
 }

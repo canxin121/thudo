@@ -7,6 +7,8 @@ import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/invoice.dart' as invoice_sdk;
 import 'package:thukit/read.dart' show ReadResult;
 
+import '../core/service_data_sync.dart';
+import '../data/campus_clock.dart' show campusWallTime;
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
 
@@ -138,9 +140,22 @@ class GraduateIncomeController
   Future<ReadResult<bank_sdk.GraduateIncomePage>> build() async {
     final generation = ++_generation;
     _activeRequest = null;
-    ref.onDispose(() => _generation++);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      ref.invalidateSelf();
+    }
 
-    final now = DateTime.now();
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
+
+    final now = campusWallTime(DateTime.now());
     _end = formatFinanceDateParam(now);
     _begin = formatFinanceDateParam(now.subtract(const Duration(days: 365)));
 
@@ -209,7 +224,20 @@ class BankPaymentLedgerController
   Future<ReadResult<bank_sdk.BankPaymentLedger>> build() async {
     final generation = ++_generation;
     _activeRequest = null;
-    ref.onDispose(() => _generation++);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
 
     final gateway = await ref.watch(thuKitFinanceGatewayProvider.future);
     final result = await gateway.bankPaymentLedger(ledger: _ledger);
@@ -278,7 +306,20 @@ class InvoiceListController
   Future<ReadResult<invoice_sdk.InvoicePage>> build() async {
     final generation = ++_generation;
     _activeRequest = null;
-    ref.onDispose(() => _generation++);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
 
     final gateway = await ref.watch(thuKitFinanceGatewayProvider.future);
     final result = await gateway.invoiceList(page: _page);
@@ -400,7 +441,7 @@ String maskSensitiveBankAccount(String raw) {
   return '${compact.substring(0, 4)}${'*' * (compact.length - 8)}${compact.substring(compact.length - 4)}';
 }
 
-/// Read-only gateway for the 7 extended `ThuKitClient.bank` finance queries.
+/// Read-only gateway for the 5 extended `ThuKitClient.bank` finance queries.
 ///
 /// Strictly read-only: never exposes any payment, transfer, or bank-binding
 /// write operations.
@@ -421,7 +462,7 @@ abstract interface class ThuKitBankExtendedGateway {
   Future<Map<String, dynamic>> financeComprehensiveSummary();
 }
 
-/// Live adapter delegating all 7 extended read-only finance queries to
+/// Live adapter delegating all 5 extended read-only finance queries to
 /// [bank_sdk.BankClient].
 final class ClientBankExtendedGateway implements ThuKitBankExtendedGateway {
   const ClientBankExtendedGateway(this._bank);
@@ -460,41 +501,72 @@ final thuKitBankExtendedGatewayProvider =
 abstract class _BankExtendedMapController
     extends AsyncNotifier<Map<String, dynamic>> {
   Future<void>? _activeRequest;
+  int _generation = 0;
 
   Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway);
 
   @override
   Future<Map<String, dynamic>> build() async {
+    final generation = ++_generation;
+    _activeRequest = null;
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
     final gateway = await ref.watch(thuKitBankExtendedGatewayProvider.future);
-    return fetchFrom(gateway);
+    final result = await fetchFrom(gateway);
+    if (!ref.mounted || generation != _generation) {
+      throw StateError('财务信息读取状态已变化');
+    }
+    return result;
   }
 
   Future<void> refresh() {
     if (_activeRequest != null) return _activeRequest!;
     if (state.isLoading) return Future<void>.value();
+    final generation = _generation;
+    state = state.toSwrLoading();
     final future = () async {
-      state = state.toSwrLoading();
-      state = await AsyncValue.guard(() async {
+      try {
         final gateway = await ref.read(
           thuKitBankExtendedGatewayProvider.future,
         );
-        return fetchFrom(gateway);
-      });
+        if (!ref.mounted || generation != _generation) return;
+        final result = await fetchFrom(gateway);
+        if (ref.mounted && generation == _generation) {
+          state = AsyncData(result);
+        }
+      } on Object catch (error, stack) {
+        if (ref.mounted && generation == _generation) {
+          state = AsyncError(error, stack);
+        }
+      } finally {
+        if (generation == _generation) {
+          _activeRequest = null;
+        }
+      }
     }();
     _activeRequest = future;
-    return future.whenComplete(() {
-      if (identical(_activeRequest, future)) {
-        _activeRequest = null;
-      }
-    });
+    return future;
   }
 }
 
 /// Riverpod provider for `交费信息查询` (`BankClient.tuitionPaymentInfo`).
 final tuitionPaymentInfoProvider =
-    AsyncNotifierProvider<TuitionPaymentInfoController, Map<String, dynamic>>(
-      TuitionPaymentInfoController.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      TuitionPaymentInfoController,
+      Map<String, dynamic>
+    >(TuitionPaymentInfoController.new, retry: (_, _) => null);
 
 class TuitionPaymentInfoController extends _BankExtendedMapController {
   @override
@@ -504,9 +576,10 @@ class TuitionPaymentInfoController extends _BankExtendedMapController {
 
 /// Riverpod provider for `绑定银行账号` (`BankClient.bankAccountInfo`).
 final bankAccountInfoProvider =
-    AsyncNotifierProvider<BankAccountInfoController, Map<String, dynamic>>(
-      BankAccountInfoController.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      BankAccountInfoController,
+      Map<String, dynamic>
+    >(BankAccountInfoController.new, retry: (_, _) => null);
 
 class BankAccountInfoController extends _BankExtendedMapController {
   @override
@@ -516,9 +589,10 @@ class BankAccountInfoController extends _BankExtendedMapController {
 
 /// Riverpod provider for `住宿费账单` (`BankClient.dormFeeInfo`).
 final dormFeeInfoProvider =
-    AsyncNotifierProvider<DormFeeInfoController, Map<String, dynamic>>(
-      DormFeeInfoController.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      DormFeeInfoController,
+      Map<String, dynamic>
+    >(DormFeeInfoController.new, retry: (_, _) => null);
 
 class DormFeeInfoController extends _BankExtendedMapController {
   @override
@@ -528,9 +602,10 @@ class DormFeeInfoController extends _BankExtendedMapController {
 
 /// Riverpod provider for `研究生收入明细汇总` (`BankClient.graduateIncomeSummary`).
 final graduateIncomeSummaryProvider =
-    AsyncNotifierProvider<GraduateIncomeSummaryController, Map<String, dynamic>>(
-      GraduateIncomeSummaryController.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      GraduateIncomeSummaryController,
+      Map<String, dynamic>
+    >(GraduateIncomeSummaryController.new, retry: (_, _) => null);
 
 class GraduateIncomeSummaryController extends _BankExtendedMapController {
   @override
@@ -540,10 +615,10 @@ class GraduateIncomeSummaryController extends _BankExtendedMapController {
 
 /// Riverpod provider for `财务信息综合查询` (`BankClient.financeComprehensiveSummary`).
 final financeComprehensiveSummaryProvider =
-    AsyncNotifierProvider<
+    AsyncNotifierProvider.autoDispose<
       FinanceComprehensiveSummaryController,
       Map<String, dynamic>
-    >(FinanceComprehensiveSummaryController.new);
+    >(FinanceComprehensiveSummaryController.new, retry: (_, _) => null);
 
 class FinanceComprehensiveSummaryController extends _BankExtendedMapController {
   @override

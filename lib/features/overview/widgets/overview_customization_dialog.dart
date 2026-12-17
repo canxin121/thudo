@@ -1,9 +1,11 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
 import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoFilterPill, ThudoIconButton, ThudoTappable, ThudoTextField, showThudoDialog;
 
 import '../../../data/experience_preferences.dart';
+import '../../../data/thukit_failure.dart';
 import '../../services/peer_service_registry.dart';
 import '../../services/service_models.dart';
 import '../../services/widgets/service_card.dart';
@@ -537,11 +539,13 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
     try {
       await widget.onSave(_draft);
       if (mounted) Navigator.of(context).pop();
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = '设置未保存，请检查登录状态后重试';
+          _error = (error is ThuKitFailure || error is ThuKitException)
+              ? thuKitErrorMessage(error)
+              : '设置未保存，请检查登录状态后重试';
         });
       }
     }

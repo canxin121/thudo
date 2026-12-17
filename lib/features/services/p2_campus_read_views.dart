@@ -11,6 +11,7 @@ import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
 import '../../state/campus_auth_controller.dart';
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
@@ -480,11 +481,11 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
         _links = links;
         _error = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '加载我的外链失败：$e';
+        _error = '加载我的外链失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -844,11 +845,11 @@ class CloudLibrariesBrowserCardState
         _entries = entries;
         _dirError = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _dirLoading = false;
-        _dirError = '读取目录失败：$e';
+        _dirError = '读取目录失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -887,11 +888,11 @@ class CloudLibrariesBrowserCardState
         _searchTotal = _p2BigInt(raw['total'], BigInt.from(hits.length));
         _searchError = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _searching = false;
-        _searchError = '搜索云盘文件失败：$e';
+        _searchError = '搜索云盘文件失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -976,9 +977,9 @@ class CloudLibrariesBrowserCardState
         _lastDownloadNotice = notice;
       });
       showThudoToast(context, notice);
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '下载失败：$e', isError: true);
+      showThudoToast(context, '下载失败：${thuKitErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) {
         setState(() => _downloadingKey = null);
@@ -1080,9 +1081,9 @@ class CloudLibrariesBrowserCardState
         '已上传 $uploadedName（${_formatBytes(uploadedSize)}）',
       );
       await _openDir(repo, _currentPath);
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '上传失败：$e', isError: true);
+      showThudoToast(context, '上传失败：${thuKitErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) {
         setState(() => _uploading = false);
@@ -1182,9 +1183,13 @@ class CloudLibrariesBrowserCardState
           ],
         ),
       );
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '获取下载链接失败：$e', isError: true);
+      showThudoToast(
+        context,
+        '获取下载链接失败：${thuKitErrorMessage(e)}',
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() => _linkLoadingKey = null);
@@ -2133,11 +2138,11 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
         _jobs = jobs;
         _error = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '加载招聘岗位失败：$e';
+        _error = '加载招聘岗位失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -2419,7 +2424,11 @@ class _HallEventDetailDialogState
       final extra_sdk.HallClient hall = client.hall;
       final parsedId = BigInt.tryParse(widget.eventId.trim());
       if (parsedId == null) {
-        throw StateError('演出编号格式无效');
+        setState(() {
+          _loading = false;
+          _error = '读取演出详情失败：演出编号格式无效';
+        });
+        return;
       }
       final m = await hall.eventDetail(parsedId);
       if (!mounted) return;
@@ -2433,11 +2442,11 @@ class _HallEventDetailDialogState
         _detail = detail;
         _error = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '读取演出详情失败：$e';
+        _error = '读取演出详情失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -2748,6 +2757,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   _MailMessageDetail? _detail;
   bool _loadingDetail = false;
   _MailUserProfileResult? _profile;
+  String? _profileError;
   final Set<String> _mutatingMailIds = <String>{};
   String _mailSearchQuery = '';
   bool _unreadOnly = false;
@@ -2788,22 +2798,31 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   }
 
   Future<void> _loadProfile() async {
+    if (mounted && _profileError != null) {
+      setState(() => _profileError = null);
+    }
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
       final raw = await client.mail.userAttrs();
       if (!mounted) return;
       setState(
-        () => _profile = _MailUserProfileResult(
-          email: _p2OptStr(raw['email']),
-          displayName: _p2OptStr(raw['display_name'] ?? raw['displayName']),
-          generatedAt: DateTime.now().toUtc().toIso8601String(),
-          source: 'live',
-          status: 'ready',
-        ),
+        () {
+          _profile = _MailUserProfileResult(
+            email: _p2OptStr(raw['email']),
+            displayName: _p2OptStr(raw['display_name'] ?? raw['displayName']),
+            generatedAt: DateTime.now().toUtc().toIso8601String(),
+            source: 'live',
+            status: 'ready',
+          );
+          _profileError = null;
+        },
       );
-    } catch (_) {
-      // Profile summary is optional enhancement; ignore silently on failure.
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _profileError = '读取邮箱账户信息失败：${thuKitErrorMessage(error)}';
+      });
     }
   }
 
@@ -2829,11 +2848,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         }
       });
       await _loadMessages(_selectedFid);
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingFolders = false;
-        _error = '读取邮箱目录失败：$e';
+        _error = '读取邮箱目录失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -2867,11 +2886,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         _messages = messages;
         _error = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingMessages = false;
-        _error = '读取邮件列表失败：$e';
+        _error = '读取邮件列表失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -2891,11 +2910,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         _detail = _parseMailMessageDetailJson(raw, fallbackId: msg.id);
         _error = null;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingDetail = false;
-        _error = '读取邮件正文失败：$e';
+        _error = '读取邮件正文失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -2957,9 +2976,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         ];
       });
       showThudoToast(context, markAsRead ? '已标为已读' : '已标为未读');
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '标记失败：$e', isError: true);
+      showThudoToast(context, '标记失败：${thuKitErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) {
         setState(() => _mutatingMailIds.remove(msg.id));
@@ -3002,9 +3021,13 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         ];
       });
       showThudoToast(context, nextFlagged ? '已添加标星' : '已取消标星');
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
-      showThudoToast(context, '标星操作失败：$e', isError: true);
+      showThudoToast(
+        context,
+        '标星操作失败：${thuKitErrorMessage(e)}',
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() => _mutatingMailIds.remove(msg.id));
@@ -3028,7 +3051,8 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     final displayName = _profile?.displayName?.trim() ?? '';
     final email = _profile?.email?.trim() ?? '';
     final hasIdentity = displayName.isNotEmpty || email.isNotEmpty;
-    if (!hasIdentity && _folders.isEmpty) return null;
+    final hasProfileError = !hasIdentity && _profileError != null;
+    if (!hasIdentity && _folders.isEmpty && !hasProfileError) return null;
 
     var totalMessages = BigInt.zero;
     var totalUnread = BigInt.zero;
@@ -3054,6 +3078,35 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (hasProfileError)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 15,
+                    color: scheme.error,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      _profileError!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  ThudoButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => unawaited(_loadProfile()),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
             if (identityText.isNotEmpty)
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -3913,9 +3966,17 @@ Future<int> _downloadCloudUrlToFile(
   String outputPath,
 ) async {
   final uri = Uri.parse(downloadUrl);
-  final httpClient = HttpClient();
+  if (uri.scheme != 'https' || uri.host.toLowerCase() != 'cloud.tsinghua.edu.cn') {
+    throw HttpException(
+      '拒绝非法的云盘下载主机: ${uri.host.isEmpty ? '<none>' : uri.host}',
+      uri: uri,
+    );
+  }
+  final httpClient = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 20);
   try {
     final request = await httpClient.getUrl(uri);
+    request.followRedirects = false;
     final response = await request.close();
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException(
@@ -3925,7 +3986,10 @@ Future<int> _downloadCloudUrlToFile(
     }
     final file = File(outputPath);
     await file.parent.create(recursive: true);
-    final sink = file.openWrite();
+    final tempFile = File(
+      '${file.path}.part.${DateTime.now().microsecondsSinceEpoch}',
+    );
+    final sink = tempFile.openWrite();
     var bytesWritten = 0;
     try {
       await for (final chunk in response) {
@@ -3933,8 +3997,14 @@ Future<int> _downloadCloudUrlToFile(
         sink.add(chunk);
       }
       await sink.flush();
-    } finally {
       await sink.close();
+      await tempFile.rename(file.path);
+    } on Object {
+      await sink.close();
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      rethrow;
     }
     return bytesWritten;
   } finally {

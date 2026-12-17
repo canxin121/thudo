@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/auth.dart';
+import 'package:thukit/core.dart' show ThuKit, ThuKitException;
+import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
 import 'package:thudo/state/session_error_messages.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
@@ -202,6 +205,14 @@ class CampusAuthState {
   }
 }
 
+typedef LoginStageSuggester = Future<LoginStage?> Function(String username);
+
+/// Injectable login-stage suggester defaulting to [ThuKit.suggestLoginStage],
+/// overridable in offline unit tests that do not load native FFI libraries.
+final loginStageSuggesterProvider = Provider<LoginStageSuggester>(
+  (ref) => ThuKit.suggestLoginStage,
+);
+
 final campusAuthProvider =
     AsyncNotifierProvider<CampusAuthController, CampusAuthState>(
       CampusAuthController.new,
@@ -232,10 +243,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }
 
   Future<CampusAuthState> _readClientAuthState(ThuKitClient client) async {
-    final status = await client.auth.status();
+    final status = await ThuKitFailure.guard(() => client.auth.status());
     if (status.identity.state == AccountState.needsInteraction) {
       try {
-        final interaction = await client.auth.identity.interaction();
+        final interaction = await ThuKitFailure.guard(
+          () => client.auth.identity.interaction(),
+        );
         if (interaction != null) {
           return CampusAuthState.fromIdentityResult(interaction);
         }
@@ -280,7 +293,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
             _presentationLoginRequested) {
           return;
         }
-        final updated = await client.auth.identity.revalidateRestoredSession();
+        final updated = await ThuKitFailure.guard(
+          () => client.auth.identity.revalidateRestoredSession(),
+        );
         if (!ref.mounted ||
             generation != _generation ||
             _presentationLoginRequested) {
@@ -433,12 +448,14 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         false => LoginStage.undergraduate,
         null => LoginStage.auto,
       };
-      final result = await client.auth.identity.login(
-        username: normalizedUsername,
-        password: password,
-        stage: stage,
-        trustDevice: trustDevice,
-        rememberCredentials: rememberCredentials,
+      final result = await ThuKitFailure.guard(
+        () => client.auth.identity.login(
+          username: normalizedUsername,
+          password: password,
+          stage: stage,
+          trustDevice: trustDevice,
+          rememberCredentials: rememberCredentials,
+        ),
       );
       if (!ref.mounted || generation != _generation) return;
       final next = await _explicitLoginResult(
@@ -558,20 +575,32 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     state = AsyncData(next);
   }
 
-  /// Infers academic stage using the canonical 10-digit Tsinghua student-id
-  /// rule (`00..=09` -> undergraduate, `20..=39` -> graduate, otherwise null).
+  /// Infers academic stage using the SDK's canonical student-id rule.
   Future<bool?> inferAcademicStage(String username) async {
-    return _inferAcademicStageFromStudentId(username);
+    final suggest = ref.read(loginStageSuggesterProvider);
+    final stage = await ThuKitFailure.guard(() => suggest(username.trim()));
+    return switch (stage) {
+      LoginStage.graduate => true,
+      LoginStage.undergraduate => false,
+      LoginStage.auto || null => null,
+    };
   }
 
   Future<void> sendSecondFactorCode(String method) async {
-    final generation = _generation;
     final current = _currentState();
+    final parsedMethod = _parseSecondFactorMethod(method);
+    if (parsedMethod == SecondFactorMethod.unknown) {
+      state = AsyncData(
+        current.copyWith(error: '未知的验证方式，已停止发送验证码', isBusy: false),
+      );
+      return;
+    }
+    final generation = _generation;
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
       final client = await ref.read(thuKitClientProvider.future);
-      final result = await client.auth.identity.sendCode(
-        _parseSecondFactorMethod(method),
+      final result = await ThuKitFailure.guard(
+        () => client.auth.identity.sendCode(parsedMethod),
       );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromIdentityResult(result));
@@ -586,14 +615,23 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     required String method,
     required String verificationCode,
   }) async {
-    final generation = _generation;
     final current = _currentState();
+    final parsedMethod = _parseSecondFactorMethod(method);
+    if (parsedMethod == SecondFactorMethod.unknown) {
+      state = AsyncData(
+        current.copyWith(error: '未知的验证方式，已停止提交', isBusy: false),
+      );
+      return;
+    }
+    final generation = _generation;
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
       final client = await ref.read(thuKitClientProvider.future);
-      final result = await client.auth.identity.submitCode(
-        method: _parseSecondFactorMethod(method),
-        code: verificationCode,
+      final result = await ThuKitFailure.guard(
+        () => client.auth.identity.submitCode(
+          method: parsedMethod,
+          code: verificationCode.trim(),
+        ),
       );
       if (!ref.mounted || generation != _generation) return;
       final next = await _explicitLoginResult(
@@ -613,22 +651,28 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   Future<SelfServiceCaptcha> startUseregLogin({
     required String username,
     required String password,
+    bool rememberCredentials = false,
   }) async {
     final client = await ref.read(thuKitClientProvider.future);
     final trimmed = username.trim();
     if (password.isEmpty) {
-      return client.auth.selfService.startSavedLogin(username: trimmed);
+      return ThuKitFailure.guard(
+        () => client.auth.selfService.startSavedLogin(username: trimmed),
+      );
     }
-    return client.auth.selfService.startLogin(
-      username: trimmed,
-      password: password,
+    return ThuKitFailure.guard(
+      () => client.auth.selfService.startLogin(
+        username: trimmed,
+        password: password,
+        rememberCredentials: rememberCredentials,
+      ),
     );
   }
 
   /// Refreshes the captcha for the pending network self-service login.
   Future<SelfServiceCaptcha> refreshUseregCaptcha() async {
     final client = await ref.read(thuKitClientProvider.future);
-    return client.auth.selfService.refreshCaptcha();
+    return ThuKitFailure.guard(() => client.auth.selfService.refreshCaptcha());
   }
 
   /// Completes the pending network self-service login.
@@ -638,11 +682,13 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }) async {
     final client = await ref.read(thuKitClientProvider.future);
     final normalizedSms = smsCode?.trim();
-    final result = await client.auth.selfService.submitCaptcha(
-      answer: verifyCode.trim(),
-      smsCode: normalizedSms == null || normalizedSms.isEmpty
-          ? null
-          : normalizedSms,
+    final result = await ThuKitFailure.guard(
+      () => client.auth.selfService.submitCaptcha(
+        answer: verifyCode.trim(),
+        smsCode: normalizedSms == null || normalizedSms.isEmpty
+            ? null
+            : normalizedSms,
+      ),
     );
     return result.status;
   }
@@ -662,7 +708,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     );
     try {
       final client = await ref.read(thuKitClientProvider.future);
-      final status = await client.auth.identity.logout();
+      final status = await ThuKitFailure.guard(
+        () => client.auth.identity.logout(),
+      );
+      ServiceDataSyncBus.instance.reset();
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromAuthStatus(status));
     } on Object catch (error) {
@@ -697,18 +746,6 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       isBusy: false,
     );
   }
-}
-
-bool? _inferAcademicStageFromStudentId(String username) {
-  final trimmed = username.trim();
-  if (trimmed.length != 10 || !RegExp(r'^\d{10}$').hasMatch(trimmed)) {
-    return null;
-  }
-  final code = int.tryParse(trimmed.substring(4, 6));
-  if (code == null) return null;
-  if (code >= 0 && code <= 9) return false;
-  if (code >= 20 && code <= 39) return true;
-  return null;
 }
 
 SecondFactorMethod _parseSecondFactorMethod(String method) =>
@@ -840,6 +877,9 @@ String? _safeRuntimeStatusError(String? error) {
 }
 
 String runtimeErrorMessage(Object error) {
+  if (error is ThuKitException || error is ThuKitFailure) {
+    return thuKitErrorMessage(error);
+  }
   final message = error.toString();
   final recoveryMessage = sessionErrorMessage(message);
   if (recoveryMessage != null) return recoveryMessage;

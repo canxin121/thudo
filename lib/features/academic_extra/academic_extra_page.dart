@@ -1586,14 +1586,13 @@ class _AssessmentListViewState extends ConsumerState<_AssessmentListView> {
     WidgetRef ref,
     AssessmentItem item,
   ) async {
-    final submitted = await showThudoDialog<bool>(
+    final openedWebView = await showThudoDialog<bool>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       builder: (_) => _AssessmentFormDialog(item: item),
     );
-    if (submitted == true && context.mounted) {
+    if (openedWebView == true && context.mounted) {
       ref.invalidate(assessmentListProvider);
-      showThudoToast(context, '已提交「${item.name}」的评教');
     }
   }
 }
@@ -1611,16 +1610,8 @@ class _AssessmentFormDialog extends ConsumerStatefulWidget {
 class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
   AssessmentForm? _form;
   bool _loading = true;
-  final bool _submitting = false;
   String? _loadError;
-  String? _submitError;
-
-  int _overallScore = AssessmentClient.maxScore;
-  TextEditingController? _overallCommentController;
-  final List<List<int>> _teacherScores = [];
-  final List<List<TextEditingController?>> _teacherComments = [];
-  final List<List<int>> _assistantScores = [];
-  final List<List<TextEditingController?>> _assistantComments = [];
+  bool _openedWebView = false;
 
   @override
   void initState() {
@@ -1628,34 +1619,10 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
     _loadForm();
   }
 
-  @override
-  void dispose() {
-    _disposeControllers();
-    super.dispose();
-  }
-
-  void _disposeControllers() {
-    _overallCommentController?.dispose();
-    _overallCommentController = null;
-    for (final list in _teacherComments) {
-      for (final controller in list) {
-        controller?.dispose();
-      }
-    }
-    _teacherComments.clear();
-    for (final list in _assistantComments) {
-      for (final controller in list) {
-        controller?.dispose();
-      }
-    }
-    _assistantComments.clear();
-  }
-
   Future<void> _loadForm() async {
     setState(() {
       _loading = true;
       _loadError = null;
-      _submitError = null;
     });
     try {
       final gateway = await ref.read(thuKitAcademicExtraGatewayProvider.future);
@@ -1663,7 +1630,6 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
         referenceId: widget.item.referenceId,
       );
       if (!mounted) return;
-      _initFormState(form);
       setState(() {
         _form = form;
         _loading = false;
@@ -1677,132 +1643,27 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
     }
   }
 
-  void _initFormState(AssessmentForm form) {
-    _disposeControllers();
-    _teacherScores.clear();
-    _assistantScores.clear();
-
-    _overallScore = _clampScore(form.score);
-    if (form.commentEditable) {
-      _overallCommentController = TextEditingController(
-        text: form.comment ?? '',
-      );
-    }
-
-    for (final teacher in form.teachers) {
-      _teacherScores.add(
-        teacher.questions.map((q) => _clampScore(q.score)).toList(),
-      );
-      _teacherComments.add(
-        teacher.questions
-            .map(
-              (q) => q.commentEditable
-                  ? TextEditingController(text: q.comment ?? '')
-                  : null,
-            )
-            .toList(),
-      );
-    }
-
-    for (final assistant in form.assistants) {
-      _assistantScores.add(
-        assistant.questions.map((q) => _clampScore(q.score)).toList(),
-      );
-      _assistantComments.add(
-        assistant.questions
-            .map(
-              (q) => q.commentEditable
-                  ? TextEditingController(text: q.comment ?? '')
-                  : null,
-            )
-            .toList(),
-      );
-    }
-  }
-
-  int _clampScore(int raw) =>
-      raw.clamp(AssessmentClient.minScore, AssessmentClient.maxScore);
-
-  int get _totalScoreItems {
-    var count = 1;
-    for (final list in _teacherScores) {
-      count += list.length;
-    }
-    for (final list in _assistantScores) {
-      count += list.length;
-    }
-    return count;
-  }
-
-  int get _maxScoreItems {
-    var count = _overallScore == AssessmentClient.maxScore ? 1 : 0;
-    for (final list in _teacherScores) {
-      for (final score in list) {
-        if (score == AssessmentClient.maxScore) count++;
-      }
-    }
-    for (final list in _assistantScores) {
-      for (final score in list) {
-        if (score == AssessmentClient.maxScore) count++;
-      }
-    }
-    return count;
-  }
-
-  void _fillAllMaxScore() {
-    if (_submitting) return;
-    setState(() {
-      _overallScore = AssessmentClient.maxScore;
-      for (final list in _teacherScores) {
-        for (var q = 0; q < list.length; q++) {
-          list[q] = AssessmentClient.maxScore;
-        }
-      }
-      for (final list in _assistantScores) {
-        for (var q = 0; q < list.length; q++) {
-          list[q] = AssessmentClient.maxScore;
-        }
-      }
-      _submitError = null;
-    });
-  }
-
-  void _resetAllScores() {
-    final form = _form;
-    if (form == null || _submitting) return;
-    setState(() {
-      _overallScore = AssessmentClient.minScore;
-      _overallCommentController?.clear();
-      for (final list in _teacherScores) {
-        for (var q = 0; q < list.length; q++) {
-          list[q] = AssessmentClient.minScore;
-        }
-      }
-      for (final list in _teacherComments) {
-        for (final controller in list) {
-          controller?.clear();
-        }
-      }
-      for (final list in _assistantScores) {
-        for (var q = 0; q < list.length; q++) {
-          list[q] = AssessmentClient.minScore;
-        }
-      }
-      for (final list in _assistantComments) {
-        for (final controller in list) {
-          controller?.clear();
-        }
-      }
-      _submitError = null;
-    });
-  }
-
   Future<void> _openAssessmentWebView() async {
+    _openedWebView = true;
     await openAuthenticatedWebView(
       context,
       title: '学生课程学习反馈 (评教)',
       url: CampusWebViewRegistry.courseAssessmentUrl,
     );
+    if (mounted) {
+      ref.invalidate(assessmentListProvider);
+    }
+  }
+
+  String _formatReadOnlyScore(int score) {
+    if (score < AssessmentClient.minScore) {
+      return '未评分';
+    }
+    final clamped = score.clamp(
+      AssessmentClient.minScore,
+      AssessmentClient.maxScore,
+    );
+    return '$clamped / ${AssessmentClient.maxScore} 分';
   }
 
   @override
@@ -1812,9 +1673,6 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
     final viewport = MediaQuery.sizeOf(context);
     final dialogWidth = (viewport.width * 0.72).clamp(440.0, 620.0);
     final dialogMaxHeight = (viewport.height * 0.74).clamp(320.0, 620.0);
-    final totalItems = _totalScoreItems;
-    final maxedItems = _maxScoreItems;
-    final allMaxed = totalItems > 0 && maxedItems == totalItems;
 
     return ThudoDialog(
       constraints: BoxConstraints(minWidth: 300, maxWidth: dialogWidth + 40),
@@ -1849,84 +1707,29 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ThudoSurface(
-                      key: const ValueKey('assessment-quick-fill-bar'),
+                      key: const ValueKey('assessment-readonly-banner'),
                       tone: ThudoSurfaceTone.subtle,
-                      leadingAccentColor: allMaxed
-                          ? colors.tokens.success
-                          : colors.primary,
+                      leadingAccentColor: colors.tokens.info,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
                       ),
-                      child: Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                allMaxed
-                                    ? Icons.check_circle_rounded
-                                    : Icons.bolt_rounded,
-                                size: 18,
-                                color: allMaxed
-                                    ? colors.tokens.success
-                                    : colors.primary,
-                              ),
-                              const SizedBox(width: 6),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '快捷评教填充',
-                                    style: textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    allMaxed
-                                        ? '共 $totalItems 项 · 已全部设为满分（可逐题微调）'
-                                        : '共 $totalItems 项 · 当前 $maxedItems 项满分',
-                                    style: textTheme.labelSmall?.copyWith(
-                                      color: colors.muted,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                          Icon(
+                            Icons.visibility_outlined,
+                            size: 18,
+                            color: colors.tokens.info,
                           ),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              _foruiButton(
-                                context,
-                                key: const ValueKey('assessment-fill-all-max'),
-                                variant: FButtonVariant.primary,
-                                size: FButtonSizeVariant.sm,
-                                onPress: _submitting ? null : _fillAllMaxScore,
-                                prefix: const Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 15,
-                                ),
-                                child: const Text('一键全满分（好评）'),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '当前为评教表单只读预览；如需填写或提交评教，请点击下方「前往教务系统评教」在官方页面完成。',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
                               ),
-                              _foruiButton(
-                                context,
-                                key: const ValueKey('assessment-reset-scores'),
-                                variant: FButtonVariant.outline,
-                                size: FButtonSizeVariant.sm,
-                                onPress: _submitting ? null : _resetAllScores,
-                                child: const Text('清空/重置'),
-                              ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
@@ -1938,63 +1741,51 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              '总体评分（${AssessmentClient.minScore}–${AssessmentClient.maxScore} 分）',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _ScorePicker(
-                      value: _overallScore,
-                      enabled: !_submitting,
-                      onChanged: (value) =>
-                          setState(() => _overallScore = value),
-                    ),
-                    if (_form!.commentEditable &&
-                        _overallCommentController != null) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _overallCommentController,
-                        enabled: !_submitting,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: '课程总体评语（选填）',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                    for (var i = 0; i < _form!.teachers.length; i++) ...[
-                      const SizedBox(height: 16),
-                      _buildPersonSection(
-                        context,
-                        person: _form!.teachers[i],
-                        scores: _teacherScores[i],
-                        comments: _teacherComments[i],
-                        onScoreChanged: (qIndex, value) =>
-                            setState(() => _teacherScores[i][qIndex] = value),
-                      ),
-                    ],
-                    for (var i = 0; i < _form!.assistants.length; i++) ...[
-                      const SizedBox(height: 16),
-                      _buildPersonSection(
-                        context,
-                        person: _form!.assistants[i],
-                        scores: _assistantScores[i],
-                        comments: _assistantComments[i],
-                        onScoreChanged: (qIndex, value) =>
-                            setState(() => _assistantScores[i][qIndex] = value),
-                      ),
-                    ],
-                    if (_submitError != null) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        _submitError!,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colors.danger,
-                        ),
-                      ),
-                    ],
+                            Row(
+                              children: [
+                                Text(
+                                  '总体评分（${AssessmentClient.minScore}–${AssessmentClient.maxScore} 分）',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ThudoStatusPill(
+                                  label: _formatReadOnlyScore(_form!.score),
+                                  tone: _form!.score >= AssessmentClient.minScore
+                                      ? ThudoStatusTone.primary
+                                      : ThudoStatusTone.neutral,
+                                  compact: true,
+                                ),
+                              ],
+                            ),
+                            if ((_form!.comment?.trim().isNotEmpty ?? false) ||
+                                _form!.commentEditable) ...[
+                              const SizedBox(height: 8),
+                              ThudoSurface(
+                                tone: ThudoSurfaceTone.subtle,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  _form!.comment?.trim().isNotEmpty == true
+                                      ? '课程总体评语：${_form!.comment!.trim()}'
+                                      : '课程总体评语：暂未填写',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            for (final teacher in _form!.teachers) ...[
+                              const SizedBox(height: 16),
+                              _buildPersonSection(context, person: teacher),
+                            ],
+                            for (final assistant in _form!.assistants) ...[
+                              const SizedBox(height: 16),
+                              _buildPersonSection(context, person: assistant),
+                            ],
                           ],
                         ),
                       ),
@@ -2008,8 +1799,8 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          onPress: _submitting ? null : () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
+          onPress: () => Navigator.of(context).pop(_openedWebView),
+          child: const Text('关闭'),
         ),
         if (!_loading && _loadError == null && _form != null)
           ThudoButton(
@@ -2026,10 +1817,8 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
   Widget _buildPersonSection(
     BuildContext context, {
     required AssessmentPerson person,
-    required List<int> scores,
-    required List<TextEditingController?> comments,
-    required void Function(int questionIndex, int value) onScoreChanged,
   }) {
+    final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return Column(
@@ -2052,58 +1841,32 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
           ],
         ),
         const SizedBox(height: 8),
-        for (var q = 0; q < person.questions.length; q++) ...[
-          Text(person.questions[q].text, style: textTheme.bodySmall),
-          const SizedBox(height: 6),
-          _ScorePicker(
-            value: scores[q],
-            enabled: !_submitting,
-            onChanged: (value) => onScoreChanged(q, value),
-          ),
-          if (comments[q] != null) ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: comments[q],
-              enabled: !_submitting,
-              decoration: const InputDecoration(
-                labelText: '评语（选填）',
-                border: OutlineInputBorder(),
-                isDense: true,
+        for (final question in person.questions) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(question.text, style: textTheme.bodySmall),
               ),
+              const SizedBox(width: 8),
+              ThudoStatusPill(
+                label: _formatReadOnlyScore(question.score),
+                tone: question.score >= AssessmentClient.minScore
+                    ? ThudoStatusTone.primary
+                    : ThudoStatusTone.neutral,
+                compact: true,
+              ),
+            ],
+          ),
+          if (question.comment?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 4),
+            Text(
+              '评语：${question.comment!.trim()}',
+              style: textTheme.labelSmall?.copyWith(color: colors.muted),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
         ],
-      ],
-    );
-  }
-}
-
-class _ScorePicker extends StatelessWidget {
-  const _ScorePicker({
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final int value;
-  final bool enabled;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (var score = AssessmentClient.minScore;
-            score <= AssessmentClient.maxScore;
-            score++)
-          ChoiceChip(
-            label: Text('$score'),
-            selected: value == score,
-            onSelected: enabled ? (_) => onChanged(score) : null,
-          ),
       ],
     );
   }

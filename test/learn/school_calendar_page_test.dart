@@ -88,6 +88,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('2026 学年'), findsOneWidget);
+    expect(find.text('具体起止与放假安排以官方校历为准'), findsOneWidget);
+    expect(find.text('国庆节'), findsNothing);
     expect(find.byType(Image), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('school-calendar-reset-zoom')),
@@ -115,7 +117,8 @@ void main() {
     read.fail = true;
     await tester.tap(find.byTooltip('刷新校历'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('simulated school calendar failure'), findsOneWidget);
+    expect(find.textContaining('教务数据读取失败，请稍后重试'), findsOneWidget);
+    expect(find.textContaining('simulated school calendar failure'), findsNothing);
     expect(find.byType(Image), findsNothing);
   });
 }

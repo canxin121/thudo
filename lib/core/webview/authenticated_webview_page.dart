@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_all/webview_all.dart';
 import 'package:webview_all_wkwebview/webview_all_wkwebview.dart';
 
+import '../../data/thukit_failure.dart';
 import '../design_system/thudo_colors.dart';
 import '../design_system/thudo_motion.dart';
 import '../design_system/thudo_spacing.dart';
@@ -101,14 +102,30 @@ class AuthenticatedWebViewPage extends StatefulWidget {
   final AuthenticatedWebViewBuilder? webViewBuilder;
   final CampusWebViewCookieInjector? cookieInjector;
 
-  /// Returns true when [uri] carries a one-time CAS/SSO ticket (`ticket=` or
-  /// `st=`) in query parameters or hash fragment.
+  static const Set<String> _oneTimeSsoTicketKeys = <String>{
+    'ticket',
+    'st',
+    'ssoticket',
+    'sso_ticket',
+    'token',
+    'auth_token',
+    'code',
+    'sid',
+  };
+
+  /// Returns true when [uri] carries a non-empty one-time CAS/SSO ticket or
+  /// token parameter in query parameters or hash fragment on a non-login
+  /// campus page (aligned with `thukit`'s `url_has_one_time_sso_ticket`).
   @visibleForTesting
   static bool hasOneTimeSsoTicket(Uri? uri) {
     if (uri == null) return false;
-    for (final key in uri.queryParameters.keys) {
-      final lower = key.toLowerCase();
-      if (lower == 'ticket' || lower == 'st') {
+    if (_AuthenticatedWebViewPageState._isCampusLoginUrl(uri) ||
+        _AuthenticatedWebViewPageState._isIdentityTwoFactorUrl(uri)) {
+      return false;
+    }
+    for (final entry in uri.queryParameters.entries) {
+      if (_oneTimeSsoTicketKeys.contains(entry.key.toLowerCase()) &&
+          entry.value.trim().isNotEmpty) {
         return true;
       }
     }
@@ -118,10 +135,10 @@ class AuthenticatedWebViewPage extends StatefulWidget {
       final fragmentQuery = qIdx >= 0 ? fragment.substring(qIdx + 1) : fragment;
       for (final pair in fragmentQuery.split('&')) {
         final eqIdx = pair.indexOf('=');
-        final key = (eqIdx >= 0 ? pair.substring(0, eqIdx) : pair)
-            .trim()
-            .toLowerCase();
-        if (key == 'ticket' || key == 'st') {
+        if (eqIdx < 0) continue;
+        final key = pair.substring(0, eqIdx).trim().toLowerCase();
+        final value = pair.substring(eqIdx + 1).trim();
+        if (_oneTimeSsoTicketKeys.contains(key) && value.isNotEmpty) {
           return true;
         }
       }
@@ -140,20 +157,28 @@ class AuthenticatedWebViewPage extends StatefulWidget {
         _AuthenticatedWebViewPageState._isIdentityTwoFactorUrl(uri);
   }
 
-  /// Returns true when a campus app/SPA (such as `93001.tsinghua.edu.cn`)
-  /// redirects to `id.tsinghua.edu.cn` login/2FA and warrants a single
-  /// automatic session refresh.
+  /// Returns true when a campus app/SPA (such as `93001.tsinghua.edu.cn`,
+  /// direct or via WebVPN) redirects to `id.tsinghua.edu.cn` or WebVPN
+  /// login/2FA and warrants a single automatic session refresh.
   @visibleForTesting
   static bool isAuthRedirectFromCampusApp({
     required Uri? destination,
     required Uri? originalTarget,
   }) {
     if (destination == null) return false;
-    if (destination.host.toLowerCase() != 'id.tsinghua.edu.cn') return false;
+    final isAuthDest =
+        _AuthenticatedWebViewPageState._isCampusLoginUrl(destination) ||
+        _AuthenticatedWebViewPageState._isIdentityTwoFactorUrl(destination);
+    if (!isAuthDest) return false;
     final originalHost = originalTarget?.host.toLowerCase() ?? '';
     if (originalHost == 'id.tsinghua.edu.cn') return false;
-    return _AuthenticatedWebViewPageState._isCampusLoginUrl(destination) ||
-        _AuthenticatedWebViewPageState._isIdentityTwoFactorUrl(destination);
+    if (originalHost == 'webvpn.tsinghua.edu.cn' &&
+        (originalTarget!.path.isEmpty ||
+            originalTarget.path == '/' ||
+            _AuthenticatedWebViewPageState._isCampusLoginUrl(originalTarget))) {
+      return false;
+    }
+    return true;
   }
 
   /// Builds ordered platform-compatible cookie candidates for [cookie] and
@@ -426,7 +451,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         _targetUri = targetUri;
         _isPreparingSession = false;
         _progress = 1.0;
-        _loadError = '无法初始化内嵌浏览器：$error';
+        _loadError = '无法初始化内嵌浏览器：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -567,7 +592,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _loadError = '重新同步校园登录态失败：$error';
+        _loadError = '重新同步校园登录态失败：${thuKitErrorMessage(error)}';
         _progress = 1.0;
       });
     } finally {
@@ -809,7 +834,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
               id: request.id,
               filename: filename,
               phase: _WebViewDownloadPhase.failed,
-              errorMessage: '无法写入下载目录：$error',
+              errorMessage: '无法写入下载目录：${thuKitErrorMessage(error)}',
             );
           });
         }
@@ -1147,12 +1172,19 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   static bool _isIdentityTwoFactorUrl(Uri? uri) {
     if (uri == null) return false;
     final host = uri.host.toLowerCase();
-    if (host != 'id.tsinghua.edu.cn') return false;
     final path = uri.path.toLowerCase();
-    return path.contains('/doubleauth/') ||
-        path.contains('/twofactor') ||
-        path.contains('/secondauth') ||
-        path.contains('/2fa');
+    if (host == 'id.tsinghua.edu.cn') {
+      return path.contains('/doubleauth/') ||
+          path.contains('/twofactor') ||
+          path.contains('/secondauth') ||
+          path.contains('/2fa');
+    }
+    if (host == 'webvpn.tsinghua.edu.cn') {
+      return path.contains('/doubleauth/') ||
+          path.contains('/twofactor') ||
+          path.contains('/secondauth');
+    }
+    return false;
   }
 
   static bool _isCampusLoginUrl(Uri? uri) {
@@ -1166,7 +1198,11 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           path.contains('/checksingle');
     }
     if (host == 'webvpn.tsinghua.edu.cn') {
-      return path == '/login' || path.startsWith('/login/');
+      return path == '/login' ||
+          path.startsWith('/login/') ||
+          path.contains('/do/off/ui/auth/') ||
+          path.contains('/doubleauth/') ||
+          path.contains('/checksingle');
     }
     return false;
   }

@@ -8,6 +8,8 @@ import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/overview_page.dart';
 import 'package:thudo/features/overview/widgets/overview_navigation.dart';
 import 'package:thudo/features/shell/app_shell.dart';
+import 'package:thudo/state/campus_auth_controller.dart'
+    show runtimeErrorMessage;
 
 Widget host(Widget child) => MaterialApp(
   theme: ThudoTheme.light(),
@@ -78,7 +80,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('previous-account-only'), findsNothing);
       expect(find.text('private course'), findsNothing);
-      expect(find.text('暂时无法加载概览'), findsWidgets);
+      expect(
+        find.text(runtimeErrorMessage(StateError('fixture account failure'))),
+        findsWidgets,
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );

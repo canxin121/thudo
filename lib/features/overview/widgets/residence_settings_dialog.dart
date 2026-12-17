@@ -14,9 +14,11 @@ import '../../../core/core.dart'
         ThudoTappable,
         ThudoTextField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
 import '../../../data/residence_catalog.dart';
 import '../../../data/residence_preferences.dart';
+import '../../../data/thukit_failure.dart';
 import '../../../state/campus_auth_controller.dart';
 import '../../../state/residence_preferences_controller.dart';
 import '../../../state/thukit_laundry_controller.dart';
@@ -134,11 +136,13 @@ class _ResidenceSettingsDialogState
             ),
           );
       if (mounted) Navigator.of(context).pop();
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = '位置未保存，请稍后重试。';
+          _error = (error is ThuKitFailure || error is ThuKitException)
+              ? thuKitErrorMessage(error)
+              : '位置未保存，请稍后重试。';
         });
       }
     }

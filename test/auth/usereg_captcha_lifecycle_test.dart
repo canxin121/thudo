@@ -28,9 +28,12 @@ const _status = SelfServiceLoginResult(
 
 class CaptchaGateway implements UseregSelfServiceGateway {
   int starts = 0, refreshes = 0, submits = 0, cancels = 0;
+  bool? lastRememberCredentials;
+  String? lastSmsCode;
   SelfServiceLoginPhase currentPhase = SelfServiceLoginPhase.restartRequired;
   SelfServiceCaptcha image = _image();
   Object? refreshError, submitError;
+  SelfServiceLoginResult? nextSubmitResult;
   SelfServiceLoginPhase errorPhase = SelfServiceLoginPhase.refreshRequired;
   Completer<SelfServiceCaptcha>? pendingImage;
   Completer<SelfServiceLoginResult>? pendingSubmit;
@@ -40,9 +43,11 @@ class CaptchaGateway implements UseregSelfServiceGateway {
   Future<SelfServiceCaptcha> startLogin({
     required String username,
     required String password,
+    bool rememberCredentials = false,
   }) async {
     expect(username, 'fixture-network');
     expect(password, 'fixture-password');
+    lastRememberCredentials = rememberCredentials;
     starts++;
     currentPhase = SelfServiceLoginPhase.captchaReady;
     return pendingImage == null ? image : await pendingImage!.future;
@@ -75,13 +80,15 @@ class CaptchaGateway implements UseregSelfServiceGateway {
     if (answer != '1234') {
       throw StateError('Unexpected verifyCode: $answer');
     }
-    if (smsCode != null) {
-      throw StateError('Unexpected smsCode: $smsCode');
-    }
+    lastSmsCode = smsCode;
     submits++;
     if (submitError case final error?) {
       currentPhase = errorPhase;
       throw error;
+    }
+    if (nextSubmitResult case final result?) {
+      nextSubmitResult = null;
+      return result;
     }
     return pendingSubmit == null ? _status : await pendingSubmit!.future;
   }
@@ -411,6 +418,78 @@ void main() {
       expect(_canSubmit(tester), isFalse);
       gateway.pendingSubmit!.complete(_status);
       await tester.pumpAndSettle();
+      expect(find.byType(UseregLoginPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'captcha UI forwards rememberCredentials and supports SMS step when requiresInteraction is true',
+    (tester) async {
+      final gateway = CaptchaGateway()
+        ..nextSubmitResult = const SelfServiceLoginResult(
+          status: AuthStatus(
+            identity: AccountStatus(
+              AccountState.authenticated,
+              username: 'fixture-primary',
+            ),
+            selfService: AccountStatus(AccountState.needsInteraction),
+          ),
+          requiresInteraction: true,
+          credentialsSaved: false,
+        );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => UseregLoginPage(
+                      runtime: Future.value(gateway),
+                      initialUsername: 'fixture-network',
+                      autoFetchCaptcha: false,
+                      rememberCredentials: true,
+                      onSessionChanged: () {},
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await _start(tester);
+      expect(gateway.lastRememberCredentials, isTrue);
+
+      await tester.enterText(find.byType(TextField).last, '1234');
+      await tester.tap(find.text('登录'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('网络自助登录需要短信验证码，请刷新图片验证码并输入短信验证码后重试'),
+        findsOneWidget,
+      );
+      expect(find.text('短信验证码'), findsOneWidget);
+      expect(gateway.submits, 1);
+      expect(gateway.lastSmsCode, isNull);
+
+      await _imageAction(tester, '刷新验证码');
+      await tester.enterText(find.byType(TextField).at(2), '1234');
+      await tester.enterText(find.byType(TextField).at(3), '654321');
+      await tester.tap(find.text('登录'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.submits, 2);
+      expect(gateway.lastSmsCode, '654321');
       expect(find.byType(UseregLoginPage), findsNothing);
     },
   );

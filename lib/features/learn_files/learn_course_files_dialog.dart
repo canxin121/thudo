@@ -329,11 +329,18 @@ class _LearnCourseFilesDialogState
       _downloadingFileId = null;
       _lastSavedFilePath = null;
     });
-    // Automatically load categories in parallel with files.
-    unawaited(_loadCategories(resetSelection: switchingCourse));
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
       final courseRef = await _resolveCourseReference(read);
+      if (!mounted || generation != _generation) return;
+      // Resolve the course handle once before loading files and categories concurrently.
+      unawaited(
+        _loadCategories(
+          resetSelection: switchingCourse,
+          read: read,
+          courseRef: courseRef,
+        ),
+      );
       final readResult = await read.files(courseRef);
       final result = readResult.data;
       if (!mounted || generation != _generation) return;
@@ -358,7 +365,11 @@ class _LearnCourseFilesDialogState
     }
   }
 
-  Future<void> _loadCategories({bool resetSelection = false}) async {
+  Future<void> _loadCategories({
+    bool resetSelection = false,
+    ThuKitLearnRead? read,
+    sdk.LearnCourseReference? courseRef,
+  }) async {
     final generation = ++_categoryGeneration;
     setState(() {
       _categoriesLoading = true;
@@ -368,9 +379,11 @@ class _LearnCourseFilesDialogState
       }
     });
     try {
-      final read = await ref.read(thuKitLearnReadProvider.future);
-      final courseRef = await _resolveCourseReference(read);
-      final readResult = await read.fileCategories(courseRef);
+      final ThuKitLearnRead activeRead =
+          read ?? await ref.read(thuKitLearnReadProvider.future);
+      final sdk.LearnCourseReference activeRef =
+          courseRef ?? await _resolveCourseReference(activeRead);
+      final readResult = await activeRead.fileCategories(activeRef);
       final result = readResult.data;
       if (!mounted || generation != _categoryGeneration) return;
       setState(() {

@@ -44,7 +44,7 @@ import '../../../data/app_storage_layout.dart';
 import '../../../data/campus_clock.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../../state/overview_controller.dart';
-import '../../../state/service_action_state.dart' show isServiceSessionProblem;
+import '../../../state/service_action_state.dart' show isServiceSessionError;
 import '../../../state/thos_controller.dart';
 import '../../../state/thukit_registrar_controller.dart';
 import '../../../data/experience_preferences.dart';
@@ -1045,7 +1045,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         showHall &&
         thos.hasError &&
         thosData == null &&
-        isServiceSessionProblem(thos.error.toString());
+        isServiceSessionError(thos.error!);
     final String? hallError;
     if (!showHall) {
       hallError = null;
@@ -2519,10 +2519,7 @@ class CampusTodosPage extends ConsumerWidget {
                       await Future.wait([
                         ref.read(overviewProvider.notifier).refresh(),
                         ref.read(thosPendingProvider.notifier).refresh(),
-                        ref
-                            .read(thuKitExamsProvider.notifier)
-                            .refresh()
-                            .catchError((_) {}),
+                        ref.read(thuKitExamsProvider.notifier).refresh(),
                       ]);
                     },
               icon: AnimatedSwitcher(

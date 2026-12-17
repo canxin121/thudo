@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:thukit/service_hall.dart' as sdk;
 
 import '../../core/core.dart';
+import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
 import '../../state/thukit_thos_controller.dart';
 import '../../state/thos_controller.dart';
@@ -33,6 +36,7 @@ class _ThosTaskCategory {
 
 class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
   String? _selectedKind;
+  bool _markingAllUnread = false;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +333,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                 key: const ValueKey('thos-unread-mark-all'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                onPress: _markAllUnreadRead,
+                onPress: _markingAllUnread ? null : _markAllUnreadRead,
                 prefix: const Icon(Icons.done_all_rounded, size: 15),
                 child: const Text('全部已阅'),
               ),
@@ -367,15 +371,26 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
   }
 
   Future<void> _markAllUnreadRead() async {
+    if (_markingAllUnread) return;
+    setState(() => _markingAllUnread = true);
     try {
       final actions = await ref.read(thuKitServiceHallActionsProvider.future);
       await actions.markAllUnreadRead();
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已将全部抄送事项标为已阅'))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('已将全部抄送事项标为已阅')));
       await _refreshKind('unread');
     } on Object catch (error) {
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(thosFailureMessage(error))));
+    } finally {
+      if (mounted) {
+        setState(() => _markingAllUnread = false);
+      }
     }
   }
 }
@@ -403,9 +418,20 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
   Future<sdk.ServiceHallTaskHistory>? _history;
   bool _actionBusy = false;
 
+  @override
+  void didUpdateWidget(covariant _TaskRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.task.procInstId != widget.task.procInstId ||
+        oldWidget.task.id != widget.task.id) {
+      _history = null;
+      _steps = null;
+    }
+  }
+
   bool get _canLoadHistory =>
       !widget.loadSteps &&
       widget.kind != 'drafts' &&
+      widget.kind != 'phases' &&
       (widget.task.procInstId?.trim().isNotEmpty ?? false);
 
   void _requestHistory() {
@@ -446,12 +472,17 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
     try {
       final actions = await ref.read(thuKitServiceHallActionsProvider.future);
       await actions.deleteDraft(procInstId: pid);
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('草稿已删除'))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('草稿已删除')));
       await widget.onRefreshKind();
     } on Object catch (error) {
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(thosFailureMessage(error))));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -465,12 +496,17 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
     try {
       final actions = await ref.read(thuKitServiceHallActionsProvider.future);
       await actions.markUnreadRead(procInstId: pid, workitemId: wid);
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已标为已阅'))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('已标为已阅')));
       await widget.onRefreshKind();
     } on Object catch (error) {
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(thosFailureMessage(error))));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -534,8 +570,19 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
             FilledButton(
               key: const ValueKey('thos-rating-submit-button'),
               onPressed: () {
-                if (score <= 3 && commentCtrl.text.trim().isEmpty) {
+                final trimmed = commentCtrl.text.trim();
+                if (score <= 3 && trimmed.isEmpty) {
                   setDialogState(() => validationError = '3星及以下请填写评价说明');
+                  return;
+                }
+                if (utf8.encode(trimmed).length > 2000) {
+                  setDialogState(() => validationError = '评价内容不能超过 2000 字节');
+                  return;
+                }
+                if (RegExp(
+                  r'[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]',
+                ).hasMatch(trimmed)) {
+                  setDialogState(() => validationError = '评价内容包含不支持的控制字符');
                   return;
                 }
                 Navigator.of(dialogContext).pop(true);
@@ -558,12 +605,17 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
         score: score,
         content: content,
       );
+      ServiceDataSyncBus.instance.notifyUpdated('thos');
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('服务评价已提交'))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('服务评价已提交')));
       await widget.onRefreshKind();
     } on Object catch (error) {
       if (!mounted) return;
-      if (Scaffold.maybeOf(context) != null) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(thosFailureMessage(error)))); }
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(thosFailureMessage(error))));
     } finally {
       if (mounted) setState(() => _actionBusy = false);
     }
@@ -630,6 +682,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
     final statusText = widget.task.status.trim().isEmpty
         ? '处理中'
         : widget.task.status.trim();
+    final procInstId = widget.task.procInstId?.trim() ?? '';
 
     final tokens = ThudoThemeExtension.of(context);
     return Padding(
@@ -747,10 +800,10 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (!isSyntheticThosId(widget.task.id))
+                    if (procInstId.isNotEmpty)
                       _TaskListMetaPill(
                         icon: Icons.tag_rounded,
-                        text: '流程号 ${widget.task.id}',
+                        text: '流程号 $procInstId',
                         tabular: true,
                       ),
                     if (widget.task.node.isNotEmpty)
@@ -853,9 +906,9 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                     onPress: () => openAuthenticatedWebView(
                       context,
                       title: widget.task.title,
-                      url: isSyntheticThosId(widget.task.id)
-                          ? thosTaskCenterUrl
-                          : CampusWebViewRegistry.thosTaskUrl(widget.task.id),
+                      url: procInstId.isNotEmpty
+                          ? CampusWebViewRegistry.thosTaskUrl(procInstId)
+                          : thosTaskCenterUrl,
                       subtitle: '在线服务系统 · 办事详情',
                     ),
                     prefix: const Icon(Icons.open_in_new_rounded, size: 15),

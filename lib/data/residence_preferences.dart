@@ -345,9 +345,10 @@ ResidencePreferences _normalizePreferences(ResidencePreferences value) {
   final dormitory = value.dormitory;
   final knownDormitory = dormitory?.catalogBuilding;
   var laundry = value.laundryBuilding;
-  // Migrate the old separate laundry selection to the account's chosen
-  // dormitory. A building is selected once for all residence features.
-  if (knownDormitory != null) {
+  // Default laundry selection from the chosen catalog dormitory only when no
+  // laundry building has been selected yet, preserving any user-chosen
+  // building/provider and roomName.
+  if (knownDormitory != null && laundry == null) {
     final binding = knownDormitory.bindings.first;
     laundry = LaundryBuildingPreference(
       provider: binding.provider,

@@ -184,9 +184,17 @@ void main() {
         }
       }
 
-      // Existing native peer contracts remain untouched.
+      // Existing native peer contracts remain intact, and dashboard-pinnable
+      // options match Rust's 29-service ExperiencePreferencesDto allowlist.
       expect(allPeerServices, hasLength(24));
-      expect(allDashboardServiceLabels, hasLength(33));
+      expect(allDashboardServiceLabels, hasLength(29));
+      expect(allDashboardServiceLabels.containsKey('academic_course_selection'), isFalse);
+      expect(allDashboardServiceLabels.containsKey('academic_yuketang'), isFalse);
+      expect(allDashboardServiceLabels.containsKey('campus_mail'), isFalse);
+      expect(
+        allDashboardServiceLabels.containsKey('extra_discover_library_account'),
+        isFalse,
+      );
     });
   });
 

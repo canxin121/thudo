@@ -370,4 +370,34 @@ void main() {
       expect(await futureDirect, isTrue);
     },
   );
+
+  testWidgets(
+    'treats non-authenticated states such as unknown or restoredUnverified as verification failure',
+    (tester) async {
+      final client = _FakeThuKitClient(
+        completeStatus: _authStatus(AccountState.unknown),
+      );
+      final openDialog = await _mountLauncher(tester, providerClient: client);
+      final resultFuture = openDialog();
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(EditableText), '123456');
+      await tester.tap(find.text('提交验证'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('二次验证未通过，请检查验证码后重试'), findsOneWidget);
+
+      client.completeStatus = _authStatus(AccountState.restoredUnverified);
+      await tester.tap(find.text('提交验证'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('二次验证未通过，请检查验证码后重试'), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(await resultFuture, isFalse);
+    },
+  );
 }

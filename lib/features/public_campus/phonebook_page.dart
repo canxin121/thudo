@@ -9,6 +9,7 @@ import 'package:thukit/info_portal.dart';
 import 'package:thukit/public_campus.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -187,21 +188,21 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     final loader = widget.loadTopUnits;
     if (loader != null) return loader();
     final api = await _publicCampusClient();
-    return api.phonebookTopUnits();
+    return ThuKitFailure.guard(api.phonebookTopUnits);
   }
 
   Future<List<PhonebookSubUnit>> _callSubUnits(String oneCompanyName) async {
     final loader = widget.loadSubUnits;
     if (loader != null) return loader(oneCompanyName);
     final api = await _publicCampusClient();
-    return api.phonebookSubUnits(oneCompanyName);
+    return ThuKitFailure.guard(() => api.phonebookSubUnits(oneCompanyName));
   }
 
   Future<List<PhonebookEntry>> _callSearchByAlias(String query) async {
     final loader = widget.searchByAlias;
     if (loader != null) return loader(query);
     final api = await _publicCampusClient();
-    return api.phonebookSearchByAlias(query);
+    return ThuKitFailure.guard(() => api.phonebookSearchByAlias(query));
   }
 
   Future<List<PhonebookEntry>> _callListByUnit(
@@ -213,9 +214,11 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       return loader(oneCompanyName, twoCompanyName: twoCompanyName);
     }
     final api = await _publicCampusClient();
-    return api.phonebookListByUnit(
-      oneCompanyName,
-      twoCompanyName: twoCompanyName,
+    return ThuKitFailure.guard(
+      () => api.phonebookListByUnit(
+        oneCompanyName,
+        twoCompanyName: twoCompanyName,
+      ),
     );
   }
 
@@ -223,7 +226,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     final loader = widget.loadXjgDepartments;
     if (loader != null) return loader();
     final api = await _infoPortalClient();
-    return api.xjgDepartments();
+    return ThuKitFailure.guard(api.xjgDepartments);
   }
 
   Future<XjgServiceSearchResult> _callSearchXjgServices(
@@ -232,14 +235,14 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     final loader = widget.searchXjgServices;
     if (loader != null) return loader(condition);
     final api = await _infoPortalClient();
-    return api.searchXjgServices(condition);
+    return ThuKitFailure.guard(() => api.searchXjgServices(condition));
   }
 
   Future<XjgDepartmentDetail> _callXjgDepartmentDetail(String dwbh) async {
     final loader = widget.loadXjgDepartmentDetail;
     if (loader != null) return loader(dwbh);
     final api = await _infoPortalClient();
-    return api.xjgDepartmentDetail(dwbh);
+    return ThuKitFailure.guard(() => api.xjgDepartmentDetail(dwbh));
   }
 
   Future<XjgDepartmentDirectory> _callXjgDepartmentDirectory(
@@ -248,7 +251,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     final loader = widget.loadXjgDepartmentDirectory;
     if (loader != null) return loader(dwbh);
     final api = await _infoPortalClient();
-    return api.xjgDepartmentDirectory(dwbh);
+    return ThuKitFailure.guard(() => api.xjgDepartmentDirectory(dwbh));
   }
 
   void _switchTab(_PhonebookTab tab) {
@@ -283,7 +286,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted) return;
       setState(() {
         _loadingTopUnits = false;
-        _topUnitsError = '加载单位目录失败：$error';
+        _topUnitsError = '加载单位目录失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -322,7 +325,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted || generation != _detailRequestGeneration) return;
       setState(() {
         _loadingDetail = false;
-        _detailError = '搜索电话失败：$error';
+        _detailError = '搜索电话失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -367,11 +370,30 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     });
 
     try {
+      Object? subUnitsError;
+      Object? entriesError;
+      final subUnitsFuture = _callSubUnits(unit.name).then<List<PhonebookSubUnit>>(
+        (value) => value,
+        onError: (Object error) {
+          subUnitsError = error;
+          return const <PhonebookSubUnit>[];
+        },
+      );
+      final entriesFuture = _callListByUnit(unit.name).then<List<PhonebookEntry>>(
+        (value) => value,
+        onError: (Object error) {
+          entriesError = error;
+          return const <PhonebookEntry>[];
+        },
+      );
       final results = await Future.wait<Object>([
-        _callSubUnits(unit.name).catchError((_) => const <PhonebookSubUnit>[]),
-        _callListByUnit(unit.name).catchError((_) => const <PhonebookEntry>[]),
+        subUnitsFuture,
+        entriesFuture,
       ]);
       if (!mounted || generation != _detailRequestGeneration) return;
+      if (subUnitsError != null && entriesError != null) {
+        throw entriesError!;
+      }
       final subUnits = results[0] as List<PhonebookSubUnit>;
       final entries = results[1] as List<PhonebookEntry>;
       setState(() {
@@ -385,7 +407,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted || generation != _detailRequestGeneration) return;
       setState(() {
         _loadingDetail = false;
-        _detailError = '加载「${unit.name}」电话信息失败：$error';
+        _detailError = '加载「${unit.name}」电话信息失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -427,7 +449,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted || generation != _detailRequestGeneration) return;
       setState(() {
         _loadingDetail = false;
-        _detailError = '加载电话列表失败：$error';
+        _detailError = '加载电话列表失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -469,7 +491,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted) return;
       setState(() {
         _loadingXjgDepartments = false;
-        _xjgDepartmentsError = '加载校机关单位列表失败：$error';
+        _xjgDepartmentsError = '加载校机关单位列表失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -508,7 +530,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted || generation != _xjgSearchGeneration) return;
       setState(() {
         _loadingXjgSearch = false;
-        _xjgSearchError = '检索办事事项失败：$error';
+        _xjgSearchError = '检索办事事项失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -565,7 +587,8 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted || generation != _xjgDetailGeneration) return;
       setState(() {
         _loadingXjgDetail = false;
-        _xjgDetailError = '加载「${department.dwmc}」服务导引失败：$error';
+        _xjgDetailError =
+            '加载「${department.dwmc}」服务导引失败：${thuKitErrorMessage(error)}';
       });
     }
   }
@@ -589,7 +612,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!mounted || generation != _xjgDirectoryGeneration) return;
       setState(() {
         _loadingXjgDirectory = false;
-        _xjgDirectoryError = '加载单位员工通讯录失败：$error';
+        _xjgDirectoryError = '加载单位员工通讯录失败：${thuKitErrorMessage(error)}';
       });
     }
   }

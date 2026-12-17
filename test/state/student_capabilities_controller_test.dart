@@ -19,13 +19,14 @@ import 'package:thukit/thukit.dart' hide AcademicStage, GraduateIncomePage;
 class _FakeStudentCapabilitiesGateway implements StudentCapabilitiesGateway {
   _FakeStudentCapabilitiesGateway({
     this.resolvedIdentity,
+    this.capabilities = const <ApiCapabilityStatus>[],
     this.capabilitiesCompleter,
   });
 
   final StudentIdentitySnapshot? resolvedIdentity;
   final StudentIdentitySnapshot? snapshotIdentity = null;
   final bool throwOnResolve = false;
-  final List<ApiCapabilityStatus> capabilities = const <ApiCapabilityStatus>[];
+  final List<ApiCapabilityStatus> capabilities;
   final Completer<List<ApiCapabilityStatus>>? capabilitiesCompleter;
 
   @override
@@ -398,6 +399,166 @@ void main() {
         expect(find.text('体测成绩'), findsWidgets);
         expect(find.text('研究生补助'), findsNothing);
         expect(find.text('研究生选课'), findsNothing);
+      },
+    );
+
+    test(
+      'knownStudentApiAudiences and infoPortalServices use WebView-scoped IDs with zero stale removed IDs',
+      () {
+        const staleIds = <String>{
+          'info_graduate_personal_plan_json',
+          'info_major_training_plan_json',
+          'info_thesis_review_status_json',
+          'info_thesis_defense_info_json',
+          'info_graduation_pre_apply_status_json',
+          'info_degree_application_checklist_json',
+        };
+        for (final stale in staleIds) {
+          expect(knownStudentApiAudiences.containsKey(stale), isFalse);
+        }
+        expect(
+          knownStudentApiAudiences['major_curriculum_plan'],
+          StudentAudience.undergraduateOnly,
+        );
+        expect(
+          knownStudentApiAudiences['personal_study_plan'],
+          StudentAudience.graduateOnly,
+        );
+        expect(
+          knownStudentApiAudiences['grad_pre_graduation'],
+          StudentAudience.graduateOnly,
+        );
+        expect(
+          infoPortalServiceById['major_curriculum_plan']?.capabilityId,
+          'major_curriculum_plan',
+        );
+        expect(
+          infoPortalServiceById['personal_study_plan']?.capabilityId,
+          'personal_study_plan',
+        );
+        expect(
+          infoPortalServiceById['grad_pre_graduation']?.capabilityId,
+          'grad_pre_graduation',
+        );
+        for (final spec in allInfoPortalServices) {
+          expect(staleIds.contains(spec.capabilityId), isFalse);
+        }
+      },
+    );
+
+    test(
+      'featureAvailabilityProvider localizes Rust machine reason codes, enforces retired APIs, maps aliases, and honors local identity on student_kind_unknown',
+      () async {
+        final gateway = _FakeStudentCapabilitiesGateway(
+          resolvedIdentity: const StudentIdentitySnapshot(
+            kind: StudentKind.unknown,
+            source: 'unknown',
+          ),
+          capabilities: const [
+            ApiCapabilityStatus(
+              id: 'physical_exam_result',
+              domain: 'sports',
+              displayName: '体测成绩',
+              surface: 'physical_exam',
+              audience: StudentAudience.undergraduateOnly,
+              available: false,
+              reason: 'requires_undergraduate',
+            ),
+            ApiCapabilityStatus(
+              id: 'bank_graduate_income_summary_json',
+              domain: 'finance',
+              displayName: '研究生补助',
+              surface: 'finance',
+              audience: StudentAudience.graduateOnly,
+              available: false,
+              reason: 'requires_graduate',
+            ),
+            ApiCapabilityStatus(
+              id: 'graduate_course_selection',
+              domain: 'course_selection',
+              displayName: '研究生选课',
+              surface: 'course_selection',
+              audience: StudentAudience.graduateOnly,
+              available: true,
+              reason: 'student_kind_unknown',
+            ),
+            ApiCapabilityStatus(
+              id: 'self_print_applications_json',
+              domain: 'academic',
+              displayName: '自助打印',
+              surface: 'self_print',
+              audience: StudentAudience.allStudents,
+              available: true,
+            ),
+          ],
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            studentCapabilitiesGatewayProvider.overrideWith(
+              (ref) async => gateway,
+            ),
+            appSettingsProvider.overrideWith(
+              () => _FixedAppSettingsController(
+                const AppSettingsState(
+                  academicStage: AcademicStage.undergraduate,
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(apiAvailabilityProvider.future);
+
+        // 1. Raw Rust machine reason codes are localized to friendly Chinese.
+        final phys = container.read(
+          featureAvailabilityProvider('physical_exam_result'),
+        );
+        expect(phys.available, isFalse);
+        expect(
+          phys.reason,
+          friendlyAudienceUnavailableReason(StudentAudience.undergraduateOnly),
+        );
+
+        // 2. Frontend alias maps to canonical Rust ID and localizes reason.
+        final aliasIncome = container.read(
+          featureAvailabilityProvider('bank_graduate_income_summary'),
+        );
+        expect(aliasIncome.available, isFalse);
+        expect(
+          aliasIncome.reason,
+          friendlyAudienceUnavailableReason(StudentAudience.graduateOnly),
+        );
+
+        // 3. student_kind_unknown from Rust still respects local undergraduate identity.
+        final gradCourse = container.read(
+          featureAvailabilityProvider('graduate_course_selection'),
+        );
+        expect(gradCourse.available, isFalse);
+        expect(
+          gradCourse.reason,
+          friendlyAudienceUnavailableReason(StudentAudience.graduateOnly),
+        );
+
+        // 4. Retired native APIs removed in thukit 3219a86/7cc48e8 are always blocked.
+        for (final retiredId in retiredNativeStudentApiIds) {
+          final retired = container.read(
+            featureAvailabilityProvider(retiredId),
+          );
+          expect(retired.available, isFalse, reason: 'Expected $retiredId blocked');
+          expect(retired.reason, contains('已下线'));
+        }
+
+        // 5. Missing graduate-only native IDs are blocked offline via knownStudentApiAudiences.
+        final gradGrades = container.read(
+          featureAvailabilityProvider('info_all_completed_grades_json'),
+        );
+        expect(gradGrades.available, isFalse);
+        final gradStatus = container.read(
+          featureAvailabilityProvider('info_student_status_info_json'),
+        );
+        expect(gradStatus.available, isFalse);
       },
     );
   });

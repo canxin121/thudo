@@ -1,6 +1,7 @@
 import 'package:thukit/thukit.dart' as sdk;
 
 import '../core/webview/campus_webview_models.dart';
+import 'thukit_failure.dart';
 
 /// Converts a [sdk.ThuKitClient.webview.prepareSession] JSON payload into a
 /// [CampusWebViewSession] for [AppWebViewBridge].
@@ -45,7 +46,7 @@ Future<CampusWebViewSession> prepareWebviewSessionWithClient(
   } on Object catch (error) {
     return CampusWebViewSession.unauthenticated(
       targetUrl,
-      note: error.toString(),
+      note: thuKitErrorMessage(error),
     );
   }
 }

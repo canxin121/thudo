@@ -14,6 +14,7 @@ import 'package:webview_all/webview_all.dart';
 
 import '../../core/core.dart' hide ThudoColors;
 import '../overview/overview_theme.dart';
+import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../state/thukit_finance_controller.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
@@ -103,7 +104,8 @@ class _InvoicePreviewPageState extends ConsumerState<InvoicePreviewPage> {
               ? 'invoice_${widget.record.businessNo.trim()}'
               : 'invoice');
     final sanitized = raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '_');
-    return '$sanitized.pdf';
+    final ext = _document?.fileExtension ?? 'pdf';
+    return '$sanitized.$ext';
   }
 
   bool _isValidPdfHeader(Uint8List bytes) {
@@ -190,7 +192,7 @@ class _InvoicePreviewPageState extends ConsumerState<InvoicePreviewPage> {
         await for (final request in server) {
           request.response.headers.set(
             HttpHeaders.contentTypeHeader,
-            'application/pdf',
+            doc.mimeType,
           );
           request.response.headers.set(
             'content-disposition',
@@ -244,7 +246,7 @@ class _InvoicePreviewPageState extends ConsumerState<InvoicePreviewPage> {
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
-        _webViewError = '内嵌 PDF 预览初始化失败：$error';
+        _webViewError = '内嵌 PDF 预览初始化失败：${runtimeErrorMessage(error)}';
       });
     }
   }

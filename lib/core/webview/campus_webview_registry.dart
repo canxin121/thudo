@@ -140,7 +140,7 @@ abstract final class CampusWebViewRegistry {
   static const String flowPersonalInfoMaintenance = 'personal_info_maintenance';
   static const String flowAuthwebFullLoginLog = 'authweb_full_login_log';
 
-  /// All 78 canonical high-risk/approval flow keys backed by
+  /// All 74 canonical high-risk/approval flow keys backed by
   /// [CampusWebViewCatalog].
   static const List<String> allCanonicalFlowKeys = <String>[
     flowElectricityRecharge,
@@ -449,11 +449,14 @@ abstract final class CampusWebViewRegistry {
 
   /// Dorm electricity purchase page on "我们的家园" (myhome.tsinghua.edu.cn).
   ///
-  /// Note: INFO `yyfwid=C20D4771C54C52C878E4911F3ABC2F43` redirects to the
-  /// network repair form (`Netweb_baoxiu_add2.aspx`), not electricity recharge,
-  /// so electricity recharge opens the verified recharge page directly.
+  /// Matches `thukit`'s `ELECTRICITY_RECHARGE_WEBVIEW_URL`
+  /// (`http://myhome.tsinghua.edu.cn/web_netweb_user/recharge_ele.aspx`), which
+  /// Rust's `prepare_webview_session` allowlists and wraps through WebVPN when
+  /// off-campus. Note: INFO `yyfwid=C20D4771C54C52C878E4911F3ABC2F43` redirects
+  /// to the network repair form (`Netweb_baoxiu_add2.aspx`), not electricity
+  /// recharge.
   static const String dormElectricityPurchaseUrl =
-      'https://myhome.tsinghua.edu.cn/netweb_user/recharge_ele.aspx';
+      'http://myhome.tsinghua.edu.cn/web_netweb_user/recharge_ele.aspx';
   static const String homePasswordResetUrl =
       '$infoRoamingBaseUrl?yyfwid=C20D4771C54C52C878E4911F3ABC2F43';
 

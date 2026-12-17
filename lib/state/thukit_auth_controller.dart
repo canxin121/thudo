@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/auth.dart';
 
+import '../core/service_data_sync.dart';
 import '../data/thukit_auth_gateway.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
@@ -267,23 +268,35 @@ class ThuKitAuthController extends AsyncNotifier<ThuKitAuthState> {
   Future<void> logout() => _logout((gateway) => gateway.logoutIdentity());
 
   /// Logs out both Auth domains. Local network profiles are unaffected.
-  Future<void> logoutAll() => _logout((gateway) => gateway.logoutAll());
+  Future<void> logoutAll() => _logout(
+    (gateway) => gateway.logoutAll(),
+    clearSelfServiceCaptcha: true,
+  );
 
   /// Logs out only the SelfService domain.
-  Future<void> logoutSelfService() =>
-      _logout((gateway) => gateway.logoutSelfService());
+  Future<void> logoutSelfService() => _logout(
+    (gateway) => gateway.logoutSelfService(),
+    clearSelfServiceCaptcha: true,
+  );
 
   Future<void> _logout(
-    Future<AuthStatus> Function(ThuKitAuthGateway gateway) action,
-  ) async {
+    Future<AuthStatus> Function(ThuKitAuthGateway gateway) action, {
+    bool clearSelfServiceCaptcha = false,
+  }) async {
     final generation = ++_generation;
     final previous = _current();
     state = AsyncData(previous.copyWith(isBusy: true, clearError: true));
     try {
       final gateway = await ref.read(thuKitAuthGatewayProvider.future);
       final status = await action(gateway);
+      ServiceDataSyncBus.instance.reset();
       if (!ref.mounted || generation != _generation) return;
-      state = AsyncData(_fromStatus(status, preserveFrom: previous));
+      final next = _fromStatus(status, preserveFrom: previous);
+      state = AsyncData(
+        clearSelfServiceCaptcha
+            ? next.copyWith(selfServiceCaptchaPending: false)
+            : next,
+      );
     } on Object catch (error) {
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(await _afterFailure(error, fallback: previous));

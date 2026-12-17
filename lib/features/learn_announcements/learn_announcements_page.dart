@@ -249,8 +249,8 @@ LearnAnnouncementView _coerceAnnouncement(Object raw) {
   if (raw is LearnAnnouncementView) return raw;
   if (raw is sdk.LearnAnnouncement) {
     return LearnAnnouncementView(
-      courseId: '',
-      announcementId: '',
+      courseId: raw.courseId ?? '',
+      announcementId: raw.announcementId ?? '',
       title: raw.title,
       publisher: raw.publisher,
       content: raw.content,
@@ -260,6 +260,7 @@ LearnAnnouncementView _coerceAnnouncement(Object raw) {
       important: raw.isImportant,
       favorited: raw.isFavorited,
       expired: raw.expired,
+      attachmentName: raw.attachmentName,
     );
   }
   final dynamic d = raw;
@@ -554,18 +555,11 @@ class _LearnAnnouncementsDialogState
       final read = await ref.read(thuKitLearnReadProvider.future);
       final result = await read.announcements(course.reference);
       if (!mounted || requestGeneration != _generation) return;
-      final courseId = course.code?.trim().isNotEmpty == true
-          ? course.code!.trim()
-          : course.title.trim();
       final mapped = result.data.items
-          .asMap()
-          .entries
-          .map((entry) {
-            final idx = entry.key;
-            final item = entry.value;
+          .map((item) {
             return LearnAnnouncementView(
-              courseId: courseId,
-              announcementId: '${courseId}_$idx',
+              courseId: item.courseId ?? '',
+              announcementId: item.announcementId ?? '',
               title: item.title,
               publisher: item.publisher,
               content: item.content,
@@ -575,6 +569,7 @@ class _LearnAnnouncementsDialogState
               important: item.isImportant,
               favorited: item.isFavorited,
               expired: item.expired,
+              attachmentName: item.attachmentName,
             );
           })
           .toList(growable: false);

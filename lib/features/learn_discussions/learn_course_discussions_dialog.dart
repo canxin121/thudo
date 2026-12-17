@@ -16,18 +16,6 @@ import '../services/widgets/service_feature_frame.dart';
 
 enum _DiscussionSortMode { latestReply, latestPublished, mostReplies }
 
-class _LocalReplyEntry {
-  const _LocalReplyEntry({
-    required this.author,
-    required this.content,
-    required this.sentAt,
-  });
-
-  final String author;
-  final String content;
-  final String sentAt;
-}
-
 ({String id, String title, String? code, sdk.LearnCourseReference? reference})
 _extractDiscussionCourseMeta(Object course) {
   if (course is sdk.LearnCourse) {
@@ -99,12 +87,6 @@ class _LearnCourseDiscussionsDialogState
   String _searchQuery = '';
   _DiscussionSortMode _sortMode = _DiscussionSortMode.latestReply;
 
-
-  /// Remembers post bodies and replies submitted in this session so users can
-  /// immediately see them in the in-page thread view.
-  final Map<String, String> _localPostBodiesByTitle = <String, String>{};
-  final Map<String, List<_LocalReplyEntry>> _localRepliesBySelector =
-      <String, List<_LocalReplyEntry>>{};
   final Set<String> _visitedSelectors = <String>{};
 
   @override
@@ -182,7 +164,7 @@ class _LearnCourseDiscussionsDialogState
       final courseRef = await _resolveCourseReference(read);
       final readResult = await read.discussions(courseRef);
       final result = readResult.data;
-      if (result.coverage != provenance.ReadCoverage.complete) {
+      if (result.coverage == provenance.ReadCoverage.unknown) {
         throw StateError('网络学堂课程讨论数据格式未确认，请稍后重试');
       }
       if (!mounted || generation != _generation) return;
@@ -687,9 +669,6 @@ class _LearnCourseDiscussionsDialogState
   Widget _buildDetailView(BuildContext context, sdk.LearnCourseDiscussion item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final localBody = _localPostBodiesByTitle[item.title];
-    final localReplies =
-        _localRepliesBySelector[_discussionKey(item)] ?? const <_LocalReplyEntry>[];
 
     return Column(
       key: const ValueKey<String>('learn-discussion-detail-view'),
@@ -787,9 +766,8 @@ class _LearnCourseDiscussionsDialogState
                     ),
                     const SizedBox(height: 6),
                     SelectableText(
-                      localBody ??
-                          '主题「${item.title}」由 ${item.publisher} 于 ${item.publishedAtLabel} 发起。'
-                              '当前课程讨论列表返回主题概览信息，下方可查看最新回复动态并直接参与讨论。',
+                      '主题「${item.title}」由 ${item.publisher} 于 ${item.publishedAtLabel} 发起。'
+                      '当前仅展示主题概览信息，如需查看完整内容或参与回复，请前往网络学堂网页端。',
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
                     ),
                   ],
@@ -813,110 +791,52 @@ class _LearnCourseDiscussionsDialogState
                 ],
               ),
               const SizedBox(height: 8),
-              if (localReplies.isEmpty && item.replyCount == 0)
+              if (item.replyCount == 0)
                 ThudoSurface(
                   padding: const EdgeInsets.all(14),
                   child: Text(
-                    '暂无回复，欢迎在下方发表第一条回复。',
+                    '暂无回复，如需参与讨论请前往网络学堂网页端。',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
                 )
-              else ...[
-                if (item.replyCount > localReplies.length)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ThudoSurface(
-                      leadingAccentColor: scheme.outlineVariant,
-                      leadingAccentWidth: 3.0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.history_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item.lastReplyAtLabel != null &&
-                                      item.lastReplyAtLabel!.trim().isNotEmpty
-                                  ? '该讨论已有 ${item.replyCount} 条回复，最近活跃于 ${item.lastReplyAtLabel}'
-                                  : '该讨论已有 ${item.replyCount} 条历史回复',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
+              else
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ThudoSurface(
+                    leadingAccentColor: scheme.outlineVariant,
+                    leadingAccentWidth: 3.0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item.lastReplyAtLabel != null &&
+                                    item.lastReplyAtLabel!.trim().isNotEmpty
+                                ? '该讨论已有 ${item.replyCount} 条回复，最近活跃于 ${item.lastReplyAtLabel}，完整回复请前往网络学堂查看'
+                                : '该讨论已有 ${item.replyCount} 条历史回复，完整回复请前往网络学堂查看',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                for (var i = 0; i < localReplies.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ThudoSurface(
-                      leadingAccentColor: scheme.primary.withValues(alpha: 0.45),
-                      leadingAccentWidth: 3.0,
-                      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              _AuthorMonogramAvatar(
-                                name: localReplies[i].author,
-                                size: 24,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                localReplies[i].author,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  localReplies[i].sentAt,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              ThudoStatusPill(
-                                label: '#${i + 1}',
-                                tone: ThudoStatusTone.neutral,
-                                compact: true,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          const ThudoDivider(),
-                          const SizedBox(height: 8),
-                          SelectableText(
-                            localReplies[i].content,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              height: 1.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
+                ),
             ],
           ),
         ),

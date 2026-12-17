@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/state/service_action_state.dart';
 
@@ -31,11 +32,43 @@ void main() {
       '校园卡服务会话已过期，请重新建立',
       'INFO 服务会话未建立，请先建立服务会话',
       '统一认证自动续接需要交互认证，请完成当前验证',
+      '请先完成网络自助登录',
+      '需要二次验证后继续',
+      '请重新验证身份',
     ]) {
       expect(isServiceSessionProblem(message), isTrue, reason: message);
     }
     expect(isServiceSessionProblem('服务会话结果未确认，请重试'), isFalse);
     expect(isServiceSessionProblem('请求参数无效'), isFalse);
+
+    expect(
+      isServiceSessionError(
+        const ThuKitFailure(service: 'identity', code: 'session_required'),
+      ),
+      isTrue,
+    );
+    expect(
+      isServiceSessionError(
+        const ThuKitFailure(service: 'learn', code: 'session_expired'),
+      ),
+      isTrue,
+    );
+    expect(
+      isServiceSessionError(
+        const ThuKitFailure(service: 'identity', code: 'interaction_required'),
+      ),
+      isTrue,
+    );
+    expect(
+      isServiceSessionError(
+        const ThuKitFailure(service: 'learn', code: 'network_unavailable'),
+      ),
+      isFalse,
+    );
+    expect(
+      isServiceSessionError(StateError('请先完成网络自助登录')),
+      isTrue,
+    );
   });
 
   testWidgets('keeps the first real request in a visible loading state', (
@@ -174,6 +207,35 @@ void main() {
     expect(calls, 1);
     expect(find.text('结果 8'), findsOneWidget);
   });
+
+  testWidgets(
+    'triggers session recovery UI for structured ThuKitFailure session codes',
+    (tester) async {
+      var recoveryCalls = 0;
+      await tester.pumpWidget(
+        _host(
+          ServiceActionDialog<int>(
+            title: '网络学堂',
+            load: () async => throw const ThuKitFailure(
+              service: 'learn',
+              code: 'session_expired',
+            ),
+            onSessionExpired: () => recoveryCalls++,
+            contentBuilder: (_, value) => Text('课程 $value'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ServiceActionErrorView), findsOneWidget);
+      expect(find.text('登录后继续查看'), findsOneWidget);
+      expect(find.text('登录'), findsOneWidget);
+
+      await tester.tap(find.text('登录'));
+      await tester.pumpAndSettle();
+      expect(recoveryCalls, 1);
+    },
+  );
 }
 
 Widget _host(Widget child) {

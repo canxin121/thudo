@@ -7,6 +7,7 @@ import 'package:thukit/public_campus.dart';
 import 'package:thukit/webview.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
 
@@ -115,10 +116,12 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       return loader(query: query, category: category, page: page);
     }
     final client = await ref.read(thuKitClientProvider.future);
-    return client.publicCampus.hospitalSearchMedicines(
-      query: query,
-      category: category,
-      page: page,
+    return ThuKitFailure.guard(
+      () => client.publicCampus.hospitalSearchMedicines(
+        query: query,
+        category: category,
+        page: page,
+      ),
     );
   }
 
@@ -186,7 +189,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       });
     } catch (error) {
       if (!mounted || generation != _requestGeneration) return;
-      final message = '查询药品失败：$error';
+      final message = '查询药品失败：${thuKitErrorMessage(error)}';
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -237,8 +240,12 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
   }) async {
     String? resolvedUrl;
     try {
-      final resolver = widget.resolveWebViewUrl ?? CampusWebViewCatalog.urlFor;
-      resolvedUrl = await resolver(flowKey);
+      final resolver = widget.resolveWebViewUrl;
+      resolvedUrl = resolver != null
+          ? await resolver(flowKey)
+          : await ThuKitFailure.guard(
+              () => CampusWebViewCatalog.urlFor(flowKey),
+            );
     } catch (_) {
       resolvedUrl = null;
     }

@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_workspace_adapter.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/thukit.dart' as sdk;
@@ -188,10 +190,14 @@ class _FakeAuthClient implements sdk.AuthClient {
 }
 
 class _FakeLearnClient implements sdk.LearnClient {
+  int coursesCalls = 0;
+
   @override
   Future<sdk.ReadResult<sdk.LearnCourseCatalog>> courses({
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
-  }) async => sdk.ReadResult(
+  }) async {
+    coursesCalls++;
+    return sdk.ReadResult(
     data: sdk.LearnCourseCatalog(
       semester: '2026-秋',
       courses: const [
@@ -210,24 +216,33 @@ class _FakeLearnClient implements sdk.LearnClient {
     ),
     metadata: _meta(),
   );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeElectricityClient implements sdk.ElectricityClient {
+  int remainderCalls = 0;
+  int historyCalls = 0;
+
   @override
   Future<sdk.ReadResult<sdk.ElectricityRemainder>> remainder({
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
-  }) async => sdk.ReadResult(
+  }) async {
+    remainderCalls++;
+    return sdk.ReadResult(
     data: const sdk.ElectricityRemainder(value: 63.5, updateTime: '2026-12-17'),
     metadata: _meta(),
   );
+  }
 
   @override
   Future<sdk.ReadResult<sdk.ElectricityPaymentHistory>> paymentHistory({
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
-  }) async => sdk.ReadResult(
+  }) async {
+    historyCalls++;
+    return sdk.ReadResult(
     data: sdk.ElectricityPaymentHistory(
       isEmpty: false,
       records: const [
@@ -240,6 +255,7 @@ class _FakeElectricityClient implements sdk.ElectricityClient {
     ),
     metadata: _meta(sdk.ReadSource.clientCache),
   );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -247,11 +263,15 @@ class _FakeElectricityClient implements sdk.ElectricityClient {
 
 class _FakeCampusCardClient implements sdk.CampusCardClient {
   sdk.CampusCardTransactionType? lastType;
+  int accountCalls = 0;
+  int transactionsCalls = 0;
 
   @override
   Future<sdk.ReadResult<sdk.CampusCardAccount>> account({
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
-  }) async => sdk.ReadResult(
+  }) async {
+    accountCalls++;
+    return sdk.ReadResult(
     data: sdk.CampusCardAccount(
       displayName: '张三',
       displayNameLatin: 'Zhang San',
@@ -267,6 +287,7 @@ class _FakeCampusCardClient implements sdk.CampusCardClient {
     ),
     metadata: _meta(),
   );
+  }
 
   @override
   Future<sdk.ReadResult<sdk.CampusCardTransactions>> transactions({
@@ -275,6 +296,7 @@ class _FakeCampusCardClient implements sdk.CampusCardClient {
     sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
+    transactionsCalls++;
     lastType = type;
     return sdk.ReadResult(
       data: sdk.CampusCardTransactions(
@@ -364,13 +386,16 @@ class _FakeLibraryClient implements sdk.LibraryClient {
 
   sdk.LibraryDay? lastSectionDay;
   Object? socketsError;
+  int directoryCalls = 0;
   int reserveCalls = 0;
   int cancelCalls = 0;
 
   @override
   Future<sdk.ReadResult<sdk.LibraryDirectory>> directory({
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
-  }) async => sdk.ReadResult(
+  }) async {
+    directoryCalls++;
+    return sdk.ReadResult(
     data: sdk.LibraryDirectory(
       libraries: [
         sdk.LibraryPlace(
@@ -385,6 +410,7 @@ class _FakeLibraryClient implements sdk.LibraryClient {
     ),
     metadata: _meta(),
   );
+  }
 
   @override
   Future<sdk.ReadResult<sdk.LibraryFloors>> floors(
@@ -1002,6 +1028,10 @@ void main() {
       final services = catalogReady['services'] as List<Map<String, Object?>>;
       expect(services, isNotEmpty);
       expect(services.every((s) => s['status'] == 'ready'), isTrue);
+      final decodedReady = await ServiceCatalogRepository(
+        loadBridgeCatalog: adapter.serviceCatalog,
+      ).load();
+      expect(decodedReady, isNotEmpty);
 
       client.auth.currentStatus = const sdk.AuthStatus(
         identity: sdk.AccountStatus(sdk.AccountState.needsInteraction),
@@ -1015,6 +1045,10 @@ void main() {
       final loginServices =
           catalogLogin['services'] as List<Map<String, Object?>>;
       expect(loginServices.every((s) => s['status'] == 'requires_login'), isTrue);
+      final decodedLogin = await ServiceCatalogRepository(
+        loadBridgeCatalog: adapter.serviceCatalog,
+      ).load();
+      expect(decodedLogin, isNotEmpty);
 
       await adapter.sendSecondFactorCode(method: 'WeChat');
       expect(client.auth.identity.lastSentMethod, sdk.SecondFactorMethod.wechat);
@@ -1029,8 +1063,15 @@ void main() {
       );
       expect(client.auth.identity.lastCompletedCode, '123456');
 
-      await adapter.sendSecondFactorCode(method: 'unknown_method');
-      expect(client.auth.identity.lastSentMethod, sdk.SecondFactorMethod.sms);
+      await expectLater(
+        adapter.sendSecondFactorCode(method: 'unknown_method'),
+        throwsA(
+          isA<ThuKitFailure>()
+              .having((f) => f.service, 'service', 'identity')
+              .having((f) => f.code, 'code', 'unsupported'),
+        ),
+      );
+      expect(client.auth.identity.lastSentMethod, sdk.SecondFactorMethod.wechat);
 
       await adapter.establishServiceSession(service: 'learn');
       expect(client.auth.identity.revalidateCalls, 1);
@@ -1073,6 +1114,13 @@ void main() {
         transactionType: 'recharge',
       );
       expect(client.campusCard.lastType, sdk.CampusCardTransactionType.recharge);
+
+      await adapter.loadCampusCardTransactionsResult(
+        startDate: '2026-12-01',
+        endDate: '2026-12-17',
+        transactionType: 'subsidy',
+      );
+      expect(client.campusCard.lastType, sdk.CampusCardTransactionType.subsidy);
 
       // loadClassroomState auto-loads buildings when cache is empty.
       final state = await adapter.loadClassroomState(
@@ -1184,7 +1232,7 @@ void main() {
         startTime: '08:00',
         endTime: '22:00',
       );
-      expect(degraded.socketError, contains('socket service offline'));
+      expect(degraded.socketError, '操作未完成，请稍后重试');
       expect(degraded.seats, hasLength(2));
       expect(degraded.seats[0].socketStatus, LibrarySocketState.unknown);
 
@@ -1311,7 +1359,7 @@ void main() {
 
       final balance = await adapter.loadUseregBalance();
       expect(balance.usedBytes, '20.5G');
-      expect(balance.settlementDate, '');
+      expect(balance.settlementDate, '2026-12-31');
 
       final devices = await adapter.loadUseregDevices();
       expect(devices.single.ip4, '10.0.0.1');
@@ -1339,6 +1387,116 @@ void main() {
         thuKitWorkspaceAdapterProvider.future,
       );
       expect(identical(provided.client, client), isTrue);
+    });
+
+    test('honors RuntimeReadPolicy.cacheOnly without duplicate live calls and clears on clearLibraryRefs/account change', () async {
+      final client = _FakeThuKitClient();
+      final adapter = ThuKitWorkspaceAdapter(client);
+
+      Matcher isCacheMiss(String service) => isA<ThuKitFailure>()
+          .having((f) => f.service, 'service', service)
+          .having((f) => f.isCacheMiss, 'isCacheMiss', isTrue);
+
+      // Cold cacheOnly calls throw cache_miss without invoking SDK network methods.
+      await expectLater(
+        adapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('learn')),
+      );
+      await expectLater(
+        adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('electricity')),
+      );
+      await expectLater(
+        adapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('electricity')),
+      );
+      await expectLater(
+        adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('campus_card')),
+      );
+      await expectLater(
+        adapter.loadCampusCardTransactionsWithPolicy(
+          startDate: '2026-12-01',
+          endDate: '2026-12-17',
+          policy: RuntimeReadPolicy.cacheOnly,
+        ),
+        throwsA(isCacheMiss('campus_card')),
+      );
+      await expectLater(
+        adapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('classrooms')),
+      );
+      await expectLater(
+        adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('library')),
+      );
+      expect(client.learn.coursesCalls, 0);
+      expect(client.electricity.remainderCalls, 0);
+      expect(client.electricity.historyCalls, 0);
+      expect(client.campusCard.accountCalls, 0);
+      expect(client.campusCard.transactionsCalls, 0);
+      expect(client.classrooms.buildingsCalls, 0);
+      expect(client.library.directoryCalls, 0);
+
+      // Populate caches via live refresh.
+      await adapter.status(); // records username 'alice'
+      await adapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.refresh);
+      await adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.refresh);
+      await adapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.refresh);
+      await adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.refresh);
+      await adapter.loadCampusCardTransactionsWithPolicy(
+        startDate: '2026-12-01',
+        endDate: '2026-12-17',
+        policy: RuntimeReadPolicy.refresh,
+      );
+      await adapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.refresh);
+      await adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.refresh);
+
+      // Subsequent cacheOnly reads hit memory without extra SDK calls.
+      expect((await adapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
+      expect((await adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
+      expect((await adapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
+      expect((await adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
+      expect(
+        (await adapter.loadCampusCardTransactionsWithPolicy(
+          startDate: '2026-12-01',
+          endDate: '2026-12-17',
+          policy: RuntimeReadPolicy.cacheOnly,
+        )).source,
+        'cache',
+      );
+      expect((await adapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
+      expect((await adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
+      expect(client.learn.coursesCalls, 1);
+      expect(client.electricity.remainderCalls, 1);
+      expect(client.electricity.historyCalls, 1);
+      expect(client.campusCard.accountCalls, 1);
+      expect(client.campusCard.transactionsCalls, 1);
+      expect(client.classrooms.buildingsCalls, 1);
+      expect(client.library.directoryCalls, 1);
+
+      // clearLibraryRefs invalidates library cache only.
+      adapter.clearLibraryRefs();
+      await expectLater(
+        adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('library')),
+      );
+      expect((await adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly)).remainder, 63.5);
+
+      // Account switch invalidates all per-adapter caches.
+      client.auth.currentStatus = const sdk.AuthStatus(
+        identity: sdk.AccountStatus(sdk.AccountState.authenticated, username: 'bob'),
+        selfService: sdk.AccountStatus(sdk.AccountState.signedOut),
+      );
+      await adapter.status();
+      await expectLater(
+        adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('electricity')),
+      );
+      await expectLater(
+        adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly),
+        throwsA(isCacheMiss('campus_card')),
+      );
     });
   });
 }

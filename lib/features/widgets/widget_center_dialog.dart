@@ -14,6 +14,7 @@ import '../../core/design_system/thudo_theme_extension.dart';
 import '../../core/widgets/thudo_activity_indicator.dart';
 import '../../core/widgets/thudo_forui_primitives.dart';
 import '../../core/widgets/thudo_surface.dart';
+import '../../data/campus_clock.dart';
 import 'thudo_widget_config_controller.dart';
 import 'thudo_widget_coordinator.dart';
 import 'widget_snapshot.dart';
@@ -229,7 +230,7 @@ class _ThudoWidgetCenterDialogState
       showThudoToast(
         context,
         '小组件同步未完成',
-        description: '已保留上次快照，稍后可重试',
+        description: error.trim().isNotEmpty ? error : '已保留上次快照，稍后可重试',
         isError: true,
       );
     } else {
@@ -1671,7 +1672,7 @@ class _WidgetPreviewCard extends StatelessWidget {
         final elecLabel = snapshot.campusStatus.electricityRemain != null
             ? (masked
                   ? ' · 电费 ••••'
-                  : ' · 电费 ${snapshot.campusStatus.electricityRemain!.toStringAsFixed(1)} 度')
+                  : ' · 电费 ${snapshot.campusStatus.electricityRemain!.toStringAsFixed(1)}')
             : '';
         final upcomingCount = snapshot.todos.items
             .where((t) => !t.isCompleted && (!t.hasDeadline || t.dueAtMs > nowMs))
@@ -1732,7 +1733,9 @@ class _WidgetPreviewCard extends StatelessWidget {
           );
         }
         final first = exams.first;
-        final examDate = DateTime.fromMillisecondsSinceEpoch(first.startsAtMs);
+        final examDate = campusWallTime(
+          DateTime.fromMillisecondsSinceEpoch(first.startsAtMs, isUtc: true),
+        );
         final diffDays = ((first.startsAtMs - nowMs) / (24 * 3600 * 1000)).ceil();
         final badgeColor = diffDays <= 1
             ? tokens.danger
@@ -2017,10 +2020,12 @@ class _WidgetPreviewCard extends StatelessWidget {
             ),
           );
         }
-        final quota = tunet.freeQuotaGb ?? 50.0;
+        final quota = tunet.freeQuotaGb;
         final used = tunet.usedGb ?? 0.0;
-        final ratio = quota > 0 ? (used / quota).clamp(0.0, 1.0) : 0.0;
-        final isOver = used > quota;
+        final ratio = (quota != null && quota > 0)
+            ? (used / quota).clamp(0.0, 1.0)
+            : 0.0;
+        final isOver = quota != null && used > quota;
         final gaugeColor = isOver
             ? tokens.danger
             : (ratio >= 0.85 ? tokens.warning : palette.accent);
@@ -2064,7 +2069,9 @@ class _WidgetPreviewCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '免费额度 ${quota.toStringAsFixed(0)} GB',
+                    quota != null
+                        ? '免费额度 ${quota.toStringAsFixed(0)} GB'
+                        : '免费额度未同步',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: palette.mutedForeground,
                     ),
@@ -2208,7 +2215,7 @@ class _WidgetPreviewCard extends StatelessWidget {
                   ? '未同步'
                   : (masked
                         ? '••••'
-                        : '${status.electricityRemain!.toStringAsFixed(1)} 度'),
+                        : status.electricityRemain!.toStringAsFixed(1)),
               accentColor: status.electricityLow
                   ? tokens.warning
                   : tokens.success,

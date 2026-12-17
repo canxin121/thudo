@@ -268,8 +268,8 @@ class ThukitExtraServicesRepository {
     return items
         .map(
           (m) => DiscoverScopeDto(
-            code: _str(m['code'] ?? m['id'] ?? m['value']),
-            name: _str(m['name'] ?? m['label'] ?? m['title']),
+            code: _str(m['scope_id'] ?? m['code'] ?? m['id'] ?? m['value']),
+            name: _str(m['tab'] ?? m['name'] ?? m['label'] ?? m['title']),
           ),
         )
         .where((s) => s.code.isNotEmpty)
@@ -395,7 +395,9 @@ List<HallEventDto> _parseHallEvents(Map<String, dynamic> json) {
           showTime: _str(
             m['showTime'] ?? m['show_time'] ?? m['time'] ?? m['date'],
           ),
-          priceInfo: _str(m['priceInfo'] ?? m['price_info'] ?? m['price']),
+          priceInfo: _str(
+            m['ticket_price'] ?? m['priceInfo'] ?? m['price_info'] ?? m['price'],
+          ),
           detailUrl: _str(m['detailUrl'] ?? m['detail_url'] ?? m['url']),
         );
       })
@@ -409,10 +411,18 @@ List<CareerTalkDto> _parseCareerTalks(
 }) {
   return items
       .map((m) {
+        final timeSlot = _str(m['time_slot'] ?? m['timeSlot'] ?? m['time']);
+        final startTime = _str(m['start_time'] ?? m['startTime']);
+        final endTime = _str(m['end_time'] ?? m['endTime']);
+        final resolvedTime = timeSlot.isNotEmpty
+            ? timeSlot
+            : (startTime.isNotEmpty && endTime.isNotEmpty
+                ? '$startTime-$endTime'
+                : (startTime.isNotEmpty ? startTime : endTime));
         return CareerTalkDto(
           title: _str(m['title'] ?? m['name'] ?? m['company']),
           date: _str(m['date']).isNotEmpty ? _str(m['date']) : fallbackDate,
-          time: _str(m['time'] ?? m['startTime'] ?? m['start_time']),
+          time: resolvedTime,
           location: _str(m['location'] ?? m['place'] ?? m['venue']),
           detailUrl: _str(m['detailUrl'] ?? m['detail_url'] ?? m['url']),
         );
@@ -453,14 +463,24 @@ List<DiscoverSearchHitDto> _parseDiscoverHits(Map<String, dynamic> json) {
       .whereType<Map>()
       .map((item) {
         final m = Map<String, dynamic>.from(item);
+        final rawCreators = m['creators'];
+        final creatorsStr = rawCreators is List
+            ? rawCreators.map(_str).where((s) => s.isNotEmpty).join(', ')
+            : _str(rawCreators);
+        final author = creatorsStr.isNotEmpty
+            ? creatorsStr
+            : _str(m['author'] ?? m['creator']);
         return DiscoverSearchHitDto(
           recordId: _str(m['recordId'] ?? m['record_id'] ?? m['id']),
           title: _str(m['title']),
-          author: _str(m['author'] ?? m['creator']),
+          author: author,
           publisher: _str(m['publisher']),
-          year: _str(m['year'] ?? m['date']),
+          year: _str(m['creation_date'] ?? m['year'] ?? m['date']),
           materialType: _str(
-            m['materialType'] ?? m['material_type'] ?? m['type'],
+            m['resource_type'] ??
+                m['materialType'] ??
+                m['material_type'] ??
+                m['type'],
           ),
         );
       })
@@ -485,9 +505,12 @@ CampusBusInfoDto _parseCampusBus(Map<String, dynamic> map) {
       routes.add(
         CampusBusRouteDto(
           name: _str(r['name'] ?? r['title']),
-          departure: _str(r['departure'] ?? r['origin']),
+          departure: _str(r['departure_hub'] ?? r['departure'] ?? r['origin']),
           scheduleSummary: _str(
-            r['scheduleSummary'] ?? r['schedule_summary'] ?? r['schedule'],
+            r['operating_hours'] ??
+                r['scheduleSummary'] ??
+                r['schedule_summary'] ??
+                r['schedule'],
           ),
           stops: stops,
         ),
@@ -497,13 +520,26 @@ CampusBusInfoDto _parseCampusBus(Map<String, dynamic> map) {
   final rawNotices = map['notices'];
   final notices = rawNotices is List
       ? rawNotices
-          .map((n) => n is Map ? _str(n['content'] ?? n['title']) : _str(n))
+          .map(
+            (n) => n is Map
+                ? _str(n['body'] ?? n['content'] ?? n['title'])
+                : _str(n),
+          )
           .where((n) => n.isNotEmpty)
           .toList(growable: false)
       : const <String>[];
+  final rawOperatingHours = map['operating_hours'];
+  final opMap = rawOperatingHours is Map ? rawOperatingHours : null;
   return CampusBusInfoDto(
-    weekdayHours: _str(map['weekdayHours'] ?? map['weekday_hours']),
-    weekendHours: _str(map['weekendHours'] ?? map['weekend_hours']),
+    weekdayHours: _str(
+      opMap?['weekday'] ?? map['weekdayHours'] ?? map['weekday_hours'],
+    ),
+    weekendHours: _str(
+      opMap?['weekend_holiday'] ??
+          opMap?['weekend'] ??
+          map['weekendHours'] ??
+          map['weekend_hours'],
+    ),
     routes: routes,
     notices: notices,
   );

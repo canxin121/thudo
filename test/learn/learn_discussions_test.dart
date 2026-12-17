@@ -34,6 +34,7 @@ class _FakeLearnRead implements ThuKitLearnRead {
   bool fail = false;
   bool expired = false;
   bool partial = false;
+  bool unknownCoverage = false;
 
   @override
   Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async =>
@@ -65,7 +66,9 @@ class _FakeLearnRead implements ThuKitLearnRead {
                   replyCount: 2,
                 ),
               ],
-        coverage: partial
+        coverage: unknownCoverage
+            ? provenance.ReadCoverage.unknown
+            : partial
             ? provenance.ReadCoverage.partialReadLimitReached
             : provenance.ReadCoverage.complete,
       ),
@@ -134,10 +137,20 @@ void main() {
     expect(find.text('本课程暂无讨论'), findsOneWidget);
   });
 
-  testWidgets('Learn discussion rejects unproved partial coverage', (
+  testWidgets('Learn discussion renders partial coverage with banner', (
     tester,
   ) async {
     final read = _FakeLearnRead()..partial = true;
+    await tester.pumpWidget(_host(read));
+    await tester.pumpAndSettle();
+    expect(find.text('本周讨论'), findsOneWidget);
+    expect(find.text('已读取 1 项 · 结果可能未完整'), findsOneWidget);
+  });
+
+  testWidgets('Learn discussion rejects unknown coverage', (
+    tester,
+  ) async {
+    final read = _FakeLearnRead()..unknownCoverage = true;
     await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('网络学堂课程讨论数据格式未确认，请稍后重试'), findsOneWidget);

@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
 import '../../core/core.dart';
 import '../../data/residence_catalog.dart';
 import '../../data/residence_preferences.dart';
+import '../../data/thukit_failure.dart';
 import '../overview/widgets/residence_settings_dialog.dart';
 
 /// Optional post-login step allowing the user to pick their dormitory building
@@ -106,10 +108,12 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
               ),
       );
       await widget.onSave(preferences);
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() {
-          _error = '宿舍楼栋未保存，请重试或点击跳过。';
+          _error = (error is ThuKitFailure || error is ThuKitException)
+              ? thuKitErrorMessage(error)
+              : '宿舍楼栋未保存，请重试或点击跳过。';
         });
       }
     } finally {

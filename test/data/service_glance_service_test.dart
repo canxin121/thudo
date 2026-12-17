@@ -271,7 +271,7 @@ void main() {
       final service = ServiceGlanceService(client);
 
       final low = await service.loadServiceGlance('electricity');
-      expect(low.headline, '¥15.20');
+      expect(low.headline, '15.20');
       expect(low.detail, '更新于 12:30');
       expect((low.visualSpec as GlanceThresholdBarSpec).isWarning, isTrue);
 
@@ -280,8 +280,8 @@ void main() {
         metadata: _meta(),
       );
       final ok = await service.refreshServiceGlance('electricity');
-      expect(ok.headline, '¥88.00');
-      expect(ok.detail, '宿舍剩余电费');
+      expect(ok.headline, '88.00');
+      expect(ok.detail, '宿舍剩余电量');
       expect((ok.visualSpec as GlanceThresholdBarSpec).isWarning, isFalse);
     });
 
@@ -580,7 +580,7 @@ void main() {
 
       final service = await container.read(thuKitServiceGlanceProvider.future);
       final glance = await service.loadServiceGlance('electricity');
-      expect(glance.headline, '¥42.50');
+      expect(glance.headline, '42.50');
     });
   });
 }

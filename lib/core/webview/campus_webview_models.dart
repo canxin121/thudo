@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/thukit_failure.dart';
 import 'authenticated_webview_page.dart';
 
 /// Represents a single HTTP cookie prepared for handoff into an authenticated
@@ -189,15 +190,28 @@ class CampusWebViewService {
 
   static bool _isTsinghuaCampusUrl(String rawUrl) {
     final uri = Uri.tryParse(rawUrl.trim());
-    if (uri == null || uri.host.isEmpty) return false;
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      return false;
+    }
+    final scheme = uri.scheme.toLowerCase();
     final host = uri.host.toLowerCase();
-    if (host == 'tsinghua.edu.cn' || host.endsWith('.tsinghua.edu.cn')) {
+    if (host.startsWith('.') || host.endsWith('.') || host.contains('..')) {
+      return false;
+    }
+    if (scheme == 'https' &&
+        (host == 'tsinghua.edu.cn' || host.endsWith('.tsinghua.edu.cn'))) {
       return true;
     }
-    return uri.scheme == 'http' &&
-        host == '166.111.5.254' &&
-        uri.port == 8080 &&
-        uri.path.startsWith('/pdfReport/');
+    if (scheme == 'http') {
+      if (host == 'dagdzkf.tsinghua.edu.cn' ||
+          host == 'myhome.tsinghua.edu.cn') {
+        return true;
+      }
+      return host == '166.111.5.254' &&
+          uri.port == 8080 &&
+          uri.path.startsWith('/pdfReport/');
+    }
+    return false;
   }
 
   /// Prepares a [CampusWebViewSession] for [targetUrl], gracefully falling back
@@ -231,7 +245,7 @@ class CampusWebViewService {
     } catch (error) {
       return CampusWebViewSession.unauthenticated(
         targetUrl,
-        note: '校园登录态同步失败：$error',
+        note: '校园登录态同步失败：${thuKitErrorMessage(error)}',
       );
     }
   }

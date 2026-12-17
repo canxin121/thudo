@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/features/services/teaching_study_room_page.dart';
 
 class _FakeTeachingStudyRoomGateway implements TeachingStudyRoomGateway {
@@ -281,6 +282,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('三教3205研讨间'), findsOneWidget);
       expect(find.text('已完成'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'TeachingStudyRoomPage notifies classroom sync bus on reserve and resets state on ServiceDataSyncBus.reset()',
+    (tester) async {
+      final fake = _FakeTeachingStudyRoomGateway();
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingStudyRoomPage(
+            gateway: fake,
+            nowProvider: () => DateTime(2026, 12, 16, 8, 30),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('六教6A201研讨间'), findsOneWidget);
+
+      final revBefore = ServiceDataSyncBus.instance.revisionOf('classroom');
+      await tester.tap(
+        find.byKey(const Key('teaching_study_room_slot_site-6a-201_09:00')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('teaching_study_room_confirm_reserve_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(ServiceDataSyncBus.instance.revisionOf('classroom'), revBefore + 1);
+
+      // Account switch / reset clears cached scenes & reloads cleanly.
+      final scenesRequestedBefore = fake.availabilityScenesRequested.length;
+      ServiceDataSyncBus.instance.reset();
+      await tester.pumpAndSettle();
+      expect(
+        fake.availabilityScenesRequested.length,
+        greaterThan(scenesRequestedBefore),
+      );
     },
   );
 }

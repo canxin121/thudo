@@ -21,18 +21,22 @@ import '../state/campus_auth_controller.dart';
 import '../state/experience_controller.dart';
 import '../state/overview_controller.dart';
 import '../state/residence_preferences_controller.dart';
+import '../state/student_capabilities_controller.dart';
 import '../state/thos_controller.dart';
 import '../state/thukit_academic_extra_controller.dart';
 import '../state/thukit_auth_controller.dart';
 import '../state/thukit_campus_life_extra_controller.dart';
 import '../state/thukit_client_provider.dart';
 import '../state/thukit_finance_controller.dart';
+import '../state/thukit_info_portal_controller.dart';
 import '../state/thukit_laundry_controller.dart';
+import '../state/thukit_registrar_controller.dart';
 import '../state/thukit_sports_controller.dart';
 import '../core/refresh_policy.dart';
 import '../core/service_data_sync.dart';
 import '../core/webview/campus_webview_registry.dart';
 import 'app_storage_layout.dart';
+import 'thukit_workspace_adapter.dart';
 
 /// Resolves the private Rust application-data directory (overridable in tests
 /// so offline tests never touch host storage).
@@ -95,7 +99,18 @@ Future<AppDataResetReport> resetAllLocalAppData(
   void Function()? onAfterInvalidate,
 }) async {
   ServiceDataSyncBus.instance.reset();
-  // 1. Quiesce any currently live SDK client handle without issuing HTTP
+  // 1. Clear native/Dart in-memory caches before disposing the active SDK
+  // client so extra-service cache clearing never touches a disposed handle.
+  try {
+    await ref.read(extraServiceCacheClearerProvider)();
+  } on Object {
+    // Allow recovery even when the native bridge is unavailable.
+  }
+  clearCampusLifeExtraPrefsMemoryCache();
+  CampusWebViewRegistry.clearCanonicalUrlCache();
+  ServiceRefreshCoordinator.instance.resetAll();
+
+  // 2. Quiesce any currently live SDK client handle without issuing HTTP
   // requests so files/locks are released before wiping disk storage.
   final activeSdkClient = ref.read(thuKitClientProvider).value;
   if (activeSdkClient != null) {
@@ -105,16 +120,6 @@ Future<AppDataResetReport> resetAllLocalAppData(
       // Ignore client disposal errors during recovery.
     }
   }
-
-  // 2. Clear native/Dart in-memory caches.
-  try {
-    await ref.read(extraServiceCacheClearerProvider)();
-  } on Object {
-    // Allow recovery even when the native bridge is unavailable.
-  }
-  clearCampusLifeExtraPrefsMemoryCache();
-  CampusWebViewRegistry.clearCanonicalUrlCache();
-  ServiceRefreshCoordinator.instance.resetAll();
 
   // 3. Scrub shared widget storage (App Group / SharedPreferences).
   var widgetCleared = false;
@@ -214,16 +219,23 @@ Future<AppDataResetReport> resetAllLocalAppData(
   // 5. Synchronously invalidate all stateful providers AFTER disk cleanup so
   // fresh rebuilds start from a completely clean storage layout.
   ref.invalidate(thuKitClientProvider);
+  ref.invalidate(thuKitWorkspaceAdapterProvider);
   ref.invalidate(thuKitAuthGatewayProvider);
   ref.invalidate(thuKitAuthProvider);
   ref.invalidate(campusAuthProvider);
   ref.invalidate(campusAccountSessionsProvider);
+  ref.invalidate(studentCapabilitiesGatewayProvider);
+  ref.invalidate(studentIdentityProvider);
+  ref.invalidate(apiAvailabilityProvider);
+  ref.invalidate(infoUserProfileProvider);
   ref.invalidate(appSettingsProvider);
   ref.invalidate(experiencePreferencesProvider);
   ref.invalidate(residencePreferencesProvider);
   ref.invalidate(thudoWidgetConfigProvider);
   ref.invalidate(thudoWidgetCoordinatorProvider);
   ref.invalidate(overviewProvider);
+  ref.invalidate(overviewSemesterScheduleProvider);
+  ref.invalidate(thuKitExamsProvider);
   ref.invalidate(thosPendingProvider);
   ref.invalidate(thuKitAcademicExtraGatewayProvider);
   ref.invalidate(thuKitFinanceGatewayProvider);

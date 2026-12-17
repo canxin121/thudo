@@ -4,6 +4,7 @@ import 'dart:ui' show PathMetric;
 import 'package:flutter/foundation.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
 import '../../../core/core.dart'
     show
@@ -24,6 +25,7 @@ import 'package:thudo/features/services/widgets/service_card.dart';
 
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
+import '../../../data/thukit_failure.dart';
 import '../../../core/course_color.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
@@ -1081,11 +1083,13 @@ class _CampusServicesSectionState extends State<CampusServicesSection> {
     try {
       await updater(deduplicated);
       return true;
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() {
           _optimisticPinnedIds = null;
-          _saveError = '设置未保存，请检查登录状态后重试';
+          _saveError = (error is ThuKitFailure || error is ThuKitException)
+              ? thuKitErrorMessage(error)
+              : '设置未保存，请检查登录状态后重试';
         });
       }
       return false;

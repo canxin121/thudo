@@ -9,7 +9,10 @@ class _FakeAttachmentGateway extends Fake implements ThuKitInfoPortalRichGateway
   final Map<String, dynamic> payload;
 
   @override
-  Future<Map<String, dynamic>> eventAttachmentUrl(String wjid) async => payload;
+  Future<Map<String, dynamic>> eventAttachmentUrl(
+    String wjid, {
+    String? eventId,
+  }) async => payload;
 }
 
 void main() {

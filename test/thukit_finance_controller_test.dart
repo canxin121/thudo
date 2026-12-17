@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/finance/finance_page.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
@@ -563,6 +564,49 @@ void main() {
           thuKitInvoiceDocumentFetcherProvider.future,
         );
         expect(fetcher, isA<ClientInvoiceDocumentFetcher>());
+      },
+    );
+  });
+
+  group('Finance controllers reset safety', () {
+    test(
+      'graduateIncome, bankPaymentLedger, and invoiceList invalidate on ServiceDataSyncBus.reset()',
+      () async {
+        final gateway = _FakeFinanceGateway();
+        final container = ProviderContainer(
+          overrides: [
+            thuKitFinanceGatewayProvider.overrideWith((ref) async => gateway),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final incomeSub = container.listen(graduateIncomeProvider, (_, _) {});
+        final ledgerSub = container.listen(
+          bankPaymentLedgerProvider,
+          (_, _) {},
+        );
+        final invoiceSub = container.listen(invoiceListProvider, (_, _) {});
+        addTearDown(() {
+          incomeSub.close();
+          ledgerSub.close();
+          invoiceSub.close();
+        });
+
+        await container.read(graduateIncomeProvider.future);
+        await container.read(bankPaymentLedgerProvider.future);
+        await container.read(invoiceListProvider.future);
+        expect(gateway.graduateIncomeCalls, 1);
+        expect(gateway.ledgerCalls, 1);
+        expect(gateway.invoiceListCalls, 1);
+
+        ServiceDataSyncBus.instance.reset();
+
+        await container.read(graduateIncomeProvider.future);
+        await container.read(bankPaymentLedgerProvider.future);
+        await container.read(invoiceListProvider.future);
+        expect(gateway.graduateIncomeCalls, 2);
+        expect(gateway.ledgerCalls, 2);
+        expect(gateway.invoiceListCalls, 2);
       },
     );
   });

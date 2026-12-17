@@ -10,6 +10,8 @@ import 'package:thukit/registrar_calendar.dart' as calendar_sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
@@ -54,7 +56,9 @@ class LearnTermCalendarDialog extends ConsumerWidget {
         final result = await read.learnTerms();
         return result.data;
       },
-      errorMessage: (_) => '网络学堂学期日历读取失败，请检查会话后重试',
+      errorMessage: (error) => error is ThuKitFailure
+          ? thuKitErrorMessage(error)
+          : learnFailureMessage(error),
       onError: onRequestError,
       onSessionExpired: onSessionExpired,
       contentBuilder: (context, calendar) => LayoutBuilder(
@@ -173,7 +177,7 @@ class _CurrentTermProgressCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final now = DateTime.now();
+    final now = campusWallTime(DateTime.now());
     final today = DateTime(now.year, now.month, now.day);
     final start = DateTime.tryParse(term.startsOn);
     final end = DateTime.tryParse(term.endsOn);

@@ -5,6 +5,7 @@ import '../core/service_data_sync.dart';
 import '../state/thukit_client_provider.dart';
 import 'experience_preferences.dart';
 import 'money_format.dart';
+import 'thukit_failure.dart';
 
 /// SDK-backed homepage service glance loader implementing
 /// [SwrGlanceRuntimeGateway] directly on [sdk.ThuKitClient].
@@ -31,7 +32,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
 
   @override
   Future<ServiceGlanceData> refreshServiceGlance(String serviceId) async {
-    final data = await _fetchLiveGlance(serviceId);
+    final data = await ThuKitFailure.guard(() => _fetchLiveGlance(serviceId));
     _sessionCache[serviceId] = data;
     if (data.source == 'live') {
       ServiceDataSyncBus.instance.notifyUpdated(serviceId);
@@ -73,10 +74,12 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
       case 'electricity':
         final res = await _client.electricity.remainder();
         final remainder = res.data;
-        final headline = formatYuanAmount(remainder.value);
+        final headline = remainder.value.isFinite
+            ? remainder.value.toStringAsFixed(2)
+            : '--';
         final detail = remainder.updateTime.trim().isNotEmpty
             ? '更新于 ${remainder.updateTime.trim()}'
-            : '宿舍剩余电费';
+            : '宿舍剩余电量';
         return ServiceGlanceData(
           headline: headline,
           detail: detail,

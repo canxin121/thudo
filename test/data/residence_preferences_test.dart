@@ -68,16 +68,67 @@ void main() {
       expect(restored.dormitory?.label, '紫荆1号楼 · 3 层 · 321 室');
       expect(restored.dormitory?.buildingId, 'zijing-1');
       expect(restored.laundryBuilding?.provider, 'jieli');
-      expect(restored.laundryBuilding?.buildingId, 'ncrkiz1');
+      expect(restored.laundryBuilding?.buildingId, 'building-17');
       final otherAccount = await store.load('different-account');
       expect(otherAccount.dormitory, isNull);
-      expect(otherAccount.laundryBuilding?.buildingId, 'ncrkiz1');
+      expect(otherAccount.laundryBuilding?.buildingId, 'building-17');
       final files = await directory
           .list(recursive: true)
           .where((entity) => entity is File)
           .toList();
       expect(files, hasLength(2));
       expect(files.every((file) => !file.path.contains(account)), isTrue);
+    },
+  );
+
+  test(
+    'known catalog dormitory defaults laundry only when unset and preserves user choice and roomName',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'thudo-residence-default-',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final store = FileResidencePreferencesStore(
+        supportDirectoryProvider: () async => directory,
+      );
+
+      final defaulted = await store.save(
+        'student-01',
+        const ResidencePreferences(
+          dormitory: DormitoryLocationPreference(building: '紫荆公寓 1 号楼'),
+        ),
+      );
+      expect(defaulted.dormitory?.buildingId, 'zijing-1');
+      expect(defaulted.laundryBuilding?.provider, 'jieli');
+      expect(defaulted.laundryBuilding?.buildingId, 'ncrkiz1');
+      expect(defaulted.laundryBuilding?.catalogId, 'zijing-1');
+
+      final custom = await store.save(
+        'student-01',
+        ResidencePreferences(
+          dormitory: const DormitoryLocationPreference(
+            buildingId: 'zijing-1',
+            building: '紫荆1号楼',
+            floor: '4',
+            room: '402',
+          ),
+          laundryBuilding: const LaundryBuildingPreference(
+            provider: 'haier',
+            buildingId: 'custom-laundry-9',
+            buildingName: '紫荆9号楼',
+          ).withRoom('二层东侧洗衣房'),
+        ),
+      );
+      expect(custom.laundryBuilding?.provider, 'haier');
+      expect(custom.laundryBuilding?.buildingId, 'custom-laundry-9');
+      expect(custom.laundryBuilding?.roomName, '二层东侧洗衣房');
+
+      final reloaded = await store.load('student-01');
+      expect(reloaded.laundryBuilding?.provider, 'haier');
+      expect(reloaded.laundryBuilding?.buildingId, 'custom-laundry-9');
+      expect(reloaded.laundryBuilding?.roomName, '二层东侧洗衣房');
     },
   );
 

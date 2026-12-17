@@ -8,6 +8,7 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/extra_services_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 
 import '../extra_campus_services_page.dart';
 
@@ -45,6 +46,8 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   bool _fromCache = true;
   bool _isStale = false;
   bool _refreshing = false;
+  String? _errorMessage;
+  bool _lastRefreshManual = false;
   int _generation = 0;
   final Map<String, int> _seenRevisions = <String, int>{};
   int _seenResetGeneration = 0;
@@ -113,6 +116,8 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         _lastObservedAt = null;
         _fromCache = true;
         _isStale = false;
+        _errorMessage = null;
+        _lastRefreshManual = false;
       });
       unawaited(
         _repeekChanged(
@@ -269,6 +274,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       refreshHall: true,
       refreshCareer: true,
       refreshBus: true,
+      manual: manual,
     );
   }
 
@@ -278,9 +284,14 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     required bool refreshHall,
     required bool refreshCareer,
     required bool refreshBus,
+    bool manual = false,
   }) async {
     if (mounted) {
-      setState(() => _refreshing = true);
+      setState(() {
+        _refreshing = true;
+        _lastRefreshManual = manual;
+        _errorMessage = null;
+      });
     }
     try {
       final today = _todayYyyymmdd();
@@ -326,9 +337,12 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         }
         return res.metadata;
       }
-    } catch (_) {
+    } on Object catch (error) {
       if (policy == ExtraReadPolicy.refresh) {
         _coordinator.recordFailure('library_traffic');
+      }
+      if (mounted && generation == _generation) {
+        _errorMessage ??= thuKitErrorMessage(error);
       }
       // Preserve existing cached metric on error.
     }
@@ -357,9 +371,12 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         }
         return res.metadata;
       }
-    } catch (_) {
+    } on Object catch (error) {
       if (policy == ExtraReadPolicy.refresh) {
         _coordinator.recordFailure('hall');
+      }
+      if (mounted && generation == _generation) {
+        _errorMessage ??= thuKitErrorMessage(error);
       }
       // Preserve existing cached metric on error.
     }
@@ -389,9 +406,12 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         }
         return res.metadata;
       }
-    } catch (_) {
+    } on Object catch (error) {
       if (policy == ExtraReadPolicy.refresh) {
         _coordinator.recordFailure('career');
+      }
+      if (mounted && generation == _generation) {
+        _errorMessage ??= thuKitErrorMessage(error);
       }
       // Preserve existing cached metric on error.
     }
@@ -423,16 +443,19 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         }
         return res.metadata;
       }
-    } catch (_) {
+    } on Object catch (error) {
       if (policy == ExtraReadPolicy.refresh) {
         _coordinator.recordFailure('campus_bus');
+      }
+      if (mounted && generation == _generation) {
+        _errorMessage ??= thuKitErrorMessage(error);
       }
       // Preserve existing cached metric on error.
     }
     return null;
   }
 
-  bool _isBusOperating(String weekdayHours, String weekendHours) {
+  bool? _isBusOperating(String weekdayHours, String weekendHours) {
     final now = campusWallTime(DateTime.now());
     final isWeekend =
         now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
@@ -441,7 +464,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         : (weekdayHours.trim().isNotEmpty ? weekdayHours : weekendHours);
     final matches = RegExp(r'(\d{1,2}):(\d{2})').allMatches(raw).toList();
     if (matches.length < 2) {
-      return now.hour >= 7 && now.hour < 22;
+      return null;
     }
     final startMin =
         int.parse(matches.first.group(1)!) * 60 +
@@ -567,21 +590,57 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
               ],
             ),
             const SizedBox(height: 12),
-            ThudoAnimatedSwitcher(
-              child: _hasAnyMetric
-                  ? KeyedSubtree(
-                      key: const ValueKey<String>('extra-glance-kpis'),
-                      child: _buildBentoKpiGrid(context),
-                    )
-                  : KeyedSubtree(
-                      key: const ValueKey<String>('extra-glance-placeholder'),
-                      child: Text(
-                        '新清华学堂 · 宣讲会 · 图书馆馆情 · 水木搜索 · 校园班车 · 云盘',
+            Builder(
+              builder: (context) {
+                final showError =
+                    _errorMessage != null &&
+                    (_lastRefreshManual || !_hasAnyMetric);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ThudoAnimatedSwitcher(
+                      child: _hasAnyMetric
+                          ? KeyedSubtree(
+                              key: const ValueKey<String>('extra-glance-kpis'),
+                              child: _buildBentoKpiGrid(context),
+                            )
+                          : KeyedSubtree(
+                              key: ValueKey<String>(
+                                showError
+                                    ? 'extra-glance-error'
+                                    : 'extra-glance-placeholder',
+                              ),
+                              child: Text(
+                                showError
+                                    ? _errorMessage!
+                                    : '新清华学堂 · 宣讲会 · 图书馆馆情 · 水木搜索 · 校园班车 · 云盘',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: showError
+                                      ? theme.colorScheme.error
+                                      : muted,
+                                ),
+                              ),
+                            ),
+                    ),
+                    if (showError && _hasAnyMetric) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _errorMessage!,
+                        key: const ValueKey<String>(
+                          'extra-glance-refresh-error',
+                        ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
                       ),
-                    ),
+                    ],
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -642,27 +701,27 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           accent: tokens.success,
           label: '校园班车',
           value: '$_busRouteCount 条',
-          cue: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ThudoPulseDot(
-                color: (_busOperating ?? true) ? tokens.success : scheme.error,
-                size: 6.5,
-                animate: _busOperating ?? true,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                (_busOperating ?? true) ? '运营中' : '已停运',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: (_busOperating ?? true)
-                      ? tokens.success
-                      : scheme.error,
+          cue: _busOperating == null
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ThudoPulseDot(
+                      color: _busOperating! ? tokens.success : scheme.error,
+                      size: 6.5,
+                      animate: _busOperating!,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _busOperating! ? '运营中' : '已停运',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: _busOperating! ? tokens.success : scheme.error,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
     ];
 

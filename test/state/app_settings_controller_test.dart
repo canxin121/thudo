@@ -10,6 +10,35 @@ import 'package:thudo/core/webview/campus_webview_registry.dart';
 import 'package:thudo/data/app_data_reset.dart';
 import 'package:thudo/data/app_storage_layout.dart';
 import 'package:thudo/state/app_settings_controller.dart';
+import 'package:thudo/state/overview_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thudo/state/thukit_learn_controller.dart';
+import 'package:thudo/state/thukit_registrar_controller.dart';
+import 'package:thukit/core.dart' show ThuKitClient;
+import 'package:thukit/registrar_calendar.dart' as thukit_registrar
+    show AcademicStage;
+
+class _FakeSyncThuKitClient implements ThuKitClient {
+  final List<thukit_registrar.AcademicStage> syncedStages = [];
+  final List<String> syncedSemesters = [];
+
+  @override
+  Future<thukit_registrar.AcademicStage> setAcademicStage(
+    thukit_registrar.AcademicStage stage,
+  ) async {
+    syncedStages.add(stage);
+    return stage;
+  }
+
+  @override
+  Future<String> setSemester(String semester) async {
+    syncedSemesters.add(semester);
+    return semester;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('AppSettingsController & FileAppSettingsStore', () {
@@ -296,6 +325,88 @@ void main() {
           expect(ServiceDataSyncBus.instance.revisionOf('campus_card'), 0);
           expect(diskClearedBeforeBusReset, isTrue);
         });
+      },
+    );
+
+    test(
+      'setAcademicStage and setSelectedSemester sync active ThuKitClient and invalidate semester caches',
+      () async {
+        final fakeClient = _FakeSyncThuKitClient();
+        final store = FileAppSettingsStore(
+          supportDirectoryProvider: () async => tempDir,
+        );
+        var gradesBuilds = 0;
+        var examsBuilds = 0;
+        var scheduleBuilds = 0;
+        var learnBuilds = 0;
+        var overviewScheduleBuilds = 0;
+
+        final container = ProviderContainer(
+          overrides: [
+            appSettingsStoreProvider.overrideWithValue(store),
+            thuKitClientProvider.overrideWith((ref) async => fakeClient),
+            thuKitGradesProvider.overrideWithBuild((ref, notifier) async {
+              gradesBuilds++;
+              throw StateError('stub');
+            }),
+            thuKitExamsProvider.overrideWithBuild((ref, notifier) async {
+              examsBuilds++;
+              throw StateError('stub');
+            }),
+            thuKitSemesterScheduleProvider.overrideWithBuild((
+              ref,
+              notifier,
+            ) async {
+              scheduleBuilds++;
+              throw StateError('stub');
+            }),
+            thuKitLearnCoursesProvider.overrideWithBuild((ref, notifier) async {
+              learnBuilds++;
+              throw StateError('stub');
+            }),
+            overviewSemesterScheduleProvider.overrideWith((ref) async {
+              overviewScheduleBuilds++;
+              return null;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        // Prime thuKitClientProvider and semester-scoped providers.
+        await container.read(thuKitClientProvider.future);
+        final subs = [
+          container.listen(thuKitGradesProvider, (_, _) {}),
+          container.listen(thuKitExamsProvider, (_, _) {}),
+          container.listen(thuKitSemesterScheduleProvider, (_, _) {}),
+          container.listen(thuKitLearnCoursesProvider, (_, _) {}),
+          container.listen(overviewSemesterScheduleProvider, (_, _) {}),
+        ];
+        for (final sub in subs) {
+          addTearDown(sub.close);
+        }
+        await Future<void>.delayed(Duration.zero);
+        expect(gradesBuilds, 1);
+        expect(examsBuilds, 1);
+        expect(scheduleBuilds, 1);
+        expect(learnBuilds, 1);
+        expect(overviewScheduleBuilds, 1);
+
+        await container
+            .read(appSettingsProvider.notifier)
+            .setAcademicStage(AcademicStage.graduate);
+        expect(fakeClient.syncedStages, [thukit_registrar.AcademicStage.graduate]);
+
+        await container
+            .read(appSettingsProvider.notifier)
+            .setSelectedSemester('2025-2026-2');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(fakeClient.syncedSemesters, ['2025-2026-2']);
+        expect(gradesBuilds, greaterThanOrEqualTo(2));
+        expect(examsBuilds, greaterThanOrEqualTo(2));
+        expect(scheduleBuilds, greaterThanOrEqualTo(2));
+        expect(learnBuilds, greaterThanOrEqualTo(2));
+        expect(overviewScheduleBuilds, greaterThanOrEqualTo(2));
       },
     );
   });

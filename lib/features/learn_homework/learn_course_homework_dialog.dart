@@ -84,6 +84,7 @@ class LearnCourseHomeworkDialog extends ConsumerStatefulWidget {
 class _LearnCourseHomeworkDialogState
     extends ConsumerState<LearnCourseHomeworkDialog> {
   sdk.LearnHomeworkList? _list;
+  sdk.LearnHomeworkGradeReport? _gradeReport;
   provenance.ReadMetadata? _listMetadata;
   sdk.LearnHomework? _selected;
   sdk.LearnHomeworkDetail? _detail;
@@ -179,12 +180,28 @@ class _LearnCourseHomeworkDialogState
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
       final courseRef = await _resolveCourseReference(read);
-      final readResult = await read.homework(courseRef);
-      final result = readResult.data;
+      sdk.LearnHomeworkList result;
+      sdk.LearnHomeworkGradeReport? gradeReport;
+      provenance.ReadMetadata metadata;
+      try {
+        final gradeResult = await read.homeworkGrades(courseRef);
+        gradeReport = gradeResult.data;
+        result = sdk.LearnHomeworkList(items: gradeReport.items);
+        metadata = gradeResult.metadata;
+      } on UnimplementedError {
+        final readResult = await read.homework(courseRef);
+        result = readResult.data;
+        metadata = readResult.metadata;
+      } on UnsupportedError {
+        final readResult = await read.homework(courseRef);
+        result = readResult.data;
+        metadata = readResult.metadata;
+      }
       if (!mounted || generation != _listGeneration) return;
       setState(() {
         _list = result;
-        _listMetadata = readResult.metadata;
+        _gradeReport = gradeReport;
+        _listMetadata = metadata;
         _listLoading = false;
         _switchingCourse = false;
         if (preserveSelection && _selected != null) {
@@ -482,16 +499,30 @@ class _LearnCourseHomeworkDialogState
   }
 
   String _buildListSummaryText(List<sdk.LearnHomework> items) {
+    final sourceSuffix = switch (_listSource) {
+      OverviewSource.live => ' · 实时读取',
+      OverviewSource.cache => ' · 缓存数据',
+      OverviewSource.unknown => '',
+    };
+    final report = _gradeReport;
+    if (report != null) {
+      if (report.numericGradedCount <= 0 ||
+          report.averageGrade == null ||
+          !report.averageGrade!.isFinite) {
+        return '课程作业 ${report.totalCount} 项$sourceSuffix';
+      }
+      return '课程作业 ${report.totalCount} 项 · 已评分 ${report.numericGradedCount} 项 · 均分 ${_formatNumericGrade(report.averageGrade!)}$sourceSuffix';
+    }
     final numericGrades = items
         .map((e) => e.grade)
         .whereType<double>()
         .where((g) => g.isFinite)
         .toList();
     if (numericGrades.isEmpty) {
-      return '课程作业 ${items.length} 项 · 实时读取';
+      return '课程作业 ${items.length} 项$sourceSuffix';
     }
     final avg = numericGrades.reduce((a, b) => a + b) / numericGrades.length;
-    return '课程作业 ${items.length} 项 · 已评分 ${numericGrades.length} 项 · 均分 ${_formatNumericGrade(avg)} · 实时读取';
+    return '课程作业 ${items.length} 项 · 已评分 ${numericGrades.length} 项 · 均分 ${_formatNumericGrade(avg)}$sourceSuffix';
   }
 
   List<sdk.LearnHomework> _filteredItems(List<sdk.LearnHomework> raw) {

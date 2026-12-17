@@ -2,7 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:thudo/core/course_color.dart';
 import 'package:thudo/data/campus_clock.dart';
-import 'package:thudo/data/overview_repository.dart' show OverviewReader;
+import 'package:thudo/data/overview_repository.dart'
+    show
+        OverviewReadMeta,
+        OverviewReader,
+        attachOverviewReadMeta,
+        overviewSectionFailureMessage;
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/overview/overview_data.dart' as ui;
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/overview.dart' as sdk;
@@ -29,9 +35,16 @@ class ThuKitOverviewRepository implements OverviewReader {
     final date = campusDate(_now);
     try {
       return _map(
-        await read(date: date, policy: sdk.ReadPolicy.cacheOnly),
+        await ThuKitFailure.guard(
+          () => read(date: date, policy: sdk.ReadPolicy.cacheOnly),
+        ),
         date,
       );
+    } on ThuKitFailure catch (error) {
+      if (error.service == 'overview' && error.isCacheMiss) {
+        return null;
+      }
+      rethrow;
     } on ThuKitException catch (error) {
       if (error.service == 'overview' && error.code == 'cache_miss') {
         return null;
@@ -44,7 +57,9 @@ class ThuKitOverviewRepository implements OverviewReader {
   Future<ui.OverviewData> load() async {
     final date = campusDate(_now);
     return _map(
-      await read(date: date, policy: sdk.ReadPolicy.preferFreshCache),
+      await ThuKitFailure.guard(
+        () => read(date: date, policy: sdk.ReadPolicy.preferFreshCache),
+      ),
       date,
     );
   }
@@ -52,7 +67,12 @@ class ThuKitOverviewRepository implements OverviewReader {
   @override
   Future<ui.OverviewData> refresh() async {
     final date = campusDate(_now);
-    return _map(await read(date: date, policy: sdk.ReadPolicy.refresh), date);
+    return _map(
+      await ThuKitFailure.guard(
+        () => read(date: date, policy: sdk.ReadPolicy.refresh),
+      ),
+      date,
+    );
   }
 
   ui.OverviewData _map(
@@ -85,12 +105,22 @@ class ThuKitOverviewRepository implements OverviewReader {
         metadata.freshness == provenance.CacheFreshness.notApplicable) {
       throw StateError('缓存概览数据新鲜度未确认');
     }
-    if (metadata.coverage != provenance.ReadCoverage.complete &&
-        !value.sectionFailures.any) {
+    if (metadata.coverage == provenance.ReadCoverage.unknown ||
+        (metadata.coverage != provenance.ReadCoverage.complete &&
+            !value.sectionFailures.any)) {
       throw StateError('概览部分数据的分区状态未确认');
     }
+    if (value.courseCount < 0 || value.completedTodoCount < 0) {
+      throw StateError('概览统计数据无效');
+    }
     final failures = value.sectionFailures;
-    const sectionUnavailable = '请稍后再试';
+    final refreshFailureCode = metadata.refreshFailureCode?.trim();
+    final refreshError =
+        refreshFailureCode != null && refreshFailureCode.isNotEmpty
+            ? thuKitErrorMessage(
+                ThuKitFailure(service: 'overview', code: refreshFailureCode),
+              )
+            : null;
     final courses = value.todaySchedule
         .where(
           (event) =>
@@ -100,9 +130,10 @@ class ThuKitOverviewRepository implements OverviewReader {
         )
         .map(_course)
         .toList(growable: false);
-    return ui.OverviewData(
+    final data = ui.OverviewData(
       generatedAt: metadata.observedAt,
       date: value.date,
+      refreshError: refreshError,
       pendingTodoCount: value.pendingTodoCount,
       greeting: switch (campusWallTime(_now).hour) {
         < 6 => '夜深了，同学',
@@ -110,7 +141,9 @@ class ThuKitOverviewRepository implements OverviewReader {
         < 18 => '下午好，同学',
         _ => '晚上好，同学',
       },
-      semesterLabel: value.semester == null ? '校园生活 · 今日' : value.semester!,
+      semesterLabel: value.semester == null
+          ? '校园生活 · 今日'
+          : _semesterLabel(value.semester!),
       source: source,
       freshness: freshness,
       courses: courses,
@@ -135,13 +168,56 @@ class ThuKitOverviewRepository implements OverviewReader {
             : _course(value.nextSchedule!),
       ),
       sectionErrors: ui.OverviewSectionErrors(
-        courses: failures.courses ? sectionUnavailable : null,
-        schedule: failures.schedule ? sectionUnavailable : null,
-        todos: failures.todos ? sectionUnavailable : null,
-        services: failures.services ? sectionUnavailable : null,
-        updates: failures.updates ? sectionUnavailable : null,
+        courses: failures.courses
+            ? overviewSectionFailureMessage(
+                service: 'learn',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        schedule: failures.schedule
+            ? overviewSectionFailureMessage(
+                service: 'registrar',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        todos: failures.todos
+            ? overviewSectionFailureMessage(
+                service: 'learn',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        services: failures.services
+            ? overviewSectionFailureMessage(
+                service: 'service_hall',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        updates: failures.updates
+            ? overviewSectionFailureMessage(
+                service: 'news',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
       ),
     );
+    attachOverviewReadMeta(
+      data,
+      OverviewReadMeta(
+        courseCount: value.courseCount,
+        completedTodoCount: value.completedTodoCount,
+        coverage: metadata.coverage,
+        refreshFailureCode:
+            refreshFailureCode != null && refreshFailureCode.isNotEmpty
+                ? refreshFailureCode
+                : null,
+      ),
+    );
+    return data;
   }
 
   ui.Course? _resolveNextSchedule(
@@ -175,21 +251,23 @@ class ThuKitOverviewRepository implements OverviewReader {
       location: event.location ?? '待确认地点',
       accent: isExam
           ? const Color(0xFFC62828)
-          : _courseAccents[event.title.runes.fold<int>(
-                  0,
-                  (sum, rune) => sum + rune,
-                ) %
-                _courseAccents.length],
+          : courseAccentColor(title: event.title),
       isCurrent: end != null && !now.isBefore(start) && now.isBefore(end),
       isExam: isExam,
       endsAt: end,
     );
   }
 
-  static const _courseAccents = [
-    Color(0xFF2D8D72),
-    Color(0xFF3C6EA8),
-    Color(0xFFB77724),
-    Color(0xFF7164A6),
-  ];
+  String _semesterLabel(String semester) {
+    final parts = semester.split('-');
+    if (parts.length != 2) {
+      return semester;
+    }
+    final season = switch (parts[1]) {
+      'spring' => '春季学期',
+      'fall' => '秋季学期',
+      _ => parts[1],
+    };
+    return '${parts[0]} · $season';
+  }
 }

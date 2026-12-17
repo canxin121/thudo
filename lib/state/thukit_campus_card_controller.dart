@@ -47,13 +47,18 @@ class ThuKitCampusCardAccountController
     final generation = ++_generation;
     _refresh = null;
     _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
       final nextRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextRevision == _lastSyncRevision && nextResetGen == lastResetGen) {
+        return;
+      }
       _lastSyncRevision = nextRevision;
+      lastResetGen = nextResetGen;
       ref.invalidateSelf();
     }
 
@@ -133,6 +138,10 @@ class ThuKitCampusCardAccountController
   Future<void> submitPassword(String password) async {
     final read = await ref.read(thuKitCampusCardReadProvider.future);
     await read.submitPassword(password);
+    if (ref.mounted) {
+      _notifySyncUpdated();
+      ref.invalidateSelf();
+    }
   }
 
   /// Cancels the active password prompt without making a request.

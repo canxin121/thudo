@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/public_campus.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -89,19 +90,21 @@ final class _SdkEcollectionDataSource implements EcollectionDataSource {
     int pageSize = 20,
   }) async {
     final client = await _readClient();
-    return client.publicCampus.ecollectionListJournals(
-      keyword: keyword,
-      subjectId: subjectId,
-      letter: letter,
-      pageNum: pageNum,
-      pageSize: pageSize,
+    return ThuKitFailure.guard(
+      () => client.publicCampus.ecollectionListJournals(
+        keyword: keyword,
+        subjectId: subjectId,
+        letter: letter,
+        pageNum: pageNum,
+        pageSize: pageSize,
+      ),
     );
   }
 
   @override
   Future<List<EcollectionSubject>> journalSubjects() async {
     final client = await _readClient();
-    return client.publicCampus.ecollectionJournalSubjects();
+    return ThuKitFailure.guard(client.publicCampus.ecollectionJournalSubjects);
   }
 
   @override
@@ -114,26 +117,30 @@ final class _SdkEcollectionDataSource implements EcollectionDataSource {
     int pageSize = 20,
   }) async {
     final client = await _readClient();
-    return client.publicCampus.ecollectionSelectDatabasesByLetter(
-      letter: letter,
-      keyword: keyword,
-      subjectId: subjectId,
-      databaseTypeId: databaseTypeId,
-      pageNum: pageNum,
-      pageSize: pageSize,
+    return ThuKitFailure.guard(
+      () => client.publicCampus.ecollectionSelectDatabasesByLetter(
+        letter: letter,
+        keyword: keyword,
+        subjectId: subjectId,
+        databaseTypeId: databaseTypeId,
+        pageNum: pageNum,
+        pageSize: pageSize,
+      ),
     );
   }
 
   @override
   Future<List<EcollectionDatabaseType>> databaseTypes() async {
     final client = await _readClient();
-    return client.publicCampus.ecollectionDatabaseTypes();
+    return ThuKitFailure.guard(client.publicCampus.ecollectionDatabaseTypes);
   }
 
   @override
   Future<EcollectionDatabaseDetail> viewDatabaseDesc(String mmsid) async {
     final client = await _readClient();
-    return client.publicCampus.ecollectionViewDatabaseDesc(mmsid);
+    return ThuKitFailure.guard(
+      () => client.publicCampus.ecollectionViewDatabaseDesc(mmsid),
+    );
   }
 }
 
@@ -171,6 +178,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
   // Journal tab state
   List<EcollectionSubject> _journalSubjects = const [];
   bool _loadingJournalSubjects = true;
+  Object? _journalSubjectsError;
   String? _selectedJournalSubjectId;
   String? _selectedJournalLetter;
   String _journalKeyword = '';
@@ -183,6 +191,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
   // Database tab state
   List<EcollectionDatabaseType> _databaseTypes = const [];
   bool _loadingDatabaseTypes = false;
+  Object? _databaseTypesError;
   String? _selectedDatabaseTypeId;
   String? _selectedDatabaseLetter;
   String _databaseKeyword = '';
@@ -247,7 +256,10 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
 
   Future<void> _loadJournalSubjects() async {
     if (mounted) {
-      setState(() => _loadingJournalSubjects = true);
+      setState(() {
+        _loadingJournalSubjects = true;
+        _journalSubjectsError = null;
+      });
     }
     try {
       final subjects = await _dataSource.journalSubjects();
@@ -255,10 +267,14 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
       setState(() {
         _journalSubjects = subjects;
         _loadingJournalSubjects = false;
+        _journalSubjectsError = null;
       });
-    } catch (_) {
+    } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _loadingJournalSubjects = false);
+      setState(() {
+        _loadingJournalSubjects = false;
+        _journalSubjectsError = error;
+      });
     }
   }
 
@@ -296,7 +312,10 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
 
   Future<void> _loadDatabaseTypes() async {
     if (mounted) {
-      setState(() => _loadingDatabaseTypes = true);
+      setState(() {
+        _loadingDatabaseTypes = true;
+        _databaseTypesError = null;
+      });
     }
     try {
       final types = await _dataSource.databaseTypes();
@@ -304,10 +323,14 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
       setState(() {
         _databaseTypes = types;
         _loadingDatabaseTypes = false;
+        _databaseTypesError = null;
       });
-    } catch (_) {
+    } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _loadingDatabaseTypes = false);
+      setState(() {
+        _loadingDatabaseTypes = false;
+        _databaseTypesError = error;
+      });
     }
   }
 
@@ -495,7 +518,8 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                     },
                   ),
                   if (_journalSubjects.isNotEmpty ||
-                      _loadingJournalSubjects) ...[
+                      _loadingJournalSubjects ||
+                      _journalSubjectsError != null) ...[
                     const SizedBox(height: 7),
                     if (_loadingJournalSubjects && _journalSubjects.isEmpty)
                       Text(
@@ -503,6 +527,29 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                         style: Theme.of(
                           context,
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      )
+                    else if (_journalSubjectsError != null &&
+                        _journalSubjects.isEmpty)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '学科分类加载失败：${thuKitErrorMessage(_journalSubjectsError!)}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoButton(
+                            key: const Key('ecollection_retry_journal_subjects'),
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => unawaited(_loadJournalSubjects()),
+                            child: const Text('重试'),
+                          ),
+                        ],
                       )
                     else
                       Wrap(
@@ -557,7 +604,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
               const ThudoListSkeleton(itemCount: 5, dense: true)
             else if (_journalsError != null && items.isEmpty)
               _ErrorCard(
-                message: '电子期刊加载失败：$_journalsError',
+                message: '电子期刊加载失败：${thuKitErrorMessage(_journalsError!)}',
                 onRetry: () =>
                     unawaited(_loadJournals(pageNum: _journalPageNum)),
               )
@@ -676,7 +723,9 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       unawaited(_loadDatabases(pageNum: 1));
                     },
                   ),
-                  if (_databaseTypes.isNotEmpty || _loadingDatabaseTypes) ...[
+                  if (_databaseTypes.isNotEmpty ||
+                      _loadingDatabaseTypes ||
+                      _databaseTypesError != null) ...[
                     const SizedBox(height: 7),
                     if (_loadingDatabaseTypes && _databaseTypes.isEmpty)
                       Text(
@@ -684,6 +733,29 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                         style: Theme.of(
                           context,
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      )
+                    else if (_databaseTypesError != null &&
+                        _databaseTypes.isEmpty)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '数据库类型加载失败：${thuKitErrorMessage(_databaseTypesError!)}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoButton(
+                            key: const Key('ecollection_retry_database_types'),
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => unawaited(_loadDatabaseTypes()),
+                            child: const Text('重试'),
+                          ),
+                        ],
                       )
                     else
                       Wrap(
@@ -738,7 +810,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
               const ThudoListSkeleton(itemCount: 5, dense: true)
             else if (_databasesError != null && items.isEmpty)
               _ErrorCard(
-                message: '数据库导航加载失败：$_databasesError',
+                message: '数据库导航加载失败：${thuKitErrorMessage(_databasesError!)}',
                 onRetry: () =>
                     unawaited(_loadDatabases(pageNum: _databasePageNum)),
               )
@@ -1300,7 +1372,7 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '无法加载数据库详情：$_error',
+                  '无法加载数据库详情：${thuKitErrorMessage(_error!)}',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.danger,
                   ),

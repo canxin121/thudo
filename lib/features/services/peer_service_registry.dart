@@ -30,6 +30,7 @@ class PeerServiceSpec {
     this.serviceIcon = ServiceIcon.generic,
     this.keywords = const [],
     this.supportsSwrGlance = false,
+    this.supportsDashboardPin = true,
     this.glanceCapability,
     this.extraTabIndex,
     this.capabilityId,
@@ -43,6 +44,10 @@ class PeerServiceSpec {
   final ServiceIcon serviceIcon;
   final List<String> keywords;
   final bool supportsSwrGlance;
+
+  /// Whether this peer service is accepted by Rust's
+  /// `ExperiencePreferencesDto::validate()` `pinned_services` allowlist.
+  final bool supportsDashboardPin;
   final String? glanceCapability;
 
   /// Target tab index inside [ExtraCampusServicesPage] for `extra_*` services.
@@ -281,6 +286,7 @@ const List<PeerServiceSpec> allPeerServices = [
     summary: '查看已选课程与检索全校开课目录',
     icon: Icons.fact_check_outlined,
     keywords: ['选课', '选课查询', '已选课程', '开课目录', '退课', '补退选', '教务', 'course', 'selection'],
+    supportsDashboardPin: false,
   ),
   PeerServiceSpec(
     id: 'academic_yuketang',
@@ -289,6 +295,7 @@ const List<PeerServiceSpec> allPeerServices = [
     summary: '查看荷塘雨课堂课程、课堂活动、课件与回放',
     icon: Icons.cast_for_education_outlined,
     keywords: ['荷塘雨课堂', '雨课堂', 'yuketang', '课件', '回放', '签到'],
+    supportsDashboardPin: false,
   ),
   PeerServiceSpec(
     id: 'campus_mail',
@@ -297,6 +304,7 @@ const List<PeerServiceSpec> allPeerServices = [
     summary: '只读浏览清华学生邮箱收件箱与邮件正文',
     icon: Icons.mail_outline_rounded,
     keywords: ['邮箱', '邮件', '清华邮箱', '收件箱', '学生邮箱', 'mail', 'email', 'inbox'],
+    supportsDashboardPin: false,
   ),
   PeerServiceSpec(
     id: 'campus_reserves',
@@ -406,6 +414,7 @@ const List<PeerServiceSpec> allPeerServices = [
       'library',
       'discover',
     ],
+    supportsDashboardPin: false,
   ),
   PeerServiceSpec(
     id: 'extra_bus',
@@ -428,23 +437,25 @@ final Map<String, PeerServiceSpec> peerServiceById = Map.unmodifiable({
 /// Returns the optional student capability id for a peer service [id], if any.
 String? peerServiceCapabilityId(String id) => peerServiceById[id]?.capabilityId;
 
-/// All 33 dashboard-pinnable campus service options (9 core + 24 peer).
+/// All 29 dashboard-pinnable campus service options (9 core + 20 peer),
+/// matching Rust's `ExperiencePreferencesDto::validate()` allowlist.
 final List<DashboardServiceOption> allDashboardServiceOptions =
     List<DashboardServiceOption>.unmodifiable([
       ...coreDashboardServiceOptions,
       for (final spec in allPeerServices)
-        DashboardServiceOption(
-          id: spec.id,
-          title: spec.title,
-          category: spec.category,
-          summary: spec.summary,
-          icon: spec.icon,
-          keywords: spec.keywords,
-          isPeer: true,
-        ),
+        if (spec.supportsDashboardPin)
+          DashboardServiceOption(
+            id: spec.id,
+            title: spec.title,
+            category: spec.category,
+            summary: spec.summary,
+            icon: spec.icon,
+            keywords: spec.keywords,
+            isPeer: true,
+          ),
     ]);
 
-/// Unified display-label lookup covering all 31 pinnable services (core + peer).
+/// Unified display-label lookup covering all 29 pinnable services (core + peer).
 final Map<String, String> allDashboardServiceLabels = Map.unmodifiable({
   for (final option in allDashboardServiceOptions) option.id: option.title,
 });
@@ -777,7 +788,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'major_curriculum_plan',
-    capabilityId: 'info_major_training_plan_json',
+    capabilityId: 'major_curriculum_plan',
     title: '本专业培养方案',
     subtitle: '查询专业课程设置与学分修读要求',
     url: CampusWebViewRegistry.majorCurriculumPlanUrl,
@@ -788,7 +799,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'personal_study_plan',
-    capabilityId: 'info_graduate_personal_plan_json',
+    capabilityId: 'personal_study_plan',
     title: '制定个人培养计划',
     subtitle: '维护并提交研究生个人培养计划',
     url: CampusWebViewRegistry.personalStudyPlanUrl,
@@ -852,7 +863,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_pre_graduation',
-    capabilityId: 'info_graduation_pre_apply_status_json',
+    capabilityId: 'grad_pre_graduation',
     title: '毕业预申请',
     subtitle: '提交研究生毕业资格预审与毕业申请',
     url: CampusWebViewRegistry.gradPreGraduationUrl,
@@ -1030,7 +1041,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_off_campus_subsidy',
-    capabilityId: 'graduate_income_result',
+    capabilityId: 'graduate_off_campus_subsidy',
     title: '不住宿专项补助',
     subtitle: '研究生校外居住专项补助在线申报',
     url: CampusWebViewRegistry.gradOffCampusSubsidyUrl,

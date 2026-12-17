@@ -197,8 +197,10 @@ class RegistrarScheduleActionDialog extends StatelessWidget {
       errorMessage: registrarErrorMessage,
       onError: onError,
       onSessionExpired: onSessionExpired,
-      contentBuilder: (_, report) =>
-          RegistrarScheduleReportView(report: report),
+      contentBuilder: (_, report) => RegistrarScheduleReportView(
+        report: report,
+        onLoadDate: (targetDate) => repository.loadSchedule(date: targetDate),
+      ),
     );
   }
 }
@@ -565,9 +567,14 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
 }
 
 class RegistrarScheduleReportView extends StatefulWidget {
-  const RegistrarScheduleReportView({super.key, required this.report});
+  const RegistrarScheduleReportView({
+    super.key,
+    required this.report,
+    this.onLoadDate,
+  });
 
   final RegistrarScheduleReport report;
+  final Future<RegistrarScheduleReport> Function(String date)? onLoadDate;
 
   @override
   State<RegistrarScheduleReportView> createState() =>
@@ -578,6 +585,67 @@ class _RegistrarScheduleReportViewState
     extends State<RegistrarScheduleReportView> {
   int _dayOffset = 0;
   int _daySlideDirection = 1;
+  RegistrarScheduleReport? _activeReport;
+  bool _loadingDay = false;
+  String? _dayLoadError;
+  int _dayLoadGeneration = 0;
+
+  @override
+  void didUpdateWidget(covariant RegistrarScheduleReportView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.report != widget.report) {
+      _dayLoadGeneration++;
+      _dayOffset = 0;
+      _activeReport = null;
+      _loadingDay = false;
+      _dayLoadError = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _dayLoadGeneration++;
+    super.dispose();
+  }
+
+  Future<void> _selectDayOffset(int nextOffset, int slideDirection) async {
+    final anchor = _anchorDate();
+    final selectedDate = anchor.add(Duration(days: nextOffset));
+    final loader = widget.onLoadDate;
+    if (loader == null) {
+      setState(() {
+        _daySlideDirection = slideDirection;
+        _dayOffset = nextOffset;
+        _dayLoadError = null;
+      });
+      return;
+    }
+    final generation = ++_dayLoadGeneration;
+    final dateText = campusDate(
+      DateTime.utc(selectedDate.year, selectedDate.month, selectedDate.day),
+    );
+    setState(() {
+      _daySlideDirection = slideDirection;
+      _dayOffset = nextOffset;
+      _loadingDay = true;
+      _dayLoadError = null;
+    });
+    try {
+      final nextReport = await loader(dateText);
+      if (!mounted || generation != _dayLoadGeneration) return;
+      setState(() {
+        _activeReport = nextReport;
+        _loadingDay = false;
+        _dayLoadError = null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _dayLoadGeneration) return;
+      setState(() {
+        _loadingDay = false;
+        _dayLoadError = registrarErrorMessage(error);
+      });
+    }
+  }
 
   DateTime? _parseWallTimestamp(String value) =>
       parseCampusWallTimestamp(value) ?? DateTime.tryParse(value);
@@ -642,7 +710,7 @@ class _RegistrarScheduleReportViewState
 
   @override
   Widget build(BuildContext context) {
-    final report = widget.report;
+    final report = _activeReport ?? widget.report;
     final overview = report.overview;
     final provenance = _registrarProvenanceNotice(
       context,
@@ -666,7 +734,7 @@ class _RegistrarScheduleReportViewState
     final allRecords = (overview.todaySchedule as Iterable<dynamic>).toList(
       growable: false,
     );
-    final records = _dayOffset == 0
+    final records = widget.onLoadDate != null || _dayOffset == 0
         ? allRecords
         : <dynamic>[
             for (final item in allRecords)
@@ -708,10 +776,9 @@ class _RegistrarScheduleReportViewState
               key: const ValueKey('registrar-schedule-prev-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              onPress: () => setState(() {
-                _daySlideDirection = -1;
-                _dayOffset--;
-              }),
+              onPress: _loadingDay
+                  ? null
+                  : () => unawaited(_selectDayOffset(_dayOffset - 1, -1)),
               prefix: const Icon(Icons.chevron_left_rounded, size: 16),
               child: const Text('前一天'),
             ),
@@ -721,12 +788,14 @@ class _RegistrarScheduleReportViewState
               key: const ValueKey('registrar-schedule-today'),
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
-              onPress: _dayOffset == 0
+              onPress: _dayOffset == 0 || _loadingDay
                   ? null
-                  : () => setState(() {
-                      _daySlideDirection = _dayOffset > 0 ? -1 : 1;
-                      _dayOffset = 0;
-                    }),
+                  : () => unawaited(
+                      _selectDayOffset(
+                        0,
+                        _dayOffset > 0 ? -1 : 1,
+                      ),
+                    ),
               child: const Text('今天'),
             ),
             const SizedBox(width: 8),
@@ -735,10 +804,9 @@ class _RegistrarScheduleReportViewState
               key: const ValueKey('registrar-schedule-next-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              onPress: () => setState(() {
-                _daySlideDirection = 1;
-                _dayOffset++;
-              }),
+              onPress: _loadingDay
+                  ? null
+                  : () => unawaited(_selectDayOffset(_dayOffset + 1, 1)),
               child: const Text('后一天'),
             ),
           ],
@@ -774,13 +842,37 @@ class _RegistrarScheduleReportViewState
           ],
         ),
         const SizedBox(height: 10),
+        ThudoFixedProgressSlot(active: _loadingDay),
         Expanded(
           child: ThudoAnimatedSwitcher(
             slideOffset: Offset(0.04 * _daySlideDirection, 0),
             alignment: Alignment.topCenter,
             child: SizedBox.expand(
-              key: ValueKey<int>(_dayOffset),
-              child: records.isEmpty
+              key: ValueKey<String>(
+                '$_dayOffset-${_loadingDay ? 'loading' : _dayLoadError ?? 'ready'}',
+              ),
+              child: _loadingDay
+                  ? const ThudoListSkeleton(itemCount: 4, showLeadingAccent: true)
+                  : _dayLoadError != null
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_dayLoadError!),
+                          const SizedBox(height: 10),
+                          _foruiButton(
+                            context,
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => unawaited(
+                              _selectDayOffset(_dayOffset, _daySlideDirection),
+                            ),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      ),
+                    )
+                  : records.isEmpty
                   ? Center(
                       child: Text(
                         _dayOffset == 0
@@ -1227,10 +1319,17 @@ class RegistrarExamCard extends StatelessWidget {
         '教师 $value',
       if (exam.headcount case final value?) '人数 $value',
     ].join(' · ');
+    final examSession = exam.examSession.trim();
     final rawSchedule = exam.scheduleRaw.trim();
-    final scheduleTail = rawSchedule.startsWith(date)
+    final strippedSchedule = rawSchedule.startsWith(date)
         ? rawSchedule.substring(date.length).trim()
         : rawSchedule;
+    final scheduleTail =
+        strippedSchedule.isEmpty ||
+            strippedSchedule == examSession ||
+            (examSession.isNotEmpty && rawSchedule == examSession)
+        ? ''
+        : strippedSchedule;
     final courseCodeText = [
       exam.courseCode,
       exam.courseSequence,

@@ -1952,11 +1952,23 @@ class _SectionState<T> {
   );
 }
 
-bool _isWorkspaceSessionError(Object error, String message) =>
-    isServiceSessionProblem(message) ||
-    isServiceSessionProblem(error.toString()) ||
-    error.toString().contains('登录会话已') ||
-    error.toString().contains('账号上下文');
+bool _isWorkspaceSessionError(Object error, String message) {
+  final raw = error.toString();
+  return isServiceSessionProblem(message) ||
+      isServiceSessionProblem(raw) ||
+      raw.contains(':session_required)') ||
+      raw.contains(':session_expired)') ||
+      raw.contains('登录会话已') ||
+      raw.contains('账号上下文');
+}
+
+/// Formats the dorm-electricity remainder without inventing a unit.
+///
+/// The `thukit` `ElectricityRemainder` contract explicitly leaves the numeric
+/// value unitless because the legacy service does not establish currency vs.
+/// energy units.
+String _formatElectricityRemainder(double value) =>
+    value.isFinite ? value.toStringAsFixed(2) : '--';
 
 class _CampusCardAccountDisplay {
   const _CampusCardAccountDisplay({
@@ -2390,7 +2402,7 @@ class _WorkspaceElectricityOverviewState
                 ),
               _WorkspaceHeroCard(
                 caption: '剩余电费',
-                headline: formatYuanAmount(data.remainder.remainder),
+                headline: _formatElectricityRemainder(data.remainder.remainder),
                 statusLabel: data.remainder.updateTime.trim().isEmpty
                     ? null
                     : '已更新',
@@ -2532,9 +2544,8 @@ class _WorkspaceCampusCardOverviewState
   bool _txInFlight = false;
   int? _lastRefreshRevision;
 
-  static DateTime _campusToday() => DateUtils.dateOnly(
-    DateTime.now().toUtc().add(const Duration(hours: 8)),
-  );
+  static DateTime _campusToday() =>
+      DateUtils.dateOnly(campusWallTime(DateTime.now()));
 
   bool get _anyInFlight => _balanceInFlight || _txInFlight;
   bool get _anyRefreshing =>
@@ -4586,11 +4597,11 @@ class _WorkspaceRegistrarOverviewState
         else ...[
           Builder(
             builder: (context) {
-              final now = DateTime.now();
-              final today = DateTime(now.year, now.month, now.day);
+              final now = campusWallTime(DateTime.now());
+              final today = DateTime.utc(now.year, now.month, now.day);
               int? nearestDays;
               for (final exam in exams) {
-                var examDate = DateTime(
+                var examDate = DateTime.utc(
                   now.year,
                   exam.examMonth.clamp(1, 12),
                   exam.examDay.clamp(1, 31),
@@ -4598,7 +4609,7 @@ class _WorkspaceRegistrarOverviewState
                 if (examDate.isBefore(
                   today.subtract(const Duration(days: 150)),
                 )) {
-                  examDate = DateTime(
+                  examDate = DateTime.utc(
                     now.year + 1,
                     exam.examMonth.clamp(1, 12),
                     exam.examDay.clamp(1, 31),
@@ -5664,7 +5675,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       _errorScope = 'seats';
       _errorMessage = null;
     });
-    var seatsLoaded = false;
     try {
       if (runtime is ThuKitWorkspaceAdapter) {
         final result = await runtime
@@ -5679,8 +5689,9 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
           setState(() {
             _seatResult = result;
             _availability = null;
+            _socketStatuses = null;
+            _socketsError = result.socketError;
           });
-          seatsLoaded = true;
         }
       } else {
         final result = await runtime.loadLibrarySeats(
@@ -5695,7 +5706,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
             _availability = result;
             _seatResult = null;
           });
-          seatsLoaded = true;
         }
       }
     } on Object catch (error) {
@@ -5705,36 +5715,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       }
     } finally {
       if (mounted) setState(() => _isBusy = false);
-    }
-    if (mounted && seatsLoaded) {
-      await _loadSocketStatuses(silentError: true);
-    }
-  }
-
-  Future<void> _loadSocketStatuses({bool silentError = false}) async {
-    final runtime = _runtime;
-    final area = _selectedArea;
-    if (_socketsLoading || runtime == null || area == null) return;
-    setState(() {
-      _socketsLoading = true;
-      if (!silentError) _socketsError = null;
-    });
-    try {
-      final statuses = await runtime.loadLibrarySocketStatus(
-        sectionId: area.area.id,
-      );
-      if (!mounted || _selectedArea?.area.id != area.area.id) return;
-      setState(() {
-        _socketStatuses = statuses;
-        _socketsError = null;
-      });
-    } on Object catch (error) {
-      if (!mounted) return;
-      if (!silentError) {
-        setState(() => _socketsError = runtimeErrorMessage(error));
-      }
-    } finally {
-      if (mounted) setState(() => _socketsLoading = false);
     }
   }
 
@@ -5761,29 +5741,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       sectionId: area.area.id,
       segmentId: segment.id,
       seatId: seatId,
-    );
-    if (status.error != null && status.error!.trim().isNotEmpty) {
-      throw StateError(status.error!.trim());
-    }
-    if (mounted) {
-      unawaited(_loadSeats());
-    }
-  }
-
-  Future<void> _reportSocket(
-    BigInt seatId,
-    String seatName,
-    bool isAvailable,
-  ) async {
-    final actions = _actionsGateway;
-    final area = _selectedArea;
-    if (actions == null || area == null) {
-      throw StateError('请先选择有效区域');
-    }
-    final status = await actions.setLibrarySocketState(
-      sectionId: area.area.id,
-      seatId: seatId,
-      isAvailable: isAvailable,
     );
     if (status.error != null && status.error!.trim().isNotEmpty) {
       throw StateError(status.error!.trim());
@@ -6008,9 +5965,9 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
                       key: const ValueKey('library-socket-refresh'),
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
-                      onPress: _socketsLoading || _isBusy
+                      onPress: _socketsLoading || _isBusy || _selectedSegment == null
                           ? null
-                          : () => _loadSocketStatuses(),
+                          : () => _loadSeats(),
                       prefix: const Icon(Icons.refresh_rounded, size: 15),
                       child: const Text('刷新插座'),
                     ),
@@ -6033,10 +5990,7 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
                         _selectedSegment != null
                     ? _bookSeat
                     : null,
-                onReportSocket:
-                    _actionsGateway != null && _selectedArea != null
-                    ? _reportSocket
-                    : null,
+                onReportSocket: null,
                 onOpenMyReservations: _actionsGateway != null
                     ? _openMyReservations
                     : null,
@@ -6437,7 +6391,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                   _linkGeneration += BigInt.one;
                   _errorMessage = null;
                 });
-              } on Object {
+              } on Object catch (error) {
+                widget.onRequestError?.call(error);
                 // Keep validated cached news visible on background failure.
               }
             }(),
@@ -8100,7 +8055,8 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
   String _roomSearchQuery = '';
   final Set<String> _expandedRooms = <String>{};
 
-  DateTime _now() => (widget.nowProvider ?? DateTime.now)();
+  DateTime _now() =>
+      widget.nowProvider?.call() ?? campusWallTime(DateTime.now());
 
   @override
   void initState() {

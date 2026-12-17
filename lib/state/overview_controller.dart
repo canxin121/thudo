@@ -5,8 +5,11 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
 final overviewRepositoryProvider = Provider<OverviewReader>((ref) {
   final clientFuture = ref.watch(thuKitClientProvider.future);
@@ -18,6 +21,33 @@ final overviewProvider =
       OverviewController.new,
       retry: (_, _) => null,
     );
+
+String? _sdkFailureCode(Object error) {
+  if (error is ThuKitFailure) return error.code;
+  if (error is ThuKitException) return error.code;
+  return null;
+}
+
+bool _isSessionOrAuthError(Object error) {
+  const authCodes = {
+    'session_required',
+    'session_expired',
+    'authentication_rejected',
+    'interaction_required',
+    'unauthenticated',
+  };
+  final code = _sdkFailureCode(error);
+  return code != null && authCodes.contains(code);
+}
+
+bool _isExpectedMissingScheduleError(Object error) {
+  if (error is UnimplementedError || error is UnsupportedError) {
+    return true;
+  }
+  const expectedMissingCodes = {'cache_miss', 'not_available', 'unsupported'};
+  final code = _sdkFailureCode(error);
+  return code != null && expectedMissingCodes.contains(code);
+}
 
 /// Unified `thuKitClientProvider`-backed semester schedule provider for the
 /// homepage ("今明课程" and current teaching week chip).
@@ -50,11 +80,17 @@ final overviewSemesterScheduleProvider =
       try {
         final workspace = await gateway.loadScheduleWorkspace();
         report = workspace.schedule;
-      } on Object {
+      } on Object catch (workspaceError) {
+        if (_isSessionOrAuthError(workspaceError)) {
+          rethrow;
+        }
         try {
           report = await gateway.loadSemesterSchedule();
-        } on Object {
-          return null;
+        } on Object catch (scheduleError) {
+          if (_isExpectedMissingScheduleError(scheduleError)) {
+            return null;
+          }
+          rethrow;
         }
       }
       if (report.source == 'live') {
@@ -67,7 +103,7 @@ final overviewSemesterScheduleProvider =
         }
       }
       return report;
-    });
+    }, retry: (_, _) => null);
 
 class OverviewController extends AsyncNotifier<OverviewData> {
   Future<OverviewData>? _initial;
@@ -117,23 +153,38 @@ class OverviewController extends AsyncNotifier<OverviewData> {
       ServiceDataSyncBus.instance.removeListener(handleServiceSync);
     });
     return _initial = () async {
-      final cached = await repository.loadCached();
-      if (!ref.mounted || generation != _generation) {
-        throw StateError('概览会话已改变');
+      try {
+        final cached = await repository.loadCached();
+        if (!ref.mounted || generation != _generation) {
+          throw StateError('概览会话已改变');
+        }
+        final result = cached ?? await repository.load();
+        if (!ref.mounted || generation != _generation) {
+          throw StateError('概览会话已改变');
+        }
+        if (result.source == OverviewSource.cache ||
+            result.tomorrowCourses.isEmpty ||
+            result.currentWeek == null) {
+          Future<void>.microtask(
+            () => _hydrateCachedScheduleOverlay(repository, generation),
+          );
+        }
+        return result;
+      } on Object catch (error) {
+        if (ref.mounted && generation == _generation) {
+          _notifySessionSyncIfNeeded(error);
+        }
+        rethrow;
       }
-      final result = cached ?? await repository.load();
-      if (!ref.mounted || generation != _generation) {
-        throw StateError('概览会话已改变');
-      }
-      if (result.source == OverviewSource.cache ||
-          result.tomorrowCourses.isEmpty ||
-          result.currentWeek == null) {
-        Future<void>.microtask(
-          () => _hydrateCachedScheduleOverlay(repository, generation),
-        );
-      }
-      return result;
     }();
+  }
+
+  void _notifySessionSyncIfNeeded(Object error) {
+    if (!_isSessionOrAuthError(error) || !ref.mounted) return;
+    // ignore: deprecated_member_use
+    if (ref.exists(campusAuthProvider)) {
+      unawaited(ref.read(campusAuthProvider.notifier).synchronizeFromRuntime());
+    }
   }
 
   Future<void> _rehydrateCachedOverview(
@@ -305,12 +356,16 @@ class OverviewController extends AsyncNotifier<OverviewData> {
       } on Object catch (error, stack) {
         ServiceRefreshCoordinator.instance.recordFailure('overview');
         if (!ref.mounted || generation != _generation) return;
+        _notifySessionSyncIfNeeded(error);
+        final fallbackError = (error is ThuKitFailure || error is ThuKitException)
+            ? '${overviewFailureMessage(error)}（当前显示上次成功读取的内容）'
+            : '更新未完成，正在显示上次成功读取的内容';
         state = previous == null
             ? AsyncError(error, stack)
             : AsyncData(
                 previous.withRefresh(
                   refreshing: false,
-                  error: '更新未完成，正在显示上次成功读取的内容',
+                  error: fallbackError,
                 ),
               );
       } finally {

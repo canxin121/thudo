@@ -2,6 +2,7 @@ import 'package:thukit/laundry.dart' as sdk;
 
 import 'residence_preferences.dart';
 import 'residence_catalog.dart';
+import 'thukit_failure.dart';
 
 abstract interface class LaundryReadGateway {
   Future<List<sdk.LaundryProviderOption>> providers();
@@ -19,17 +20,19 @@ class ClientLaundryRead implements LaundryReadGateway {
 
   @override
   Future<List<sdk.LaundryProviderOption>> providers() =>
-      sdk.LaundryClient.providers();
+      ThuKitFailure.guard(sdk.LaundryClient.providers);
 
   @override
   Future<List<sdk.LaundryBuildingGroup>> buildings(String provider) =>
-      client.laundry.buildings(provider: provider);
+      ThuKitFailure.guard(() => client.laundry.buildings(provider: provider));
 
   @override
   Future<sdk.LaundryRoomsReport> rooms({
     required String provider,
     required String buildingId,
-  }) => client.laundry.rooms(provider: provider, buildingId: buildingId);
+  }) => ThuKitFailure.guard(
+    () => client.laundry.rooms(provider: provider, buildingId: buildingId),
+  );
 }
 
 Future<sdk.LaundryRoomsReport> readPreferredLaundry(

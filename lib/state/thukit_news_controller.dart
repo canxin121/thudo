@@ -57,13 +57,18 @@ class ThuKitNewsFeedController
     final generation = ++_generation;
     _refresh = null;
     _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
       final nextRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
       );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextRevision == _lastSyncRevision && nextResetGen == lastResetGen) {
+        return;
+      }
       _lastSyncRevision = nextRevision;
+      lastResetGen = nextResetGen;
       ref.invalidateSelf();
     }
 
@@ -152,29 +157,42 @@ final class ClientNewsActions implements ThuKitNewsActions {
   final ThuKitClient _client;
 
   @override
-  Future<void> addFavorite(sdk.NewsArticleReference reference) =>
-      ThuKitFailure.guard(() => _client.news.addFavorite(reference));
+  Future<void> addFavorite(sdk.NewsArticleReference reference) async {
+    await ThuKitFailure.guard(() => _client.news.addFavorite(reference));
+    ServiceDataSyncBus.instance.notifyUpdated('info');
+  }
 
   @override
-  Future<void> removeFavorite(sdk.NewsArticleReference reference) =>
-      ThuKitFailure.guard(() => _client.news.removeFavorite(reference));
+  Future<void> removeFavorite(sdk.NewsArticleReference reference) async {
+    await ThuKitFailure.guard(() => _client.news.removeFavorite(reference));
+    ServiceDataSyncBus.instance.notifyUpdated('info');
+  }
 
   @override
   Future<void> addSubscription({
     sdk.NewsChannelReference? channel,
     sdk.NewsSourceReference? source,
     String? keyword,
-  }) => ThuKitFailure.guard(
-    () => _client.news.addSubscription(
-      channel: channel,
-      source: source,
-      keyword: keyword,
-    ),
-  );
+  }) async {
+    await ThuKitFailure.guard(
+      () => _client.news.addSubscription(
+        channel: channel,
+        source: source,
+        keyword: keyword,
+      ),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('info');
+  }
 
   @override
-  Future<void> removeSubscription(sdk.NewsSubscriptionReference reference) =>
-      ThuKitFailure.guard(() => _client.news.removeSubscription(reference));
+  Future<void> removeSubscription(
+    sdk.NewsSubscriptionReference reference,
+  ) async {
+    await ThuKitFailure.guard(
+      () => _client.news.removeSubscription(reference),
+    );
+    ServiceDataSyncBus.instance.notifyUpdated('info');
+  }
 
   @override
   Future<bool> newsIsLike(String xxid) =>
@@ -203,11 +221,14 @@ final thuKitNewsActionsProvider = FutureProvider<ThuKitNewsActions>((
 
 void _listenNewsSync(Ref ref) {
   var lastRevision = ServiceDataSyncBus.instance.revisionOf('info');
+  var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
   void handleSync() {
     if (!ref.mounted) return;
     final nextRevision = ServiceDataSyncBus.instance.revisionOf('info');
-    if (nextRevision == lastRevision) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextRevision == lastRevision && nextResetGen == lastResetGen) return;
     lastRevision = nextRevision;
+    lastResetGen = nextResetGen;
     ref.invalidateSelf();
   }
 

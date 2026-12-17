@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/auth.dart';
 
 import '../../core/core.dart';
+import '../../data/thukit_failure.dart';
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../state/thukit_client_provider.dart';
 import '../services/widgets/service_feature_frame.dart';
@@ -21,6 +22,7 @@ abstract interface class UseregSelfServiceGateway {
   Future<SelfServiceCaptcha> startLogin({
     required String username,
     required String password,
+    bool rememberCredentials = false,
   });
   Future<SelfServiceCaptcha> startSavedLogin({required String username});
   Future<SelfServiceCaptcha> refreshCaptcha();
@@ -37,29 +39,40 @@ class _ThuKitSelfServiceAdapter implements UseregSelfServiceGateway {
   final SelfServiceAuthClient _client;
 
   @override
-  Future<SelfServiceLoginPhase> phase() => _client.phase();
+  Future<SelfServiceLoginPhase> phase() =>
+      ThuKitFailure.guard(() => _client.phase());
 
   @override
   Future<SelfServiceCaptcha> startLogin({
     required String username,
     required String password,
-  }) => _client.startLogin(username: username, password: password);
+    bool rememberCredentials = false,
+  }) => ThuKitFailure.guard(
+    () => _client.startLogin(
+      username: username,
+      password: password,
+      rememberCredentials: rememberCredentials,
+    ),
+  );
 
   @override
   Future<SelfServiceCaptcha> startSavedLogin({required String username}) =>
-      _client.startSavedLogin(username: username);
+      ThuKitFailure.guard(() => _client.startSavedLogin(username: username));
 
   @override
-  Future<SelfServiceCaptcha> refreshCaptcha() => _client.refreshCaptcha();
+  Future<SelfServiceCaptcha> refreshCaptcha() =>
+      ThuKitFailure.guard(() => _client.refreshCaptcha());
 
   @override
   Future<SelfServiceLoginResult> submitCaptcha({
     required String answer,
     String? smsCode,
-  }) => _client.submitCaptcha(answer: answer, smsCode: smsCode);
+  }) => ThuKitFailure.guard(
+    () => _client.submitCaptcha(answer: answer, smsCode: smsCode),
+  );
 
   @override
-  Future<void> cancelLogin() => _client.cancelLogin();
+  Future<void> cancelLogin() => ThuKitFailure.guard(() => _client.cancelLogin());
 }
 
 SelfServiceCaptcha? _coerceCaptcha(Object? raw) {
@@ -106,6 +119,7 @@ class UseregLoginPage extends ConsumerStatefulWidget {
     this.initialCaptcha,
     this.onFinished,
     this.embedded = false,
+    this.rememberCredentials = false,
   });
 
   /// Optional test or caller-supplied runtime future. When it resolves to a
@@ -118,6 +132,7 @@ class UseregLoginPage extends ConsumerStatefulWidget {
   final Object? initialCaptcha;
   final ValueChanged<AuthStatus?>? onFinished;
   final bool embedded;
+  final bool rememberCredentials;
 
   @override
   ConsumerState<UseregLoginPage> createState() => _UseregLoginPageState();
@@ -127,6 +142,7 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
   late final _username = TextEditingController(text: widget.initialUsername);
   final _password = TextEditingController();
   final _code = TextEditingController();
+  final _smsCode = TextEditingController();
   UseregSelfServiceGateway? _gateway;
   SelfServiceCaptcha? _captcha;
   String? _activeUsername;
@@ -140,6 +156,7 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
   bool _submitting = false;
   bool _closing = false;
   bool _obscurePassword = true;
+  bool _needsSmsCode = false;
 
   bool get _busy => _loadingCaptcha || _submitting || _closing;
 
@@ -221,7 +238,7 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
     if (widget.onFinished case final onFinished?) {
       onFinished(status);
     } else {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(status);
     }
   }
 
@@ -235,6 +252,7 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
     _username.dispose();
     _password.dispose();
     _code.dispose();
+    _smsCode.dispose();
     super.dispose();
   }
 
@@ -257,6 +275,13 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
   }
 
   Future<void> _recoverPresentation(Object error) async {
+    await _recoverPresentationWithMessage(runtimeErrorMessage(error));
+  }
+
+  Future<void> _recoverPresentationWithMessage(
+    String message, {
+    bool? needsSmsCode,
+  }) async {
     var phase = SelfServiceLoginPhase.restartRequired;
     var stateConfirmed = true;
     try {
@@ -271,9 +296,12 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
       _pending = stateConfirmed
           ? phase != SelfServiceLoginPhase.restartRequired
           : _started;
+      if (needsSmsCode != null) {
+        _needsSmsCode = needsSmsCode;
+      }
       _error = stateConfirmed
-          ? runtimeErrorMessage(error)
-          : '${runtimeErrorMessage(error)}\n登录状态暂时无法确认，请取消后重新打开。';
+          ? message
+          : '$message\n登录状态暂时无法确认，请取消后重新打开。';
     });
     widget.onSessionChanged();
   }
@@ -299,6 +327,8 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
       if (credentialsChanged) {
         await gateway.cancelLogin();
         _pending = false;
+        _needsSmsCode = false;
+        _smsCode.clear();
       }
       final SelfServiceCaptcha image;
       if (_pending) {
@@ -309,6 +339,7 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
         image = await gateway.startLogin(
           username: username,
           password: password,
+          rememberCredentials: widget.rememberCredentials,
         );
       }
       if (!mounted) return;
@@ -357,24 +388,40 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
       setState(() => _error = '请输入网络自助验证码');
       return;
     }
+    final smsCode = _needsSmsCode ? _smsCode.text.trim() : '';
+    if (_needsSmsCode && smsCode.isEmpty) {
+      setState(() => _error = '请输入网络自助短信验证码');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
       final gateway = await _resolveGateway();
-      final result = await gateway.submitCaptcha(answer: code);
+      final result = await gateway.submitCaptcha(
+        answer: code,
+        smsCode: smsCode.isEmpty ? null : smsCode,
+      );
       if (!mounted) return;
-      if (result.requiresInteraction ||
-          result.status.selfService.state != AccountState.authenticated) {
-        await _recoverPresentation(
-          StateError('网络自助登录未完成，请检查验证码后重试'),
+      if (result.requiresInteraction) {
+        await _recoverPresentationWithMessage(
+          '网络自助登录需要短信验证码，请刷新图片验证码并输入短信验证码后重试',
+          needsSmsCode: true,
+        );
+        return;
+      }
+      if (result.status.selfService.state != AccountState.authenticated) {
+        await _recoverPresentationWithMessage(
+          '网络自助登录未完成，请检查验证码后重试',
         );
         return;
       }
       _completed = true;
+      _needsSmsCode = false;
       _password.clear();
       _code.clear();
+      _smsCode.clear();
       setState(() => _submitting = false);
       widget.onSessionChanged();
       _finish(result.status);
@@ -561,9 +608,22 @@ class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
                       controller: _code,
                       enabled: !_busy && _captcha != null,
                       label: const Text('图片验证码'),
-                      textInputAction: TextInputAction.done,
+                      textInputAction: _needsSmsCode
+                          ? TextInputAction.next
+                          : TextInputAction.done,
                       onSubmitted: (_) => _submit(),
                     ),
+                    if (_needsSmsCode) ...[
+                      const SizedBox(height: ThudoSpacing.sm),
+                      ThudoTextField(
+                        controller: _smsCode,
+                        enabled: !_busy && _captcha != null,
+                        label: const Text('短信验证码'),
+                        hint: '输入收到的短信验证码',
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ],
                     ThudoAnimatedReveal(
                       visible: _error != null,
                       child: Padding(

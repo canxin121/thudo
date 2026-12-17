@@ -206,8 +206,22 @@ void main() {
       expect(current?.pinnedServices, ['library']);
     });
 
-    test('save proceeds with null dormitory/laundryBuilding if pre-save load throws', () async {
-      final expClient = _FakeExperienceClient(stored: makeSdkPrefs());
+    test(
+      'save reuses cached dormitory/laundryBuilding if pre-save load throws, and rethrows when uncached',
+      () async {
+      const dorm = sdk_exp.DormitoryLocationPreference(
+        campus: '紫荆',
+        building: '1号楼',
+        floor: '3',
+        room: '301',
+      );
+      const laundry = sdk_exp.LaundryBuildingPreference(
+        provider: 'jieli',
+        buildingId: 'b-17',
+      );
+      final expClient = _FakeExperienceClient(
+        stored: makeSdkPrefs(dormitory: dorm, laundryBuilding: laundry),
+      );
       final container = ProviderContainer(
         overrides: [
           campusAuthProvider.overrideWith(
@@ -242,9 +256,44 @@ void main() {
           .save(updated);
 
       expect(expClient.saveCalls, 1);
-      expect(expClient.lastSavedInput?.dormitory, isNull);
-      expect(expClient.lastSavedInput?.laundryBuilding, isNull);
+      expect(expClient.lastSavedInput?.dormitory?.room, '301');
+      expect(expClient.lastSavedInput?.laundryBuilding?.buildingId, 'b-17');
       expect(container.read(experiencePreferencesProvider).value?.compact, isTrue);
+
+      // When no cached snapshot exists (initial load failed), save must rethrow
+      // instead of overwriting residence preferences with null.
+      final uncachedClient = _FakeExperienceClient(
+        stored: makeSdkPrefs(dormitory: dorm, laundryBuilding: laundry),
+        loadError: StateError('disk unavailable'),
+      );
+      final uncachedContainer = ProviderContainer(
+        overrides: [
+          campusAuthProvider.overrideWith(
+            () => _MutableAuthController(
+              const CampusAuthState(
+                phase: CampusAuthPhase.authenticated,
+                username: 'alice',
+              ),
+            ),
+          ),
+          thuKitClientProvider.overrideWith(
+            (ref) async => _FakeThuKitClient(uncachedClient),
+          ),
+        ],
+      );
+      addTearDown(uncachedContainer.dispose);
+      await uncachedContainer.read(campusAuthProvider.future);
+      await expectLater(
+        uncachedContainer.read(experiencePreferencesProvider.future),
+        throwsA(isA<StateError>()),
+      );
+      await expectLater(
+        uncachedContainer
+            .read(experiencePreferencesProvider.notifier)
+            .save(updated),
+        throwsA(isA<StateError>()),
+      );
+      expect(uncachedClient.saveCalls, 0);
     });
 
     test('propagates initial load error and save error cleanly', () async {

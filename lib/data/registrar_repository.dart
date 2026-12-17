@@ -1,6 +1,7 @@
 import 'package:thukit/thukit.dart' as sdk;
 
 import 'campus_clock.dart' show campusDate;
+import 'thukit_failure.dart';
 
 /// Pure-Dart Registrar grade item.
 class RegistrarGradeModel {
@@ -256,13 +257,13 @@ class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
 
   @override
   Future<RegistrarGradeReportModel> loadRegistrarGrades() async {
-    final result = await _client.registrar.grades();
+    final result = await ThuKitFailure.guard(() => _client.registrar.grades());
     return _mapSdkGradeReport(result);
   }
 
   @override
   Future<RegistrarExamReportModel> loadRegistrarUndergraduateExams() async {
-    final result = await _client.registrar.exams();
+    final result = await ThuKitFailure.guard(() => _client.registrar.exams());
     return _mapSdkExamReport(result);
   }
 
@@ -270,7 +271,9 @@ class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
     required String date,
     sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
-    final result = await _client.overview.day(date, policy: policy);
+    final result = await ThuKitFailure.guard(
+      () => _client.overview.day(date, policy: policy),
+    );
     return _mapSdkScheduleReport(result, requestedDate: date);
   }
 
@@ -445,8 +448,19 @@ class RegistrarRepositoryException implements Exception {
       return error;
     }
 
-    if (error is sdk.ThuKitException) {
-      final code = error.code;
+    final ThuKitFailure? failure = switch (error) {
+      ThuKitFailure() => error,
+      sdk.ThuKitException() => ThuKitFailure.fromSdk(error),
+      _ => null,
+    };
+    if (failure != null) {
+      final code = failure.code;
+      if (code == 'session_required') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.sessionExpired,
+          '教务服务会话未建立，请先使用统一认证建立会话',
+        );
+      }
       if (code == 'session_expired' ||
           code == 'unauthenticated' ||
           code == 'unauthorized') {
@@ -455,13 +469,15 @@ class RegistrarRepositoryException implements Exception {
           '教务服务会话已过期，请重新建立',
         );
       }
-      if (code == 'unsupported') {
+      if (code == 'unsupported' || code == 'audience_not_supported') {
         return const RegistrarRepositoryException(
           RegistrarRepositoryFailure.unsupported,
           '当前暂不支持该教务查询，请重试',
         );
       }
-      if (code == 'invalid_payload') {
+      if (code == 'invalid_payload' ||
+          code == 'invalid_response' ||
+          code == 'incomplete_result') {
         return const RegistrarRepositoryException(
           RegistrarRepositoryFailure.invalidPayload,
           '教务数据暂时无法显示，请重试',
@@ -727,7 +743,6 @@ void _validateScheduleOverview(dynamic overview) {
   }
 
   final ids = <String>{};
-  var courseCount = 0;
   for (final item in (overview.todaySchedule as Iterable<dynamic>)) {
     _validateScheduleItem(item);
     if (!ids.add((item.id as String).trim())) {
@@ -736,15 +751,6 @@ void _validateScheduleOverview(dynamic overview) {
         '课表记录存在重复内容，请重试',
       );
     }
-    if (_wireKey(item.kind as String) == 'course') {
-      courseCount++;
-    }
-  }
-  if (courseCount > (overview.courseCount as int)) {
-    throw const RegistrarRepositoryException(
-      RegistrarRepositoryFailure.invalidPayload,
-      '课表课程数量信息不完整，请重试',
-    );
   }
 
   final next = overview.nextSchedule;
@@ -877,7 +883,7 @@ RegistrarGradeReport validateRegistrarGradeReport(RegistrarGradeReport report) {
 
   for (final grade in (report.courses as Iterable<dynamic>)) {
     _requireText(grade.courseName as String, '成绩响应缺少课程名称');
-    _requirePositiveFinite((grade.credit as num).toDouble(), '成绩响应的学分无效');
+    _requireNonNegativeFinite((grade.credit as num).toDouble(), '成绩响应的学分无效');
     _requireText(grade.grade as String, '成绩响应缺少成绩');
     _requireText(grade.semester as String, '成绩响应缺少学期');
     final point = (grade.gradePoint as num?)?.toDouble();
@@ -1072,8 +1078,8 @@ int _daysInMonth(int month) {
   };
 }
 
-void _requirePositiveFinite(double value, String message) {
-  if (!value.isFinite || value <= 0) {
+void _requireNonNegativeFinite(double value, String message) {
+  if (!value.isFinite || value < 0) {
     throw RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       message,

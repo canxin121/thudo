@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+import 'package:thukit/auth.dart' show AuthStatus;
 
 import 'core/core.dart';
 import 'core/refresh_policy.dart';
@@ -55,6 +56,7 @@ import 'features/widgets/widget_snapshot.dart';
 import 'state/app_settings_controller.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
+import 'state/student_capabilities_controller.dart';
 import 'state/thos_controller.dart';
 import 'state/thukit_registrar_controller.dart';
 import 'state/experience_controller.dart';
@@ -886,7 +888,9 @@ class ThudoApp extends ConsumerWidget {
         });
       }
       if (changedAccount || endedSession) {
+        ServiceDataSyncBus.instance.reset();
         ServiceRefreshCoordinator.instance.resetAll();
+        ref.invalidate(thuKitWorkspaceAdapterProvider);
       }
       final recoveredSameAccount =
           beganAuthenticatedSession &&
@@ -902,6 +906,9 @@ class ThudoApp extends ConsumerWidget {
         // of wiping cached overview/THOS cards back to loading skeletons.
         unawaited(ref.read(overviewProvider.notifier).refresh(force: false));
         unawaited(ref.read(thosPendingProvider.notifier).refresh());
+        ref.invalidate(overviewSemesterScheduleProvider);
+        ref.invalidate(studentIdentityProvider);
+        ref.invalidate(apiAvailabilityProvider);
         ref.invalidate(serviceCatalogRepositoryProvider);
         ref.invalidate(thuKitAcademicExtraGatewayProvider);
         ref.invalidate(thuKitFinanceGatewayProvider);
@@ -912,6 +919,11 @@ class ThudoApp extends ConsumerWidget {
         // Invalidate before the new account shell mounts, not after its first
         // frame has already started an identical overview read.
         ref.invalidate(overviewProvider);
+        ref.invalidate(overviewSemesterScheduleProvider);
+        ref.invalidate(studentIdentityProvider);
+        ref.invalidate(apiAvailabilityProvider);
+        ref.invalidate(infoUserProfileProvider);
+        ref.invalidate(thuKitExamsProvider);
         ref.invalidate(thosPendingProvider);
         ref.invalidate(serviceCatalogRepositoryProvider);
         ref.invalidate(thuKitAcademicExtraGatewayProvider);
@@ -2446,7 +2458,7 @@ class ThudoApp extends ConsumerWidget {
       ref,
       savedSelfServiceUsername: sessions?.selfService.username,
     );
-    final status = await showServicePage<CampusRuntimeStatus>(
+    final status = await showServicePage<AuthStatus>(
       context: context,
       builder: (_) => UseregLoginPage(
         initialUsername: preferredUsereg.username,
@@ -2469,7 +2481,8 @@ class ThudoApp extends ConsumerWidget {
     try {
       final runtime = await _readServiceSessionRuntime(ref);
       final actual = await _runtimeService(runtime, 'usereg');
-      if (!isCampusServiceLoginConfirmed(status, actual)) {
+      final runtimeStatus = await runtime.status();
+      if (!isCampusServiceLoginConfirmed(runtimeStatus, actual)) {
         ref.invalidate(serviceCatalogRepositoryProvider);
         _showMessage(_serviceNotReadyMessage('网络自助', actual));
         return;

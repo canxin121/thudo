@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/thukit_failure.dart';
@@ -282,6 +283,35 @@ void main() {
         '体育场馆操作未完成，请稍后重试',
       );
     });
+
+    test(
+      'ServiceDataSyncBus.reset invalidates mounted sportsResourcesProvider and sportsRecordsProvider',
+      () async {
+        final gateway = _FakeSportsGateway();
+        final container = _containerFor(gateway);
+        const query = SportsResourcesQuery(
+          gymId: '3998000',
+          itemId: '4045681',
+          date: '2026-12-12',
+        );
+
+        final subRes = container.listen(sportsResourcesProvider(query), (_, _) {});
+        final subRec = container.listen(sportsRecordsProvider, (_, _) {});
+        addTearDown(subRes.close);
+        addTearDown(subRec.close);
+
+        await container.read(sportsResourcesProvider(query).future);
+        await container.read(sportsRecordsProvider.future);
+        expect(gateway.resourcesReads, 1);
+        expect(gateway.recordsReads, 1);
+
+        ServiceDataSyncBus.instance.reset();
+        await container.read(sportsResourcesProvider(query).future);
+        await container.read(sportsRecordsProvider.future);
+        expect(gateway.resourcesReads, 2);
+        expect(gateway.recordsReads, 2);
+      },
+    );
   });
 
   group('SportsPage widget tests', () {

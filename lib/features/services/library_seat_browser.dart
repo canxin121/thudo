@@ -4,6 +4,8 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 
+import '../../data/thukit_failure.dart';
+
 enum _SeatSocketState { available, unavailable, unknown }
 
 _SeatSocketState _parseSeatSocketState(Object? value) {
@@ -124,7 +126,9 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                 if (!dialogContext.mounted) return;
                 setDialogState(() {
                   submitting = false;
-                  actionError = error is StateError ? error.message : error.toString();
+                  actionError = error is StateError
+                      ? error.message
+                      : thuKitErrorMessage(error);
                 });
               }
             }

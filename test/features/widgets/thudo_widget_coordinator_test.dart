@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +33,7 @@ class _MemoryConfigStore implements ThudoWidgetConfigStore {
 class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
   final Map<String, Object?> storage = <String, Object?>{};
   int updateCalls = 0;
+  bool saveShouldSucceed = true;
 
   @override
   Future<bool?> setAppGroupId(String groupId) async => true;
@@ -47,6 +49,9 @@ class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
     T? data, {
     String? appGroupId,
   }) async {
+    if (!saveShouldSucceed) {
+      return false;
+    }
     storage[id] = data;
     return true;
   }
@@ -543,4 +548,144 @@ void main() {
       );
     },
   );
+
+  test(
+    'sets lastError and does not advance lastSyncedAt or contentKey when pushSnapshot returns false',
+    () async {
+      final adapter = _FakeWidgetsKitAdapter()..saveShouldSucceed = false;
+      final container = _createContainer(now: fixedNow, adapter: adapter);
+      addTearDown(container.dispose);
+
+      final sub = container.listen(
+        thudoWidgetCoordinatorProvider,
+        (_, _) {},
+        fireImmediately: true,
+      );
+      addTearDown(sub.close);
+
+      await container.read(campusAuthProvider.future);
+      await Future<void>.delayed(Duration.zero);
+      final coordinator = container.read(
+        thudoWidgetCoordinatorProvider.notifier,
+      );
+
+      await coordinator.flushNow(force: true);
+      final failedState = container.read(thudoWidgetCoordinatorProvider);
+      expect(failedState.isSyncing, isFalse);
+      expect(failedState.lastError, '小组件数据写入失败，请稍后重试');
+      expect(failedState.lastSyncedAt, isNull);
+
+      // Re-enabling save allows a non-forced flush of the same snapshot to succeed.
+      adapter.saveShouldSucceed = true;
+      await coordinator.flushNow();
+      final recoveredState = container.read(thudoWidgetCoordinatorProvider);
+      expect(recoveredState.isSyncing, isFalse);
+      expect(recoveredState.lastError, isNull);
+      expect(recoveredState.lastSyncedAt, isNotNull);
+    },
+  );
+
+  group('ThudoWidgetSyncService macOS sign-out dual-store safety', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('thudo_macos_widget_');
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test(
+      'clearForSignedOut returns false if either macOS shared file or App Group store fails',
+      () async {
+        final sharedFile = File('${tempDir.path}/thudo_widget_snapshot_v1.json');
+        final adapter = _FakeWidgetsKitAdapter();
+        final service = ThudoWidgetSyncService(
+          adapter: adapter,
+          clock: () => fixedNow,
+          platformResolver: () => TargetPlatform.macOS,
+          isWebOverride: false,
+          macOsSharedFileResolver: () async => sharedFile,
+        );
+
+        // Seed both stores with authenticated personal data.
+        final personal = ThudoWidgetSnapshot(
+          generatedAtMs: fixedNow.millisecondsSinceEpoch,
+          authState: ThudoWidgetAuthState.authenticated,
+          accountLabel: '2024000001',
+          campusStatus: const ThudoWidgetCampusStatusSection(
+            campusCardBalance: 120.0,
+          ),
+        );
+        expect(await service.pushSnapshot(personal), isTrue);
+
+        // 1. App Group write fails while shared file write succeeds -> false.
+        adapter.saveShouldSucceed = false;
+        expect(await service.clearForSignedOut(now: fixedNow), isFalse);
+
+        // 2. Shared file write/delete fails (path is a directory) while App Group succeeds -> false.
+        adapter.saveShouldSucceed = true;
+        final blockingDir = Directory('${tempDir.path}/blocking_dir');
+        await blockingDir.create();
+        final blockedService = ThudoWidgetSyncService(
+          adapter: adapter,
+          clock: () => fixedNow,
+          platformResolver: () => TargetPlatform.macOS,
+          isWebOverride: false,
+          macOsSharedFileResolver: () async => File(blockingDir.path),
+        );
+        expect(await blockedService.clearForSignedOut(now: fixedNow), isFalse);
+
+        // 3. Both stores succeed -> true.
+        expect(await service.clearForSignedOut(now: fixedNow), isTrue);
+        final loaded = await service.loadSavedSnapshot();
+        expect(loaded?.authState, ThudoWidgetAuthState.signedOut);
+      },
+    );
+
+    test(
+      'loadSavedSnapshot never resurrects personal snapshot when either macOS store records signedOut',
+      () async {
+        final sharedFile = File('${tempDir.path}/thudo_widget_snapshot_v1.json');
+        final adapter = _FakeWidgetsKitAdapter();
+        final service = ThudoWidgetSyncService(
+          adapter: adapter,
+          clock: () => fixedNow,
+          platformResolver: () => TargetPlatform.macOS,
+          isWebOverride: false,
+          macOsSharedFileResolver: () async => sharedFile,
+        );
+
+        final newerPersonal = ThudoWidgetSnapshot(
+          generatedAtMs: fixedNow.millisecondsSinceEpoch + 60000,
+          authState: ThudoWidgetAuthState.authenticated,
+          accountLabel: '2024000001',
+          campusStatus: const ThudoWidgetCampusStatusSection(
+            campusCardBalance: 99.5,
+          ),
+        );
+        final olderSignedOut = ThudoWidgetSnapshot.empty(
+          now: fixedNow,
+          authState: ThudoWidgetAuthState.signedOut,
+        );
+
+        // Case A: shared file has signedOut, App Group has newer personal snapshot.
+        await sharedFile.writeAsString(olderSignedOut.encode(), flush: true);
+        adapter.storage[kThudoWidgetSnapshotKey] = newerPersonal.encode();
+        final loadedA = await service.loadSavedSnapshot();
+        expect(loadedA?.authState, ThudoWidgetAuthState.signedOut);
+        expect(loadedA?.campusStatus.campusCardBalance, isNull);
+
+        // Case B: App Group has signedOut, shared file has newer personal snapshot.
+        await sharedFile.writeAsString(newerPersonal.encode(), flush: true);
+        adapter.storage[kThudoWidgetSnapshotKey] = olderSignedOut.encode();
+        final loadedB = await service.loadSavedSnapshot();
+        expect(loadedB?.authState, ThudoWidgetAuthState.signedOut);
+        expect(loadedB?.campusStatus.campusCardBalance, isNull);
+      },
+    );
+  });
 }

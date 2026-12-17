@@ -299,12 +299,38 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await ref
+      final receipt = await ref
           .read(sportsV2ActionsProvider)
           .venueCancelReserve(record.resvUuid);
       if (!mounted) return;
-      ref.invalidate(sportsVenueHistoryProvider(_historyQuery));
-      showThudoToast(context, '已提交场馆预约取消请求');
+      final normalizedOutcome = receipt.outcome
+          .trim()
+          .toLowerCase()
+          .replaceAll('_', '');
+      final (message, isError, shouldRefresh) = switch (normalizedOutcome) {
+        'accepted' || 'success' || 'ok' => ('已取消场馆预约', false, true),
+        'refused' || 'rejected' => (
+          '取消场馆预约被拒绝，请确认是否已超过可取消时限',
+          true,
+          false,
+        ),
+        'loginrequired' => ('取消预约需要重新登录，请刷新会话后重试', true, false),
+        'unrecognized' || 'unknown' => (
+          '取消结果未识别，请刷新预约记录核实状态',
+          true,
+          true,
+        ),
+        '' => ('已提交场馆预约取消请求', false, true),
+        _ => (
+          '已提交场馆预约取消请求：${receipt.outcome.trim()}',
+          false,
+          true,
+        ),
+      };
+      if (shouldRefresh) {
+        ref.invalidate(sportsVenueHistoryProvider(_historyQuery));
+      }
+      showThudoToast(context, message, isError: isError);
     } on Object catch (error) {
       if (!mounted) return;
       showThudoToast(context, sportsFailureMessage(error), isError: true);
@@ -2966,11 +2992,15 @@ class _SportsPeriodAvailabilityDialogState
     );
     if (confirmed != true || !mounted) return;
     try {
+      final todayStr = formatSportsDate(_anchorDay);
+      final resvKind = date.trim() == todayStr
+          ? 'CURRENT_RESERVE'
+          : 'PERIOD_RESERVE';
       final receipt = await ref.read(sportsV2ActionsProvider).venueAddReserve(
         sceneUuid: sceneUuid,
         siteUuid: siteUuid,
         siteType: _siteType,
-        resvKind: '1',
+        resvKind: resvKind,
         resvMember: const [],
         reserveTime: [
           sdk.VenueReserveTimeRange(
@@ -2980,13 +3010,27 @@ class _SportsPeriodAvailabilityDialogState
         ],
       );
       if (!mounted) return;
-      showThudoToast(
-        context,
-        receipt.hasPeriodConflict
-            ? '预约存在时段冲突：${receipt.outcome}'
-            : '场馆预约已提交：${receipt.outcome}',
-        isError: receipt.hasPeriodConflict,
-      );
+      final normalizedOutcome = receipt.outcome
+          .trim()
+          .toLowerCase()
+          .replaceAll('_', '');
+      final (message, isError) = receipt.hasPeriodConflict
+          ? ('预约存在时段冲突，请选择其他时段', true)
+          : switch (normalizedOutcome) {
+              'accepted' || 'success' || 'ok' => ('场馆预约已提交成功', false),
+              'refused' || 'rejected' => (
+                '场馆预约被拒绝，请检查预约条件或时段',
+                true,
+              ),
+              'loginrequired' => ('场馆预约需要重新登录，请刷新会话后重试', true),
+              'unrecognized' || 'unknown' => (
+                '场馆预约结果未识别，请前往预约记录核实状态',
+                true,
+              ),
+              '' => ('场馆预约已提交，请前往预约记录核实状态', false),
+              _ => ('场馆预约已提交：${receipt.outcome.trim()}', false),
+            };
+      showThudoToast(context, message, isError: isError);
     } on Object catch (error) {
       if (!mounted) return;
       showThudoToast(context, sportsFailureMessage(error), isError: true);

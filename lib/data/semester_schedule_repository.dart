@@ -2,6 +2,7 @@ import 'package:thukit/thukit.dart' as sdk;
 
 import 'campus_clock.dart';
 import 'registrar_repository.dart';
+import 'thukit_failure.dart';
 
 /// Pure-Dart schedule event matching `thukit` / `CampusScheduleDto` fields.
 class ScheduleEventModel {
@@ -365,19 +366,25 @@ class ThuKitScheduleWorkspaceGateway implements ScheduleWorkspaceGateway {
 
   @override
   Future<SemesterScheduleModel> loadSemesterSchedule() async {
-    final result = await _client.registrar.semesterSchedule();
+    final result = await ThuKitFailure.guard(
+      () => _client.registrar.semesterSchedule(),
+    );
     return SemesterScheduleModel.fromSdk(result);
   }
 
   @override
   Future<ScheduleWorkspace> loadScheduleWorkspace() async {
-    final json = await _client.registrar.scheduleWorkspace();
+    final json = await ThuKitFailure.guard(
+      () => _client.registrar.scheduleWorkspace(),
+    );
     return ScheduleWorkspace.fromJson(json);
   }
 
   @override
   Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) async {
-    final json = await _client.registrar.saveScheduleEvent(input.toJson());
+    final json = await ThuKitFailure.guard(
+      () => _client.registrar.saveScheduleEvent(input.toJson()),
+    );
     return ScheduleWorkspace.fromJson(json);
   }
 
@@ -387,10 +394,12 @@ class ThuKitScheduleWorkspaceGateway implements ScheduleWorkspaceGateway {
     required String scope,
     required String action,
   }) async {
-    final json = await _client.registrar.changeScheduleEvent(
-      eventId: eventId,
-      scope: scope,
-      action: action,
+    final json = await ThuKitFailure.guard(
+      () => _client.registrar.changeScheduleEvent(
+        eventId: eventId,
+        scope: scope,
+        action: action,
+      ),
     );
     return ScheduleWorkspace.fromJson(json);
   }
@@ -401,10 +410,12 @@ class ThuKitScheduleWorkspaceGateway implements ScheduleWorkspaceGateway {
     String? courseId,
     bool automatic = false,
   }) async {
-    final json = await _client.registrar.linkScheduleCourse(
-      eventId: eventId,
-      courseId: courseId,
-      automatic: automatic,
+    final json = await ThuKitFailure.guard(
+      () => _client.registrar.linkScheduleCourse(
+        eventId: eventId,
+        courseId: courseId,
+        automatic: automatic,
+      ),
     );
     return ScheduleWorkspace.fromJson(json);
   }
@@ -497,9 +508,9 @@ void _validateSemesterScheduleEvent(
       !_safeText(title) ||
       !kinds.contains(kind) ||
       startsAt == null ||
-      endsAt == null ||
-      !endsAt.isAfter(startsAt) ||
-      !endsAt.isAfter(firstDay) ||
+      (rawEndsAt != null && endsAt == null) ||
+      (endsAt != null && !endsAt.isAfter(startsAt)) ||
+      (endsAt != null ? !endsAt.isAfter(firstDay) : startsAt.isBefore(firstDay)) ||
       !startsAt.isBefore(lastDay.add(const Duration(days: 1))) ||
       !_safeOptionalText(event.location as String?) ||
       !_safeOptionalMultilineText(event.description as String?) ||

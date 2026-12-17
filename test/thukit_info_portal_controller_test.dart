@@ -1,8 +1,46 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/state/thukit_info_portal_controller.dart';
 import 'package:thukit/info_portal.dart';
+
+class _FakeSdkInfoPortalClient implements InfoPortalClient {
+  _FakeSdkInfoPortalClient(this._pages);
+
+  final Map<int, InfoEventPage> _pages;
+  final List<int> requestedPages = <int>[];
+
+  @override
+  Future<InfoEventPage> events({
+    String? category,
+    String? department,
+    int page = 1,
+  }) async {
+    requestedPages.add(page);
+    return _pages[page] ??
+        InfoEventPage(
+          page: page,
+          totalPages: _pages.length,
+          totalRows: 0,
+          hasMore: false,
+          groups: const <InfoEventDateGroup>[],
+        );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeSdkClient implements ThuKitClient {
+  _FakeSdkClient(this.infoPortal);
+
+  @override
+  final _FakeSdkInfoPortalClient infoPortal;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _FakeInfoPortalGateway implements ThuKitInfoPortalGateway {
   int workbenchSummaryReads = 0;
@@ -527,6 +565,165 @@ void main() {
         infoPortalFailureMessage(Exception('unexpected')),
         '信息门户读取失败，请稍后重试',
       );
+    });
+
+    test(
+      'ServiceDataSyncBus.reset invalidates mounted account-bound INFO portal providers',
+      () async {
+        final gateway = _FakeInfoPortalGateway();
+        final container = _createContainer(gateway);
+
+        final subSummary = container.listen(
+          infoWorkbenchSummaryProvider,
+          (_, _) {},
+        );
+        final subLogs = container.listen(infoLoginLogsProvider, (_, _) {});
+        addTearDown(subSummary.close);
+        addTearDown(subLogs.close);
+
+        await container.read(infoWorkbenchSummaryProvider.future);
+        await container.read(infoLoginLogsProvider.future);
+        expect(gateway.workbenchSummaryReads, 1);
+        expect(gateway.loginLogsReads, 1);
+
+        ServiceDataSyncBus.instance.reset();
+        await container.read(infoWorkbenchSummaryProvider.future);
+        await container.read(infoLoginLogsProvider.future);
+        expect(gateway.workbenchSummaryReads, 2);
+        expect(gateway.loginLogsReads, 2);
+      },
+    );
+  });
+
+  group('ClientInfoPortalGateway.searchEvents', () {
+    test('filters by scope and scans across pages with consistent pagination metadata', () async {
+      final pages = <int, InfoEventPage>{
+        1: InfoEventPage(
+          page: 1,
+          totalPages: 2,
+          totalRows: 3,
+          hasMore: true,
+          groups: [
+            InfoEventDateGroup(
+              dateLabel: '2026-12-10',
+              events: [
+                InfoEventItem(
+                  id: 'past-ai',
+                  title: 'AI 历史回顾讲座',
+                  date: '2026-12-10',
+                ),
+              ],
+            ),
+            InfoEventDateGroup(
+              dateLabel: '2026-12-20',
+              events: [
+                InfoEventItem(
+                  id: 'future-music',
+                  title: '新年音乐会',
+                  date: '2026-12-20',
+                ),
+              ],
+            ),
+          ],
+        ),
+        2: InfoEventPage(
+          page: 2,
+          totalPages: 2,
+          totalRows: 3,
+          hasMore: false,
+          groups: [
+            InfoEventDateGroup(
+              dateLabel: '2026-12-22',
+              events: [
+                InfoEventItem(
+                  id: 'future-ai',
+                  title: 'AI 前沿研讨会',
+                  date: '2026-12-22',
+                  location: '主楼后厅',
+                ),
+              ],
+            ),
+          ],
+        ),
+      };
+      final fakePortal = _FakeSdkInfoPortalClient(pages);
+      final gateway = ClientInfoPortalGateway(
+        _FakeSdkClient(fakePortal),
+        now: () => DateTime(2026, 12, 18),
+      );
+
+      // Future scope finds the page-2 match and reports consistent totals.
+      final futureRes = await gateway.searchEvents('AI', scope: 'future');
+      expect(fakePortal.requestedPages, [1, 2]);
+      expect(futureRes.totalRows, 1);
+      expect(futureRes.totalPages, 1);
+      expect(futureRes.hasMore, isFalse);
+      expect(futureRes.groups.single.events.single.id, 'future-ai');
+
+      // Past scope returns only events strictly before today.
+      final pastRes = await gateway.searchEvents('AI', scope: 'past');
+      expect(pastRes.totalRows, 1);
+      expect(pastRes.totalPages, 1);
+      expect(pastRes.hasMore, isFalse);
+      expect(pastRes.groups.single.events.single.id, 'past-ai');
+
+      // All scope returns both past and future matches.
+      final allRes = await gateway.searchEvents('AI', scope: 'all');
+      expect(allRes.totalRows, 2);
+      expect(allRes.totalPages, 1);
+      expect(allRes.hasMore, isFalse);
+
+      // Unmatched keyword reports 0 rows, 0 pages, hasMore == false.
+      final emptyRes = await gateway.searchEvents('不存在的关键词', scope: 'all');
+      expect(emptyRes.totalRows, 0);
+      expect(emptyRes.totalPages, 0);
+      expect(emptyRes.hasMore, isFalse);
+      expect(emptyRes.groups, isEmpty);
+    });
+
+    test('uses campusWallTime (UTC+8) for today scope boundary comparisons', () async {
+      final pages = <int, InfoEventPage>{
+        1: InfoEventPage(
+          page: 1,
+          totalPages: 1,
+          totalRows: 2,
+          hasMore: false,
+          groups: [
+            InfoEventDateGroup(
+              dateLabel: '2026-12-17',
+              events: [
+                InfoEventItem(
+                  id: 'evt-dec-17',
+                  title: 'AI 昨日讲座',
+                  date: '2026-12-17',
+                ),
+              ],
+            ),
+            InfoEventDateGroup(
+              dateLabel: '2026-12-18',
+              events: [
+                InfoEventItem(
+                  id: 'evt-dec-18',
+                  title: 'AI 今日讲座',
+                  date: '2026-12-18',
+                ),
+              ],
+            ),
+          ],
+        ),
+      };
+      final fakePortal = _FakeSdkInfoPortalClient(pages);
+      // 2026-12-17 17:00 UTC is 2026-12-18 01:00 in Beijing (UTC+8).
+      final gateway = ClientInfoPortalGateway(
+        _FakeSdkClient(fakePortal),
+        now: () => DateTime.utc(2026, 12, 17, 17, 0),
+      );
+
+      final futureRes = await gateway.searchEvents('AI', scope: 'future');
+      expect(futureRes.groups.single.events.single.id, 'evt-dec-18');
+
+      final pastRes = await gateway.searchEvents('AI', scope: 'past');
+      expect(pastRes.groups.single.events.single.id, 'evt-dec-17');
     });
   });
 }

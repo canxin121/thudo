@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/service_catalog_repository.dart';
 import '../../data/experience_preferences.dart';
 import '../../data/residence_preferences.dart';
+import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../overview/overview_data.dart';
 import '../overview/overview_page.dart';
 import '../services/service_models.dart';
@@ -102,14 +103,17 @@ class ThudoAppShell extends StatelessWidget {
         : overview.hasError
         ? const OverviewData()
         : overview.requireValue;
+    final errorMessage = overview.hasError
+        ? runtimeErrorMessage(overview.error!)
+        : null;
     return OverviewPage(
       data: data,
-      sectionErrors: overview.hasError
-          ? const OverviewSectionErrors(
-              courses: '暂时无法加载概览',
-              schedule: '暂时无法加载概览',
-              todos: '暂时无法加载概览',
-              updates: '暂时无法加载概览',
+      sectionErrors: errorMessage != null
+          ? OverviewSectionErrors(
+              courses: errorMessage,
+              schedule: errorMessage,
+              todos: errorMessage,
+              updates: errorMessage,
             )
           : null,
       onRetry: onRetry,

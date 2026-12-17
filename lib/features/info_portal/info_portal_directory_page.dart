@@ -182,8 +182,6 @@ class _InfoPortalDirectoryPageState
     try {
       final client = await ref.read(thuKitInfoPortalProvider.future);
       await client.recordSearchHistory(keyword);
-      if (mounted) {
-      }
     } on Object {
       // Recording search history is best-effort.
     }
@@ -221,31 +219,9 @@ class _InfoPortalDirectoryPageState
 
   Future<void> _toggleAppLike(PortalAppEntry app) async {
     if (_togglingLikeAppIds.contains(app.yyfwId)) return;
-    final previous = _isAppLiked(app);
-    final next = !previous;
-
-    setState(() {
-      _togglingLikeAppIds.add(app.yyfwId);
-      _likedOverrides[app.yyfwId] = next;
-    });
-
-    try {
-      // App-like upstream endpoint was removed by INFO portal.
-      if (!mounted) return;
-      showThudoToast(context, next ? '已点赞“${app.name}”' : '已取消点赞“${app.name}”');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _likedOverrides[app.yyfwId] = previous;
-      });
-      showThudoToast(context, infoPortalFailureMessage(error));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _togglingLikeAppIds.remove(app.yyfwId);
-        });
-      }
-    }
+    // App-like upstream endpoint was removed by INFO portal; do not fabricate
+    // local like mutations or pretend persistence succeeded.
+    showThudoToast(context, '信息门户已下线应用点赞功能');
   }
 
   Future<void> _searchServiceGuide(String rawKeyword) async {
@@ -565,9 +541,7 @@ class _InfoPortalDirectoryPageState
                   ),
                   data: (groups) {
             final filterTree = ref.watch(infoPortalFilterTreeProvider).value;
-            const InfoPortalSearchHistory? searchHistory = null;
             final selfLikedIds = _currentSelfLikedIds();
-            const recommendedApps = <PortalAppEntry>[];
             final hotApps = _selectedDepartmentCode != null
                 ? (ref
                           .watch(
@@ -577,7 +551,6 @@ class _InfoPortalDirectoryPageState
                       const <PortalAppEntry>[])
                 : (ref.watch(infoHotAppsProvider).value ??
                       const <PortalAppEntry>[]);
-            final historyKeywords = _collectHistoryKeywords(searchHistory);
             final normalizedQuery = _appQuery.trim().toLowerCase();
             final categorySet = <String>{
               for (final group in groups)
@@ -796,47 +769,6 @@ class _InfoPortalDirectoryPageState
                           );
                         },
                       ),
-                      if (historyKeywords.isNotEmpty) ...[
-                        const SizedBox(height: 7),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.history_rounded,
-                              size: 14,
-                              color: colors.muted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '历史搜索',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: colors.muted),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  for (final kw in historyKeywords)
-                                    ThudoFilterPill(
-                                      key: Key(
-                                        'info_portal_apps_history_$kw',
-                                      ),
-                                      label: kw,
-                                      selected: _appQuery.trim() == kw,
-                                      expand: false,
-                                      onPressed: () {
-                                        _appSearchController.text = kw;
-                                        setState(() => _appQuery = kw);
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 6,
@@ -951,20 +883,6 @@ class _InfoPortalDirectoryPageState
                     title: '分类常用应用（$_selectedCategory）',
                     icon: Icons.bolt_rounded,
                     apps: commonByCategoryApps,
-                    selfLikedIds: selfLikedIds,
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                if (recommendedApps.isNotEmpty &&
-                    normalizedQuery.isEmpty &&
-                    !_favoritesOnly &&
-                    !_likedOnly) ...[
-                  _buildHighlightAppsSection(
-                    context,
-                    sectionKey: const Key('info_portal_recommended_section'),
-                    title: '为你推荐',
-                    icon: Icons.auto_awesome_rounded,
-                    apps: recommendedApps,
                     selfLikedIds: selfLikedIds,
                   ),
                   const SizedBox(height: 14),
@@ -1529,58 +1447,6 @@ class _InfoPortalDirectoryPageState
                         child: const Text('搜索'),
                       ),
                     ],
-                  ),
-                  Builder(
-                    builder: (context) {
-                      final unifiedHistory = _collectHistoryKeywords(
-                        null,
-                      );
-                      if (unifiedHistory.isEmpty) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.history_rounded,
-                              size: 14,
-                              color: colors.muted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '历史搜索',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: colors.muted),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  for (final kw in unifiedHistory)
-                                    ThudoFilterPill(
-                                      key: Key(
-                                        'info_portal_unified_history_$kw',
-                                      ),
-                                      label: kw,
-                                      selected: _activeUnifiedQuery == kw,
-                                      expand: false,
-                                      onPressed: () {
-                                        _unifiedSearchController.text = kw;
-                                        unawaited(
-                                          _runUnifiedSearch(reset: true),
-                                        );
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -2731,30 +2597,6 @@ bool _matchesAppQuery(PortalAppEntry app, String normalizedQuery) {
     return true;
   }
   return false;
-}
-
-
-List<String> _collectHistoryKeywords(InfoPortalSearchHistory? history) {
-  if (history == null) return const <String>[];
-  final seen = <String>{};
-  final result = <String>[];
-  void add(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isNotEmpty && seen.add(trimmed)) {
-      result.add(trimmed);
-    }
-  }
-
-  for (final q in history.recentQueries) {
-    add(q);
-  }
-  for (final entry in history.entries) {
-    add(entry.keyword);
-  }
-  for (final q in history.popularQueries) {
-    add(q);
-  }
-  return result;
 }
 
 class _PortalAppDetailBottomSheet extends ConsumerStatefulWidget {

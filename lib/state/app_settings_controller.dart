@@ -278,6 +278,11 @@ class AppSettingsController extends Notifier<AppSettingsState> {
     final next = state.copyWith(academicStage: stage);
     state = next;
     await ref.read(appSettingsStoreProvider).save(next);
+    // ignore: deprecated_member_use
+    if (ref.container.exists(thuKitClientProvider)) {
+      await syncAcademicStageToRuntimeWithRef(ref, stage);
+    }
+    if (!ref.mounted) return;
     invalidateAcademicStageCaches(ref);
   }
 
@@ -288,6 +293,11 @@ class AppSettingsController extends Notifier<AppSettingsState> {
     final next = state.copyWith(selectedSemester: normalized);
     state = next;
     await ref.read(appSettingsStoreProvider).save(next);
+    // ignore: deprecated_member_use
+    if (ref.container.exists(thuKitClientProvider)) {
+      await syncSemesterToRuntimeWithRef(ref, normalized);
+    }
+    if (!ref.mounted) return;
     invalidateSemesterCaches(ref);
   }
 }
@@ -308,6 +318,11 @@ void invalidateAcademicStageCaches(Ref ref) {
 /// Invalidates in-memory providers whose results depend on the active semester.
 void invalidateSemesterCaches(Ref ref) {
   ref.invalidate(overviewProvider);
+  ref.invalidate(thuKitSemesterScheduleProvider);
+  ref.invalidate(overviewSemesterScheduleProvider);
+  ref.invalidate(thuKitGradesProvider);
+  ref.invalidate(thuKitExamsProvider);
+  ref.invalidate(thuKitLearnCoursesProvider);
 }
 
 /// Syncs [stage] to [gateway] if it is a [ThuKitClient].

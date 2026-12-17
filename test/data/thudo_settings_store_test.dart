@@ -217,14 +217,44 @@ void main() {
 
         final loadedResidence = await residenceStore.load('2024000001');
         expect(loadedResidence.dormitory?.buildingId, 'zijing-1');
-        expect(loadedResidence.laundryBuilding?.catalogId, 'zijing-1');
-        expect(loadedResidence.laundryBuilding?.buildingId, isNotEmpty);
+        expect(loadedResidence.laundryBuilding?.provider, 'jieli');
+        expect(loadedResidence.laundryBuilding?.buildingId, 'building-17');
 
         final loadedFavs = await laundryFavStore.load();
         expect(loadedFavs.map((e) => e.buildingId).toList(), ['zijing-2']);
 
         final loadedTodos = await todoStore.load();
         expect(loadedTodos, [sampleTodo]);
+      },
+    );
+
+    test(
+      'backs up corrupt settings JSON to <path>.corrupt before falling back, without creating backup for missing files',
+      () async {
+        Future<Directory> provider() async => tempDir;
+        final store = ThudoSettingsFileStore.appPreferences(
+          supportDirectoryProvider: provider,
+        );
+        final file = (await store.resolveFile())!;
+        final backupFile = File('${file.path}.corrupt');
+
+        // Missing file returns null and does not create a .corrupt backup.
+        expect(await store.readSection('appearance'), isNull);
+        expect(await backupFile.exists(), isFalse);
+
+        // Corrupt JSON containing a sibling section is backed up before fallback.
+        await file.parent.create(recursive: true);
+        const corruptRaw = '{"version":1,"sibling":{"keep":true},"broken":';
+        await file.writeAsString(corruptRaw, flush: true);
+
+        await store.updateSection('appearance', (_) => {'themeMode': 'dark'});
+
+        expect(await backupFile.exists(), isTrue);
+        expect(await backupFile.readAsString(), corruptRaw);
+        expect(
+          await store.readSection('appearance'),
+          equals(<String, dynamic>{'themeMode': 'dark'}),
+        );
       },
     );
   });

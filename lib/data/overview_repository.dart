@@ -2,12 +2,74 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:thudo/core/course_color.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/overview.dart' as sdk_overview;
 import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/thukit.dart' as sdk;
 import 'campus_clock.dart';
+
+/// Preserved SDK-level read metadata and aggregate counts for an [OverviewData]
+/// mapped from `thukit`'s [sdk_overview.DailyOverview].
+class OverviewReadMeta {
+  const OverviewReadMeta({
+    required this.courseCount,
+    required this.completedTodoCount,
+    required this.coverage,
+    this.refreshFailureCode,
+  });
+
+  final int courseCount;
+  final int completedTodoCount;
+  final provenance.ReadCoverage coverage;
+  final String? refreshFailureCode;
+}
+
+final Expando<OverviewReadMeta> _overviewReadMeta = Expando<OverviewReadMeta>(
+  'overviewReadMeta',
+);
+
+/// Returns the preserved SDK read metadata attached to [data], if mapped from
+/// `thukit`'s overview read result.
+OverviewReadMeta? overviewReadMetaOf(OverviewData data) =>
+    _overviewReadMeta[data];
+
+/// Attaches [meta] to a newly constructed [OverviewData] instance.
+void attachOverviewReadMeta(OverviewData data, OverviewReadMeta meta) {
+  _overviewReadMeta[data] = meta;
+}
+
+/// Maps an overview error to a user-facing Chinese failure message.
+String overviewFailureMessage(Object error) {
+  if (error is ThuKitFailure || error is ThuKitException) {
+    return thuKitErrorMessage(error);
+  }
+  return '概览读取失败，请稍后重试';
+}
+
+/// Maps a failed overview section (and optional SDK failure code / coverage)
+/// to a domain-specific user-facing message via [thuKitErrorMessage].
+String overviewSectionFailureMessage({
+  required String service,
+  String? code,
+  provenance.ReadCoverage? coverage,
+}) {
+  final trimmedCode = code?.trim();
+  if (trimmedCode != null && trimmedCode.isNotEmpty) {
+    return thuKitErrorMessage(
+      ThuKitFailure(service: service, code: trimmedCode),
+    );
+  }
+  if (coverage == provenance.ReadCoverage.partialReadLimitReached) {
+    return thuKitErrorMessage(
+      ThuKitFailure(service: service, code: 'incomplete_result'),
+    );
+  }
+  return thuKitErrorMessage(
+    ThuKitFailure(service: service, code: 'internal'),
+  );
+}
 
 /// Pure-Dart overview todo item matching `CampusTodoDto` fields.
 class OverviewTodoModel {
@@ -628,16 +690,17 @@ class OverviewRepository
       return const OverviewSectionErrors();
     }
     return OverviewSectionErrors(
-      courses: _sectionError(payload.courses),
-      schedule: _sectionError(payload.schedule),
-      todos: _sectionError(payload.todos),
-      services: _sectionError(payload.services),
-      updates: _sectionError(payload.updates),
+      courses: _sectionError(payload.courses, service: 'learn'),
+      schedule: _sectionError(payload.schedule, service: 'registrar'),
+      todos: _sectionError(payload.todos, service: 'learn'),
+      services: _sectionError(payload.services, service: 'service_hall'),
+      updates: _sectionError(payload.updates, service: 'news'),
     );
   }
 
-  String? _sectionError(String? code) {
-    return code == null ? null : '请稍后再试';
+  String? _sectionError(String? code, {String service = 'overview'}) {
+    if (code == null) return null;
+    return overviewSectionFailureMessage(service: service, code: code);
   }
 
   Course _courseFromSchedule(
@@ -726,12 +789,19 @@ class ThuKitCompositeOverviewRepository
     final date = campusDate(_now);
     try {
       return _mapDailyOverview(
-        await client.overview.day(
-          date,
-          policy: sdk_overview.ReadPolicy.cacheOnly,
+        await ThuKitFailure.guard(
+          () => client.overview.day(
+            date,
+            policy: sdk_overview.ReadPolicy.cacheOnly,
+          ),
         ),
         date,
       );
+    } on ThuKitFailure catch (error) {
+      if (error.service == 'overview' && error.isCacheMiss) {
+        return null;
+      }
+      rethrow;
     } on ThuKitException catch (error) {
       if (error.service == 'overview' && error.code == 'cache_miss') {
         return null;
@@ -745,9 +815,11 @@ class ThuKitCompositeOverviewRepository
     final client = await clientFuture;
     final date = campusDate(_now);
     return _mapDailyOverview(
-      await client.overview.day(
-        date,
-        policy: sdk_overview.ReadPolicy.preferFreshCache,
+      await ThuKitFailure.guard(
+        () => client.overview.day(
+          date,
+          policy: sdk_overview.ReadPolicy.preferFreshCache,
+        ),
       ),
       date,
     );
@@ -758,7 +830,10 @@ class ThuKitCompositeOverviewRepository
     final client = await clientFuture;
     final date = campusDate(_now);
     return _mapDailyOverview(
-      await client.overview.day(date, policy: sdk_overview.ReadPolicy.refresh),
+      await ThuKitFailure.guard(
+        () =>
+            client.overview.day(date, policy: sdk_overview.ReadPolicy.refresh),
+      ),
       date,
     );
   }
@@ -822,8 +897,38 @@ class ThuKitCompositeOverviewRepository
           OverviewRepositoryFailure.invalidStatus,
         ),
     };
+    if (source == OverviewSource.live &&
+        metadata.freshness != provenance.CacheFreshness.notApplicable) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidStatus,
+      );
+    }
+    if (source == OverviewSource.cache &&
+        metadata.freshness == provenance.CacheFreshness.notApplicable) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidStatus,
+      );
+    }
+    if (metadata.coverage == provenance.ReadCoverage.unknown ||
+        (metadata.coverage != provenance.ReadCoverage.complete &&
+            !value.sectionFailures.any)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (value.courseCount < 0 || value.completedTodoCount < 0) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
     final failures = value.sectionFailures;
-    const sectionUnavailable = '请稍后再试';
+    final refreshFailureCode = metadata.refreshFailureCode?.trim();
+    final refreshError =
+        refreshFailureCode != null && refreshFailureCode.isNotEmpty
+            ? thuKitErrorMessage(
+                ThuKitFailure(service: 'overview', code: refreshFailureCode),
+              )
+            : null;
     final courses = value.todaySchedule
         .where(
           (event) =>
@@ -849,9 +954,10 @@ class ThuKitCompositeOverviewRepository
             (rawNext.endsAt == null || rawNext.endsAt!.isAfter(nowWall))
         ? rawNext
         : (upcomingCourses(courses, now: _now).firstOrNull);
-    return OverviewData(
+    final data = OverviewData(
       generatedAt: metadata.observedAt,
       date: value.date,
+      refreshError: refreshError,
       pendingTodoCount: value.pendingTodoCount,
       greeting: switch (campusWallTime(_now).hour) {
         < 6 => '夜深了，同学',
@@ -878,13 +984,56 @@ class ThuKitCompositeOverviewRepository
           .toList(growable: false),
       nextSchedule: nextSchedule,
       sectionErrors: OverviewSectionErrors(
-        courses: failures.courses ? sectionUnavailable : null,
-        schedule: failures.schedule ? sectionUnavailable : null,
-        todos: failures.todos ? sectionUnavailable : null,
-        services: failures.services ? sectionUnavailable : null,
-        updates: failures.updates ? sectionUnavailable : null,
+        courses: failures.courses
+            ? overviewSectionFailureMessage(
+                service: 'learn',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        schedule: failures.schedule
+            ? overviewSectionFailureMessage(
+                service: 'registrar',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        todos: failures.todos
+            ? overviewSectionFailureMessage(
+                service: 'learn',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        services: failures.services
+            ? overviewSectionFailureMessage(
+                service: 'service_hall',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
+        updates: failures.updates
+            ? overviewSectionFailureMessage(
+                service: 'news',
+                code: refreshFailureCode,
+                coverage: metadata.coverage,
+              )
+            : null,
       ),
     );
+    attachOverviewReadMeta(
+      data,
+      OverviewReadMeta(
+        courseCount: value.courseCount,
+        completedTodoCount: value.completedTodoCount,
+        coverage: metadata.coverage,
+        refreshFailureCode:
+            refreshFailureCode != null && refreshFailureCode.isNotEmpty
+                ? refreshFailureCode
+                : null,
+      ),
+    );
+    return data;
   }
 
   Course _courseFromSdk(sdk_overview.OverviewSchedule event) {

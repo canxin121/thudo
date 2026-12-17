@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/thukit_campus_card_read.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/state/thukit_campus_card_controller.dart';
@@ -184,5 +185,24 @@ void main() {
       campusCardFailureMessage(StateError('raw detail')),
       '校园卡读取失败，请稍后重试',
     );
+  });
+
+  test('submitPassword notifies campus_card sync bus and invalidates account state', () async {
+    final read = _FakeCampusCardRead();
+    final container = _containerFor(read);
+    final sub = container.listen(thuKitCampusCardAccountProvider, (_, _) {});
+    addTearDown(sub.close);
+
+    await container.read(thuKitCampusCardAccountProvider.future);
+    expect(read.accountReads, 1);
+
+    final revBefore = ServiceDataSyncBus.instance.revisionOf('campus_card');
+    await container
+        .read(thuKitCampusCardAccountProvider.notifier)
+        .submitPassword('target-secret');
+    expect(ServiceDataSyncBus.instance.revisionOf('campus_card'), revBefore + 1);
+
+    await container.read(thuKitCampusCardAccountProvider.future);
+    expect(read.accountReads, 2);
   });
 }

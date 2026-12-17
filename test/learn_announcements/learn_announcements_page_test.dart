@@ -41,6 +41,8 @@ const _course2 = sdk.LearnCourse(
 );
 
 final _announcement1 = sdk.LearnAnnouncement(
+  courseId: '2026-2027-1-10420001-0',
+  announcementId: 'ann-1',
   title: '期中考试安排',
   publisher: '张老师',
   content: '请各位同学按时参加期中考试。',

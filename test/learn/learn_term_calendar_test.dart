@@ -122,7 +122,7 @@ void main() {
     read.fail = true;
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pumpAndSettle();
-    expect(find.textContaining('网络学堂学期日历读取失败，请检查会话后重试'), findsOneWidget);
+    expect(find.textContaining('网络学堂读取失败，请稍后重试'), findsOneWidget);
     expect(read.reads, 2);
     expect(tester.takeException(), isNull);
   });

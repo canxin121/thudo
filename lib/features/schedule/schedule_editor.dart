@@ -1,8 +1,10 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/core.dart' show ThuKitException;
 
 import '../../core/core.dart';
 import '../../data/semester_schedule_repository.dart';
+import '../../data/thukit_failure.dart';
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import 'schedule_layout.dart';
 
@@ -63,6 +65,9 @@ String _periodRangeLabel(int startPeriod, int endPeriod) {
 }
 
 String _error(Object error) {
+  if (error is ThuKitFailure || error is ThuKitException) {
+    return runtimeErrorMessage(error);
+  }
   final text = error.toString();
   for (final message in const [
     '结束时间须晚于开始时间，且在同一天',

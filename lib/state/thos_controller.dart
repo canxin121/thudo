@@ -24,6 +24,41 @@ bool isSyntheticThosId(String id) {
   return trimmed.isEmpty || trimmed.contains(':');
 }
 
+String _deriveTaskId({
+  required String kind,
+  required int index,
+  required Set<String> seenIds,
+  String? workitemId,
+  String? procInstId,
+  String? serviceId,
+}) {
+  final wid = workitemId?.trim() ?? '';
+  final pid = procInstId?.trim() ?? '';
+  final sid = serviceId?.trim() ?? '';
+  String? candidate;
+  if (wid.isNotEmpty && pid.isNotEmpty) {
+    candidate = '$pid/$wid';
+  } else if (pid.isNotEmpty) {
+    candidate = pid;
+  } else if (wid.isNotEmpty) {
+    candidate = wid;
+  } else if (sid.isNotEmpty) {
+    candidate = sid;
+  }
+  if (candidate != null &&
+      !candidate.contains(RegExp(r'[\u0000-\u001F\u007F]')) &&
+      seenIds.add(candidate)) {
+    return candidate;
+  }
+  var fallback = '$kind:$index';
+  var suffix = 0;
+  while (!seenIds.add(fallback)) {
+    suffix++;
+    fallback = '$kind:$index:$suffix';
+  }
+  return fallback;
+}
+
 /// Pure-Dart view model for a single THOS workflow task item.
 typedef ThosTask = ThosTaskData;
 
@@ -277,20 +312,53 @@ Future<ThosPhaseStepsData> loadThosPhaseStepsFromServiceHall({
 class ThosTaskListController extends AsyncNotifier<ThosTaskListData> {
   ThosTaskListController(this.kind);
 
+  static const _syncServiceId = 'thos';
+
   final String kind;
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<ThosTaskListData> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    bus.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      bus.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务大厅事项会话已改变');
     }
-    final result = await _load(read, false);
+    _notifyingSync = true;
+    final ThosTaskListData result;
+    try {
+      result = await _load(read, false);
+    } finally {
+      _lastSyncRevision = bus.revisionOf(_syncServiceId);
+      _lastResetGeneration = bus.resetGeneration;
+      _notifyingSync = false;
+    }
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务大厅事项会话已改变');
     }
@@ -310,9 +378,17 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskListData> {
     phaseRefs?.clear();
 
     final items = <ThosTaskData>[];
+    final seenIds = <String>{};
     for (var i = 0; i < result.data.tasks.length; i++) {
       final task = result.data.tasks[i];
-      final id = '$kind:$i';
+      final id = _deriveTaskId(
+        kind: kind,
+        index: i,
+        seenIds: seenIds,
+        workitemId: task.workitemId,
+        procInstId: task.procInstId,
+        serviceId: task.serviceId,
+      );
       if (phaseRefs != null && task.phaseReference != null) {
         phaseRefs[id] = task.phaseReference!;
       }
@@ -352,16 +428,28 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskListData> {
     final generation = _generation;
     state = state.toSwrLoading();
     return _refresh = () async {
+      final bus = ServiceDataSyncBus.instance;
+      final revBefore = bus.revisionOf(_syncServiceId);
+      _notifyingSync = true;
       try {
         final read = await ref.read(thuKitServiceHallReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
         final result = await _load(read, true);
-        if (ref.mounted && generation == _generation) state = AsyncData(result);
+        if (ref.mounted && generation == _generation) {
+          state = AsyncData(result);
+          if (result.source == 'live' &&
+              bus.revisionOf(_syncServiceId) == revBefore) {
+            bus.notifyUpdated(_syncServiceId);
+          }
+        }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
           state = AsyncError(error, stack);
         }
       } finally {
+        _lastSyncRevision = bus.revisionOf(_syncServiceId);
+        _lastResetGeneration = bus.resetGeneration;
+        _notifyingSync = false;
         if (generation == _generation) _refresh = null;
       }
     }();
@@ -436,19 +524,52 @@ ThosPhaseStepsData validateThosPhaseSteps(
 }
 
 class ThosServicesController extends AsyncNotifier<ThosServicesData> {
+  static const _syncServiceId = 'thos';
+
   Future<void>? _refresh;
   int _generation = 0;
+  int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
+  bool _notifyingSync = false;
 
   @override
   Future<ThosServicesData> build() async {
     final generation = ++_generation;
     _refresh = null;
-    ref.onDispose(() => _generation++);
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
+    }
+
+    bus.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      bus.removeListener(handleSync);
+    });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务目录会话已改变');
     }
-    final result = await _load(read, false);
+    _notifyingSync = true;
+    final ThosServicesData result;
+    try {
+      result = await _load(read, false);
+    } finally {
+      _lastSyncRevision = bus.revisionOf(_syncServiceId);
+      _lastResetGeneration = bus.resetGeneration;
+      _notifyingSync = false;
+    }
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务目录会话已改变');
     }
@@ -500,7 +621,10 @@ class ThosServicesController extends AsyncNotifier<ThosServicesData> {
         final read = await ref.read(thuKitServiceHallReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
         final result = await _load(read, true);
-        if (ref.mounted && generation == _generation) state = AsyncData(result);
+        if (ref.mounted && generation == _generation) {
+          state = AsyncData(result);
+          _notifySyncUpdated();
+        }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
           state = AsyncError(error, stack);
@@ -509,6 +633,18 @@ class ThosServicesController extends AsyncNotifier<ThosServicesData> {
         if (generation == _generation) _refresh = null;
       }
     }();
+  }
+
+  void _notifySyncUpdated() {
+    final bus = ServiceDataSyncBus.instance;
+    _notifyingSync = true;
+    try {
+      bus.notifyUpdated(_syncServiceId);
+      _lastSyncRevision = bus.revisionOf(_syncServiceId);
+      _lastResetGeneration = bus.resetGeneration;
+    } finally {
+      _notifyingSync = false;
+    }
   }
 }
 
@@ -544,27 +680,33 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
   Future<void>? _refresh;
   int _generation = 0;
   int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
   bool _notifyingSync = false;
 
   @override
   Future<ThosPendingData> build() async {
     final generation = ++_generation;
     _refresh = null;
-    _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
     void handleSync() {
       if (!ref.mounted || generation != _generation || _notifyingSync) return;
-      final nextRevision = ServiceDataSyncBus.instance.revisionOf(
-        _syncServiceId,
-      );
-      if (nextRevision == _lastSyncRevision) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
       _lastSyncRevision = nextRevision;
       ref.invalidateSelf();
     }
 
-    ServiceDataSyncBus.instance.addListener(handleSync);
+    bus.addListener(handleSync);
     ref.onDispose(() {
       _generation++;
-      ServiceDataSyncBus.instance.removeListener(handleSync);
+      bus.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
@@ -575,9 +717,8 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
     try {
       result = await _load(read, false);
     } finally {
-      _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
-        _syncServiceId,
-      );
+      _lastSyncRevision = bus.revisionOf(_syncServiceId);
+      _lastResetGeneration = bus.resetGeneration;
       _notifyingSync = false;
     }
     if (!ref.mounted || generation != _generation) {
@@ -592,10 +733,18 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
   ) async {
     final result = await read.pending(policy: _readPolicy(force));
     final complete = result.data.coverage == provenance.ReadCoverage.complete;
+    final seenIds = <String>{};
     final items = <ThosTaskData>[
       for (var i = 0; i < result.data.tasks.length; i++)
         ThosTaskData(
-          id: 'pending:$i',
+          id: _deriveTaskId(
+            kind: 'pending',
+            index: i,
+            seenIds: seenIds,
+            workitemId: result.data.tasks[i].workitemId,
+            procInstId: result.data.tasks[i].procInstId,
+            serviceId: result.data.tasks[i].serviceId,
+          ),
           title: result.data.tasks[i].title,
           status: result.data.tasks[i].status,
           node: result.data.tasks[i].step,
@@ -648,6 +797,7 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
         _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
           _syncServiceId,
         );
+        _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
         _notifyingSync = false;
         if (generation == _generation) _refresh = null;
       }
@@ -733,37 +883,50 @@ final thosCollectedServicesProvider =
 
 class ThosCollectedServicesController
     extends AsyncNotifier<List<ThosServiceData>> {
+  static const _syncServiceId = 'thos';
+
+  int _generation = 0;
+  int _lastSyncRevision = 0;
+  int _lastResetGeneration = 0;
+  bool _notifyingSync = false;
+
   @override
   Future<List<ThosServiceData>> build() async {
-    try {
-      final actions = await ref.watch(thuKitServiceHallActionsProvider.future);
-      final items = await actions.collectedServices();
-      return items
-          .map(
-            (s) => ThosServiceData(
-              id: s.id ?? '',
-              name: s.name,
-              department: s.department,
-              kind: s.kind,
-              inOpenPeriod: s.inOpenPeriod,
-            ),
-          )
-          .where((s) => s.id.isNotEmpty)
-          .toList(growable: false);
-    } on Object {
-      return const <ThosServiceData>[];
+    final generation = ++_generation;
+    final bus = ServiceDataSyncBus.instance;
+    _lastSyncRevision = bus.revisionOf(_syncServiceId);
+    _lastResetGeneration = bus.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation || _notifyingSync) return;
+      final nextResetGen = bus.resetGeneration;
+      final nextRevision = bus.revisionOf(_syncServiceId);
+      if (nextResetGen == _lastResetGeneration &&
+          nextRevision == _lastSyncRevision) {
+        return;
+      }
+      _lastResetGeneration = nextResetGen;
+      _lastSyncRevision = nextRevision;
+      ref.invalidateSelf();
     }
+
+    bus.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      bus.removeListener(handleSync);
+    });
+
+    final actions = await ref.watch(thuKitServiceHallActionsProvider.future);
+    if (!ref.mounted || generation != _generation) {
+      throw StateError('服务收藏会话已改变');
+    }
+    final items = await actions.collectedServices();
+    if (!ref.mounted || generation != _generation) {
+      throw StateError('服务收藏会话已改变');
+    }
+    return _mapCollected(items);
   }
 
-  Future<void> setCollected(String serviceId, bool collected) async {
-    final actions = await ref.read(thuKitServiceHallActionsProvider.future);
-    await actions.setServiceCollected(
-      serviceId: serviceId,
-      collected: collected,
-    );
-    final items = await actions.collectedServices();
-    if (!ref.mounted) return;
-    state = AsyncData(
+  List<ThosServiceData> _mapCollected(List<sdk.ServiceHallService> items) =>
       items
           .map(
             (s) => ThosServiceData(
@@ -775,17 +938,43 @@ class ThosCollectedServicesController
             ),
           )
           .where((s) => s.id.isNotEmpty)
-          .toList(growable: false),
+          .toList(growable: false);
+
+  Future<void> setCollected(String serviceId, bool collected) async {
+    final generation = _generation;
+    final actions = await ref.read(thuKitServiceHallActionsProvider.future);
+    await actions.setServiceCollected(
+      serviceId: serviceId,
+      collected: collected,
     );
+    final items = await actions.collectedServices();
+    if (!ref.mounted || generation != _generation) return;
+    state = AsyncData(_mapCollected(items));
+    final bus = ServiceDataSyncBus.instance;
+    _notifyingSync = true;
+    try {
+      bus.notifyUpdated(_syncServiceId);
+      _lastSyncRevision = bus.revisionOf(_syncServiceId);
+      _lastResetGeneration = bus.resetGeneration;
+    } finally {
+      _notifyingSync = false;
+    }
   }
 }
 
 final thosFilterMetadataProvider =
     FutureProvider.autoDispose<sdk.ServiceHallFilterMetadata?>((ref) async {
-      try {
-        final actions = await ref.watch(thuKitServiceHallActionsProvider.future);
-        return await actions.filterMetadata();
-      } on Object {
-        return null;
+      final bus = ServiceDataSyncBus.instance;
+      var lastResetGen = bus.resetGeneration;
+      void handleSync() {
+        if (bus.resetGeneration == lastResetGen) return;
+        lastResetGen = bus.resetGeneration;
+        ref.invalidateSelf();
       }
-    });
+
+      bus.addListener(handleSync);
+      ref.onDispose(() => bus.removeListener(handleSync));
+
+      final actions = await ref.watch(thuKitServiceHallActionsProvider.future);
+      return actions.filterMetadata();
+    }, retry: (_, _) => null);

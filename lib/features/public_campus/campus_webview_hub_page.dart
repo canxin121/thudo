@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/webview.dart';
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/thukit_failure.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
@@ -72,9 +73,10 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
       });
     }
     try {
-      final loader =
-          widget.webviewEntriesLoader ?? CampusWebViewCatalog.entries;
-      final entries = await loader();
+      final loader = widget.webviewEntriesLoader;
+      final entries = loader != null
+          ? await loader()
+          : await ThuKitFailure.guard(CampusWebViewCatalog.entries);
       if (!mounted) return;
       setState(() {
         _entries = entries;
@@ -264,7 +266,7 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                 const ThudoListSkeleton(itemCount: 4, dense: true)
               else if (_entriesError != null && _entries.isEmpty)
                 _HubErrorCard(
-                  message: '无法加载高危业务目录：$_entriesError',
+                  message: '无法加载高危业务目录：${thuKitErrorMessage(_entriesError!)}',
                   onRetry: () => unawaited(_loadWebViewEntries()),
                 )
               else if (_entries.isEmpty)

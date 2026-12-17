@@ -245,7 +245,10 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
   }
 
   @override
-  Future<Map<String, dynamic>> eventAttachmentUrl(String wjid) async =>
+  Future<Map<String, dynamic>> eventAttachmentUrl(
+    String wjid, {
+    String? eventId,
+  }) async =>
       <String, dynamic>{
         'url': 'https://info.tsinghua.edu.cn/attachments/$wjid.pdf',
       };

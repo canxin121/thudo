@@ -11,6 +11,7 @@ import 'package:thukit/invoice.dart' as invoice_sdk;
 import 'package:thukit/read.dart' show ReadResult;
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/campus_clock.dart' show campusWallTime;
 import '../../state/thukit_finance_controller.dart';
 import '../../state/student_capabilities_controller.dart';
 import 'invoice_preview_page.dart';
@@ -341,7 +342,7 @@ class _GraduateIncomeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final page = result.data;
     final colors = ThudoColors.of(context);
-    final now = DateTime.now();
+    final now = campusWallTime(DateTime.now());
     final lastYearBegin = formatFinanceDateParam(
       now.subtract(const Duration(days: 365)),
     );
@@ -2117,6 +2118,12 @@ String? _normalizeMonthKey(String raw) {
   if (dashMatch != null) {
     final y = dashMatch.group(1)!;
     final m = dashMatch.group(2)!.padLeft(2, '0');
+    return '$y-$m';
+  }
+  final zhMatch = RegExp(r'^(\d{4})\s*年\s*(\d{1,2})\s*月?').firstMatch(trimmed);
+  if (zhMatch != null) {
+    final y = zhMatch.group(1)!;
+    final m = zhMatch.group(2)!.padLeft(2, '0');
     return '$y-$m';
   }
   final compactMatch = RegExp(r'^(\d{4})(\d{2})').firstMatch(trimmed);

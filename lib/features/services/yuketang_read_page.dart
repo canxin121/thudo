@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
+import '../../core/service_data_sync.dart';
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 
 /// Read-only native view for Tsinghua Hetang Yuketang (荷塘雨课堂).
@@ -36,6 +38,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   static const int _pageSize = 20;
 
   _YuketangUserInfo? _userInfo;
+  String? _userInfoError;
   bool _loadingCourses = false;
   String? _coursesError;
   List<_YuketangCourse> _courses = const [];
@@ -54,17 +57,52 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   String _activityKindFilter = 'all';
   bool _onlyActiveOrUnfinished = false;
 
+  int _lastResetGeneration = 0;
+  int _sessionGeneration = 0;
+
   @override
   void initState() {
     super.initState();
+    _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
+    ServiceDataSyncBus.instance.addListener(_handleSyncReset);
     unawaited(_loadUserInfo());
     unawaited(_loadCourses());
   }
 
   @override
   void dispose() {
+    ServiceDataSyncBus.instance.removeListener(_handleSyncReset);
     _activitySearchController.dispose();
     super.dispose();
+  }
+
+  void _handleSyncReset() {
+    if (!mounted) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == _lastResetGeneration) return;
+    _lastResetGeneration = nextResetGen;
+    _sessionGeneration++;
+    _activitySearchController.clear();
+    setState(() {
+      _userInfo = null;
+      _userInfoError = null;
+      _loadingCourses = false;
+      _coursesError = null;
+      _courses = const [];
+      _selectedCourse = null;
+      _loadingActivities = false;
+      _loadingMoreActivities = false;
+      _activitiesError = null;
+      _activities = const [];
+      _activitiesPage = 1;
+      _hasMoreActivities = false;
+      _totalActivities = BigInt.zero;
+      _activitySearchQuery = '';
+      _activityKindFilter = 'all';
+      _onlyActiveOrUnfinished = false;
+    });
+    unawaited(_loadUserInfo());
+    unawaited(_loadCourses());
   }
 
   bool _isActivityActiveOrUnfinished(_YuketangActivity activity) {
@@ -136,61 +174,65 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     }).toList();
   }
 
-  Future<_YuketangSdkAdapter?> _resolveGateway() async {
-    try {
-      final client = await ref.read(thuKitClientProvider.future);
-      return _YuketangSdkAdapter(client.yuketang);
-    } catch (_) {
-      return null;
-    }
+  Future<_YuketangSdkAdapter> _resolveGateway() async {
+    final client = await ref.read(thuKitClientProvider.future);
+    return _YuketangSdkAdapter(client.yuketang);
   }
 
   Future<void> _loadUserInfo() async {
-    final gw = await _resolveGateway();
-    if (!mounted || gw == null) return;
+    final generation = _sessionGeneration;
+    if (mounted && _userInfoError != null) {
+      setState(() => _userInfoError = null);
+    }
     try {
+      final gw = await _resolveGateway();
+      if (!mounted || generation != _sessionGeneration) return;
       final res = await gw.loadYuketangUserInfo();
-      if (!mounted) return;
-      if (_normalizeError(res.error) != null ||
-          res.user.name.trim().isEmpty) {
+      if (!mounted || generation != _sessionGeneration) return;
+      final normalizedError = _normalizeError(res.error);
+      if (normalizedError != null) {
+        setState(() {
+          _userInfoError = '读取雨课堂用户信息失败：$normalizedError';
+        });
+        return;
+      }
+      if (res.user.name.trim().isEmpty) {
         return;
       }
       setState(() {
         _userInfo = res.user;
+        _userInfoError = null;
       });
-    } catch (_) {
-      // Silently degrade when user profile lookup fails so course loading is never blocked.
+    } on Object catch (error) {
+      if (!mounted || generation != _sessionGeneration) return;
+      setState(() {
+        _userInfoError = '读取雨课堂用户信息失败：${thuKitErrorMessage(error)}';
+      });
     }
   }
 
   Future<void> _loadCourses() async {
     if (!mounted) return;
+    final generation = _sessionGeneration;
     setState(() {
       _loadingCourses = true;
       _coursesError = null;
     });
-    final gw = await _resolveGateway();
-    if (!mounted) return;
-    if (gw == null) {
-      setState(() {
-        _loadingCourses = false;
-        _coursesError = '当前运行时未启用雨课堂只读服务，请点击右上角在浏览器中打开';
-      });
-      return;
-    }
     try {
+      final gw = await _resolveGateway();
+      if (!mounted || generation != _sessionGeneration) return;
       final res = await gw.loadYuketangCourses();
-      if (!mounted) return;
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingCourses = false;
         _courses = res.courses;
         _coursesError = _normalizeError(res.error);
       });
-    } catch (e) {
-      if (!mounted) return;
+    } on Object catch (e) {
+      if (!mounted || generation != _sessionGeneration) return;
       setState(() {
         _loadingCourses = false;
-        _coursesError = '加载雨课堂课程失败：$e';
+        _coursesError = '加载雨课堂课程失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -232,23 +274,22 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     required int page,
     required bool append,
   }) async {
-    final gw = await _resolveGateway();
-    if (!mounted || _selectedCourse?.classroomId != course.classroomId) return;
-    if (gw == null) {
-      setState(() {
-        _loadingActivities = false;
-        _loadingMoreActivities = false;
-        _activitiesError = '当前运行时未启用雨课堂只读服务';
-      });
-      return;
-    }
+    final generation = _sessionGeneration;
     try {
+      final gw = await _resolveGateway();
+      if (!mounted ||
+          generation != _sessionGeneration ||
+          _selectedCourse?.classroomId != course.classroomId) {
+        return;
+      }
       final res = await gw.loadYuketangActivities(
         classroomId: course.classroomId,
         page: page,
         offset: _pageSize,
       );
-      if (!mounted || _selectedCourse?.classroomId != course.classroomId) {
+      if (!mounted ||
+          generation != _sessionGeneration ||
+          _selectedCourse?.classroomId != course.classroomId) {
         return;
       }
       setState(() {
@@ -262,14 +303,14 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
         _totalActivities = res.total;
         _activitiesError = _normalizeError(res.error);
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted || _selectedCourse?.classroomId != course.classroomId) {
         return;
       }
       setState(() {
         _loadingActivities = false;
         _loadingMoreActivities = false;
-        _activitiesError = '加载课堂活动失败：$e';
+        _activitiesError = '加载课堂活动失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -300,13 +341,20 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   }
 
   Future<void> _openActivityDetail(_YuketangActivity activity) async {
-    final gw = await _resolveGateway();
+    _YuketangSdkAdapter? gw;
+    String? gatewayError;
+    try {
+      gw = await _resolveGateway();
+    } on Object catch (error) {
+      gatewayError = '初始化雨课堂服务失败：${thuKitErrorMessage(error)}';
+    }
     if (!mounted) return;
     await showThudoDialog<void>(
       context: context,
       builder: (_) => _YuketangActivityDetailDialog(
         activity: activity,
         gateway: gw,
+        gatewayError: gatewayError,
         onOpenWebView: (url) => _openInWebView(
           url: url,
           title: activity.title.isNotEmpty ? activity.title : '荷塘雨课堂',
@@ -366,6 +414,41 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         child: _buildUserInfoBanner(theme, _userInfo!),
                       ),
               ),
+              if (_userInfo == null && _userInfoError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    radius: 12,
+                    leadingAccentColor: theme.colorScheme.error,
+                    padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _userInfoError!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => unawaited(_loadUserInfo()),
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ThudoFixedProgressSlot(
                 active:
                     (_loadingCourses && _courses.isNotEmpty) ||
@@ -1152,11 +1235,13 @@ class _YuketangActivityDetailDialog extends StatefulWidget {
   const _YuketangActivityDetailDialog({
     required this.activity,
     required this.gateway,
+    this.gatewayError,
     required this.onOpenWebView,
   });
 
   final _YuketangActivity activity;
   final _YuketangSdkAdapter? gateway;
+  final String? gatewayError;
   final void Function(String? url) onOpenWebView;
 
   @override
@@ -1212,11 +1297,11 @@ class _YuketangActivityDetailDialogState
         _lessonPresentation = error == null ? res.presentation : null;
         _lessonPresentationError = error;
       });
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingLessonPresentation = false;
-        _lessonPresentationError = '加载单节课件失败：$e';
+        _lessonPresentationError = '加载单节课件失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -1227,7 +1312,7 @@ class _YuketangActivityDetailDialogState
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '当前运行时未启用雨课堂详情读取';
+        _error = widget.gatewayError ?? '当前运行时未启用雨课堂详情读取';
       });
       return;
     }
@@ -1265,17 +1350,21 @@ class _YuketangActivityDetailDialogState
         });
       } else if (kind == 'presentation') {
         _YuketangPresentationDetailResult? lessonResult;
+        String? lessonPresentationFallbackError;
         if (linkedId != null) {
           try {
             final res = await gw.loadYuketangLessonPresentationDetail(
               lessonId: linkedId,
               presentationId: widget.activity.id,
             );
-            if (_normalizeError(res.error) == null) {
+            final normalizedErr = _normalizeError(res.error);
+            if (normalizedErr == null) {
               lessonResult = res;
+            } else {
+              lessonPresentationFallbackError = normalizedErr;
             }
-          } catch (_) {
-            // Fall back to standard presentation detail when lesson endpoint fails.
+          } on Object catch (error) {
+            lessonPresentationFallbackError = thuKitErrorMessage(error);
           }
         }
         final res =
@@ -1287,7 +1376,10 @@ class _YuketangActivityDetailDialogState
         setState(() {
           _loading = false;
           _presentation = res.presentation;
-          _error = _normalizeError(res.error);
+          _error = _normalizeError(res.error) ??
+              (res.presentation.slides.isEmpty
+                  ? lessonPresentationFallbackError
+                  : null);
         });
       } else {
         final res = await gw.loadYuketangCardDetail(
@@ -1301,11 +1393,11 @@ class _YuketangActivityDetailDialogState
           _error = _normalizeError(res.error);
         });
       }
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '加载活动详情失败：$e';
+        _error = '加载活动详情失败：${thuKitErrorMessage(e)}';
       });
     }
   }
@@ -1883,7 +1975,7 @@ class _YuketangSdkAdapter {
   String get _now => DateTime.now().toUtc().toIso8601String();
 
   Future<_YuketangUserInfoResult> loadYuketangUserInfo() async {
-    final map = await _client.userInfo();
+    final map = await ThuKitFailure.guard(_client.userInfo);
     return _YuketangUserInfoResult(
       user: _YuketangUserInfo(
         userId: _ykBigInt(map['user_id'] ?? map['userId'] ?? map['id']),
@@ -1900,7 +1992,7 @@ class _YuketangSdkAdapter {
   }
 
   Future<_YuketangCoursesResult> loadYuketangCourses() async {
-    final list = await _client.courses();
+    final list = await ThuKitFailure.guard(_client.courses);
     final courses = list
         .map(
           (map) => _YuketangCourse(
@@ -1930,10 +2022,12 @@ class _YuketangSdkAdapter {
     required int page,
     required int offset,
   }) async {
-    final map = await _client.learnLogs(
-      classroomId: classroomId,
-      page: page,
-      offset: offset,
+    final map = await ThuKitFailure.guard(
+      () => _client.learnLogs(
+        classroomId: classroomId,
+        page: page,
+        offset: offset,
+      ),
     );
     final rawItems = map['activities'] ?? map['results'] ?? map['list'] ?? const [];
     final activities = <_YuketangActivity>[];
@@ -1977,9 +2071,8 @@ class _YuketangSdkAdapter {
     required BigInt classroomId,
     required BigInt cardId,
   }) async {
-    final map = await _client.cardDetail(
-      classroomId: classroomId,
-      cardId: cardId,
+    final map = await ThuKitFailure.guard(
+      () => _client.cardDetail(classroomId: classroomId, cardId: cardId),
     );
     final slides = _parseYkSlides(map['slides']);
     return _YuketangCardDetailResult(
@@ -2002,7 +2095,9 @@ class _YuketangSdkAdapter {
 
   Future<_YuketangPresentationDetailResult>
   loadYuketangPresentationDetail({required BigInt presentationId}) async {
-    final map = await _client.presentation(presentationId);
+    final map = await ThuKitFailure.guard(
+      () => _client.presentation(presentationId),
+    );
     final slides = _parseYkSlides(map['slides']);
     return _YuketangPresentationDetailResult(
       presentation: _YuketangPresentationDetail(
@@ -2028,7 +2123,7 @@ class _YuketangSdkAdapter {
   Future<_YuketangReplayInfoResult> loadYuketangReplayInfo({
     required BigInt lessonId,
   }) async {
-    final map = await _client.replayInfo(lessonId);
+    final map = await ThuKitFailure.guard(() => _client.replayInfo(lessonId));
     return _YuketangReplayInfoResult(
       replay: _YuketangReplayInfo(
         lessonId: _ykBigInt(map['lesson_id'] ?? map['lessonId'], lessonId),

@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart';
+import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import 'service_models.dart';
 import 'widgets/service_action_views.dart';
 import 'widgets/service_feature_frame.dart';
@@ -340,7 +341,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           _readerRefreshRevision++;
         }
       });
-    } on Object catch (_) {
+    } on Object catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
@@ -350,7 +351,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         // An unsuccessful foreground status check is not permission to keep
         // the old reader actionable or to automatically replay it.
         _feature = null;
-        _error = '无法确认服务状态，请点击重试。';
+        _error = runtimeErrorMessage(error);
       });
     }
   }
@@ -392,8 +393,8 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       } else {
         await widget.connect(service);
       }
-    } on Object catch (_) {
-      error = '登录未完成，请重试。';
+    } on Object catch (caughtError) {
+      error = runtimeErrorMessage(caughtError);
     }
     if (!mounted) return;
     await _load(resetContent: true);
