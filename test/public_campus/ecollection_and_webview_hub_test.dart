@@ -362,7 +362,7 @@ void main() {
 
   group('CampusWebViewHubPage', () {
     testWidgets(
-      'renders all 10 high-risk WebView entries, 93001 notices, and portal links',
+      'renders all 10 high-risk WebView entries and opens canonical URLs',
       (tester) async {
         String? openedUrl;
         String? openedTitle;
@@ -371,27 +371,6 @@ void main() {
           _wrapApp(
             CampusWebViewHubPage(
               webviewEntriesLoader: () async => _fakeCanonicalEntries(),
-              logisticsPortalUrlsLoader: () async => const [
-                LogisticsPortalLink(
-                  key: 'home',
-                  title: '93001 首页',
-                  url: 'https://93001.tsinghua.edu.cn/',
-                ),
-                LogisticsPortalLink(
-                  key: 'repair',
-                  title: '在线报修门户',
-                  url: 'https://93001.tsinghua.edu.cn/repair',
-                ),
-              ],
-              logisticsNoticesLoader: () async => const [
-                LogisticsNotice(
-                  id: 'n-1',
-                  title: '紫荆公寓热水系统检修通知',
-                  content: '将于本周日凌晨 01:00-04:00 进行例行管网检修。',
-                  noticeType: '停水停电',
-                  publishTime: '2026-12-13 09:00',
-                ),
-              ],
               onOpenUrl:
                   (context, {required title, required url, subtitle}) async {
                     openedTitle = title;
@@ -414,29 +393,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(openedTitle, '宿舍电费充值');
         expect(openedUrl, 'https://usereg.tsinghua.edu.cn/electricity');
-
-        await tester.scrollUntilVisible(
-          find.text('紫荆公寓热水系统检修通知'),
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('93001 后勤公告与快捷入口'), findsOneWidget);
-        expect(find.text('93001 首页'), findsOneWidget);
-        expect(find.text('紫荆公寓热水系统检修通知'), findsOneWidget);
-
-        await tester.tap(find.byKey(const Key('logistics_portal_link_home')));
-        await tester.pumpAndSettle();
-        expect(openedTitle, '93001 首页');
-        expect(openedUrl, 'https://93001.tsinghua.edu.cn/');
-
-        await tester.tap(find.byKey(const Key('logistics_notice_n-1')));
-        await tester.pumpAndSettle();
-        expect(
-          find.text('将于本周日凌晨 01:00-04:00 进行例行管网检修。'),
-          findsWidgets,
-        );
       },
     );
   });

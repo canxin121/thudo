@@ -2510,25 +2510,6 @@ class _WorkspaceElectricityOverviewState
           prefix: const Icon(Icons.bolt_outlined, size: 16),
           child: const Text('购电/管理'),
         ),
-        ThudoButton(
-          variant: FButtonVariant.outline,
-          size: FButtonSizeVariant.sm,
-          onPress: () async {
-            final repairUrl = await CampusWebViewRegistry.resolveHighRiskUrl(
-              CampusWebViewRegistry.flowLogisticsRepair,
-              fallbackUrl: CampusWebViewRegistry.logisticsRepairDirectUrl,
-            );
-            if (!context.mounted) return;
-            await openAuthenticatedWebView(
-              context,
-              title: '网上报修',
-              url: repairUrl,
-              subtitle: '后勤 93001 · 免登录直达',
-            );
-          },
-          prefix: const Icon(Icons.build_outlined, size: 16),
-          child: const Text('报修'),
-        ),
         if (_hasAnyDisplayable)
           ThudoButton(
             variant: FButtonVariant.ghost,

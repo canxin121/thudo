@@ -199,7 +199,7 @@ void main() {
             theme: ThudoTheme.light(),
             home: AuthenticatedWebViewPage(
               title: '网上报修',
-              url: CampusWebViewRegistry.logisticsRepairDirectUrl,
+              url: 'https://93001.tsinghua.edu.cn/#/repair',
               sessionLoader: (targetUrl) async {
                 prepareCalls++;
                 return CampusWebViewSession(

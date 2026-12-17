@@ -1335,8 +1335,8 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   _InfoPortalEnhancedEntry(
     id: 'campus-webview-hub',
     keyPrefix: 'public-campus-',
-    title: '校内办事与后勤公告',
-    subtitle: '校内常用办事入口与 93001 后勤公共公告',
+    title: '校内办事直达中心',
+    subtitle: '校内常用办事与高危业务官方直达入口',
     icon: Icons.open_in_browser_outlined,
     categories: const {
       ServiceCategory.campus,
@@ -1346,9 +1346,7 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
     keywords: const [
       '办事',
       '校内办事',
-      '93001',
-      '公告',
-      '后勤公告',
+      '直达',
       '财务',
       'hub',
     ],

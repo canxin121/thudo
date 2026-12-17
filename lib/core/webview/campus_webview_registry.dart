@@ -59,9 +59,6 @@ abstract final class CampusWebViewRegistry {
   static const String flowSportsOnlinePayment = 'sports_online_payment';
   static const String flowHospitalRegistration = 'hospital_registration';
   static const String flowHospitalReimbursement = 'hospital_reimbursement';
-  static const String flowLogisticsRepair = 'logistics_93001_repair';
-  static const String flowLogisticsDining = 'logistics_93001_dining';
-  static const String flowLogisticsHotelBooking = 'logistics_93001_hotel_booking';
   static const String flowTuitionAndDormPayment = 'tuition_and_dorm_payment';
   static const String flowAccountPasswordChange = 'account_password_change';
   static const String flowElectronicFeeHall = 'electronic_fee_hall';
@@ -151,9 +148,6 @@ abstract final class CampusWebViewRegistry {
     flowSportsOnlinePayment,
     flowHospitalRegistration,
     flowHospitalReimbursement,
-    flowLogisticsRepair,
-    flowLogisticsDining,
-    flowLogisticsHotelBooking,
     flowTuitionAndDormPayment,
     flowAccountPasswordChange,
     flowElectronicFeeHall,
@@ -571,8 +565,6 @@ abstract final class CampusWebViewRegistry {
       '$infoRoamingBaseUrl?yyfwid=DCD747B37D4A0D9A077278E9AB98EC56';
   static const String dormRepairUrl =
       '$infoRoamingBaseUrl?yyfwid=4AC7B911EE3330B25E87E355A83F3EAD';
-  static const String logisticsRepairDirectUrl =
-      'https://93001.tsinghua.edu.cn/#/repair';
   static const String housingServicesUrl =
       '$infoRoamingBaseUrl?yyfwid=A66975F9F5122E0CCF6AB3BFDA473986';
   static const String phoneDirectoryUrl =
@@ -958,7 +950,6 @@ abstract final class CampusWebViewRegistry {
           url: diningServicesUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'DCD747B37D4A0D9A077278E9AB98EC56',
-          canonicalFlowKey: flowLogisticsDining,
         ),
         CampusWebViewDestination(
           id: 'dorm_repair',
@@ -966,7 +957,6 @@ abstract final class CampusWebViewRegistry {
           url: dormRepairUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: '4AC7B911EE3330B25E87E355A83F3EAD',
-          canonicalFlowKey: flowLogisticsRepair,
         ),
         CampusWebViewDestination(
           id: 'housing_services',
@@ -974,7 +964,6 @@ abstract final class CampusWebViewRegistry {
           url: housingServicesUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'A66975F9F5122E0CCF6AB3BFDA473986',
-          canonicalFlowKey: flowLogisticsHotelBooking,
         ),
         CampusWebViewDestination(
           id: 'phone_directory',

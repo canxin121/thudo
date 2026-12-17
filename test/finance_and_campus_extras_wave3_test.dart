@@ -256,27 +256,6 @@ List<CampusWebViewEntry> _all26CanonicalEntries() => const [
     url: 'https://hospital.tsinghua.edu.cn/',
   ),
   CampusWebViewEntry(
-    key: CampusWebViewRegistry.flowLogisticsRepair,
-    displayName: '后勤93001报修',
-    displayNameKey: 'webview.logistics_93001.repair',
-    category: 'campus',
-    url: 'https://93001.tsinghua.edu.cn/',
-  ),
-  CampusWebViewEntry(
-    key: CampusWebViewRegistry.flowLogisticsDining,
-    displayName: '后勤93001餐饮服务',
-    displayNameKey: 'webview.logistics_93001.dining',
-    category: 'campus',
-    url: 'https://93001.tsinghua.edu.cn/',
-  ),
-  CampusWebViewEntry(
-    key: CampusWebViewRegistry.flowLogisticsHotelBooking,
-    displayName: '后勤93001接待住宿预订',
-    displayNameKey: 'webview.logistics_93001.hotel_booking',
-    category: 'campus',
-    url: 'https://93001.tsinghua.edu.cn/',
-  ),
-  CampusWebViewEntry(
     key: CampusWebViewRegistry.flowTuitionAndDormPayment,
     displayName: '学费与住宿费缴纳',
     displayNameKey: 'webview.finance.tuition_and_dorm_payment',
@@ -729,20 +708,18 @@ void main() {
       tester,
     ) async {
       final entries = _all26CanonicalEntries();
-      expect(entries.length, 26);
+      expect(entries.length, 23);
 
       await tester.pumpWidget(
         _wrapApp(
           CampusWebViewHubPage(
             webviewEntriesLoader: () async => entries,
-            logisticsNoticesLoader: () async => const [],
-            logisticsPortalUrlsLoader: () async => const [],
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('共 26 项官方入口'), findsOneWidget);
+      expect(find.text('共 23 项官方入口'), findsOneWidget);
       expect(find.text('电子收费大厅'), findsOneWidget);
 
       // Search for a specific wave-3 entry.
@@ -752,14 +729,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('匹配 1 / 26 项官方入口'), findsOneWidget);
+      expect(find.text('匹配 1 / 23 项官方入口'), findsOneWidget);
       expect(find.byKey(const Key('webview_entry_degree_application')), findsOneWidget);
       expect(find.text('宿舍电费充值'), findsNothing);
 
       // Clear search restores all 26 entries.
       await tester.tap(find.byKey(const Key('webview_hub_search_clear')));
       await tester.pumpAndSettle();
-      expect(find.text('共 26 项官方入口'), findsOneWidget);
+      expect(find.text('共 23 项官方入口'), findsOneWidget);
     });
   });
 }

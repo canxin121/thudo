@@ -3,15 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thukit/public_campus.dart';
 import 'package:thukit/webview.dart';
 
 import '../../core/core.dart' hide ThudoColors;
-import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
-/// Callback for opening a WebView destination or 93001 portal link.
+/// Callback for opening a WebView destination.
 typedef CampusWebViewUrlOpener =
     Future<void> Function(
       BuildContext context, {
@@ -20,14 +18,11 @@ typedef CampusWebViewUrlOpener =
       String? subtitle,
     });
 
-/// High-Risk Campus WebView Direct Hub & 93001 Logistics Public Notices page
-/// (高危业务 WebView 直达中心 + 93001 后勤公告).
+/// High-Risk Campus WebView Direct Hub page (高危业务 WebView 直达中心).
 class CampusWebViewHubPage extends ConsumerStatefulWidget {
   const CampusWebViewHubPage({
     super.key,
     this.webviewEntriesLoader,
-    this.logisticsNoticesLoader,
-    this.logisticsPortalUrlsLoader,
     this.onOpenUrl,
   });
 
@@ -35,13 +30,6 @@ class CampusWebViewHubPage extends ConsumerStatefulWidget {
   /// Defaults to [CampusWebViewCatalog.entries].
   final Future<List<CampusWebViewEntry>> Function()? webviewEntriesLoader;
 
-  /// Loads live public 93001 logistics notices.
-  /// Defaults to `PublicCampusClient.logisticsPortalNotices`.
-  final Future<List<LogisticsNotice>> Function()? logisticsNoticesLoader;
-
-  /// Loads public 93001 logistics portal quick links.
-  /// Defaults to `PublicCampusClient.logisticsPortalUrls`.
-  final Future<List<LogisticsPortalLink>> Function()? logisticsPortalUrlsLoader;
 
   /// Optional URL opener override for tests.
   final CampusWebViewUrlOpener? onOpenUrl;
@@ -59,13 +47,6 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
-  List<LogisticsNotice> _notices = const [];
-  bool _loadingNotices = true;
-  Object? _noticesError;
-
-  List<LogisticsPortalLink> _portalLinks = const [];
-  bool _loadingPortalLinks = true;
-  Object? _portalLinksError;
 
   @override
   void initState() {
@@ -80,11 +61,7 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
   }
 
   Future<void> _loadAll() async {
-    await Future.wait<void>([
-      _loadWebViewEntries(),
-      _loadLogisticsNotices(),
-      _loadLogisticsPortalLinks(),
-    ]);
+    await _loadWebViewEntries();
   }
 
   Future<void> _loadWebViewEntries() async {
@@ -112,63 +89,6 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
     }
   }
 
-  Future<void> _loadLogisticsNotices() async {
-    if (mounted) {
-      setState(() {
-        _loadingNotices = true;
-        _noticesError = null;
-      });
-    }
-    try {
-      final loader =
-          widget.logisticsNoticesLoader ??
-          () async {
-            final client = await ref.read(thuKitClientProvider.future);
-            return client.publicCampus.logisticsPortalNotices();
-          };
-      final notices = await loader();
-      if (!mounted) return;
-      setState(() {
-        _notices = notices;
-        _loadingNotices = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _noticesError = error;
-        _loadingNotices = false;
-      });
-    }
-  }
-
-  Future<void> _loadLogisticsPortalLinks() async {
-    if (mounted) {
-      setState(() {
-        _loadingPortalLinks = true;
-        _portalLinksError = null;
-      });
-    }
-    try {
-      final loader =
-          widget.logisticsPortalUrlsLoader ??
-          () async {
-            final client = await ref.read(thuKitClientProvider.future);
-            return client.publicCampus.logisticsPortalUrls();
-          };
-      final links = await loader();
-      if (!mounted) return;
-      setState(() {
-        _portalLinks = links;
-        _loadingPortalLinks = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _portalLinksError = error;
-        _loadingPortalLinks = false;
-      });
-    }
-  }
 
   Future<void> _openUrl({
     required String title,
@@ -193,50 +113,6 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
     );
   }
 
-  Future<void> _showNoticeDetail(LogisticsNotice notice) async {
-    final colors = ThudoColors.of(context);
-    final theme = Theme.of(context);
-    final screenSize = MediaQuery.sizeOf(context);
-    final dialogMaxWidth = (screenSize.width - 32).clamp(280.0, 560.0);
-    final dialogMinWidth = (screenSize.width - 32).clamp(260.0, 320.0);
-    final bodyMaxHeight = (screenSize.height * 0.60).clamp(220.0, 480.0);
-
-    await showThudoDialog<void>(
-      context: context,
-      builder: (dialogContext) => ThudoDialog(
-        title: Text(notice.title),
-        subtitle: _buildNoticeMeta(notice).isEmpty
-            ? null
-            : Text(_buildNoticeMeta(notice)),
-        constraints: BoxConstraints(
-          minWidth: dialogMinWidth,
-          maxWidth: dialogMaxWidth,
-        ),
-        body: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: bodyMaxHeight),
-          child: SingleChildScrollView(
-            child: Text(
-              (notice.content == null || notice.content!.trim().isEmpty)
-                  ? '该公告暂无正文内容。'
-                  : notice.content!.trim(),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.ink,
-                height: 1.55,
-              ),
-            ),
-          ),
-        ),
-        actions: [
-          ThudoButton(
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +138,7 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
           );
 
     return ThudoPageScaffold(
-      title: const Text('高危业务直达与后勤公告'),
+      title: const Text('高危业务直达中心'),
       actions: [
         ThudoIconButton(
           tooltip: '刷新',
@@ -280,17 +156,14 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
               children: [
                 ThudoFixedProgressSlot(
-                  active:
-                      (_loadingEntries && _entries.isNotEmpty) ||
-                      (_loadingNotices && _notices.isNotEmpty) ||
-                      (_loadingPortalLinks && _portalLinks.isNotEmpty),
+                  active: _loadingEntries && _entries.isNotEmpty,
                 ),
                 const SizedBox(height: 4),
                 const ThudoAlertBanner(
                 icon: Icon(Icons.verified_user_rounded, size: 17),
                 title: Text('WebView 安全跳转保护'),
                 subtitle: Text(
-                  '涉及资金充值、医疗挂号报销、后勤下单及账号改密的高危业务仅通过官方页面安全承载，避免本地代发敏感提交。',
+                  '涉及资金充值、医疗挂号报销及账号改密的高危业务仅通过官方页面安全承载，避免本地代发敏感提交。',
                 ),
               ),
               const SizedBox(height: 12),
@@ -473,20 +346,6 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                   ),
                   const SizedBox(height: 10),
                 ],
-              const SizedBox(height: 8),
-              const ThudoDivider(),
-              const SizedBox(height: 12),
-              Text(
-                '93001 后勤公告与快捷入口',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colors.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _buildPortalQuickLinksSection(context),
-              const SizedBox(height: 10),
-              _buildLogisticsNoticesSection(context),
             ],
           ),
         ),
@@ -495,282 +354,6 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
     );
   }
 
-  Widget _buildPortalQuickLinksSection(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    final tokens = ThudoThemeExtension.of(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    if (_loadingPortalLinks && _portalLinks.isEmpty) {
-      return const ThudoListSkeleton(itemCount: 2, dense: true);
-    }
-    if (_portalLinksError != null && _portalLinks.isEmpty) {
-      return _HubErrorCard(
-        message: '93001 门户链接加载失败：$_portalLinksError',
-        onRetry: () => unawaited(_loadLogisticsPortalLinks()),
-      );
-    }
-    if (_portalLinks.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final accent = tokens.info;
-    return overview.ThudoSurface(
-      leadingAccentColor: accent,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: isDark ? 0.20 : 0.12),
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(
-                    color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
-                    width: 0.75,
-                  ),
-                ),
-                child: Icon(Icons.link_rounded, size: 14, color: accent),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '93001 快捷直达',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-              ThudoStatusPill(
-                icon: Icons.public_rounded,
-                label: '${_portalLinks.length} 项直达',
-                tone: ThudoStatusTone.info,
-                compact: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = 8.0;
-              final columns = constraints.maxWidth >= 720
-                  ? 3
-                  : constraints.maxWidth >= 360
-                  ? 2
-                  : 1;
-              final tileWidth =
-                  (constraints.maxWidth - gap * (columns - 1)) / columns;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (final link in _portalLinks)
-                    SizedBox(
-                      width: tileWidth,
-                      child: Material(
-                        color: colors.surfaceSubtle.withValues(
-                          alpha: isDark ? 0.55 : 0.85,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(9),
-                          side: BorderSide(
-                            color: colors.border.withValues(alpha: 0.85),
-                            width: 0.75,
-                          ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          key: Key('logistics_portal_link_${link.key}'),
-                          onTap: () => unawaited(
-                            _openUrl(
-                              title: _portalLinkTitle(link),
-                              url: link.url,
-                              subtitle: '93001 后勤综合服务平台',
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.open_in_new_rounded,
-                                  size: 14,
-                                  color: accent,
-                                ),
-                                const SizedBox(width: 7),
-                                Expanded(
-                                  child: Text(
-                                    _portalLinkTitle(link),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: colors.ink,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 15,
-                                  color: colors.muted,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLogisticsNoticesSection(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    final tokens = ThudoThemeExtension.of(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    if (_loadingNotices && _notices.isEmpty) {
-      return const ThudoListSkeleton(itemCount: 3, dense: true);
-    }
-    if (_noticesError != null && _notices.isEmpty) {
-      return _HubErrorCard(
-        message: '93001 后勤公告加载失败：$_noticesError',
-        onRetry: () => unawaited(_loadLogisticsNotices()),
-      );
-    }
-    if (_notices.isEmpty) {
-      return const _HubStatusCard(
-        icon: Icons.notifications_none_rounded,
-        title: '暂无最新后勤公告',
-        subtitle: '93001 后勤服务平台当前未返回公开公告。',
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final notice in _notices) ...[
-          overview.ThudoSurface(
-            leadingAccentColor: tokens.warning,
-            padding: EdgeInsets.zero,
-            child: ThudoTappable(
-              key: Key('logistics_notice_${notice.id}'),
-              onTap: () => unawaited(_showNoticeDetail(notice)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: tokens.warning.withValues(
-                              alpha: isDark ? 0.20 : 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(
-                              color: tokens.warning.withValues(
-                                alpha: isDark ? 0.30 : 0.20,
-                              ),
-                              width: 0.75,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.campaign_rounded,
-                            size: 18,
-                            color: tokens.warning,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                notice.title,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.ink,
-                                ),
-                              ),
-                              if (notice.publishTime != null &&
-                                  notice.publishTime!.trim().isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.schedule_rounded,
-                                      size: 13,
-                                      color: colors.muted,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      notice.publishTime!.trim(),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colors.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (notice.noticeType != null &&
-                            notice.noticeType!.trim().isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          ThudoStatusPill(
-                            icon: Icons.notifications_active_outlined,
-                            label: notice.noticeType!.trim(),
-                            tone: ThudoStatusTone.warning,
-                            compact: true,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (notice.content != null &&
-                        notice.content!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        notice.content!.trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.muted,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
 }
 
 class _HighRiskWebViewCard extends StatelessWidget {
@@ -964,7 +547,7 @@ String _categoryLabelForEntry(CampusWebViewEntry entry) {
       key.contains('mabei') ||
       key.contains('history_museum') ||
       key.contains('thu_iptv')) {
-    return '后勤与场馆文体';
+    return '场馆与会议室';
   }
 
   // 7. 缴费与财务资产
@@ -1089,7 +672,7 @@ IconData _iconForEntry(CampusWebViewEntry entry) {
     return Icons.folder_shared_outlined;
   }
 
-  // 后勤、会议室与文体场馆
+  // 会议室与文体场馆
   if (key.contains('mabei')) return Icons.emoji_events_rounded;
   if (key.contains('history_museum')) return Icons.museum_outlined;
   if (key.contains('thu_iptv')) return Icons.live_tv_rounded;
@@ -1144,23 +727,6 @@ IconData _iconForEntry(CampusWebViewEntry entry) {
   return Icons.open_in_browser_rounded;
 }
 
-String _portalLinkTitle(LogisticsPortalLink link) {
-  final title = link.title?.trim();
-  if (title != null && title.isNotEmpty) {
-    return title;
-  }
-  return link.key.trim().isEmpty ? link.url : link.key.trim();
-}
-
-String _buildNoticeMeta(LogisticsNotice notice) {
-  final parts = <String>[
-    if (notice.noticeType != null && notice.noticeType!.trim().isNotEmpty)
-      notice.noticeType!.trim(),
-    if (notice.publishTime != null && notice.publishTime!.trim().isNotEmpty)
-      notice.publishTime!.trim(),
-  ];
-  return parts.join(' · ');
-}
 
 class _HubStatusCard extends StatelessWidget {
   const _HubStatusCard({
