@@ -901,6 +901,7 @@ class _LibraryRoomTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recordsAsync = ref.watch(libraryRoomRecordsProvider);
     final catalogAsync = ref.watch(libraryRoomCatalogProvider);
+    final accountInfoAsync = ref.watch(libraryRoomAccountInfoProvider);
     final textTheme = Theme.of(context).textTheme;
 
     return Center(
@@ -910,10 +911,13 @@ class _LibraryRoomTab extends ConsumerWidget {
           onRefresh: () async {
             ref.invalidate(libraryRoomRecordsProvider);
             ref.invalidate(libraryRoomCatalogProvider);
+            ref.invalidate(libraryRoomAccountInfoProvider);
+            ref.invalidate(libraryRoomAvailabilityProvider);
             try {
               await Future.wait<Object?>([
                 ref.read(libraryRoomRecordsProvider.future),
                 ref.read(libraryRoomCatalogProvider.future),
+                ref.read(libraryRoomAccountInfoProvider.future),
               ]);
             } on Object {
               // Error states are rendered by the provider watchers.
@@ -930,6 +934,10 @@ class _LibraryRoomTab extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
               const SizedBox(height: 6),
+              if (accountInfoAsync.value case final acct? when !acct.hasEmail) ...[
+                const _LibraryRoomBindEmailCard(),
+                const SizedBox(height: 14),
+              ],
               Text('我的预约记录', style: textTheme.titleMedium),
               const SizedBox(height: 10),
               recordsAsync.when(
@@ -1192,11 +1200,28 @@ class _LibraryRoomKindCard extends ConsumerWidget {
     }
   }
 
-  List<bool> _roomSlotAvailability(library_room.LibraryRoom room) {
+  List<bool> _roomSlotAvailability(
+    library_room.LibraryRoom room,
+    library_room.LibraryRoomAvailability? liveAvailability,
+  ) {
     // 7 two-hour blocks spanning 08:00 - 22:00.
     const slotCount = 7;
     const startHour = 8;
     const blockMinutes = 120;
+    if (liveAvailability != null) {
+      return List<bool>.generate(slotCount, (index) {
+        final slotStart = startHour * 60 + index * blockMinutes;
+        final slotEnd = slotStart + blockMinutes;
+        for (final slot in liveAvailability.reservations) {
+          final begin = _parseHhMmToMinutes(slot.beginTime);
+          final end = _parseHhMmToMinutes(slot.endTime);
+          if (begin != null && end != null && begin < slotEnd && end > slotStart) {
+            return false;
+          }
+        }
+        return true;
+      }, growable: false);
+    }
     final matchingRecords = records.where(
       (r) => r.deviceName.trim() == room.name.trim(),
     );
@@ -1226,6 +1251,22 @@ class _LibraryRoomKindCard extends ConsumerWidget {
       alpha: isDark ? 0.45 : 0.65,
     );
     final kindFloor = _extractFloorTag('', kind.kindName);
+    final now = DateTime.now();
+    final todayKey =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final availabilityAsync = ref.watch(
+      libraryRoomAvailabilityProvider((
+        resvDate: todayKey,
+        kindId: kind.kindId,
+        deviceId: null,
+      )),
+    );
+    final availabilityByDevice = <BigInt, library_room.LibraryRoomAvailability>{
+      for (final item in availabilityAsync.value ?? const [])
+        item.deviceId: item,
+    };
 
     return ThudoSurface(
       leadingAccentColor: tokens.success,
@@ -1314,7 +1355,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                   for (final room in kind.rooms)
                     Builder(
                       builder: (context) {
-                        final slots = _roomSlotAvailability(room);
+                        final slots = _roomSlotAvailability(room, availabilityByDevice[room.deviceId]);
                         final availableCount = slots.where((ok) => ok).length;
                         final hasAvailable = availableCount > 0;
                         final roomFloor = _extractFloorTag(room.name, '');
@@ -2207,19 +2248,39 @@ class _LibraryRoomCancelDialogState
   var _submitting = false;
   String? _errorText;
 
+  static final _asciiUuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$',
+  );
+
+  String? get _validReservationUuid {
+    final direct = widget.record.uuid?.trim();
+    if (direct != null && direct.isNotEmpty) {
+      return direct;
+    }
+    final candidate = widget.record.name.trim();
+    if (_asciiUuidPattern.hasMatch(candidate)) {
+      return candidate;
+    }
+    return null;
+  }
+
   Future<void> _submitCancel() async {
     if (_submitting) return;
+    final resolvedUuid = _validReservationUuid;
+    if (resolvedUuid == null) {
+      setState(() {
+        _errorText = '当前预约记录缺少可用的预约编号，请前往网页端取消该预约。';
+      });
+      return;
+    }
     setState(() {
       _submitting = true;
       _errorText = null;
     });
     try {
-      final record = widget.record;
-      final resolvedUuid = record.name.trim().isNotEmpty
-          ? record.name.trim()
-          : '${record.deviceName}_${record.date}_${record.beginTime}';
       await ref.read(libraryRoomActionsProvider).cancelRoomReservation(
         uuid: resolvedUuid,
+        resvId: widget.record.resvId,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -2232,11 +2293,26 @@ class _LibraryRoomCancelDialogState
     }
   }
 
+  void _openWebViewCancel() {
+    Navigator.of(context).pop(false);
+    openAuthenticatedWebView(
+      context,
+      title: '研读间预约管理',
+      url: CampusWebViewRegistry.libraryStudyRoomUrl,
+      subtitle: '图书馆空间预约系统',
+      onClosed: () {
+        ref.invalidate(libraryRoomRecordsProvider);
+        ref.invalidate(libraryRoomCatalogProvider);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final record = widget.record;
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final hasValidUuid = _validReservationUuid != null;
     return ThudoDialog(
       title: const Text('取消研读间预约'),
       body: Column(
@@ -2244,7 +2320,9 @@ class _LibraryRoomCancelDialogState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '取消后将释放该时段，操作不可撤销，请确认以下预约信息：',
+            hasValidUuid
+                ? '取消后将释放该时段，操作不可撤销，请确认以下预约信息：'
+                : '当前预约记录未包含原生退订所需的预约编号，请在网页端完成取消操作：',
             style: textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
           const SizedBox(height: 12),
@@ -2330,14 +2408,23 @@ class _LibraryRoomCancelDialogState
           onPress: _submitting ? null : () => Navigator.of(context).pop(false),
           child: const Text('返回'),
         ),
-        ThudoButton(
-          key: const ValueKey('library-room-cancel-confirm'),
-          variant: FButtonVariant.destructive,
-          size: FButtonSizeVariant.sm,
-          loading: _submitting,
-          onPress: _submitting ? null : _submitCancel,
-          child: const Text('确认取消'),
-        ),
+        if (hasValidUuid)
+          ThudoButton(
+            key: const ValueKey('library-room-cancel-confirm'),
+            variant: FButtonVariant.destructive,
+            size: FButtonSizeVariant.sm,
+            loading: _submitting,
+            onPress: _submitting ? null : _submitCancel,
+            child: const Text('确认取消'),
+          )
+        else
+          ThudoButton(
+            key: const ValueKey('library-room-cancel-webview'),
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: _openWebViewCancel,
+            child: const Text('前往网页端取消'),
+          ),
       ],
     );
   }
@@ -2421,16 +2508,20 @@ class _LibraryRoomReserveDialogState
   }
 
   Future<void> _restoreRememberedAccNo() async {
+    String? cabAccNo;
+    try {
+      final info = await ref.read(libraryRoomAccountInfoProvider.future);
+      if (info.accNo > BigInt.zero) {
+        cabAccNo = info.accNo.toString();
+      }
+    } on Object {
+      // Fall back to saved accNo if CAB account info is not yet available.
+    }
     final saved = await _CampusLifeExtraPrefs.loadAccNo();
-    final fallbackUserId = ref.read(infoUserProfileProvider).value?.userId.trim();
-    final effective = (saved != null && saved.isNotEmpty)
-        ? saved
-        : (fallbackUserId != null && fallbackUserId.isNotEmpty
-            ? fallbackUserId
-            : null);
+    final effective = cabAccNo ?? (saved != null && saved.isNotEmpty ? saved : null);
     if (!mounted || effective == null) return;
     setState(() {
-      _hasRememberedAccNo = saved != null && saved.isNotEmpty;
+      _hasRememberedAccNo = true;
       if (_applicantAccNoController.text.trim().isEmpty) {
         _applicantAccNoController.text = effective;
       }
@@ -2493,10 +2584,14 @@ class _LibraryRoomReserveDialogState
       return;
     }
     final applicantText = _applicantAccNoController.text.trim();
-    final applicantAccNo = BigInt.tryParse(applicantText);
-    if (applicantAccNo == null || applicantAccNo <= BigInt.zero) {
-      setState(() => _errorText = '请填写有效的申请人账号编号（纯数字）');
-      return;
+    BigInt? applicantAccNo;
+    if (applicantText.isNotEmpty) {
+      final parsed = BigInt.tryParse(applicantText);
+      if (parsed == null || parsed <= BigInt.zero) {
+        setState(() => _errorText = '请填写有效的申请人账号编号（纯数字）');
+        return;
+      }
+      applicantAccNo = parsed;
     }
     final durationMinutes = _slotMinutes(_endTime) - _slotMinutes(_beginTime);
     if (durationMinutes <= 0) {
@@ -2534,16 +2629,23 @@ class _LibraryRoomReserveDialogState
     try {
       final dateStr = _formatDate(_selectedDate);
       final memo = _memoController.text.trim();
+      String withSeconds(String hhmm) {
+        final trimmed = hhmm.trim();
+        return trimmed.split(':').length == 2 ? '$trimmed:00' : trimmed;
+      }
+
       await ref.read(libraryRoomActionsProvider).bookRoom(
         deviceId: _selectedRoom.deviceId,
         applicantAccNo: applicantAccNo,
-        beginTime: '$dateStr $_beginTime',
-        endTime: '$dateStr $_endTime',
+        beginTime: '$dateStr ${withSeconds(_beginTime)}',
+        endTime: '$dateStr ${withSeconds(_endTime)}',
         topic: topic,
         memo: memo.isEmpty ? null : memo,
         memberAccNos: memberAccNos,
       );
-      await _CampusLifeExtraPrefs.saveAccNo(applicantText);
+      if (applicantText.isNotEmpty) {
+        await _CampusLifeExtraPrefs.saveAccNo(applicantText);
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on Object catch (error) {
@@ -3251,4 +3353,116 @@ ThudoStatusTone _campusStatusTone(String status) {
     return ThudoStatusTone.warning;
   }
   return ThudoStatusTone.neutral;
+}
+
+class _LibraryRoomBindEmailCard extends ConsumerStatefulWidget {
+  const _LibraryRoomBindEmailCard();
+
+  @override
+  ConsumerState<_LibraryRoomBindEmailCard> createState() =>
+      _LibraryRoomBindEmailCardState();
+}
+
+class _LibraryRoomBindEmailCardState
+    extends ConsumerState<_LibraryRoomBindEmailCard> {
+  late final TextEditingController _emailController;
+  var _submitting = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialEmail =
+        ref.read(infoUserProfileProvider).value?.email?.trim() ?? '';
+    _emailController = TextEditingController(
+      text: initialEmail.contains('*') ? '' : initialEmail,
+    );
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() => _errorText = '请输入有效的邮箱地址');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+    try {
+      await ref.read(libraryRoomActionsProvider).updateContact(email: email);
+      if (!mounted) return;
+      showThudoToast(context, '已绑定研读间通知邮箱，现在可以提交预约');
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = runtimeErrorMessage(error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colors = ThudoColors.of(context);
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.mark_email_unread_outlined, size: 18, color: colors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '预约研读间前需先绑定邮箱',
+                  style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '图书馆研读间系统要求账号先填写邮箱地址后才可提交预约。',
+            style: textTheme.bodySmall,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: '例如 username@mails.tsinghua.edu.cn',
+                    errorText: _errorText,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _foruiButton(
+                context,
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: _submitting ? null : _submit,
+                child: Text(_submitting ? '保存中…' : '绑定邮箱'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

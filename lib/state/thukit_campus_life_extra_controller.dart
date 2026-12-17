@@ -5,8 +5,24 @@ import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
+import '../core/service_data_sync.dart';
+import '../data/campus_clock.dart' show campusWallTime;
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
+
+void _invalidateOnSyncBusReset(Ref ref) {
+  var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+  void handleReset() {
+    if (!ref.mounted) return;
+    final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    if (nextResetGen == lastResetGen) return;
+    lastResetGen = nextResetGen;
+    ref.invalidateSelf();
+  }
+
+  ServiceDataSyncBus.instance.addListener(handleReset);
+  ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleReset));
+}
 
 /// Gateway for the Campus Study & Life Extra feature (教参检索、研讨间与宿舍订水).
 abstract class CampusLifeExtraGateway {
@@ -26,6 +42,18 @@ abstract class CampusLifeExtraGateway {
     required String end,
   });
 
+  Future<library_room.LibraryRoomAccountInfo> loadLibraryRoomAccountInfo();
+
+  Future<List<library_room.LibraryRoomAvailability>> loadLibraryRoomAvailability({
+    required String resvDate,
+    BigInt? kindId,
+    BigInt? deviceId,
+  });
+
+  Future<List<library_room.LibraryRoomMemberCandidate>> searchLibraryRoomMembers({
+    required String query,
+  });
+
   Future<water.WaterUser> lookupWaterUser({required String deliveryId});
 
   Future<List<water.WaterBrandOption>> loadWaterBrands();
@@ -42,7 +70,7 @@ final class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
   Future<reserves.ReservesSearch> searchReserves({
     required String bookName,
     int page = 1,
-  }) => _guardCampusLife(() async {
+  }) => ThuKitFailure.guard(() async {
     final result = await _client.reserves.search(
       bookName: bookName,
       page: page,
@@ -53,14 +81,14 @@ final class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
   @override
   Future<reserves.ReservesBookDetail> loadReserveBookDetail({
     required String referenceId,
-  }) => _guardCampusLife(() async {
+  }) => ThuKitFailure.guard(() async {
     final result = await _client.reserves.detail(referenceId: referenceId);
     return result.data;
   });
 
   @override
   Future<library_room.LibraryRoomCatalog> loadLibraryRoomCatalog() =>
-      _guardCampusLife(() async {
+      ThuKitFailure.guard(() async {
         final result = await _client.libraryRoom.catalog();
         return result.data;
       });
@@ -69,18 +97,42 @@ final class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
   Future<List<library_room.LibraryRoomRecord>> loadLibraryRoomRecords({
     required String begin,
     required String end,
-  }) => _guardCampusLife(() async {
+  }) => ThuKitFailure.guard(() async {
     final result = await _client.libraryRoom.records(begin: begin, end: end);
     return result.data;
   });
 
   @override
+  Future<library_room.LibraryRoomAccountInfo> loadLibraryRoomAccountInfo() =>
+      ThuKitFailure.guard(() => _client.libraryRoom.accountInfo());
+
+  @override
+  Future<List<library_room.LibraryRoomAvailability>> loadLibraryRoomAvailability({
+    required String resvDate,
+    BigInt? kindId,
+    BigInt? deviceId,
+  }) => ThuKitFailure.guard(
+    () => _client.libraryRoom.availability(
+      date: resvDate,
+      kindId: kindId,
+      deviceId: deviceId,
+    ),
+  );
+
+  @override
+  Future<List<library_room.LibraryRoomMemberCandidate>> searchLibraryRoomMembers({
+    required String query,
+  }) => ThuKitFailure.guard(
+    () => _client.libraryRoom.searchMembers(query),
+  );
+
+  @override
   Future<water.WaterUser> lookupWaterUser({required String deliveryId}) =>
-      _guardCampusLife(() => _client.water.user(deliveryId: deliveryId));
+      ThuKitFailure.guard(() => _client.water.user(deliveryId: deliveryId));
 
   @override
   Future<List<water.WaterBrandOption>> loadWaterBrands() =>
-      _guardCampusLife(water.WaterClient.brands);
+      ThuKitFailure.guard(water.WaterClient.brands);
 }
 
 /// Formats a 21-day `YYYY-MM-DD` date window (7 days before through 14 days
@@ -88,7 +140,7 @@ final class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
 ({String begin, String end}) defaultLibraryRoomRecordWindow([
   DateTime? anchor,
 ]) {
-  final now = anchor ?? DateTime.now();
+  final now = campusWallTime(anchor ?? DateTime.now());
   final base = DateTime(now.year, now.month, now.day);
   final start = base.subtract(const Duration(days: 7));
   final finish = base.add(const Duration(days: 14));
@@ -107,6 +159,7 @@ final thuKitCampusLifeExtraGatewayProvider =
 
 final libraryRoomCatalogProvider =
     FutureProvider.autoDispose<library_room.LibraryRoomCatalog>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(
         thuKitCampusLifeExtraGatewayProvider.future,
       );
@@ -117,6 +170,7 @@ final libraryRoomRecordsProvider =
     FutureProvider.autoDispose<List<library_room.LibraryRoomRecord>>((
       ref,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(
         thuKitCampusLifeExtraGatewayProvider.future,
       );
@@ -127,19 +181,51 @@ final libraryRoomRecordsProvider =
       );
     });
 
+final libraryRoomAccountInfoProvider =
+    FutureProvider.autoDispose<library_room.LibraryRoomAccountInfo>((
+      ref,
+    ) async {
+      _invalidateOnSyncBusReset(ref);
+      final gateway = await ref.watch(
+        thuKitCampusLifeExtraGatewayProvider.future,
+      );
+      return gateway.loadLibraryRoomAccountInfo();
+    });
+
+typedef LibraryRoomAvailabilityQuery = ({
+  String resvDate,
+  BigInt? kindId,
+  BigInt? deviceId,
+});
+
+final libraryRoomAvailabilityProvider = FutureProvider.autoDispose
+    .family<List<library_room.LibraryRoomAvailability>, LibraryRoomAvailabilityQuery>(
+      (ref, query) async {
+        _invalidateOnSyncBusReset(ref);
+        final gateway = await ref.watch(
+          thuKitCampusLifeExtraGatewayProvider.future,
+        );
+        return gateway.loadLibraryRoomAvailability(
+          resvDate: query.resvDate,
+          kindId: query.kindId,
+          deviceId: query.deviceId,
+        );
+      },
+    );
+
 /// Write boundary for CAB study-room booking and cancellation backed by
 /// [library_room.LibraryRoomClient] (`package:thukit/library_room.dart`).
 abstract interface class LibraryRoomWriteGateway {
   Future<library_room.LibraryRoomBookReceipt> bookRoom({
     required BigInt deviceId,
-    required BigInt applicantAccNo,
+    BigInt? applicantAccNo,
     List<BigInt> memberAccNos = const [],
     required String beginTime,
     required String endTime,
     required String topic,
     String? memo,
     String? captcha,
-    int sysKind = 8,
+    int sysKind = 1,
     int memberKind = 1,
     int resvProperty = 0,
   });
@@ -148,6 +234,8 @@ abstract interface class LibraryRoomWriteGateway {
     required String uuid,
     BigInt? resvId,
   });
+
+  Future<void> updateContact({String? email, String? phone});
 }
 
 final class ClientLibraryRoomWriteGateway implements LibraryRoomWriteGateway {
@@ -158,17 +246,17 @@ final class ClientLibraryRoomWriteGateway implements LibraryRoomWriteGateway {
   @override
   Future<library_room.LibraryRoomBookReceipt> bookRoom({
     required BigInt deviceId,
-    required BigInt applicantAccNo,
+    BigInt? applicantAccNo,
     List<BigInt> memberAccNos = const [],
     required String beginTime,
     required String endTime,
     required String topic,
     String? memo,
     String? captcha,
-    int sysKind = 8,
+    int sysKind = 1,
     int memberKind = 1,
     int resvProperty = 0,
-  }) => _guardCampusLife(
+  }) => ThuKitFailure.guard(
     () => _client.bookRoom(
       deviceId: deviceId,
       applicantAccNo: applicantAccNo,
@@ -188,9 +276,15 @@ final class ClientLibraryRoomWriteGateway implements LibraryRoomWriteGateway {
   Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
     required String uuid,
     BigInt? resvId,
-  }) => _guardCampusLife(
+  }) => ThuKitFailure.guard(
     () => _client.cancelRoomReservation(uuid: uuid, resvId: resvId),
   );
+
+  @override
+  Future<void> updateContact({String? email, String? phone}) =>
+      ThuKitFailure.guard(
+        () => _client.updateContact(email: email, phone: phone),
+      );
 }
 
 /// Resolves [LibraryRoomWriteGateway] directly from [thuKitClientProvider].
@@ -208,14 +302,14 @@ class LibraryRoomActionsController {
 
   Future<library_room.LibraryRoomBookReceipt> bookRoom({
     required BigInt deviceId,
-    required BigInt applicantAccNo,
+    BigInt? applicantAccNo,
     List<BigInt> memberAccNos = const [],
     required String beginTime,
     required String endTime,
     required String topic,
     String? memo,
     String? captcha,
-    int sysKind = 8,
+    int sysKind = 1,
     int memberKind = 1,
     int resvProperty = 0,
   }) async {
@@ -234,6 +328,7 @@ class LibraryRoomActionsController {
       resvProperty: resvProperty,
     );
     _ref.invalidate(libraryRoomRecordsProvider);
+    _ref.invalidate(libraryRoomAvailabilityProvider);
     return receipt;
   }
 
@@ -247,7 +342,14 @@ class LibraryRoomActionsController {
       resvId: resvId,
     );
     _ref.invalidate(libraryRoomRecordsProvider);
+    _ref.invalidate(libraryRoomAvailabilityProvider);
     return receipt;
+  }
+
+  Future<void> updateContact({String? email, String? phone}) async {
+    final gateway = await _ref.read(libraryRoomWriteGatewayProvider.future);
+    await gateway.updateContact(email: email, phone: phone);
+    _ref.invalidate(libraryRoomAccountInfoProvider);
   }
 }
 
@@ -257,14 +359,16 @@ final libraryRoomActionsProvider = Provider<LibraryRoomActionsController>(
 
 final classroomMyApplicationsProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final client = await ref.watch(thuKitClientProvider.future);
-      return _guardCampusLife(() => client.classrooms.myApplications());
+      return ThuKitFailure.guard(() => client.classrooms.myApplications());
     });
 
 final assessmentHistoryEvaluationsProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      _invalidateOnSyncBusReset(ref);
       final client = await ref.watch(thuKitClientProvider.future);
-      return _guardCampusLife(() => client.assessment.historyEvaluations());
+      return ThuKitFailure.guard(() => client.assessment.historyEvaluations());
     });
 
 final waterBrandsProvider =
@@ -280,6 +384,7 @@ final reserveBookDetailProvider =
       ref,
       referenceId,
     ) async {
+      _invalidateOnSyncBusReset(ref);
       final gateway = await ref.watch(
         thuKitCampusLifeExtraGatewayProvider.future,
       );
@@ -293,6 +398,7 @@ final reservesSearchProvider =
     >(ReservesSearchController.new);
 
 class ReservesSearchController extends AsyncNotifier<reserves.ReservesSearch?> {
+  int _generation = 0;
   String _lastQuery = '';
   int _lastPage = 1;
 
@@ -300,9 +406,32 @@ class ReservesSearchController extends AsyncNotifier<reserves.ReservesSearch?> {
   int get lastPage => _lastPage;
 
   @override
-  Future<reserves.ReservesSearch?> build() async => null;
+  Future<reserves.ReservesSearch?> build() async {
+    ++_generation;
+    _lastQuery = '';
+    _lastPage = 1;
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleReset() {
+      if (!ref.mounted) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      _lastQuery = '';
+      _lastPage = 1;
+      ++_generation;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleReset);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleReset);
+    });
+    return null;
+  }
 
   Future<void> search(String bookName, {int page = 1}) async {
+    final generation = ++_generation;
     final trimmed = bookName.trim();
     if (trimmed.isEmpty) {
       _lastQuery = '';
@@ -319,7 +448,7 @@ class ReservesSearchController extends AsyncNotifier<reserves.ReservesSearch?> {
       );
       return gateway.searchReserves(bookName: trimmed, page: page);
     });
-    if (!ref.mounted) return;
+    if (!ref.mounted || generation != _generation) return;
     state = next;
   }
 
@@ -329,6 +458,7 @@ class ReservesSearchController extends AsyncNotifier<reserves.ReservesSearch?> {
   }
 
   void clear() {
+    ++_generation;
     _lastQuery = '';
     _lastPage = 1;
     state = const AsyncData(null);
@@ -342,14 +472,36 @@ final waterUserLookupProvider =
     >(WaterUserLookupController.new);
 
 class WaterUserLookupController extends AsyncNotifier<water.WaterUser?> {
+  int _generation = 0;
   String _lastDeliveryId = '';
 
   String get lastDeliveryId => _lastDeliveryId;
 
   @override
-  Future<water.WaterUser?> build() async => null;
+  Future<water.WaterUser?> build() async {
+    ++_generation;
+    _lastDeliveryId = '';
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleReset() {
+      if (!ref.mounted) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      _lastDeliveryId = '';
+      ++_generation;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleReset);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleReset);
+    });
+    return null;
+  }
 
   Future<void> lookup(String deliveryId) async {
+    final generation = ++_generation;
     final trimmed = deliveryId.trim();
     if (trimmed.isEmpty) {
       _lastDeliveryId = '';
@@ -364,7 +516,7 @@ class WaterUserLookupController extends AsyncNotifier<water.WaterUser?> {
       );
       return gateway.lookupWaterUser(deliveryId: trimmed);
     });
-    if (!ref.mounted) return;
+    if (!ref.mounted || generation != _generation) return;
     state = next;
   }
 
@@ -374,6 +526,7 @@ class WaterUserLookupController extends AsyncNotifier<water.WaterUser?> {
   }
 
   void clear() {
+    ++_generation;
     _lastDeliveryId = '';
     state = const AsyncData(null);
   }
@@ -409,14 +562,4 @@ String campusLifeExtraErrorMessage(Object error) {
     return thuKitErrorMessage(failure);
   }
   return thuKitErrorMessage(error);
-}
-
-Future<T> _guardCampusLife<T>(Future<T> Function() operation) async {
-  try {
-    return await operation();
-  } on ThuKitFailure {
-    rethrow;
-  } on ThuKitException catch (error) {
-    throw ThuKitFailure.fromSdk(error);
-  }
 }

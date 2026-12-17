@@ -153,6 +153,27 @@ class _FakeCampusLifeExtraGateway implements CampusLifeExtraGateway {
   }
 
   @override
+  Future<library_room.LibraryRoomAccountInfo> loadLibraryRoomAccountInfo() async =>
+      library_room.LibraryRoomAccountInfo(
+        accNo: BigInt.from(123456),
+        email: 'student@mails.tsinghua.edu.cn',
+        hasEmail: true,
+        hasPhone: false,
+      );
+
+  @override
+  Future<List<library_room.LibraryRoomAvailability>> loadLibraryRoomAvailability({
+    required String resvDate,
+    BigInt? kindId,
+    BigInt? deviceId,
+  }) async => const [];
+
+  @override
+  Future<List<library_room.LibraryRoomMemberCandidate>> searchLibraryRoomMembers({
+    required String query,
+  }) async => const [];
+
+  @override
   Future<water.WaterUser> lookupWaterUser({required String deliveryId}) async {
     waterUserCalls++;
     lastDeliveryId = deliveryId;
