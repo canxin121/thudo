@@ -685,8 +685,6 @@ class _FakeAcademicExtraCampusRuntime
     implements CampusRuntimeGateway, ExtraCampusModulesRuntimeGateway {
   final AssessmentRef assessmentRef = _FakeAssessmentRef();
   AssessmentRef? lastFormRef;
-  AssessmentRef? lastSubmittedRef;
-  AssessmentAnswersDto? lastSubmittedAnswers;
   Object? errorToThrow;
 
   void _checkError() {
@@ -813,23 +811,6 @@ class _FakeAcademicExtraCampusRuntime
       ],
       assistants: const [],
       fieldCount: BigInt.from(3),
-    );
-  }
-
-  @override
-  Future<CampusRuntimeStatus> submitAssessmentFormDto({
-    required AssessmentRef reference,
-    required AssessmentAnswersDto answers,
-  }) async {
-    _checkError();
-    lastSubmittedRef = reference;
-    lastSubmittedAnswers = answers;
-    return const runtime_api.CampusRuntimeStatusDto(
-      state: 'authenticated',
-      username: 'student',
-      secondFactorMethods: [],
-      overviewAvailable: true,
-      automaticRecoveryEnabled: false,
     );
   }
 

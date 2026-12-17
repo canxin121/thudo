@@ -49,7 +49,6 @@ class _FakeWave2RuntimeGateway
   int loadHoldsCalls = 0;
   final List<String> cancelHoldCalls = [];
   int loadFinesCalls = 0;
-  final List<String> catalogSearchKeywords = [];
 
   // Course selection tracking
   int loadWishListCalls = 0;
@@ -548,52 +547,6 @@ class _FakeWave2RuntimeGateway
           fineStatus: '未缴纳',
           amount: '¥2.50',
           institutionName: '清华大学图书馆',
-        ),
-      ],
-      generatedAt: '2026-12-13T10:00:00+08:00',
-      source: 'test',
-      status: 'ok',
-    );
-  }
-
-  @override
-  Future<runtime_api.DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
-    required String keyword,
-    String? scope,
-    String? sort,
-    required int offset,
-    required int pageSize,
-  }) async {
-    catalogSearchKeywords.add(keyword);
-    return runtime_api.DiscoverCatalogSearchResultDto(
-      query: keyword,
-      scope: scope ?? 'all',
-      offset: offset,
-      pageSize: pageSize,
-      total: BigInt.one,
-      hits: const [
-        runtime_api.DiscoverBookHitDto(
-          recordId: 'rec-1',
-          title: 'Rust 程序设计语言',
-          creators: ['Steve Klabnik', 'Carol Nichols'],
-          contributors: [],
-          publisher: '电子工业出版社',
-          creationDate: '2025',
-          isbns: ['9787121000000'],
-          issns: [],
-          availability: ['在架可借'],
-          callNumber: 'TP312.8/K63',
-          location: '北馆二层',
-          holdings: [
-            runtime_api.DiscoverHoldingDto(
-              libraryCode: 'MAIN',
-              mainLocation: '北馆',
-              subLocation: '二层科技区',
-              subLocationCode: 'N2',
-              callNumber: 'TP312.8/K63',
-              availabilityStatus: '在架',
-            ),
-          ],
         ),
       ],
       generatedAt: '2026-12-13T10:00:00+08:00',

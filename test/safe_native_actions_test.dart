@@ -7,10 +7,6 @@ import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 class _FakeSafeDiscussionsGateway
     implements LearnDiscussionsRuntimeGateway, SafeCampusActionsRuntimeGateway {
   int loadCalls = 0;
-  String? createdTitle;
-  String? createdContent;
-  String? repliedTopicId;
-  String? repliedContent;
 
   @override
   Future<LearnDiscussionList> loadLearnDiscussions({
@@ -32,40 +28,6 @@ class _FakeSafeDiscussionsGateway
       source: 'live',
       status: 'ready',
       generatedAt: '2026-12-13T10:00:00+08:00',
-    );
-  }
-
-  @override
-  Future<runtime_api.LearnWriteResultDto> createLearnDiscussionPost({
-    required String courseId,
-    required String title,
-    required String content,
-    String? boardId,
-  }) async {
-    createdTitle = title;
-    createdContent = content;
-    return const runtime_api.LearnWriteResultDto(
-      objectId: 'topic_02',
-      generatedAt: '2026-12-13T10:01:00+08:00',
-      source: 'live',
-      status: 'ready',
-    );
-  }
-
-  @override
-  Future<runtime_api.LearnWriteResultDto> replyLearnDiscussion({
-    required String courseId,
-    required String topicId,
-    required String content,
-    String? parentReplyId,
-  }) async {
-    repliedTopicId = topicId;
-    repliedContent = content;
-    return const runtime_api.LearnWriteResultDto(
-      objectId: 'reply_01',
-      generatedAt: '2026-12-13T10:02:00+08:00',
-      source: 'live',
-      status: 'ready',
     );
   }
 

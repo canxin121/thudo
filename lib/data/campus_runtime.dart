@@ -74,9 +74,6 @@ typedef LearnAnnouncementAttachment = runtime_api.LearnAnnouncementAttachmentDto
 typedef LearnAnnouncementImage = runtime_api.LearnAnnouncementImageDto;
 typedef LearnAnnouncementDetail = runtime_api.LearnAnnouncementDetailDto;
 typedef AssessmentRef = assessment_api.AssessmentRef;
-typedef AssessmentAnswersDto = runtime_api.AssessmentAnswersDto;
-typedef AssessmentPersonAnswersDto = runtime_api.AssessmentPersonAnswersDto;
-typedef AssessmentQuestionAnswerDto = runtime_api.AssessmentQuestionAnswerDto;
 typedef AssessmentListResultDto = runtime_api.AssessmentListResultDto;
 typedef AssessmentFormViewDto = runtime_api.AssessmentFormViewDto;
 typedef ProgramCompletionResultDto = runtime_api.ProgramCompletionResultDto;
@@ -1767,10 +1764,6 @@ abstract interface class ExtraCampusModulesRuntimeGateway {
   Future<AssessmentFormViewDto> loadAssessmentFormResult({
     required AssessmentRef reference,
   });
-  Future<CampusRuntimeStatus> submitAssessmentFormDto({
-    required AssessmentRef reference,
-    required AssessmentAnswersDto answers,
-  });
   Future<ThosCourseScoreDto> loadCourseScoreResult({required String courseId});
 
   Future<GraduateIncomeResultDto> loadGraduateIncomeResult({
@@ -1814,13 +1807,6 @@ abstract interface class ExtraCampusModulesRuntimeGateway {
   });
 }
 
-/// Authenticated WebView cookie handoff gateway backed by `CampusRuntime`.
-abstract interface class WebViewSessionRuntimeGateway {
-  Future<CampusWebViewSession> prepareWebviewSession({
-    required String targetUrl,
-  });
-}
-
 /// Safe read-only and reversible light-write campus actions exported from `CampusRuntime`.
 abstract interface class SafeCampusActionsRuntimeGateway {
   Future<runtime_api.CourseSelectionSelectedResultDto>
@@ -1856,20 +1842,6 @@ abstract interface class SafeCampusActionsRuntimeGateway {
   markLearnAnnouncementRead({
     required String courseId,
     required String announcementId,
-  });
-
-  Future<runtime_api.LearnWriteResultDto> createLearnDiscussionPost({
-    required String courseId,
-    required String title,
-    required String content,
-    String? boardId,
-  });
-
-  Future<runtime_api.LearnWriteResultDto> replyLearnDiscussion({
-    required String courseId,
-    required String topicId,
-    required String content,
-    String? parentReplyId,
   });
 
   Future<runtime_api.FullProgramResultDto> loadGraduateFullPlan();
@@ -1969,14 +1941,6 @@ abstract interface class P3CampusRuntimeGateway {
     required BigInt cardId,
   });
 
-  Future<runtime_api.DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
-    required String keyword,
-    String? scope,
-    String? sort,
-    required int offset,
-    required int pageSize,
-  });
-
   Future<runtime_api.DiscoverAccountCountersResultDto>
   loadDiscoverAccountCounters();
 
@@ -2070,11 +2034,6 @@ abstract interface class P3CampusRuntimeGateway {
     String? location,
     String? jobType,
     String? degree,
-    required int page,
-  });
-
-  Future<runtime_api.ReservesSearchResultDto> loadReservesSearchResult({
-    required String bookName,
     required int page,
   });
 
@@ -2193,7 +2152,6 @@ class FrbCampusRuntimeGateway
     implements
         P3CampusRuntimeGateway,
         P2ReadOnlyCampusRuntimeGateway,
-        WebViewSessionRuntimeGateway,
         SafeCampusActionsRuntimeGateway,
         CampusRuntimeGateway,
         SwrPolicyRuntimeGateway,
@@ -4645,20 +4603,6 @@ class FrbCampusRuntimeGateway
   );
 
   @override
-  Future<CampusRuntimeStatus> submitAssessmentFormDto({
-    required AssessmentRef reference,
-    required AssessmentAnswersDto answers,
-  }) async => validateCampusRuntimeStatus(
-    await _lifecycle.run(
-      () => _runtime.submitAssessmentFormDto(
-        reference: reference,
-        answers: answers,
-      ),
-      accountBound: true,
-    ),
-  );
-
-  @override
   Future<ThosCourseScoreDto> loadCourseScoreResult({
     required String courseId,
   }) => _lifecycle.run(
@@ -4790,7 +4734,6 @@ class FrbCampusRuntimeGateway
     coalesceKey: 'extra-library-room-records:$begin:$end',
   );
 
-  @override
   Future<CampusWebViewSession> prepareWebviewSession({
     required String targetUrl,
   }) async {
@@ -4898,38 +4841,6 @@ class FrbCampusRuntimeGateway
     () => _runtime.markLearnAnnouncementRead(
       courseId: courseId,
       announcementId: announcementId,
-    ),
-    accountBound: true,
-  );
-
-  @override
-  Future<runtime_api.LearnWriteResultDto> createLearnDiscussionPost({
-    required String courseId,
-    required String title,
-    required String content,
-    String? boardId,
-  }) => _lifecycle.run(
-    () => _runtime.createLearnDiscussionPost(
-      courseId: courseId,
-      title: title,
-      content: content,
-      boardId: boardId,
-    ),
-    accountBound: true,
-  );
-
-  @override
-  Future<runtime_api.LearnWriteResultDto> replyLearnDiscussion({
-    required String courseId,
-    required String topicId,
-    required String content,
-    String? parentReplyId,
-  }) => _lifecycle.run(
-    () => _runtime.replyLearnDiscussion(
-      courseId: courseId,
-      topicId: topicId,
-      content: content,
-      parentReplyId: parentReplyId,
     ),
     accountBound: true,
   );
@@ -5065,25 +4976,6 @@ class FrbCampusRuntimeGateway
     ),
     accountBound: true,
     coalesceKey: 'p3-yuketang-card:$classroomId:$cardId',
-  );
-
-  @override
-  Future<runtime_api.DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
-    required String keyword,
-    String? scope,
-    String? sort,
-    required int offset,
-    required int pageSize,
-  }) => _lifecycle.run(
-    () => _runtime.searchDiscoverCatalog(
-      keyword: keyword,
-      scope: scope,
-      sort: sort,
-      offset: offset,
-      pageSize: pageSize,
-    ),
-    accountBound: false,
-    coalesceKey: 'p3-discover-search:$keyword:$scope:$sort:$offset:$pageSize',
   );
 
   @override
@@ -5309,16 +5201,6 @@ class FrbCampusRuntimeGateway
     accountBound: false,
     coalesceKey:
         'p3-career-search:${keyword ?? ''}:${employer ?? ''}:${location ?? ''}:${jobType ?? ''}:${degree ?? ''}:$page',
-  );
-
-  @override
-  Future<runtime_api.ReservesSearchResultDto> loadReservesSearchResult({
-    required String bookName,
-    required int page,
-  }) => _lifecycle.run(
-    () => _runtime.loadReservesSearchResult(bookName: bookName, page: page),
-    accountBound: false,
-    coalesceKey: 'p3-reserves-search:$bookName:$page',
   );
 
   @override
