@@ -961,7 +961,6 @@ String _categoryLabelForEntry(CampusWebViewEntry entry) {
       key.contains('dining') ||
       key.contains('hotel') ||
       key.contains('facility_booking') ||
-      key.contains('meeting_room') ||
       key.contains('mabei') ||
       key.contains('history_museum') ||
       key.contains('thu_iptv')) {
@@ -1091,7 +1090,6 @@ IconData _iconForEntry(CampusWebViewEntry entry) {
   }
 
   // 后勤、会议室与文体场馆
-  if (key.contains('meeting_room')) return Icons.meeting_room_rounded;
   if (key.contains('mabei')) return Icons.emoji_events_rounded;
   if (key.contains('history_museum')) return Icons.museum_outlined;
   if (key.contains('thu_iptv')) return Icons.live_tv_rounded;

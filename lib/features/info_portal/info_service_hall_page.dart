@@ -1016,20 +1016,39 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
       return const SizedBox.shrink();
     }
 
+    final studentRoles = codes.roles
+        .where((role) {
+          final code = role.code.trim().toLowerCase();
+          final name = role.name.trim();
+          if (code == 'faculty' || code == 'postdoc' || code == 'teacher') {
+            return false;
+          }
+          if (name.contains('教职工') ||
+              name.contains('教师') ||
+              name.contains('教工') ||
+              name.contains('博士后')) {
+            return false;
+          }
+          return true;
+        })
+        .toList(growable: false);
+    final hasStudentRoles = studentRoles.isNotEmpty;
+    if (!hasStudentRoles && !hasModes) {
+      return const SizedBox.shrink();
+    }
+
     final userProfile = ref.watch(infoUserProfileProvider).value;
     final myRole = (() {
-      if (!hasRoles || userProfile == null) return null;
+      if (!hasStudentRoles || userProfile == null) return null;
       final stageKey = userProfile.academicStage?.trim().toLowerCase() ?? '';
       final stageLabel = userProfile.displayAcademicStage?.trim() ?? '';
       final candidateTerms = switch (stageKey) {
         'graduate' => const <String>['研究生', '硕', '博', '学生'],
         'undergraduate' => const <String>['本科生', '本科', '学生'],
-        'postdoc' => const <String>['博士后', '教职工', '教师'],
-        'faculty' => const <String>['教职工', '教师', '教工'],
         _ => stageLabel.isNotEmpty ? <String>[stageLabel] : const <String>[],
       };
       for (final term in candidateTerms) {
-        final match = codes.roles
+        final match = studentRoles
             .where((r) => r.name.contains(term))
             .firstOrNull;
         if (match != null) return match;
@@ -1057,7 +1076,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            if (hasRoles) ...[
+            if (hasStudentRoles) ...[
               ThudoFilterPill(
                 label: '全部对象',
                 selected: _selectedRoleCode == null,
@@ -1075,7 +1094,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     _selectedRoleCode == myRole.code ? null : myRole.code,
                   ),
                 ),
-              for (final role in codes.roles)
+              for (final role in studentRoles)
                 if (myRole == null || role.code != myRole.code)
                   ThudoFilterPill(
                     key: Key('info_service_hall_role_${role.code}'),

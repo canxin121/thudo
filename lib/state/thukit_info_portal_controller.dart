@@ -160,8 +160,6 @@ abstract class ThuKitInfoPortalServiceHallGateway
 
   Future<List<InfoServiceHallItem>> serviceHallFavoritesList();
 
-  Future<InfoPortalAppDescription> portalAppDescription(String yyfwId);
-
   Future<InfoPortalSearchHistory> portalSearchHistory();
 
   Future<InfoPortalFilterTree> portalFilterTree();
@@ -191,12 +189,6 @@ abstract class ThuKitInfoPortalRichGateway implements ThuKitInfoPortalGateway {
 
   Future<List<Map<String, dynamic>>> newsBanner({String? lmid});
 
-  Future<Map<String, dynamic>> recentNews({
-    String oType = 'all',
-    int page = 1,
-    int pageSize = 20,
-  });
-
   Future<List<Map<String, dynamic>>> newsMedia(List<String> xxids);
 
   // Events
@@ -216,8 +208,6 @@ abstract class ThuKitInfoPortalRichGateway implements ThuKitInfoPortalGateway {
   Future<List<PortalAppEntry>> hotApps();
 
   Future<List<PortalAppEntry>> deptHotApps(String dwnm);
-
-  Future<List<String>> selfLikedApps();
 
   Future<Map<String, dynamic>> recordSearchHistory(String keyword);
 
@@ -272,13 +262,6 @@ mixin ThuKitInfoPortalRichGatewayMixin implements ThuKitInfoPortalRichGateway {
       const <Map<String, dynamic>>[];
 
   @override
-  Future<Map<String, dynamic>> recentNews({
-    String oType = 'all',
-    int page = 1,
-    int pageSize = 20,
-  }) async => const <String, dynamic>{};
-
-  @override
   Future<List<Map<String, dynamic>>> newsMedia(List<String> xxids) async =>
       const <Map<String, dynamic>>[];
 
@@ -312,9 +295,6 @@ mixin ThuKitInfoPortalRichGatewayMixin implements ThuKitInfoPortalRichGateway {
   @override
   Future<List<PortalAppEntry>> deptHotApps(String dwnm) async =>
       const <PortalAppEntry>[];
-
-  @override
-  Future<List<String>> selfLikedApps() async => const <String>[];
 
   @override
   Future<Map<String, dynamic>> recordSearchHistory(String keyword) async =>
@@ -764,16 +744,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     );
   }
 
-  Future<InfoPortalAppDescription> portalAppDescription(String yyfwId) {
-    final self = this;
-    if (self is ThuKitInfoPortalServiceHallGateway) {
-      return self.portalAppDescription(yyfwId);
-    }
-    return Future<InfoPortalAppDescription>.value(
-      InfoPortalAppDescription(appId: yyfwId, description: ''),
-    );
-  }
-
   Future<InfoPortalSearchHistory> portalSearchHistory() {
     final self = this;
     if (self is ThuKitInfoPortalServiceHallGateway) {
@@ -864,18 +834,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     );
   }
 
-  Future<Map<String, dynamic>> recentNews({
-    String oType = 'all',
-    int page = 1,
-    int pageSize = 20,
-  }) {
-    final self = this;
-    if (self is ThuKitInfoPortalRichGateway) {
-      return self.recentNews(oType: oType, page: page, pageSize: pageSize);
-    }
-    return Future<Map<String, dynamic>>.value(const <String, dynamic>{});
-  }
-
   Future<List<Map<String, dynamic>>> newsMedia(List<String> xxids) {
     final self = this;
     if (self is ThuKitInfoPortalRichGateway) {
@@ -952,14 +910,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
       return self.deptHotApps(dwnm);
     }
     return Future<List<PortalAppEntry>>.value(const <PortalAppEntry>[]);
-  }
-
-  Future<List<String>> selfLikedApps() {
-    final self = this;
-    if (self is ThuKitInfoPortalRichGateway) {
-      return self.selfLikedApps();
-    }
-    return Future<List<String>>.value(const <String>[]);
   }
 
   Future<Map<String, dynamic>> recordSearchHistory(String keyword) {
@@ -1139,13 +1089,40 @@ final class ClientInfoPortalGateway
     String keyword, {
     String scope = 'future',
     int page = 1,
-  }) => ThuKitFailure.guard(
-    () => _client.infoPortal.searchEvents(
-      keyword: keyword,
-      scope: scope,
-      page: page,
-    ),
-  );
+  }) => ThuKitFailure.guard(() async {
+    final normalized = keyword.trim().toLowerCase();
+    final eventPage = await _client.infoPortal.events(page: page);
+    if (normalized.isEmpty) return eventPage;
+    final filteredGroups = <InfoEventDateGroup>[];
+    var totalMatched = 0;
+    for (final group in eventPage.groups) {
+      final matched = group.events
+          .where((event) {
+            final haystack = [
+              event.title,
+              event.location ?? '',
+              event.publisherName ?? '',
+              event.organizer ?? '',
+              event.categoryName ?? '',
+            ].join(' ').toLowerCase();
+            return haystack.contains(normalized);
+          })
+          .toList(growable: false);
+      if (matched.isNotEmpty) {
+        totalMatched += matched.length;
+        filteredGroups.add(
+          InfoEventDateGroup(dateLabel: group.dateLabel, events: matched),
+        );
+      }
+    }
+    return InfoEventPage(
+      page: eventPage.page,
+      totalPages: eventPage.totalPages,
+      totalRows: totalMatched,
+      hasMore: eventPage.hasMore,
+      groups: filteredGroups,
+    );
+  });
 
   @override
   Future<InfoEventDetail> eventDetail(String eventId) =>
@@ -1281,15 +1258,42 @@ final class ClientInfoPortalGateway
     String? keyword,
     int page = 1,
     int pageSize = 20,
-  }) => ThuKitFailure.guard(
-    () => _client.infoPortal.portalApps(
-      categoryCode: categoryCode,
-      departmentCode: departmentCode,
-      keyword: keyword,
-      page: page,
-      pageSize: pageSize,
-    ),
-  );
+  }) => ThuKitFailure.guard(() async {
+    final groups = await _client.infoPortal.portalAppsAll();
+    final normalizedKeyword = keyword?.trim().toLowerCase() ?? '';
+    final normalizedCategory = categoryCode?.trim() ?? '';
+    final normalizedDepartment = departmentCode?.trim() ?? '';
+    final matched = <PortalAppEntry>[];
+    for (final group in groups) {
+      if (normalizedCategory.isNotEmpty &&
+          group.categoryName != normalizedCategory) {
+        continue;
+      }
+      for (final app in group.apps) {
+        if (normalizedDepartment.isNotEmpty &&
+            (app.departmentName ?? '') != normalizedDepartment) {
+          continue;
+        }
+        if (normalizedKeyword.isNotEmpty) {
+          final haystack = [
+            app.name,
+            app.departmentName ?? '',
+            app.categoryName ?? '',
+          ].join(' ').toLowerCase();
+          if (!haystack.contains(normalizedKeyword)) {
+            continue;
+          }
+        }
+        matched.add(app);
+      }
+    }
+    final safePage = page < 1 ? 1 : page;
+    final safePageSize = pageSize < 1 ? 20 : pageSize;
+    final start = (safePage - 1) * safePageSize;
+    if (start >= matched.length) return const <PortalAppEntry>[];
+    final end = (start + safePageSize).clamp(0, matched.length);
+    return matched.sublist(start, end);
+  });
 
   @override
   Future<List<PortalAppEntry>> portalSuggestedApps() =>
@@ -1413,12 +1417,6 @@ final class ClientInfoPortalGateway
       ThuKitFailure.guard(() => _client.infoPortal.serviceHallFavoritesList());
 
   @override
-  Future<InfoPortalAppDescription> portalAppDescription(String yyfwId) =>
-      ThuKitFailure.guard(
-        () => _client.infoPortal.portalAppDescription(yyfwId),
-      );
-
-  @override
   Future<InfoPortalSearchHistory> portalSearchHistory() =>
       ThuKitFailure.guard(() => _client.infoPortal.portalSearchHistory());
 
@@ -1445,19 +1443,6 @@ final class ClientInfoPortalGateway
   @override
   Future<List<Map<String, dynamic>>> newsBanner({String? lmid}) =>
       ThuKitFailure.guard(() => _client.infoPortal.newsBanner(lmid: lmid));
-
-  @override
-  Future<Map<String, dynamic>> recentNews({
-    String oType = 'all',
-    int page = 1,
-    int pageSize = 20,
-  }) => ThuKitFailure.guard(
-    () => _client.infoPortal.recentNews(
-      oType: oType,
-      page: page,
-      pageSize: pageSize,
-    ),
-  );
 
   @override
   Future<List<Map<String, dynamic>>> newsMedia(List<String> xxids) =>
@@ -1496,10 +1481,6 @@ final class ClientInfoPortalGateway
   @override
   Future<List<PortalAppEntry>> deptHotApps(String dwnm) =>
       ThuKitFailure.guard(() => _client.infoPortal.deptHotApps(dwnm));
-
-  @override
-  Future<List<String>> selfLikedApps() =>
-      ThuKitFailure.guard(() => _client.infoPortal.selfLikedApps());
 
   @override
   Future<Map<String, dynamic>> recordSearchHistory(String keyword) =>
@@ -1957,20 +1938,6 @@ final infoNewsBannerProvider =
       return gateway.newsBanner(lmid: lmid);
     }, retry: (_, _) => null);
 
-/// Recent INFO news page keyed by `(oType, page, pageSize)`.
-final infoRecentNewsProvider = FutureProvider.autoDispose
-    .family<Map<String, dynamic>, ({String oType, int page, int pageSize})>((
-      ref,
-      args,
-    ) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.recentNews(
-        oType: args.oType,
-        page: args.page,
-        pageSize: args.pageSize,
-      );
-    }, retry: (_, _) => null);
-
 /// INFO events week calendar keyed by `dateStr` (`YYYY-MM-DD`).
 final infoEventWeekCalendarProvider =
     FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((
@@ -2025,14 +1992,6 @@ final infoDeptHotAppsProvider =
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.deptHotApps(dwnm);
     }, retry: (_, _) => null);
-
-/// Authenticated user's liked INFO portal app IDs.
-final infoSelfLikedAppsProvider = FutureProvider.autoDispose<List<String>>((
-  ref,
-) async {
-  final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-  return gateway.selfLikedApps();
-}, retry: (_, _) => null);
 
 /// 师生综合服务大厅 responsible departments (51 departments).
 final infoServiceDepartmentsProvider =

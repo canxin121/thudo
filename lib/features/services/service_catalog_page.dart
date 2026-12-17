@@ -15,6 +15,8 @@ import '../public_campus/ecollection_page.dart';
 import '../public_campus/hospital_medicine_page.dart';
 import '../public_campus/phonebook_page.dart';
 import 'extra_campus_services_page.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../state/student_capabilities_controller.dart';
 import 'peer_service_registry.dart';
 import 'service_models.dart';
 import 'widgets/service_card.dart';
@@ -244,16 +246,39 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     };
   }
 
+  bool _isCapabilityAllowed(WidgetRef? ref, String? capabilityId) {
+    if (ref == null || capabilityId == null || capabilityId.isEmpty) {
+      return true;
+    }
+    return ref.watch(featureAvailabilityProvider(capabilityId)).available;
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+        null) {
+      return Consumer(
+        builder: (context, ref, _) => _buildCatalogContent(context, ref),
+      );
+    }
+    return _buildCatalogContent(context, null);
+  }
+
+  Widget _buildCatalogContent(BuildContext context, WidgetRef? ref) {
     final backendState = _state;
     final (:services, :peerIds) = _mergeServices(backendState);
+    final availableServices = services
+        .where(
+          (service) =>
+              _isCapabilityAllowed(ref, peerServiceCapabilityId(service.id)),
+        )
+        .toList(growable: false);
     final query = _searchQuery.trim().toLowerCase();
-    final categories = _categoriesFor(services);
+    final categories = _categoriesFor(availableServices);
     final selectedCategory = categories.contains(_selectedCategory)
         ? _selectedCategory
         : null;
-    final filteredServices = services
+    final filteredServices = availableServices
         .where((service) {
           if (selectedCategory != null &&
               service.category != selectedCategory) {
@@ -267,6 +292,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
               .where(
                 (spec) =>
                     !_nativeDuplicatedPortalIds.contains(spec.destinationId) &&
+                    _isCapabilityAllowed(ref, spec.capabilityId) &&
                     (selectedCategory == null ||
                         spec.serviceCategory == selectedCategory) &&
                     spec.matchesQuery(query),
@@ -289,7 +315,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     final hasMatchingCommonEntries = matchingCommonEntries.isNotEmpty;
 
     final serviceById = <String, ServiceItem>{
-      for (final service in services) service.id: service,
+      for (final service in availableServices) service.id: service,
     };
     final recentServices = <ServiceItem>[
       for (final id in _recentServiceIds) ?serviceById[id],

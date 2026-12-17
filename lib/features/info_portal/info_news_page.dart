@@ -17,23 +17,7 @@ import '../../state/thukit_news_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 import '../services/widgets/service_feature_frame.dart';
 
-/// Best-effort loader for today's office notices (`今日办公通知`).
-/// Silently degrades to an empty list on error so it never blocks the main feed.
-final _infoTodayOfficeNoticesProvider =
-    FutureProvider.autoDispose<List<info_sdk.InfoNewsTodayOfficeNotice>>((
-      ref,
-    ) async {
-      try {
-        final client = await ref.watch(thuKitClientProvider.future);
-        return await ThuKitFailure.guard(
-          () => client.infoPortal.todayOfficeNotices(),
-        );
-      } on Object {
-        return const <info_sdk.InfoNewsTodayOfficeNotice>[];
-      }
-    }, retry: (_, _) => null);
-
-enum _NewsTab { feed, recent, favorites, subscriptions }
+enum _NewsTab { feed, favorites, subscriptions }
 
 /// INFO news list, favorites, subscriptions, and article detail page backed by
 /// `package:thukit/news.dart` and `package:thukit/info_portal.dart`.
@@ -79,50 +63,8 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
   static const String _selectedChannelLmid = 'all';
   String? _selectedDepartmentFilter;
   String? _selectedSubcategoryFilter;
-  String _recentOType = 'all';
   final Set<int> _busyFavoriteHashes = <int>{};
   final Set<int> _busySubscriptionHashes = <int>{};
-  final Map<String, Map<String, dynamic>> _newsMediaById =
-      <String, Map<String, dynamic>>{};
-  final Set<String> _requestedNewsMediaIds = <String>{};
-
-  void _schedulePrefetchNewsMedia(Iterable<String> rawIds) {
-    final missing = rawIds
-        .map((id) => id.trim())
-        .where((id) => id.isNotEmpty && !_requestedNewsMediaIds.contains(id))
-        .toSet()
-        .toList(growable: false);
-    if (missing.isEmpty) return;
-    _requestedNewsMediaIds.addAll(missing);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(_prefetchNewsMedia(missing));
-    });
-  }
-
-  Future<void> _prefetchNewsMedia(List<String> xxids) async {
-    try {
-      final gateway = await ref.read(thuKitInfoPortalProvider.future);
-      final rows = await gateway.newsMedia(xxids);
-      if (!mounted || rows.isEmpty) return;
-      final updates = <String, Map<String, dynamic>>{};
-      for (var i = 0; i < rows.length; i++) {
-        final row = rows[i];
-        final key = _pickMapText(row, const ['xxid', 'id', 'newsId', 'articleId']);
-        final resolvedKey = key.isNotEmpty
-            ? key
-            : (i < xxids.length ? xxids[i] : '');
-        if (resolvedKey.isNotEmpty) {
-          updates[resolvedKey] = row;
-        }
-      }
-      if (updates.isNotEmpty) {
-        setState(() => _newsMediaById.addAll(updates));
-      }
-    } on Object {
-      // Media previews are best-effort and never block the news list.
-    }
-  }
 
   Future<void> _refreshCurrent() async {
     switch (_tab) {
@@ -130,14 +72,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
         ref.invalidate(infoNewsBannerProvider(_selectedChannelLmid));
         ref.invalidate(infoNewsDepartmentsProvider(_selectedChannelLmid));
         ref.invalidate(infoNewsSubcategoriesProvider(_selectedChannelLmid));
-        ref.invalidate(_infoTodayOfficeNoticesProvider);
         await ref.read(thuKitNewsFeedProvider.notifier).refresh();
-      case _NewsTab.recent:
-        _requestedNewsMediaIds.clear();
-        _newsMediaById.clear();
-        final args = (oType: _recentOType, page: 1, pageSize: 20);
-        ref.invalidate(infoRecentNewsProvider(args));
-        await ref.read(infoRecentNewsProvider(args).future);
       case _NewsTab.favorites:
         ref.invalidate(thuKitNewsFavoritesProvider);
         await ref.read(thuKitNewsFavoritesProvider.future);
@@ -254,21 +189,8 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
     );
   }
 
-  Future<void> _openTodayOfficeNoticesDialog(
-    List<info_sdk.InfoNewsTodayOfficeNotice> notices,
-  ) async {
-    await showThudoDialog<void>(
-      context: context,
-      builder: (_) => _TodayOfficeNoticesDialog(notices: notices),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final todayNotices =
-        ref.watch(_infoTodayOfficeNoticesProvider).asData?.value ??
-        const <info_sdk.InfoNewsTodayOfficeNotice>[];
-    final scheme = Theme.of(context).colorScheme;
     return ThudoPageScaffold(
       title: const Text('信息门户 · 通知公告'),
       actions: [
@@ -308,13 +230,6 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                       onPressed: () => setState(() => _tab = _NewsTab.feed),
                     ),
                     ThudoFilterPill(
-                      key: const ValueKey('news-tab-recent'),
-                      label: '最新动态',
-                      selected: _tab == _NewsTab.recent,
-                      expand: false,
-                      onPressed: () => setState(() => _tab = _NewsTab.recent),
-                    ),
-                    ThudoFilterPill(
                       key: const ValueKey('news-tab-favorites'),
                       label: '我的收藏',
                       selected: _tab == _NewsTab.favorites,
@@ -330,48 +245,6 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                       onPressed: () =>
                           setState(() => _tab = _NewsTab.subscriptions),
                     ),
-                    if (todayNotices.isNotEmpty)
-                      _foruiButton(
-                        context,
-                        key: const ValueKey('news-today-office-notices-entry'),
-                        variant: FButtonVariant.secondary,
-                        onPress: () => unawaited(
-                          _openTodayOfficeNoticesDialog(todayNotices),
-                        ),
-                        prefix: Icon(
-                          Icons.campaign_outlined,
-                          size: 15,
-                          color: scheme.primary,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('今日办公通知'),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '${todayNotices.length}',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: scheme.primary,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -380,7 +253,6 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     index: _tab.index,
                     children: [
                       _buildFeedTab(),
-                      _buildRecentTab(),
                       _buildFavoritesTab(),
                       _buildSubscriptionsTab(),
                     ],
@@ -699,228 +571,6 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
         );
       },
     ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRecentTab() {
-    final args = (oType: _recentOType, page: 1, pageSize: 20);
-    final asyncRecent = ref.watch(infoRecentNewsProvider(args));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            ThudoFilterPill(
-              label: '全部动态',
-              selected: _recentOType == 'all',
-              expand: false,
-              onPressed: () => setState(() => _recentOType = 'all'),
-            ),
-            ThudoFilterPill(
-              label: '通知公告',
-              selected: _recentOType == 'notice',
-              expand: false,
-              onPressed: () => setState(() => _recentOType = 'notice'),
-            ),
-            ThudoFilterPill(
-              label: '新闻资讯',
-              selected: _recentOType == 'news',
-              expand: false,
-              onPressed: () => setState(() => _recentOType = 'news'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        ThudoFixedProgressSlot(
-          active: asyncRecent.isLoading && asyncRecent.hasValue,
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(infoRecentNewsProvider(args));
-              await ref.read(infoRecentNewsProvider(args).future).catchError((_) => const <String, dynamic>{});
-            },
-            child: asyncRecent.when(
-              skipLoadingOnRefresh: true,
-              skipLoadingOnReload: true,
-              loading: () => const SingleChildScrollView(
-                physics: AlwaysScrollableScrollPhysics(),
-                child: ThudoNewsFeedSkeleton(showBanner: false),
-              ),
-              error: (error, _) => _ErrorRetry(
-                message: infoPortalFailureMessage(error),
-                onRetry: () => ref.invalidate(infoRecentNewsProvider(args)),
-              ),
-              data: (payload) {
-                final items = _extractRecentNewsItems(payload);
-                if (items.isEmpty) {
-                  return ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      SizedBox(height: 60),
-                      Center(
-                        child: ThudoEmptyStateCard(
-                          icon: Icons.bolt_outlined,
-                          title: '暂无最新动态',
-                          subtitle: '当前分类下没有最新门户动态。',
-                          compact: true,
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                _schedulePrefetchNewsMedia(
-                  items.map(
-                    (item) => _pickMapText(item, const ['xxid', 'id', 'newsId']),
-                  ),
-                );
-                return ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    key: const ValueKey('news-recent-list'),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final xxid = _pickMapText(item, const ['xxid', 'id', 'newsId']);
-                      final media = xxid.isEmpty ? null : _newsMediaById[xxid];
-                      final mediaInfo = _extractInfoMediaPreview(media);
-                      final parsedRecent = parseRecentNewsItemJson(item);
-                      final title = parsedRecent.title;
-                      final dept = parsedRecent.department;
-                      final time = parsedRecent.publishedAt;
-                      final channel = parsedRecent.channel;
-                      final externalUrl = parsedRecent.externalUrl;
-                      final isPdf =
-                          externalUrl.isNotEmpty && _isPdfUrl(externalUrl);
-                      final scheme = Theme.of(context).colorScheme;
-                      return overview.ThudoSurface(
-                        tone: overview.ThudoSurfaceTone.raised,
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                        onTap: externalUrl.isEmpty
-                            ? null
-                            : () => unawaited(
-                                _openNewsExternalUrl(
-                                  context,
-                                  title: title.isEmpty ? '最新动态' : title,
-                                  url: externalUrl,
-                                ),
-                              ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title.isEmpty ? '未命名动态' : title,
-                                    style: Theme.of(context).textTheme.titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 4,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    children: [
-                                      if (channel.isNotEmpty)
-                                        ThudoStatusPill(
-                                          label: channel,
-                                          tone: ThudoStatusTone.primary,
-                                          compact: true,
-                                        ),
-                                      if (dept.isNotEmpty)
-                                        ThudoStatusPill(
-                                          icon: Icons.apartment_rounded,
-                                          label: dept,
-                                          tone: ThudoStatusTone.neutral,
-                                          compact: true,
-                                        ),
-                                      if (externalUrl.isNotEmpty)
-                                        ThudoStatusPill(
-                                          key: ValueKey(
-                                            'news-recent-external-pill-$index',
-                                          ),
-                                          icon: isPdf
-                                              ? Icons.picture_as_pdf_outlined
-                                              : Icons.open_in_new_rounded,
-                                          label: isPdf ? 'PDF 简报' : '外链',
-                                          tone: isPdf
-                                              ? ThudoStatusTone.warning
-                                              : ThudoStatusTone.info,
-                                          compact: true,
-                                        ),
-                                      if (mediaInfo != null &&
-                                          mediaInfo.imageUrl.isEmpty)
-                                        ThudoStatusPill(
-                                          key: ValueKey('news-media-pill-$xxid'),
-                                          icon: mediaInfo.isVideo
-                                              ? Icons.play_circle_outline_rounded
-                                              : Icons.image_outlined,
-                                          label: mediaInfo.badgeLabel,
-                                          tone: ThudoStatusTone.info,
-                                          compact: true,
-                                        ),
-                                      if (time.isNotEmpty)
-                                        Text(
-                                          time,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (mediaInfo != null &&
-                                mediaInfo.imageUrl.isNotEmpty) ...[
-                              const SizedBox(width: 10),
-                              _InfoMediaThumbnail(
-                                key: ValueKey('news-media-thumb-$xxid'),
-                                imageUrl: mediaInfo.imageUrl,
-                                isVideo: mediaInfo.isVideo,
-                                badgeLabel: mediaInfo.badgeLabel,
-                              ),
-                            ],
-                            if (externalUrl.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              ThudoIconButton(
-                                key: ValueKey(
-                                  'news-recent-external-open-$index',
-                                ),
-                                tooltip: isPdf ? '打开 PDF 简报' : '在 WebView 中打开外链',
-                                onPressed: () => unawaited(
-                                  _openNewsExternalUrl(
-                                    context,
-                                    title: title.isEmpty ? '最新动态' : title,
-                                    url: externalUrl,
-                                  ),
-                                ),
-                                icon: Icon(
-                                  isPdf
-                                      ? Icons.picture_as_pdf_outlined
-                                      : Icons.open_in_new_rounded,
-                                  size: 18,
-                                  color: scheme.primary,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  );
-              },
-            ),
           ),
         ),
       ],
@@ -2606,168 +2256,6 @@ class _ThuKitNewsDetailDialogState
   }
 }
 
-class _TodayOfficeNoticesDialog extends StatelessWidget {
-  const _TodayOfficeNoticesDialog({required this.notices});
-
-  final List<info_sdk.InfoNewsTodayOfficeNotice> notices;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tokens = ThudoThemeExtension.of(context);
-    return ServiceFeatureFrame(
-      title: Text('今日办公通知（${notices.length}）'),
-      actions: const [ServiceCloseButton()],
-      content: Builder(
-        builder: (dialogContext) {
-          final viewport = MediaQuery.sizeOf(dialogContext);
-          final dialogWidth = (viewport.width * 0.84).clamp(320.0, 720.0);
-          final dialogHeight = (viewport.height * 0.68).clamp(300.0, 620.0);
-          return SizedBox(
-            width: dialogWidth,
-            height: dialogHeight,
-            child: notices.isEmpty
-                ? const Center(
-                    child: ThudoEmptyStateCard(
-                      icon: Icons.campaign_outlined,
-                      title: '今日暂无办公通知',
-                      subtitle: '当前没有新的今日办公通知。',
-                      compact: true,
-                    ),
-                  )
-                : ListView.separated(
-                    key: const ValueKey('news-today-office-notices-list'),
-                    itemCount: notices.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final notice = notices[index];
-                      final rawUrl = notice.url?.trim() ?? '';
-                      final targetUrl = rawUrl.isNotEmpty
-                          ? _normalizeInfoUrl(rawUrl)
-                          : (notice.id.trim().isNotEmpty
-                                ? _infoNewsDetailUrl(notice.id.trim())
-                                : '');
-                      final isPdf =
-                          targetUrl.isNotEmpty && _isPdfUrl(targetUrl);
-                      final isExternal =
-                          rawUrl.isNotEmpty &&
-                          !rawUrl.contains('xnzx_fg/detail');
-                      return overview.ThudoSurface(
-                        key: ValueKey('news-today-office-notice-$index'),
-                        tone: overview.ThudoSurfaceTone.raised,
-                        leadingAccentColor: notice.isTop
-                            ? tokens.warning
-                            : scheme.primary,
-                        padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-                        onTap: targetUrl.isEmpty
-                            ? null
-                            : () => unawaited(
-                                _openNewsExternalUrl(
-                                  context,
-                                  title: notice.title.isEmpty
-                                      ? '今日办公通知'
-                                      : notice.title,
-                                  url: targetUrl,
-                                  subtitle: isPdf
-                                      ? '今日办公通知 · PDF 简报'
-                                      : '今日办公通知',
-                                ),
-                              ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    notice.title.isEmpty
-                                        ? '未命名办公通知'
-                                        : notice.title,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      if (notice.isTop)
-                                        const ThudoStatusPill(
-                                          icon: Icons.push_pin_outlined,
-                                          label: '置顶',
-                                          tone: ThudoStatusTone.warning,
-                                          compact: true,
-                                        ),
-                                      if (notice.departmentName
-                                              ?.trim()
-                                              .isNotEmpty ==
-                                          true)
-                                        ThudoStatusPill(
-                                          icon: Icons.apartment_rounded,
-                                          label: notice.departmentName!.trim(),
-                                          tone: ThudoStatusTone.neutral,
-                                          compact: true,
-                                        ),
-                                      if (isPdf)
-                                        const ThudoStatusPill(
-                                          icon: Icons.picture_as_pdf_outlined,
-                                          label: 'PDF 简报',
-                                          tone: ThudoStatusTone.warning,
-                                          compact: true,
-                                        )
-                                      else if (isExternal)
-                                        const ThudoStatusPill(
-                                          icon: Icons.open_in_new_rounded,
-                                          label: '外链',
-                                          tone: ThudoStatusTone.info,
-                                          compact: true,
-                                        ),
-                                      if (notice.publishedAt
-                                              ?.trim()
-                                              .isNotEmpty ==
-                                          true)
-                                        Text(
-                                          notice.publishedAt!.trim(),
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (targetUrl.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Icon(
-                                isPdf
-                                    ? Icons.picture_as_pdf_outlined
-                                    : Icons.open_in_new_rounded,
-                                size: 17,
-                                color: scheme.primary,
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _AddSubscriptionDialog extends ConsumerStatefulWidget {
   const _AddSubscriptionDialog({required this.catalog});
 
@@ -3353,28 +2841,6 @@ String _extractTranslationField(
   return '';
 }
 
-List<Map<String, dynamic>> _extractRecentNewsItems(
-  Map<String, dynamic> payload,
-) {
-  dynamic raw =
-      payload['list'] ??
-      payload['rows'] ??
-      payload['records'] ??
-      payload['items'] ??
-      payload['data'];
-  if (raw is Map<String, dynamic>) {
-    raw =
-        raw['list'] ??
-        raw['rows'] ??
-        raw['records'] ??
-        raw['items'];
-  }
-  if (raw is List) {
-    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
-  }
-  return const <Map<String, dynamic>>[];
-}
-
 class _InfoMediaPreview {
   const _InfoMediaPreview({
     required this.imageUrl,
@@ -3589,7 +3055,6 @@ _InfoMediaPreview? _extractInfoMediaPreview(Map<String, dynamic>? row) {
 
 class _InfoMediaThumbnail extends StatelessWidget {
   const _InfoMediaThumbnail({
-    super.key,
     required this.imageUrl,
     required this.isVideo,
     required this.badgeLabel,

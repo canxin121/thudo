@@ -21,6 +21,8 @@ import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_academic_extra_controller.dart';
+import '../../state/student_capabilities_controller.dart';
+import 'package:thukit/thukit.dart' show StudentKind;
 import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../../state/thukit_registrar_controller.dart';
@@ -53,14 +55,23 @@ class PhysicalExamPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isLoading = ref.watch(
-      physicalExamProvider.select((state) => state.isLoading),
-    );
+    final canViewPhysicalExam = ref
+        .watch(featureAvailabilityProvider('physical_exam_result'))
+        .available;
+    final isLoading = canViewPhysicalExam
+        ? ref.watch(physicalExamProvider.select((state) => state.isLoading))
+        : false;
     return _AcademicStandaloneScaffold(
       title: '体测成绩',
-      showRefresh: true,
-      onRefresh: isLoading ? null : () => ref.invalidate(physicalExamProvider),
-      child: const _PhysicalExamTab(),
+      showRefresh: canViewPhysicalExam,
+      onRefresh: (!canViewPhysicalExam || isLoading)
+          ? null
+          : () => ref.invalidate(physicalExamProvider),
+      child: const ThudoCapabilityGate(
+        apiId: 'physical_exam_result',
+        featureName: '体测成绩',
+        child: _PhysicalExamTab(),
+      ),
     );
   }
 }
@@ -181,7 +192,11 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1440),
-                        child: const _PhysicalExamTab(),
+                        child: const ThudoCapabilityGate(
+                          apiId: 'physical_exam_result',
+                          featureName: '体测成绩',
+                          child: _PhysicalExamTab(),
+                        ),
                       ),
                     ),
                   ),
@@ -3105,13 +3120,21 @@ enum _ProgramPlanAction {
   graduateProgressPrint,
 }
 
-class _ProgramPlanActionsMenuButton extends StatelessWidget {
+class _ProgramPlanActionsMenuButton extends ConsumerWidget {
   const _ProgramPlanActionsMenuButton();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final studentKind = ref.watch(currentStudentKindProvider);
+    final gradPlanAvailability = ref.watch(
+      featureAvailabilityProvider('info_graduate_personal_plan_json'),
+    );
+    final showGraduateFullPlan =
+        studentKind == StudentKind.graduate ||
+        (studentKind == StudentKind.unknown &&
+            gradPlanAvailability.status?.available == true);
     return Material(
       type: MaterialType.transparency,
       child: PopupMenuButton<_ProgramPlanAction>(
@@ -3146,8 +3169,8 @@ class _ProgramPlanActionsMenuButton extends StatelessWidget {
               );
           }
         },
-        itemBuilder: (context) => const [
-          PopupMenuItem(
+        itemBuilder: (context) => [
+          const PopupMenuItem(
             key: ValueKey('program-major-plan-btn'),
             value: _ProgramPlanAction.majorPlan,
             child: Row(
@@ -3159,7 +3182,7 @@ class _ProgramPlanActionsMenuButton extends StatelessWidget {
               ],
             ),
           ),
-          PopupMenuItem(
+          const PopupMenuItem(
             key: ValueKey('program-personal-plan-btn'),
             value: _ProgramPlanAction.personalPlan,
             child: Row(
@@ -3171,19 +3194,20 @@ class _ProgramPlanActionsMenuButton extends StatelessWidget {
               ],
             ),
           ),
-          PopupMenuItem(
-            key: ValueKey('program-graduate-full-plan-btn'),
-            value: _ProgramPlanAction.graduateFullPlan,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.school_outlined, size: 18),
-                SizedBox(width: 8),
-                Text('查看研究生完整培养计划'),
-              ],
+          if (showGraduateFullPlan)
+            const PopupMenuItem(
+              key: ValueKey('program-graduate-full-plan-btn'),
+              value: _ProgramPlanAction.graduateFullPlan,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.school_outlined, size: 18),
+                  SizedBox(width: 8),
+                  Text('查看研究生完整培养计划'),
+                ],
+              ),
             ),
-          ),
-          PopupMenuItem(
+          const PopupMenuItem(
             key: ValueKey('program-graduate-progress-print-btn'),
             value: _ProgramPlanAction.graduateProgressPrint,
             child: Row(
@@ -4641,16 +4665,15 @@ final zhjwDegreeApplicationChecklistProvider =
       return client.infoPortal.degreeApplicationChecklist();
     });
 
-class _ZhjwAcademicServicesTab extends StatelessWidget {
+class _ZhjwAcademicServicesTab extends ConsumerWidget {
   const _ZhjwAcademicServicesTab();
 
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      key: const ValueKey('zhjw-academic-services-list'),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-      children: [
-        _ZhjwExpandableCard(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = <({String apiId, Widget card})>[
+      (
+        apiId: 'info_all_completed_grades_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-all-completed-grades'),
           icon: Icons.fact_check_outlined,
           title: '全部已修成绩',
@@ -4659,8 +4682,10 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwAllCompletedGradesProvider),
           bodyBuilder: (_) => const _ZhjwAllCompletedGradesBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_student_status_info_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-student-status-info'),
           icon: Icons.badge_outlined,
           title: '学籍基本信息',
@@ -4669,16 +4694,20 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwStudentStatusInfoProvider),
           bodyBuilder: (_) => const _ZhjwStudentStatusInfoBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_student_photo_bytes',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-student-photo'),
           icon: Icons.portrait_outlined,
           title: '学籍证件照',
           subtitle: '安全按需预览，默认不自动加载或暴露',
           bodyBuilder: (_) => const _ZhjwStudentPhotoBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_open_office_hours_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-open-office-hours'),
           icon: Icons.schedule_outlined,
           title: '教师开放交流时间',
@@ -4686,8 +4715,10 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwOpenOfficeHoursProvider),
           bodyBuilder: (_) => const _ZhjwOpenOfficeHoursBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_cet_ticket_info_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-cet-ticket-info'),
           icon: Icons.confirmation_number_outlined,
           title: '四六级准考证',
@@ -4695,8 +4726,10 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwCetTicketInfoProvider),
           bodyBuilder: (_) => const _ZhjwCetTicketInfoBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_major_training_plan_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-major-training-plan'),
           icon: Icons.menu_book_outlined,
           title: '本专业培养方案',
@@ -4704,8 +4737,10 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwMajorTrainingPlanProvider),
           bodyBuilder: (_) => const _ZhjwMajorTrainingPlanBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_graduate_personal_plan_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-graduate-personal-plan'),
           icon: Icons.assignment_outlined,
           title: '个人培养计划课程清单（PYXX_YJS）',
@@ -4713,21 +4748,44 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwGraduatePersonalPlanProvider),
           bodyBuilder: (_) => const _ZhjwGraduatePersonalPlanBody(),
         ),
+      ),
+    ];
+
+    final visibleCards = <Widget>[
+      for (final entry in entries)
+        if (ref.watch(featureAvailabilityProvider(entry.apiId)).available)
+          entry.card,
+    ];
+
+    return ListView(
+      key: const ValueKey('zhjw-academic-services-list'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      children: [
+        if (visibleCards.isEmpty)
+          const ThudoEmptyStateCard(
+            icon: Icons.lock_person_outlined,
+            title: '当前账号暂无可用学籍与教务卡片',
+            subtitle: '当前账号身份暂无匹配的教务只读查询项。',
+          )
+        else
+          for (var i = 0; i < visibleCards.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            visibleCards[i],
+          ],
       ],
     );
   }
 }
 
-class _ZhjwThesisGraduationTab extends StatelessWidget {
+class _ZhjwThesisGraduationTab extends ConsumerWidget {
   const _ZhjwThesisGraduationTab();
 
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      key: const ValueKey('zhjw-thesis-graduation-list'),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-      children: [
-        _ZhjwExpandableCard(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = <({String apiId, Widget card})>[
+      (
+        apiId: 'info_thesis_review_status_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-thesis-review-status'),
           icon: Icons.rate_review_outlined,
           title: '学位论文评阅结果',
@@ -4736,8 +4794,10 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwThesisReviewStatusProvider),
           bodyBuilder: (_) => const _ZhjwThesisReviewStatusBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_thesis_defense_info_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-thesis-defense-info'),
           icon: Icons.record_voice_over_outlined,
           title: '论文答辩信息',
@@ -4746,8 +4806,10 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
           onRefresh: (ref) => ref.invalidate(zhjwThesisDefenseInfoProvider),
           bodyBuilder: (_) => const _ZhjwThesisDefenseInfoBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_graduation_pre_apply_status_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-graduation-pre-apply'),
           icon: Icons.checklist_rtl_outlined,
           title: '毕业预申请核对进度',
@@ -4756,8 +4818,10 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
               ref.invalidate(zhjwGraduationPreApplyStatusProvider),
           bodyBuilder: (_) => const _ZhjwGraduationPreApplyBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_graduation_clearance_status_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-graduation-clearance'),
           icon: Icons.verified_outlined,
           title: '毕业离校各部门办理进度',
@@ -4766,8 +4830,10 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
               ref.invalidate(zhjwGraduationClearanceStatusProvider),
           bodyBuilder: (_) => const _ZhjwGraduationClearanceBody(),
         ),
-        const SizedBox(height: 12),
-        _ZhjwExpandableCard(
+      ),
+      (
+        apiId: 'info_degree_application_checklist_json',
+        card: _ZhjwExpandableCard(
           headerKey: const ValueKey('zhjw-card-degree-application-checklist'),
           icon: Icons.school_outlined,
           title: '学位申报检查单（只读）',
@@ -4776,6 +4842,30 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
               ref.invalidate(zhjwDegreeApplicationChecklistProvider),
           bodyBuilder: (_) => const _ZhjwDegreeChecklistBody(),
         ),
+      ),
+    ];
+
+    final visibleCards = <Widget>[
+      for (final entry in entries)
+        if (ref.watch(featureAvailabilityProvider(entry.apiId)).available)
+          entry.card,
+    ];
+
+    return ListView(
+      key: const ValueKey('zhjw-thesis-graduation-list'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      children: [
+        if (visibleCards.isEmpty)
+          const ThudoEmptyStateCard(
+            icon: Icons.lock_person_outlined,
+            title: '当前账号暂无可用论文与毕业卡片',
+            subtitle: '当前账号身份暂无匹配的论文或毕业查询项。',
+          )
+        else
+          for (var i = 0; i < visibleCards.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            visibleCards[i],
+          ],
       ],
     );
   }

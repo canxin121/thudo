@@ -776,7 +776,7 @@ class ServiceCatalogMapper {
       'grade' || 'school' => ServiceIcon.grade,
       'library' || 'local_library' || 'menu_book' => ServiceIcon.library,
       'campus_card' || 'credit_card' => ServiceIcon.campusCard,
-      'classroom' || 'meeting_room' => ServiceIcon.classroom,
+      'classroom' => ServiceIcon.classroom,
       'news' || 'newspaper' || 'article' => ServiceIcon.news,
       'laundry' || 'local_laundry_service' => ServiceIcon.laundry,
       _ => ServiceIcon.generic,

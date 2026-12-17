@@ -127,7 +127,6 @@ abstract final class CampusWebViewRegistry {
   static const String flowGraduateOffCampusSubsidy =
       'graduate_off_campus_subsidy';
   static const String flowCampusCardAccessAuth = 'campus_card_access_auth';
-  static const String flowInfoMeetingRoomBooking = 'info_meeting_room_booking';
   static const String flowMabeiSportsCompetition = 'mabei_sports_competition';
   static const String flowHistoryMuseumBooking = 'history_museum_booking';
   static const String flowCampusGroupVisitBooking =
@@ -211,7 +210,6 @@ abstract final class CampusWebViewRegistry {
     flowDormHousingApply,
     flowGraduateOffCampusSubsidy,
     flowCampusCardAccessAuth,
-    flowInfoMeetingRoomBooking,
     flowMabeiSportsCompetition,
     flowHistoryMuseumBooking,
     flowCampusGroupVisitBooking,
@@ -589,8 +587,6 @@ abstract final class CampusWebViewRegistry {
       '$infoRoamingBaseUrl?yyfwid=3E5289463C389D0101E9BE262CDA49DD';
   static const String collectiveHukouServiceUrl =
       '$infoRoamingBaseUrl?yyfwid=B91DE4BB14A920179EBF6E4784F63298';
-  static const String meetingRoomBookingUrl =
-      '$infoRoamingBaseUrl?yyfwid=DC94DB62749D3B58D3C5A90FF1B3176E';
   static const String historyMuseumBookingUrl =
       '$infoRoamingBaseUrl?yyfwid=1B4071DFDFC3E5BB2E4078096EE65A1A';
   static const String campusEventsUrl =
@@ -1022,14 +1018,6 @@ abstract final class CampusWebViewRegistry {
           url: collectiveHukouServiceUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'B91DE4BB14A920179EBF6E4784F63298',
-        ),
-        CampusWebViewDestination(
-          id: 'meeting_room_booking',
-          title: '会议室预定',
-          url: meetingRoomBookingUrl,
-          category: CampusWebViewCategory.campusLife,
-          yyfwid: 'DC94DB62749D3B58D3C5A90FF1B3176E',
-          canonicalFlowKey: flowInfoMeetingRoomBooking,
         ),
         CampusWebViewDestination(
           id: 'history_museum_booking',

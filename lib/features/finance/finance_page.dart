@@ -14,6 +14,7 @@ import '../../core/core.dart' hide ThudoColors;
 import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_finance_controller.dart';
+import '../../state/student_capabilities_controller.dart';
 import 'invoice_preview_page.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
@@ -28,17 +29,26 @@ class GraduateIncomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canViewGraduateIncome = ref
+        .watch(featureAvailabilityProvider('graduate_income_result'))
+        .available;
     return ThudoPageScaffold(
       title: const Text('研究生补助'),
       actions: [
         const _FinanceQuickActionsMenuButton(),
-        ThudoIconButton(
-          tooltip: '刷新研究生补助',
-          onPressed: () => ref.read(graduateIncomeProvider.notifier).refresh(),
-          icon: const Icon(Icons.refresh_rounded),
-        ),
+        if (canViewGraduateIncome)
+          ThudoIconButton(
+            tooltip: '刷新研究生补助',
+            onPressed: () =>
+                ref.read(graduateIncomeProvider.notifier).refresh(),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
       ],
-      child: const _GraduateIncomeTab(),
+      child: const ThudoCapabilityGate(
+        apiId: 'graduate_income_result',
+        featureName: '研究生补助',
+        child: _GraduateIncomeTab(),
+      ),
     );
   }
 }
@@ -152,8 +162,16 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     _tabIndex = widget.initialTabIndex.clamp(0, 3).toInt();
   }
 
-  Future<void> _refreshCurrentTab() {
-    return switch (_tabIndex) {
+  Future<void> _refreshCurrentTab(bool showGraduateIncome) {
+    final effectiveIndex = showGraduateIncome
+        ? _tabIndex.clamp(0, 3).toInt()
+        : (_tabIndex.clamp(0, 2).toInt() + 1);
+    final includeGradSummary =
+        showGraduateIncome &&
+        ref
+            .read(featureAvailabilityProvider('bank_graduate_income_summary'))
+            .available;
+    return switch (effectiveIndex) {
       0 => ref.read(graduateIncomeProvider.notifier).refresh(),
       1 => ref.read(bankPaymentLedgerProvider.notifier).refresh(),
       2 => ref.read(invoiceListProvider.notifier).refresh(),
@@ -162,7 +180,8 @@ class _FinancePageState extends ConsumerState<FinancePage> {
         ref.read(bankAccountInfoProvider.notifier).refresh(),
         ref.read(dormFeeInfoProvider.notifier).refresh(),
         ref.read(stipendAidQueryProvider.notifier).refresh(),
-        ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
+        if (includeGradSummary)
+          ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
         ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
         ref.read(financeComprehensiveSummaryProvider.notifier).refresh(),
       ]),
@@ -171,46 +190,53 @@ class _FinancePageState extends ConsumerState<FinancePage> {
 
   @override
   Widget build(BuildContext context) {
+    final showGraduateIncome = ref
+        .watch(featureAvailabilityProvider('graduate_income_result'))
+        .available;
+    final tabs = <ThudoTabItem>[
+      if (showGraduateIncome)
+        const ThudoTabItem(
+          label: '研究生补助',
+          child: _GraduateIncomeTab(),
+        ),
+      const ThudoTabItem(
+        label: '银行缴费',
+        child: _BankLedgerTab(),
+      ),
+      ThudoTabItem(
+        label: '电子发票',
+        child: _InvoiceListTab(
+          p3Gateway: widget.p3Gateway,
+          invoiceRefResolver: widget.invoiceRefResolver,
+          savePathPicker: widget.savePathPicker,
+          fileOpener: widget.fileOpener,
+        ),
+      ),
+      ThudoTabItem(
+        label: '综合财务',
+        child: _BankExtendedQueriesTab(
+          onOpenPaymentWebView: widget.onOpenPaymentWebView,
+        ),
+      ),
+    ];
+    final clampedIndex = _tabIndex.clamp(0, tabs.length - 1).toInt();
+
     return ThudoPageScaffold(
       title: const Text('财务与补助'),
       actions: [
         const _FinanceQuickActionsMenuButton(),
         ThudoIconButton(
           tooltip: '刷新当前页面',
-          onPressed: _refreshCurrentTab,
+          onPressed: () => _refreshCurrentTab(showGraduateIncome),
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
       child: ThudoTabs(
-        index: _tabIndex,
+        index: clampedIndex,
         onChanged: (index) => setState(() => _tabIndex = index),
         scrollable: true,
         expands: true,
-        tabs: [
-          const ThudoTabItem(
-            label: '研究生补助',
-            child: _GraduateIncomeTab(),
-          ),
-          const ThudoTabItem(
-            label: '银行缴费',
-            child: _BankLedgerTab(),
-          ),
-          ThudoTabItem(
-            label: '电子发票',
-            child: _InvoiceListTab(
-              p3Gateway: widget.p3Gateway,
-              invoiceRefResolver: widget.invoiceRefResolver,
-              savePathPicker: widget.savePathPicker,
-              fileOpener: widget.fileOpener,
-            ),
-          ),
-          ThudoTabItem(
-            label: '综合财务',
-            child: _BankExtendedQueriesTab(
-              onOpenPaymentWebView: widget.onOpenPaymentWebView,
-            ),
-          ),
-        ],
+        tabs: tabs,
       ),
     );
   }
@@ -3092,12 +3118,21 @@ class _BankExtendedQueriesTabState
     );
   }
 
+  bool _canViewGradSummary(WidgetRef ref) =>
+      ref
+          .read(featureAvailabilityProvider('graduate_income_result'))
+          .available &&
+      ref
+          .read(featureAvailabilityProvider('bank_graduate_income_summary'))
+          .available;
+
   Future<void> _refreshAll() => Future.wait<void>([
     ref.read(tuitionPaymentInfoProvider.notifier).refresh(),
     ref.read(bankAccountInfoProvider.notifier).refresh(),
     ref.read(dormFeeInfoProvider.notifier).refresh(),
     ref.read(stipendAidQueryProvider.notifier).refresh(),
-    ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
+    if (_canViewGradSummary(ref))
+      ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
     ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
     ref.read(financeComprehensiveSummaryProvider.notifier).refresh(),
   ]);
@@ -3110,8 +3145,17 @@ class _BankExtendedQueriesTabState
     final tuitionAsync = ref.watch(tuitionPaymentInfoProvider);
     final bankAccountAsync = ref.watch(bankAccountInfoProvider);
     final dormFeeAsync = ref.watch(dormFeeInfoProvider);
+    final showGradSummary =
+        ref
+            .watch(featureAvailabilityProvider('graduate_income_result'))
+            .available &&
+        ref
+            .watch(featureAvailabilityProvider('bank_graduate_income_summary'))
+            .available;
     final stipendAsync = ref.watch(stipendAidQueryProvider);
-    final gradSummaryAsync = ref.watch(graduateIncomeSummaryProvider);
+    final gradSummaryAsync = showGradSummary
+        ? ref.watch(graduateIncomeSummaryProvider)
+        : null;
     final medicalAsync = ref.watch(medicalInsuranceInfoProvider);
     final comprehensiveAsync = ref.watch(financeComprehensiveSummaryProvider);
 
@@ -3194,12 +3238,14 @@ class _BankExtendedQueriesTabState
             runSpacing: 6,
             children: [
               for (final item in _ExtendedFinanceFilter.values)
-                ThudoFilterPill(
-                  label: item.label,
-                  selected: _filter == item,
-                  expand: false,
-                  onPressed: () => setState(() => _filter = item),
-                ),
+                if (showGradSummary ||
+                    item != _ExtendedFinanceFilter.gradSummary)
+                  ThudoFilterPill(
+                    label: item.label,
+                    selected: _filter == item,
+                    expand: false,
+                    onPressed: () => setState(() => _filter = item),
+                  ),
             ],
           ),
           const SizedBox(height: 12),
@@ -3272,7 +3318,9 @@ class _BankExtendedQueriesTabState
             ),
             const SizedBox(height: 12),
           ],
-          if (_show(_ExtendedFinanceFilter.gradSummary)) ...[
+          if (showGradSummary &&
+              gradSummaryAsync != null &&
+              _show(_ExtendedFinanceFilter.gradSummary)) ...[
             _ExtendedFinanceSectionCard(
               cardKey: const ValueKey<String>('finance-card-grad-summary'),
               title: '研究生收入明细汇总',

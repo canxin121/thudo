@@ -217,28 +217,6 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
   }
 
   @override
-  Future<Map<String, dynamic>> recentNews({
-    String oType = 'all',
-    int page = 1,
-    int pageSize = 20,
-  }) async => <String, dynamic>{
-    'feed': 'recent',
-    'items': <Map<String, dynamic>>[
-      {
-        'id': 'recent-1',
-        'title': '最新动态测试通知',
-        'link': 'https://info.tsinghua.edu.cn/f/info/recent-1',
-        'published_at': '2026-12-14',
-        'source': '信息办',
-        'topped': false,
-        'channel': 'all',
-        'favorited': false,
-        'category_name': '综合',
-      },
-    ],
-  };
-
-  @override
   Future<List<Map<String, dynamic>>> eventWeekCalendar(String dateStr) async {
     weekCalendarDates.add(dateStr);
     return const <Map<String, dynamic>>[
@@ -353,9 +331,6 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
       roamingPath: '/roam/hot-1',
     ),
   ];
-
-  @override
-  Future<List<String>> selfLikedApps() async => const ['app-liked-1'];
 
   @override
   Future<Map<String, dynamic>> recordSearchHistory(String keyword) async {
@@ -558,7 +533,6 @@ void main() {
     expect(await legacy.newsDepartments('all'), isEmpty);
     expect(await legacy.newsSubcategories('all'), isEmpty);
     expect(await legacy.newsBanner(lmid: 'all'), isEmpty);
-    expect(await legacy.recentNews(), isEmpty);
     expect(await legacy.newsMedia(const ['x1']), isEmpty);
     expect(await legacy.eventWeekCalendar('2026-12-14'), isEmpty);
     expect(await legacy.eventAttachmentUrl('w1'), isEmpty);
@@ -568,7 +542,6 @@ void main() {
     expect(await legacy.recommendedApps(), isEmpty);
     expect(await legacy.hotApps(), isEmpty);
     expect(await legacy.deptHotApps('001'), isEmpty);
-    expect(await legacy.selfLikedApps(), isEmpty);
     expect(await legacy.recordSearchHistory('课表'), isEmpty);
     expect(await legacy.serviceSearchTips('证明'), isEmpty);
     expect(await legacy.serviceDepartments(), isEmpty);
@@ -605,9 +578,7 @@ void main() {
     expect(find.byKey(const ValueKey('news-dept-filters')), findsOneWidget);
     expect(find.byKey(const ValueKey('news-subcat-filters')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('news-tab-recent')));
-    await tester.pumpAndSettle();
-    expect(find.text('最新动态测试通知'), findsOneWidget);
+    expect(find.byKey(const ValueKey('news-tab-recent')), findsNothing);
 
     // Verify AI translate gateway endpoint directly via provider
     final translated = await gateway.aiTranslateNews('NEWS_42');
@@ -681,10 +652,8 @@ void main() {
     );
     expect(find.text('热门成绩查询'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('info_portal_liked_only_pill')));
-    await tester.pumpAndSettle();
-    expect(find.text('选课系统'), findsOneWidget);
-    expect(find.text('图书馆预约'), findsNothing);
+    // Teacher-only selfLikedApps endpoint was removed; liked pill filters local session likes.
+    expect(find.byKey(const Key('info_portal_liked_only_pill')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('info_portal_apps_search_field')),
@@ -774,7 +743,7 @@ void main() {
 
 
   testWidgets(
-    'ThuKitNewsPage recent tab & detail dialog call newsMedia and render media pills',
+    'ThuKitNewsPage hides removed teacher-only recent tab and renders student news feed',
     (tester) async {
       final gateway = _FakeRichInfoPortalGateway();
       await tester.pumpWidget(
@@ -785,11 +754,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('最新动态'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.newsMediaQueries, isNotEmpty);
-      expect(find.text('含视频'), findsAtLeastNWidgets(1));
+      expect(find.text('最新动态'), findsNothing);
     },
   );
 

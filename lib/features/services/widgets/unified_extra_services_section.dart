@@ -2,6 +2,8 @@ import 'package:thudo/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../state/student_capabilities_controller.dart';
 import '../peer_service_registry.dart';
 import '../service_models.dart';
 import 'service_card.dart';
@@ -372,11 +374,21 @@ class _InfoPortalServicesSectionState extends State<InfoPortalServicesSection> {
     widget.onGroupChanged?.call(group);
   }
 
-  List<InfoPortalServiceSpec> _filteredEntries() {
+  bool _isCapabilityAllowed(WidgetRef? ref, String? capabilityId) {
+    if (ref == null || capabilityId == null || capabilityId.isEmpty) {
+      return true;
+    }
+    return ref.watch(featureAvailabilityProvider(capabilityId)).available;
+  }
+
+  List<InfoPortalServiceSpec> _filteredEntries(WidgetRef? ref) {
     final normalizedQuery = widget.searchQuery.trim().toLowerCase();
     final activeGroup = _effectiveGroup;
     return allInfoPortalServices
         .where((spec) {
+          if (!_isCapabilityAllowed(ref, spec.capabilityId)) {
+            return false;
+          }
           if (activeGroup != null && spec.group != activeGroup) {
             return false;
           }
@@ -396,17 +408,30 @@ class _InfoPortalServicesSectionState extends State<InfoPortalServicesSection> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+        null) {
+      return Consumer(
+        builder: (context, ref, _) => _buildPortalSection(context, ref),
+      );
+    }
+    return _buildPortalSection(context, null);
+  }
+
+  Widget _buildPortalSection(BuildContext context, WidgetRef? ref) {
     final normalizedQuery = widget.searchQuery.trim().toLowerCase();
+    final availablePortalServices = allInfoPortalServices
+        .where((spec) => _isCapabilityAllowed(ref, spec.capabilityId))
+        .toList(growable: false);
     final allMatchingQuery = normalizedQuery.isEmpty
-        ? allInfoPortalServices
-        : allInfoPortalServices
+        ? availablePortalServices
+        : availablePortalServices
               .where((spec) => spec.matchesQuery(normalizedQuery))
               .toList(growable: false);
     if (allMatchingQuery.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    final entries = _filteredEntries();
+    final entries = _filteredEntries(ref);
     final activeGroup = _effectiveGroup;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;

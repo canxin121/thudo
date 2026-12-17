@@ -1,3 +1,5 @@
+import 'package:thudo/state/student_capabilities_controller.dart';
+import 'package:thukit/thukit.dart' show StudentIdentitySnapshot, StudentKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -390,6 +392,12 @@ void main() {
         ProviderScope(
           overrides: [
             campusRuntimeProvider.overrideWith((ref) async => gateway),
+            studentIdentityProvider.overrideWith(
+              (_) async => const StudentIdentitySnapshot(
+                kind: StudentKind.unknown,
+                source: 'test',
+              ),
+            ),
           ],
           child: const MaterialApp(
             home: ExtraCampusServicesPage(
@@ -424,7 +432,7 @@ void main() {
       expect(find.text('余量 8/60'), findsOneWidget);
 
       // Handoff to graduate course selection WebView.
-      await tester.tap(find.text('前往选课系统退补选'));
+      await tester.tap(find.text('前往研究生选课系统'));
       await tester.pumpAndSettle();
 
       expect(loadedUrls, [CampusWebViewRegistry.gradCourseSelectionUrl]);

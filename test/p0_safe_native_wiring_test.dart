@@ -1,3 +1,5 @@
+import 'package:thudo/state/student_capabilities_controller.dart';
+import 'package:thukit/thukit.dart' show StudentIdentitySnapshot, StudentKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -538,6 +540,12 @@ void main() {
           ProviderScope(
             overrides: [
               campusRuntimeProvider.overrideWith((ref) async => runtime),
+              studentIdentityProvider.overrideWith(
+                (_) async => const StudentIdentitySnapshot(
+                  kind: StudentKind.graduate,
+                  source: 'test',
+                ),
+              ),
               programCompletionProvider.overrideWith(
                 (ref) async => thukit_program.ProgramCompletion(
                   completedCredit: 12,

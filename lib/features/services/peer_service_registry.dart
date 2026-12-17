@@ -32,6 +32,7 @@ class PeerServiceSpec {
     this.supportsSwrGlance = false,
     this.glanceCapability,
     this.extraTabIndex,
+    this.capabilityId,
   });
 
   final String id;
@@ -46,6 +47,10 @@ class PeerServiceSpec {
 
   /// Target tab index inside [ExtraCampusServicesPage] for `extra_*` services.
   final int? extraTabIndex;
+
+  /// Optional student capability id (`featureAvailabilityProvider`) governing
+  /// undergraduate/graduate visibility in the service catalog.
+  final String? capabilityId;
 
   ServiceItem toServiceItem() => ServiceItem(
     id: id,
@@ -214,6 +219,7 @@ const List<PeerServiceSpec> allPeerServices = [
   PeerServiceSpec(
     id: 'finance_graduate_income',
     title: '研究生补助',
+    capabilityId: 'graduate_income_result',
     category: ServiceCategory.administration,
     summary: '查询助研助教与奖助发放明细',
     icon: Icons.payments_outlined,
@@ -246,6 +252,7 @@ const List<PeerServiceSpec> allPeerServices = [
   PeerServiceSpec(
     id: 'academic_physical_exam',
     title: '体测成绩',
+    capabilityId: 'physical_exam_result',
     category: ServiceCategory.academics,
     summary: '查看历年体质健康测试记录',
     icon: Icons.directions_run_outlined,
@@ -417,6 +424,9 @@ const List<PeerServiceSpec> allPeerServices = [
 final Map<String, PeerServiceSpec> peerServiceById = Map.unmodifiable({
   for (final spec in allPeerServices) spec.id: spec,
 });
+
+/// Returns the optional student capability id for a peer service [id], if any.
+String? peerServiceCapabilityId(String id) => peerServiceById[id]?.capabilityId;
 
 /// All 33 dashboard-pinnable campus service options (9 core + 24 peer).
 final List<DashboardServiceOption> allDashboardServiceOptions =
@@ -609,6 +619,7 @@ class InfoPortalServiceSpec {
     required this.icon,
     this.yyfwid,
     this.keywords = const [],
+    this.capabilityId,
   });
 
   final String destinationId;
@@ -619,6 +630,10 @@ class InfoPortalServiceSpec {
   final IconData icon;
   final String? yyfwid;
   final List<String> keywords;
+
+  /// Optional student capability id (`featureAvailabilityProvider`) governing
+  /// undergraduate/graduate visibility in the portal service directory.
+  final String? capabilityId;
 
   bool get isSsoRoaming => yyfwid != null && yyfwid!.isNotEmpty;
 
@@ -649,7 +664,6 @@ class InfoPortalServiceSpec {
     'phone_directory' ||
     'campus_events' ||
     'campus_card_access_auth' ||
-    'meeting_room_booking' ||
     'career_graduation' ||
     'graduation_clearance' ||
     'campus_mailbox' ||
@@ -682,6 +696,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   // ---------------------------------------------------------------------------
   InfoPortalServiceSpec(
     destinationId: 'grad_course_selection',
+    capabilityId: 'graduate_course_selection',
     title: '研究生选课',
     subtitle: '研究生选课、退补选与志愿填报',
     url: CampusWebViewRegistry.gradCourseSelectionUrl,
@@ -692,6 +707,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'undergrad_course_selection',
+    capabilityId: 'undergraduate_course_selection',
     title: '本科生选课',
     subtitle: '本科生选课系统直达入口',
     url: CampusWebViewRegistry.undergradCourseSelectionUrl,
@@ -761,6 +777,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'major_curriculum_plan',
+    capabilityId: 'info_major_training_plan_json',
     title: '本专业培养方案',
     subtitle: '查询专业课程设置与学分修读要求',
     url: CampusWebViewRegistry.majorCurriculumPlanUrl,
@@ -771,6 +788,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'personal_study_plan',
+    capabilityId: 'info_graduate_personal_plan_json',
     title: '制定个人培养计划',
     subtitle: '维护并提交研究生个人培养计划',
     url: CampusWebViewRegistry.personalStudyPlanUrl,
@@ -791,6 +809,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'cet_admission_ticket',
+    capabilityId: 'info_cet_ticket_info_json',
     title: '四六级准考证',
     subtitle: '查询并打印全国大学英语四六级准考证',
     url: CampusWebViewRegistry.cetAdmissionTicketUrl,
@@ -801,6 +820,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_foreign_language_exemption',
+    capabilityId: 'graduate_progress_overview',
     title: '外语免修申请',
     subtitle: '研究生学位要求外语课程免修申请',
     url: CampusWebViewRegistry.gradForeignLanguageExemptionUrl,
@@ -821,6 +841,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_degree_application',
+    capabilityId: 'degree_application',
     title: '研究生学位申请',
     subtitle: '论文送审、答辩与学位授予材料提交',
     url: CampusWebViewRegistry.gradDegreeApplicationUrl,
@@ -831,6 +852,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_pre_graduation',
+    capabilityId: 'info_graduation_pre_apply_status_json',
     title: '毕业预申请',
     subtitle: '提交研究生毕业资格预审与毕业申请',
     url: CampusWebViewRegistry.gradPreGraduationUrl,
@@ -865,6 +887,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_funding_awards',
+    capabilityId: 'graduate_income_result',
     title: '研究生资助奖励',
     subtitle: '研究生奖助体系、三助岗位与奖励评定',
     url: CampusWebViewRegistry.gradFundingAwardsUrl,
@@ -1019,6 +1042,7 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
   ),
   InfoPortalServiceSpec(
     destinationId: 'grad_off_campus_subsidy',
+    capabilityId: 'graduate_income_result',
     title: '不住宿专项补助',
     subtitle: '研究生校外居住专项补助在线申报',
     url: CampusWebViewRegistry.gradOffCampusSubsidyUrl,
@@ -1208,16 +1232,6 @@ const List<InfoPortalServiceSpec> allInfoPortalServices = [
     group: InfoPortalGroup.digitalAndResearch,
     icon: Icons.article_outlined,
     keywords: ['论文', '认领', '学术', '成果', 'paper'],
-  ),
-  InfoPortalServiceSpec(
-    destinationId: 'meeting_room_booking',
-    title: '会议室预定',
-    subtitle: '校内公共及院系会议室在线查询预定',
-    url: CampusWebViewRegistry.meetingRoomBookingUrl,
-    yyfwid: 'DC94DB62749D3B58D3C5A90FF1B3176E',
-    group: InfoPortalGroup.digitalAndResearch,
-    icon: Icons.co_present_outlined,
-    keywords: ['会议室', '预定', '预约', 'meeting', 'room'],
   ),
   InfoPortalServiceSpec(
     destinationId: 'career_graduation',

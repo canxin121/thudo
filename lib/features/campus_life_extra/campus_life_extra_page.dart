@@ -6,7 +6,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thukit/info_portal.dart';
 import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
@@ -15,7 +14,6 @@ import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
 import '../../data/app_storage_layout.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
-import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart'
@@ -2866,12 +2864,6 @@ Widget _foruiButton(
 // Tab 4: 我的教室借用申请
 // ---------------------------------------------------------------------------
 
-final infoMeetingRoomsProvider =
-    FutureProvider.autoDispose<InfoMeetingRoomList>((ref) async {
-      final client = await ref.watch(thuKitClientProvider.future);
-      return client.infoPortal.infoMeetingRooms();
-    });
-
 class _ClassroomApplicationsTab extends ConsumerWidget {
   const _ClassroomApplicationsTab();
 
@@ -2890,12 +2882,8 @@ class _ClassroomApplicationsTab extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(classroomMyApplicationsProvider);
-            ref.invalidate(infoMeetingRoomsProvider);
             try {
-              await Future.wait<void>([
-                ref.read(classroomMyApplicationsProvider.future),
-                ref.read(infoMeetingRoomsProvider.future),
-              ]);
+              await ref.read(classroomMyApplicationsProvider.future);
             } on Object {
               // Error state is rendered by the provider watchers.
             }
@@ -2951,265 +2939,9 @@ class _ClassroomApplicationsTab extends ConsumerWidget {
                   );
                 },
               ),
-              const SizedBox(height: 20),
-              const ThudoDivider(),
-              const SizedBox(height: 16),
-              const _InfoMeetingRoomsSection(),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _InfoMeetingRoomsSection extends ConsumerWidget {
-  const _InfoMeetingRoomsSection();
-
-  Future<void> _openBookingWebView(BuildContext context) async {
-    final url = await CampusWebViewRegistry.resolveHighRiskUrl(
-      CampusWebViewRegistry.flowInfoMeetingRoomBooking,
-      fallbackUrl: CampusWebViewRegistry.meetingRoomBookingUrl,
-    );
-    if (!context.mounted) return;
-    await openAuthenticatedWebView(
-      context,
-      title: '会议室预定',
-      url: url,
-      subtitle: 'INFO 校内会议室预订',
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final roomsAsync = ref.watch(infoMeetingRoomsProvider);
-    final textTheme = Theme.of(context).textTheme;
-    final roomList = roomsAsync.value;
-    final rooms = roomList?.rooms ?? const <InfoMeetingRoom>[];
-    final totalCount = roomList?.total ?? rooms.length;
-
-    return Column(
-      key: const ValueKey('info-meeting-rooms-section'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('校内会议室查询（只读）', style: textTheme.titleMedium),
-                if (roomsAsync.hasValue) ...[
-                  const SizedBox(width: 8),
-                  ThudoStatusPill(
-                    icon: Icons.meeting_room_rounded,
-                    label: '共 $totalCount 间',
-                    tone: ThudoStatusTone.info,
-                    compact: true,
-                  ),
-                ],
-              ],
-            ),
-            _foruiButton(
-              context,
-              key: const ValueKey('info-meeting-rooms-booking-button'),
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              onPress: () => unawaited(_openBookingWebView(context)),
-              prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-              child: const Text('前往预订（WebView）'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ThudoFixedProgressSlot(
-          active: roomsAsync.isLoading && roomsAsync.hasValue,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        const SizedBox(height: 4),
-        roomsAsync.when(
-          skipLoadingOnRefresh: true,
-          skipLoadingOnReload: true,
-          loading: () => const ThudoListSkeleton(itemCount: 3, dense: true),
-          error: (error, _) => _ErrorCard(
-            message: campusLifeExtraErrorMessage(error),
-            onRetry: () => ref.invalidate(infoMeetingRoomsProvider),
-          ),
-          data: (_) {
-            if (rooms.isEmpty) {
-              return const _StatusCard(
-                icon: Icons.meeting_room_outlined,
-                title: '暂无可查询的校内会议室',
-                subtitle: '点击上方「前往预订（WebView）」可进入官方会议室预订系统。',
-              );
-            }
-            return Column(
-              children: [
-                for (final room in rooms) ...[
-                  _InfoMeetingRoomCard(room: room),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoMeetingRoomCard extends StatelessWidget {
-  const _InfoMeetingRoomCard({required this.room});
-
-  final InfoMeetingRoom room;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final name = room.name.trim().isEmpty ? '未命名会议室' : room.name.trim();
-    final location = room.buildingOrLocation?.trim() ?? '';
-    final department = room.department?.trim() ?? '';
-    final status = room.status?.trim() ?? '';
-    final contact = room.contact?.trim() ?? '';
-    final remark = room.remark?.trim() ?? '';
-    final detailUrl = room.detailUrl?.trim() ?? '';
-    final statusTone = status.isEmpty
-        ? ThudoStatusTone.info
-        : _campusStatusTone(status);
-
-    return ThudoSurface(
-      onTap: detailUrl.isEmpty
-          ? null
-          : () => unawaited(
-              openAuthenticatedWebView(
-                context,
-                title: name,
-                url: detailUrl,
-                subtitle: 'INFO 会议室详情',
-              ),
-            ),
-      leadingAccentColor: switch (statusTone) {
-        ThudoStatusTone.success => colors.tokens.success,
-        ThudoStatusTone.danger => colors.tokens.danger,
-        ThudoStatusTone.warning => colors.tokens.warning,
-        _ => colors.tokens.info,
-      },
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  name,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-              if (status.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                ThudoStatusPill(
-                  label: status,
-                  tone: statusTone,
-                  compact: true,
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (location.isNotEmpty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.place_outlined,
-                      size: 14,
-                      color: colors.muted,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      location,
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  ],
-                ),
-              if (room.capacity != null && room.capacity! > 0)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.groups_outlined,
-                      size: 14,
-                      color: colors.muted,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '容量 ${room.capacity} 人',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              if (department.isNotEmpty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.apartment_outlined,
-                      size: 14,
-                      color: colors.muted,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      department,
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          if (room.equipment.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final eq in room.equipment)
-                  if (eq.trim().isNotEmpty)
-                    ThudoStatusPill(
-                      label: eq.trim(),
-                      tone: ThudoStatusTone.neutral,
-                      compact: true,
-                    ),
-              ],
-            ),
-          ],
-          if (contact.isNotEmpty || remark.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              [
-                if (contact.isNotEmpty) '联系：$contact',
-                if (remark.isNotEmpty) remark,
-              ].join(' · '),
-              style: textTheme.bodySmall?.copyWith(color: colors.muted),
-            ),
-          ],
-        ],
       ),
     );
   }

@@ -147,8 +147,8 @@ void main() {
 
   group('Info Portal registry integrity', () {
     test('registers all 56 high-frequency portal shortcuts backed by exact CampusWebViewRegistry URLs', () {
-      expect(allInfoPortalServices, hasLength(62));
-      expect(infoPortalServiceById, hasLength(62));
+      expect(allInfoPortalServices, hasLength(61));
+      expect(infoPortalServiceById, hasLength(61));
 
       expect(
         infoPortalServicesForGroup(InfoPortalGroup.academics),
@@ -164,7 +164,7 @@ void main() {
       );
       expect(
         infoPortalServicesForGroup(InfoPortalGroup.digitalAndResearch),
-        hasLength(16),
+        hasLength(15),
       );
 
       for (final spec in allInfoPortalServices) {
@@ -251,7 +251,7 @@ void main() {
           find.byKey(const ValueKey<String>('portal-service-online_payment')),
           findsNothing,
         );
-        expect(find.text('展开其余 39 项'), findsOneWidget);
+        expect(find.text('展开其余 38 项'), findsOneWidget);
 
         // Filter by top-level 教学教务 (academics)
         await tester.tap(
@@ -358,8 +358,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('展开其余 39 项'));
-        await tester.tap(find.text('展开其余 39 项'));
+        await tester.ensureVisible(find.text('展开其余 38 项'));
+        await tester.tap(find.text('展开其余 38 项'));
         await tester.pumpAndSettle();
 
         expect(find.text('收起部分入口'), findsOneWidget);

@@ -28,7 +28,6 @@ class _FullWiringFakeGateway
   final List<({String? categoryCode, String? departmentCode, String? keyword})>
   addedSubscriptionRules = [];
   final List<String> deletedRuleIds = <String>[];
-  final List<String> queriedAppDescriptions = <String>[];
 
   List<InfoEventSubscriptionRule> rules = <InfoEventSubscriptionRule>[
     const InfoEventSubscriptionRule(
@@ -257,18 +256,6 @@ class _FullWiringFakeGateway
           ),
         ],
       );
-
-  @override
-  Future<InfoPortalAppDescription> portalAppDescription(String yyfwId) async {
-    queriedAppDescriptions.add(yyfwId);
-    return InfoPortalAppDescription(
-      appId: yyfwId,
-      name: '电子成绩单',
-      description: '提供研究生中英文官方电子成绩单在线查验与下载服务。',
-      department: '研究生院',
-      contact: '62780000',
-    );
-  }
 
   @override
   Future<GraduateProgressOverview> graduateProgressOverview() async =>
@@ -568,11 +555,8 @@ void main() {
       expect(descBtn, findsOneWidget);
       await tester.tap(descBtn);
       await tester.pumpAndSettle();
-      expect(gateway.queriedAppDescriptions, <String>['yyfw-transcript']);
-      expect(
-        find.text('提供研究生中英文官方电子成绩单在线查验与下载服务。'),
-        findsOneWidget,
-      );
+      expect(find.text('电子成绩单'), findsWidgets);
+      expect(find.text('研究生院'), findsWidgets);
     },
   );
 }

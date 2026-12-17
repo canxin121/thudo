@@ -55,6 +55,7 @@ class ThuKitFailure implements Exception {
 
   bool get isCacheMiss => code == 'cache_miss';
   bool get isRateLimited => code == 'rate_limited';
+  bool get isAudienceNotSupported => code == 'audience_not_supported';
 
   @override
   String toString() => 'ThuKitFailure($service:$code)';
@@ -83,6 +84,9 @@ String thuKitErrorMessage(Object error) {
 }
 
 String _failureMessage(ThuKitFailure failure) {
+  if (failure.code == 'audience_not_supported') {
+    return '当前账号身份不支持访问该专属功能';
+  }
   return switch ((failure.service, failure.code)) {
     // Unified Identity authentication.
     ('identity', 'session_required') => '请先完成统一认证',
@@ -195,6 +199,7 @@ String _failureMessage(ThuKitFailure failure) {
 /// combinations are handled before this table.
 String? _sharedCodeMessage(String code) {
   return switch (code) {
+    'audience_not_supported' => '当前账号身份不支持访问该专属功能',
     'session_required' => '请先完成统一认证',
     'session_expired' => '登录会话已过期，请重新登录',
     'authentication_rejected' => '身份验证未通过，请检查后重试',

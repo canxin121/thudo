@@ -21,6 +21,7 @@ import '../features/widgets/thudo_widget_coordinator.dart'
 import '../src/rust/protocol.dart' as protocol_api;
 import 'campus_auth_controller.dart';
 import 'overview_controller.dart';
+import 'student_capabilities_controller.dart';
 import 'thos_controller.dart';
 import 'thukit_academic_extra_controller.dart';
 import 'thukit_campus_card_controller.dart';
@@ -294,6 +295,12 @@ void invalidateAcademicStageCaches(Ref ref) {
   ref.invalidate(overviewProvider);
   ref.invalidate(thuKitAcademicExtraGatewayProvider);
   ref.invalidate(thuKitCampusLifeExtraGatewayProvider);
+  ref.invalidate(thuKitFinanceGatewayProvider);
+  ref.invalidate(graduateIncomeProvider);
+  ref.invalidate(graduateIncomeSummaryProvider);
+  ref.invalidate(thuKitInfoPortalProvider);
+  ref.invalidate(studentIdentityProvider);
+  ref.invalidate(apiAvailabilityProvider);
 }
 
 /// Invalidates in-memory providers whose results depend on the active semester.

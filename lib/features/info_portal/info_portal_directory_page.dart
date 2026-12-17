@@ -115,12 +115,6 @@ class _InfoPortalDirectoryPageState
   bool _loadingMoreUnified = false;
   String? _unifiedError;
   PortalUnifiedSearchCounts? _unifiedCounts;
-  List<InfoSearchFacetBucket> _unifiedFacetsXnzx =
-      const <InfoSearchFacetBucket>[];
-  List<InfoSearchFacetBucket> _unifiedFacetsHdrc =
-      const <InfoSearchFacetBucket>[];
-  List<InfoSearchFacetBucket> _unifiedFacetsYyfw =
-      const <InfoSearchFacetBucket>[];
   List<PortalUnifiedSearchItem> _unifiedItems =
       const <PortalUnifiedSearchItem>[];
   int _unifiedPage = 1;
@@ -150,7 +144,6 @@ class _InfoPortalDirectoryPageState
     ref.invalidate(infoPortalAppsCatalogProvider);
     ref.invalidate(infoRecommendedAppsProvider);
     ref.invalidate(infoHotAppsProvider);
-    ref.invalidate(infoSelfLikedAppsProvider);
     ref.invalidate(_portalAppSizeProvider);
     if (_selectedCategoryCode != null) {
       ref.invalidate(
@@ -175,8 +168,10 @@ class _InfoPortalDirectoryPageState
   bool _isAppFavorited(PortalAppEntry app) =>
       _favoriteOverrides[app.yyfwId] ?? app.isFavorited;
 
-  Set<String> _currentSelfLikedIds() =>
-      (ref.read(infoSelfLikedAppsProvider).value ?? const <String>[]).toSet();
+  Set<String> _currentSelfLikedIds() => _likedOverrides.entries
+      .where((entry) => entry.value)
+      .map((entry) => entry.key)
+      .toSet();
 
   bool _isAppLiked(PortalAppEntry app, [Set<String>? selfLikedIds]) =>
       _likedOverrides[app.yyfwId] ??
@@ -305,9 +300,6 @@ class _InfoPortalDirectoryPageState
         _loadingMoreUnified = false;
         _unifiedError = null;
         _unifiedCounts = null;
-        _unifiedFacetsXnzx = const <InfoSearchFacetBucket>[];
-        _unifiedFacetsHdrc = const <InfoSearchFacetBucket>[];
-        _unifiedFacetsYyfw = const <InfoSearchFacetBucket>[];
         _unifiedItems = const <PortalUnifiedSearchItem>[];
         _unifiedPage = 1;
         _unifiedHasMore = false;
@@ -342,35 +334,13 @@ class _InfoPortalDirectoryPageState
                 matchExact: matchExact,
               )
             : client.unifiedSearchCounts(keyword);
-        final searchQuery = InfoSearchQuery(
-          keyword: keyword,
-          matchExact: _unifiedMatchExact,
-          searchType: searchType,
-        );
-        Future<List<InfoSearchFacetBucket>> safeFacet(
-          Future<List<InfoSearchFacetBucket>> Function(InfoSearchQuery) loader,
-        ) async {
-          if (infoPortal == null) return const <InfoSearchFacetBucket>[];
-          try {
-            return await loader(searchQuery);
-          } on Object {
-            return const <InfoSearchFacetBucket>[];
-          }
-        }
-
-        final (counts, page, facetsXnzx, facetsHdrc, facetsYyfw) = await (
+        final (counts, page) = await (
           countsFuture,
           client.unifiedSearch(keyword: keyword, page: targetPage),
-          safeFacet((q) => infoPortal!.searchFacetsXnzxTypes(q)),
-          safeFacet((q) => infoPortal!.searchFacetsHdrcTypes(q)),
-          safeFacet((q) => infoPortal!.searchFacetsYyfwTypes(q)),
         ).wait;
         if (!mounted || generation != _unifiedGeneration) return;
         setState(() {
           _unifiedCounts = counts;
-          _unifiedFacetsXnzx = facetsXnzx;
-          _unifiedFacetsHdrc = facetsHdrc;
-          _unifiedFacetsYyfw = facetsYyfw;
           _unifiedItems = page.items;
           _unifiedPage = page.page;
           _unifiedHasMore = page.hasMore;
@@ -600,9 +570,7 @@ class _InfoPortalDirectoryPageState
             final filterTree = ref.watch(infoPortalFilterTreeProvider).value;
             final searchHistory =
                 ref.watch(infoPortalSearchHistoryProvider).value;
-            final selfLikedIds =
-                (ref.watch(infoSelfLikedAppsProvider).value ?? const <String>[])
-                    .toSet();
+            final selfLikedIds = _currentSelfLikedIds();
             final recommendedApps =
                 ref.watch(infoRecommendedAppsProvider).value ??
                 const <PortalAppEntry>[];
@@ -1698,7 +1666,6 @@ class _InfoPortalDirectoryPageState
                         ),
                       ],
                     ),
-                    ..._buildUnifiedFacetDistributionChips(context),
                   ],
                 ],
               ),
@@ -1784,110 +1751,6 @@ class _InfoPortalDirectoryPageState
     );
   }
 
-  List<Widget> _buildUnifiedFacetDistributionChips(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    final entries = <({String label, int count, ThudoStatusTone tone})>[];
-
-    void appendBuckets(
-      List<InfoSearchFacetBucket> buckets,
-      ThudoStatusTone tone, {
-      String? prefix,
-      int maxItems = 6,
-    }) {
-      for (final bucket in buckets) {
-        final label = bucket.label.trim();
-        if (label.isEmpty || bucket.count <= 0) continue;
-        entries.add((
-          label: prefix != null ? '$prefix·$label' : label,
-          count: bucket.count,
-          tone: tone,
-        ));
-        if (entries.length >= maxItems && prefix == null) break;
-      }
-    }
-
-    switch (_unifiedKindFilter) {
-      case 'news':
-        appendBuckets(_unifiedFacetsXnzx, ThudoStatusTone.info, maxItems: 10);
-      case 'event':
-        appendBuckets(
-          _unifiedFacetsHdrc,
-          ThudoStatusTone.warning,
-          maxItems: 10,
-        );
-      case 'app':
-        appendBuckets(
-          _unifiedFacetsYyfw,
-          ThudoStatusTone.primary,
-          maxItems: 10,
-        );
-      case null:
-        appendBuckets(
-          _unifiedFacetsXnzx.take(3).toList(growable: false),
-          ThudoStatusTone.info,
-          prefix: '新闻',
-        );
-        appendBuckets(
-          _unifiedFacetsHdrc.take(3).toList(growable: false),
-          ThudoStatusTone.warning,
-          prefix: '活动',
-        );
-        appendBuckets(
-          _unifiedFacetsYyfw.take(3).toList(growable: false),
-          ThudoStatusTone.primary,
-          prefix: '应用',
-        );
-      default:
-        break;
-    }
-
-    if (entries.isEmpty) return const <Widget>[];
-
-    return <Widget>[
-      const SizedBox(height: 10),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.bar_chart_rounded,
-                  size: 14,
-                  color: colors.muted,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '命中分布',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.copyWith(color: colors.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Wrap(
-              key: const Key('info_portal_unified_facets_wrap'),
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final entry in entries)
-                  ThudoStatusPill(
-                    label: '${entry.label} (${entry.count})',
-                    tone: entry.tone,
-                    compact: true,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ];
-  }
 }
 
 ({IconData icon, String label, ThudoStatusTone tone})? _deviceSupportBadge(
@@ -2931,14 +2794,10 @@ class _PortalAppDetailBottomSheetState
     if (infoPortal != null) {
       return infoPortal.portalAppDetailInfo(widget.app.yyfwId);
     }
-    final gateway = await ref.read(thuKitInfoPortalProvider.future);
-    final desc = await gateway.portalAppDescription(widget.app.yyfwId);
     return PortalAppDetailInfo(
       yyfwId: widget.app.yyfwId,
-      name: (desc.name?.trim().isNotEmpty ?? false) ? desc.name : widget.app.name,
-      description: desc.description,
-      departmentName: desc.department ?? widget.app.departmentName,
-      contactPhone: desc.contact,
+      name: widget.app.name,
+      departmentName: widget.app.departmentName,
     );
   }
 

@@ -302,7 +302,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('出国（境）审批'), findsOneWidget);
 
-        // 5. Role filter pill & keyword search pass parameters to gateway.
+        // 5. Faculty role pill is filtered out; only student role pill is rendered.
+        expect(
+          find.byKey(const Key('info_service_hall_role_faculty')),
+          findsNothing,
+        );
         await tester.tap(
           find.byKey(const Key('info_service_hall_role_student')),
         );

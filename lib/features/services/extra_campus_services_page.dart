@@ -14,6 +14,9 @@ import 'package:thudo/data/thukit_extra_services.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thudo/state/app_settings_controller.dart';
+import 'package:thudo/state/student_capabilities_controller.dart';
+import 'package:thukit/thukit.dart' show StudentKind;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
 import '../overview/widgets/overview_components.dart'
@@ -2291,9 +2294,26 @@ class _CourseSelectionReadDialogState
   void _handleTabChange(int index) {
     if (index == _activeTabIndex) return;
     setState(() => _activeTabIndex = index);
-    if (index == 2 && !_wishListLoaded && !_wishListLoading) {
+    if (index == 2 &&
+        _isWishListVisible() &&
+        !_wishListLoaded &&
+        !_wishListLoading) {
       unawaited(_loadWishList());
     }
+  }
+
+  String _resolveCourseSelectionStage() {
+    final kind = ref.read(currentStudentKindProvider);
+    final fallbackStage = ref.read(appSettingsProvider).academicStage;
+    return resolveCourseSelectionStage(kind, fallbackStage: fallbackStage);
+  }
+
+  bool _isWishListVisible() {
+    final kind = ref.read(currentStudentKindProvider);
+    if (kind == StudentKind.graduate) return false;
+    return ref
+        .read(featureAvailabilityProvider('undergraduate_course_wishlist'))
+        .available;
   }
 
   Future<SafeCampusActionsRuntimeGateway?> _resolveGateway() async {
@@ -2302,7 +2322,10 @@ class _CourseSelectionReadDialogState
     final runtime = await ref.read(campusRuntimeProvider.future);
     if (runtime is FrbCampusRuntimeGateway) {
       final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitCourseSelectionAdapter(client.courseSelection);
+      return _ThuKitCourseSelectionAdapter(
+        client.courseSelection,
+        stage: _resolveCourseSelectionStage(),
+      );
     }
     if (runtime is SafeCampusActionsRuntimeGateway) {
       return runtime as SafeCampusActionsRuntimeGateway;
@@ -2320,7 +2343,10 @@ class _CourseSelectionReadDialogState
     final runtime = await ref.read(campusRuntimeProvider.future);
     if (runtime is FrbCampusRuntimeGateway) {
       final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitCourseSelectionAdapter(client.courseSelection);
+      return _ThuKitCourseSelectionAdapter(
+        client.courseSelection,
+        stage: _resolveCourseSelectionStage(),
+      );
     }
     if (runtime is P3CampusRuntimeGateway) {
       return runtime as P3CampusRuntimeGateway;
@@ -2528,128 +2554,206 @@ class _CourseSelectionReadDialogState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ThudoSurface(
-              tone: ThudoSurfaceTone.subtle,
-              leadingAccentColor: scheme.primary,
-              padding: const EdgeInsets.all(10),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ThudoButton(
-                    variant: FButtonVariant.primary,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: () => openAuthenticatedWebView(
-                      context,
-                      title: '研究生选课系统',
-                      url: CampusWebViewRegistry.gradCourseSelectionUrl,
-                    ),
-                    prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                    child: const Text(
-                      '前往选课系统退补选',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            Builder(
+              builder: (context) {
+                final studentKind = ref.watch(currentStudentKindProvider);
+                final gradAllowed = ref
+                    .watch(
+                      featureAvailabilityProvider('graduate_course_selection'),
+                    )
+                    .available;
+                final undergradAllowed = ref
+                    .watch(
+                      featureAvailabilityProvider(
+                        'undergraduate_course_selection',
+                      ),
+                    )
+                    .available;
+                final showGradButton = switch (studentKind) {
+                  StudentKind.graduate => true,
+                  StudentKind.undergraduate => false,
+                  StudentKind.unknown => gradAllowed,
+                };
+                final showUndergradButton = switch (studentKind) {
+                  StudentKind.undergraduate => true,
+                  StudentKind.graduate => false,
+                  StudentKind.unknown => undergradAllowed,
+                };
+                return ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  leadingAccentColor: scheme.primary,
+                  padding: const EdgeInsets.all(10),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (showGradButton)
+                        ThudoButton(
+                          key: const ValueKey(
+                            'course-selection-grad-webview-btn',
+                          ),
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: () => openAuthenticatedWebView(
+                            context,
+                            title: '研究生选课系统',
+                            url: CampusWebViewRegistry.gradCourseSelectionUrl,
+                          ),
+                          prefix: const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 16,
+                          ),
+                          child: const Text(
+                            '前往研究生选课系统',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      if (showUndergradButton)
+                        ThudoButton(
+                          key: const ValueKey(
+                            'course-selection-undergrad-webview-btn',
+                          ),
+                          variant: showGradButton
+                              ? FButtonVariant.outline
+                              : FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: () => openAuthenticatedWebView(
+                            context,
+                            title: '本科生选课',
+                            url:
+                                CampusWebViewRegistry.undergradCourseSelectionUrl,
+                          ),
+                          prefix: const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 16,
+                          ),
+                          child: const Text(
+                            '本科生选课',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
                   ),
-                  ThudoButton(
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: () => openAuthenticatedWebView(
-                      context,
-                      title: '本科生选课',
-                      url: CampusWebViewRegistry.undergradCourseSelectionUrl,
-                    ),
-                    prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                    child: const Text(
-                      '本科生选课',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
             const SizedBox(height: 10),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth >= 860) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: _buildCatalogTab(
-                            context,
-                            catalogEntries,
-                            padding: const EdgeInsets.fromLTRB(4, 4, 14, 16),
-                          ),
+              child: Builder(
+                builder: (context) {
+                  final studentKind = ref.watch(currentStudentKindProvider);
+                  final wishListAllowed = ref
+                      .watch(
+                        featureAvailabilityProvider(
+                          'undergraduate_course_wishlist',
                         ),
-                        Container(
-                          width: 1,
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          color: scheme.outlineVariant.withValues(alpha: 0.45),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(14, 4, 4, 16),
+                      )
+                      .available;
+                  final showWishList =
+                      studentKind != StudentKind.graduate && wishListAllowed;
+                  final effectiveTabIndex =
+                      (!showWishList && _activeTabIndex == 2)
+                      ? 0
+                      : _activeTabIndex;
+
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= 860) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: _buildCatalogTab(
+                                context,
+                                catalogEntries,
+                                padding: const EdgeInsets.fromLTRB(
+                                  4,
+                                  4,
+                                  14,
+                                  16,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.45,
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: ListView(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  4,
+                                  4,
+                                  16,
+                                ),
+                                children: [
+                                  ..._buildSelectedSectionWidgets(
+                                    context,
+                                    selectedCourses,
+                                    showQuickSearch: false,
+                                  ),
+                                  if (showWishList) ...[
+                                    const SizedBox(height: 18),
+                                    ..._buildWishListSectionWidgets(
+                                      context,
+                                      wishCourses,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
                             children: [
-                              ..._buildSelectedSectionWidgets(
-                                context,
-                                selectedCourses,
-                                showQuickSearch: false,
+                              ThudoFilterPill(
+                                label: '已选课程',
+                                selected: effectiveTabIndex == 0,
+                                expand: false,
+                                onPressed: () => _handleTabChange(0),
                               ),
-                              const SizedBox(height: 18),
-                              ..._buildWishListSectionWidgets(
-                                context,
-                                wishCourses,
+                              ThudoFilterPill(
+                                label: '课程目录',
+                                selected: effectiveTabIndex == 1,
+                                expand: false,
+                                onPressed: () => _handleTabChange(1),
                               ),
+                              if (showWishList)
+                                ThudoFilterPill(
+                                  label: '志愿单',
+                                  selected: effectiveTabIndex == 2,
+                                  expand: false,
+                                  onPressed: () => _handleTabChange(2),
+                                ),
                             ],
                           ),
-                        ),
-                      ],
-                    );
-                  }
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          ThudoFilterPill(
-                            label: '已选课程',
-                            selected: _activeTabIndex == 0,
-                            expand: false,
-                            onPressed: () => _handleTabChange(0),
-                          ),
-                          ThudoFilterPill(
-                            label: '课程目录',
-                            selected: _activeTabIndex == 1,
-                            expand: false,
-                            onPressed: () => _handleTabChange(1),
-                          ),
-                          ThudoFilterPill(
-                            label: '志愿单',
-                            selected: _activeTabIndex == 2,
-                            expand: false,
-                            onPressed: () => _handleTabChange(2),
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: switch (effectiveTabIndex) {
+                              0 => _buildSelectedTab(context, selectedCourses),
+                              1 => _buildCatalogTab(context, catalogEntries),
+                              _ => _buildWishListTab(context, wishCourses),
+                            },
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: switch (_activeTabIndex) {
-                          0 => _buildSelectedTab(context, selectedCourses),
-                          1 => _buildCatalogTab(context, catalogEntries),
-                          _ => _buildWishListTab(context, wishCourses),
-                        },
-                      ),
-                    ],
+                      );
+                    },
                   );
                 },
               ),
@@ -4641,9 +4745,10 @@ String resolveDefaultDiscoverScope(List<Map<String, dynamic>> scopes) {
 /// to the course-selection read surfaces.
 class _ThuKitCourseSelectionAdapter
     implements SafeCampusActionsRuntimeGateway, P3CampusRuntimeGateway {
-  const _ThuKitCourseSelectionAdapter(this._client);
+  const _ThuKitCourseSelectionAdapter(this._client, {required this.stage});
 
   final extra_sdk.CourseSelectionClient _client;
+  final String stage;
 
   String get _now => DateTime.now().toUtc().toIso8601String();
 
@@ -4661,7 +4766,7 @@ class _ThuKitCourseSelectionAdapter
   ) => list
       .map(
         (m) => runtime_api.SelectedCourseRecordDto(
-          stage: (m['stage'] ?? 'undergraduate').toString(),
+          stage: (m['stage'] ?? stage).toString(),
           courseCode: (m['course_code'] ?? m['courseCode'] ?? '').toString(),
           courseSequence: (m['course_sequence'] ?? m['courseSequence'] ?? '').toString(),
           courseName: (m['course_name'] ?? m['courseName'] ?? '').toString(),
@@ -4685,7 +4790,7 @@ class _ThuKitCourseSelectionAdapter
     final raw = await _client.selectedCourses(term: t);
     return runtime_api.CourseSelectionSelectedResultDto(
       term: t,
-      stage: 'undergraduate',
+      stage: stage,
       courses: _parseSelectedCourses(raw),
       generatedAt: _now,
       source: 'live',
@@ -4700,7 +4805,7 @@ class _ThuKitCourseSelectionAdapter
     final raw = await _client.wishList(term: t);
     return runtime_api.CourseSelectionSelectedResultDto(
       term: t,
-      stage: 'undergraduate',
+      stage: stage,
       courses: _parseSelectedCourses(raw),
       generatedAt: _now,
       source: 'live',
@@ -4718,7 +4823,7 @@ class _ThuKitCourseSelectionAdapter
     final entries = raw
         .map(
           (m) => runtime_api.CourseCatalogEntryDto(
-            stage: (m['stage'] ?? 'undergraduate').toString(),
+            stage: (m['stage'] ?? stage).toString(),
             courseCode: (m['course_code'] ?? m['courseCode'] ?? '').toString(),
             courseSequence: (m['course_sequence'] ?? m['courseSequence'] ?? '').toString(),
             courseName: (m['course_name'] ?? m['courseName'] ?? '').toString(),
@@ -4740,7 +4845,7 @@ class _ThuKitCourseSelectionAdapter
         .toList(growable: false);
     return runtime_api.CourseCatalogSearchResultDto(
       term: t,
-      stage: 'undergraduate',
+      stage: stage,
       query: query,
       entries: entries,
       generatedAt: _now,
