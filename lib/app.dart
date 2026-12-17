@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
-import 'package:thukit/auth.dart' show AuthStatus;
+import 'package:thukit/auth.dart' show AccountState, AuthStatus;
 
 import 'core/core.dart';
 import 'core/refresh_policy.dart';
@@ -50,6 +50,8 @@ import 'features/services/widgets/service_feature_frame.dart';
 import 'features/services/widgets/campus_card_balance_trend.dart';
 import 'features/services/widgets/electricity_payment_trend.dart';
 import 'features/services/widgets/service_action_views.dart';
+import 'features/services/widgets/service_state_views.dart'
+    show requiresServiceSecondFactor;
 import 'features/shell/app_shell.dart';
 import 'features/widgets/thudo_widget_coordinator.dart';
 import 'features/widgets/widget_snapshot.dart';
@@ -1223,6 +1225,11 @@ class ThudoApp extends ConsumerWidget {
               : const DashboardPreferences());
       final residencePreferences = ref.watch(residencePreferencesProvider);
       final gateway = ref.watch(thuKitWorkspaceAdapterProvider).value;
+      Future<ThuKitWorkspaceAdapter?> resolveGateway() async {
+        if (gateway != null) return gateway;
+        if (!ref.context.mounted) return null;
+        return ref.read(thuKitWorkspaceAdapterProvider.future);
+      }
       return ThudoAppShell(
         accountManagement: AccountManagementPanel(
           onSessionsChanged: () =>
@@ -1288,23 +1295,29 @@ class ThudoApp extends ConsumerWidget {
             );
           }
           if (serviceId == 'thos') {
+            final current = await resolveGateway();
             final data = await _loadAggregatedTodosGlance(
               ref,
-              gateway,
+              current,
               peekOnly: false,
               forceRefresh: false,
             );
             if (data != null) {
-              ref
-                  .read(thudoWidgetCoordinatorProvider.notifier)
-                  .recordServiceGlance(serviceId, data);
+              if (ref.context.mounted) {
+                ref
+                    .read(thudoWidgetCoordinatorProvider.notifier)
+                    .recordServiceGlance(serviceId, data);
+              }
               return data;
             }
           }
           if (serviceId == 'extra_cloud') {
+            final current = await resolveGateway();
             return _loadExtraCloudGlance(
-              gateway: gateway,
-              auth: ref.read(campusAuthProvider).value,
+              gateway: current,
+              auth: ref.context.mounted
+                  ? ref.read(campusAuthProvider).value
+                  : null,
               refresh: false,
             );
           }
@@ -1321,12 +1334,14 @@ class ThudoApp extends ConsumerWidget {
             }
             throw StateError('暂未获取到公开校园服务摘要');
           }
-          final current = gateway;
+          final current = await resolveGateway();
           if (current != null) {
             final data = await current.loadServiceGlance(serviceId);
-            ref
-                .read(thudoWidgetCoordinatorProvider.notifier)
-                .recordServiceGlance(serviceId, data);
+            if (ref.context.mounted) {
+              ref
+                  .read(thudoWidgetCoordinatorProvider.notifier)
+                  .recordServiceGlance(serviceId, data);
+            }
             return data;
           }
           throw StateError('当前运行时不支持该服务摘要');
@@ -1349,14 +1364,15 @@ class ThudoApp extends ConsumerWidget {
               );
             }
           } else if (serviceId == 'thos') {
+            final current = await resolveGateway();
             data = await _loadAggregatedTodosGlance(
               ref,
-              gateway,
+              current,
               peekOnly: true,
               forceRefresh: false,
             );
           } else if (serviceId == 'extra_cloud') {
-            final current = gateway;
+            final current = await resolveGateway();
             if (current is SwrGlanceRuntimeGateway) {
               data = await (current as SwrGlanceRuntimeGateway)
                   .peekServiceGlance('extra_cloud');
@@ -1367,7 +1383,7 @@ class ThudoApp extends ConsumerWidget {
               policy: ExtraReadPolicy.cacheOnly,
             );
           } else {
-            final current = gateway;
+            final current = await resolveGateway();
             if (current is SwrGlanceRuntimeGateway) {
               data = await (current as SwrGlanceRuntimeGateway)
                   .peekServiceGlance(serviceId);
@@ -1403,23 +1419,29 @@ class ThudoApp extends ConsumerWidget {
             );
           }
           if (serviceId == 'thos') {
+            final current = await resolveGateway();
             final data = await _loadAggregatedTodosGlance(
               ref,
-              gateway,
+              current,
               peekOnly: false,
               forceRefresh: true,
             );
             if (data != null) {
-              ref
-                  .read(thudoWidgetCoordinatorProvider.notifier)
-                  .recordServiceGlance(serviceId, data);
+              if (ref.context.mounted) {
+                ref
+                    .read(thudoWidgetCoordinatorProvider.notifier)
+                    .recordServiceGlance(serviceId, data);
+              }
               return data;
             }
           }
           if (serviceId == 'extra_cloud') {
+            final current = await resolveGateway();
             return _loadExtraCloudGlance(
-              gateway: gateway,
-              auth: ref.read(campusAuthProvider).value,
+              gateway: current,
+              auth: ref.context.mounted
+                  ? ref.read(campusAuthProvider).value
+                  : null,
               refresh: true,
             );
           }
@@ -1434,13 +1456,15 @@ class ThudoApp extends ConsumerWidget {
             }
             throw StateError('暂未获取到公开校园服务摘要');
           }
-          final current = gateway;
+          final current = await resolveGateway();
           if (current is SwrGlanceRuntimeGateway) {
             final data = await (current as SwrGlanceRuntimeGateway)
                 .refreshServiceGlance(serviceId);
-            ref
-                .read(thudoWidgetCoordinatorProvider.notifier)
-                .recordServiceGlance(serviceId, data);
+            if (ref.context.mounted) {
+              ref
+                  .read(thudoWidgetCoordinatorProvider.notifier)
+                  .recordServiceGlance(serviceId, data);
+            }
             return data;
           }
 

@@ -15,9 +15,13 @@ bool requiresServiceSecondFactor(String message) {
   return normalized.contains('second_factor') ||
       normalized.contains('second factor') ||
       normalized.contains('requires_second_factor') ||
+      normalized.contains('interaction_required') ||
       normalized.contains('二次验证') ||
+      normalized.contains('二次认证') ||
       normalized.contains('双因素') ||
-      normalized.contains('验证码');
+      normalized.contains('验证码') ||
+      normalized.contains('验证步骤') ||
+      normalized.contains('额外验证');
 }
 
 class ServiceEmptyState extends StatelessWidget {

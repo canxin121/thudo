@@ -28,6 +28,8 @@ import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../services/service_models.dart';
+import '../../services/widgets/service_state_views.dart'
+    show requiresServiceSecondFactor;
 import '../../services/widgets/service_card.dart'
     show ServiceCardHeaderConsumer, ServiceCardHeaderContext;
 
@@ -755,8 +757,10 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       }
       if (_failed && value == null) {
         final errorLabel =
-            _errorMessage?.contains('登录') == true ||
-                _errorMessage?.contains('会话') == true
+            _errorMessage != null && requiresServiceSecondFactor(_errorMessage!)
+            ? '需要二次验证'
+            : _errorMessage?.contains('登录') == true ||
+                  _errorMessage?.contains('会话') == true
             ? '登录后查看'
             : widget.serviceId == 'tunet'
             ? '无法确认本机网络'

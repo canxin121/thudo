@@ -7,6 +7,7 @@ import 'package:thukit/core.dart' show ThuKitException;
 import '../../../data/thukit_failure.dart';
 import '../../../state/service_action_state.dart';
 import 'service_feature_frame.dart';
+import 'service_state_views.dart' show requiresServiceSecondFactor;
 
 typedef ServiceActionLoader<T> = Future<T> Function();
 typedef ServiceActionCachePeek<T> = Future<T?> Function();
@@ -428,7 +429,10 @@ class ServiceActionErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = sessionExpired ? '登录后继续查看' : '数据加载失败';
+    final needsVerification = requiresServiceSecondFactor(message);
+    final title = needsVerification
+        ? '需要完成二次验证'
+        : (sessionExpired ? '登录后继续查看' : '数据加载失败');
     final login = onLogin ?? ServicePageScope.loginOf(context);
     return Semantics(
       container: true,
@@ -440,29 +444,36 @@ class ServiceActionErrorView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                sessionExpired
-                    ? Icons.lock_clock_outlined
-                    : Icons.error_outline,
+                needsVerification
+                    ? Icons.verified_user_outlined
+                    : (sessionExpired
+                          ? Icons.lock_clock_outlined
+                          : Icons.error_outline),
                 size: 42,
                 color: Theme.of(context).colorScheme.error,
               ),
               const SizedBox(height: 12),
               Text(title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 5),
-              if (!sessionExpired || login == null)
+              if (!sessionExpired || needsVerification || login == null)
                 Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 14),
               Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 112),
-                  child: sessionExpired && login != null
+                  child: (sessionExpired || needsVerification) && login != null
                       ? ThudoButton(
                           variant: FButtonVariant.primary,
                           size: FButtonSizeVariant.sm,
                           mainAxisSize: MainAxisSize.min,
                           onPress: login,
-                          prefix: const Icon(Icons.login, size: 16),
-                          child: const Text('登录'),
+                          prefix: Icon(
+                            needsVerification
+                                ? Icons.verified_user_outlined
+                                : Icons.login,
+                            size: 16,
+                          ),
+                          child: Text(needsVerification ? '完成验证' : '登录'),
                         )
                       : ThudoButton(
                           variant: FButtonVariant.outline,

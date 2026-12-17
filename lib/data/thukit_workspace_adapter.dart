@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/thukit.dart' as sdk;
 
 import '../core/service_data_sync.dart';
+import '../features/auth/campus_card_verification.dart'
+    show CampusCardVerificationGateway;
 import '../state/thukit_client_provider.dart';
 import 'experience_preferences.dart';
 import 'registrar_repository.dart';
@@ -20,7 +22,8 @@ export 'thukit_workspace_models.dart';
 /// Bridges opaque SDK references (`LibraryReference`, `NewsArticleReference`,
 /// `ClassroomBuildingReference`, etc.) to the workspace UI views in `app.dart`
 /// and `service_workspace_content.dart` with zero legacy FRB/FFI code.
-class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
+class ThuKitWorkspaceAdapter
+    implements SwrGlanceRuntimeGateway, CampusCardVerificationGateway {
   ThuKitWorkspaceAdapter(this.client) : _glance = ServiceGlanceService(client);
 
   final sdk.ThuKitClient client;
@@ -135,9 +138,52 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
 
   // --- Auth / Status / Catalog ---
 
+  static const Set<String> _directServiceSessionIds = <String>{
+    'learn',
+    'registrar',
+    'info',
+    'library',
+    'classroom',
+    'electricity',
+    'campus_card',
+  };
+
+  Future<CampusRuntimeStatus> _mapStatusWithInteraction(
+    sdk.AuthStatus s,
+  ) async {
+    final base = _mapAuthStatus(s);
+    if (s.identity.state == sdk.AccountState.authenticated ||
+        s.identity.state == sdk.AccountState.needsInteraction) {
+      try {
+        final interaction = await ThuKitFailure.guard(
+          () => client.auth.identity.interaction(),
+        );
+        if (interaction != null && interaction.requiresInteraction) {
+          final methods = interaction.methods
+              .where((m) => m != sdk.SecondFactorMethod.unknown)
+              .map((m) => m.name)
+              .toList(growable: false);
+          return CampusRuntimeStatus(
+            state: 'requires_second_factor',
+            username: interaction.status.identity.username ?? base.username,
+            secondFactorMethods: methods,
+            maskedPhone: interaction.maskedPhone,
+            overviewAvailable: false,
+            trustedDeviceStatus: base.trustedDeviceStatus,
+            automaticRecoveryEnabled: base.automaticRecoveryEnabled,
+            error: base.error,
+          );
+        }
+      } on Object {
+        // Fall back to base auth status when interaction query is unavailable.
+      }
+    }
+    return base;
+  }
+
   Future<CampusRuntimeStatus> status() async {
     final s = await ThuKitFailure.guard(() => client.auth.status());
-    return _mapAuthStatus(s);
+    return _mapStatusWithInteraction(s);
   }
 
   Future<CampusRuntimeStatus> sendSecondFactorCode({
@@ -150,7 +196,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     final s = await ThuKitFailure.guard(
       () => client.auth.identity.sendServiceSecondFactorCode(sdkMethod),
     );
-    return _mapAuthStatus(s);
+    return _mapStatusWithInteraction(s);
   }
 
   Future<CampusRuntimeStatus> completeSecondFactor({
@@ -167,22 +213,40 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
         verificationCode: verificationCode,
       ),
     );
-    return _mapAuthStatus(s);
+    return _mapStatusWithInteraction(s);
   }
 
-  /// Revalidates the shared unified-identity session.
-  ///
-  /// `ThuKitClient` handles per-service SSO handoffs transparently inside Rust
-  /// when each service endpoint is invoked, so [service] is retained for
-  /// caller/gateway compatibility while revalidation always targets the shared
-  /// identity session.
+  /// Explicitly establishes or retries the requested downstream service session
+  /// inside Rust, reopening its bounded retry gate on user action.
   Future<CampusRuntimeStatus> establishServiceSession({
     required String service,
   }) async {
+    final normalized = service.trim();
     final s = await ThuKitFailure.guard(
-      () => client.auth.identity.revalidateRestoredSession(),
+      () => _directServiceSessionIds.contains(normalized)
+          ? client.auth.identity.establishServiceSession(normalized)
+          : client.auth.identity.revalidateRestoredSession(),
     );
-    return _mapAuthStatus(s);
+    return _mapStatusWithInteraction(s);
+  }
+
+  /// Cancels any pending service-level second-factor challenge without altering
+  /// the authenticated primary Identity session.
+  Future<bool> cancelServiceSecondFactor() =>
+      ThuKitFailure.guard(client.auth.identity.cancelServiceSecondFactor);
+
+  @override
+  Future<bool> campusCardPasswordPending() async =>
+      await ThuKitFailure.guard(client.campusCard.pendingInteraction) ==
+      sdk.CampusCardInteraction.passwordRequired;
+
+  @override
+  Future<void> submitCampusCardPassword(String password) =>
+      ThuKitFailure.guard(() => client.campusCard.submitPassword(password));
+
+  @override
+  Future<void> cancelCampusCardPassword() async {
+    await ThuKitFailure.guard(client.campusCard.cancelPasswordChallenge);
   }
 
   Future<Map<String, Object?>> serviceCatalog() async {

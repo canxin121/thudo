@@ -72,6 +72,52 @@ class _ServiceSecondFactorDialogState
       _parseMethod(_selectedMethod) == SecondFactorMethod.unknown;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_loadInitialInteraction());
+  }
+
+  Future<void> _loadInitialInteraction() async {
+    final client = await _resolveClient();
+    if (!mounted || client == null) return;
+    try {
+      final interaction = await ThuKitFailure.guard(
+        client.auth.identity.interaction,
+      );
+      if (!mounted || interaction == null) return;
+      final methods = interaction.methods
+          .where((m) => m != SecondFactorMethod.unknown)
+          .map(_methodWireName)
+          .toList(growable: false);
+      setState(() {
+        if (methods.isNotEmpty) {
+          _availableMethods = methods;
+          if (!_availableMethods.contains(_selectedMethod)) {
+            _selectedMethod = _availableMethods.first;
+          }
+        }
+        _maskedPhone = _trimOrNull(interaction.maskedPhone) ?? _maskedPhone;
+      });
+    } on Object {
+      // Initial interaction hydration is best-effort; defaults remain usable.
+    }
+  }
+
+  Future<void> _cancelAndClose() async {
+    final client = await _resolveClient();
+    if (client != null) {
+      try {
+        await client.auth.identity.cancelServiceSecondFactor();
+      } on Object {
+        // Best-effort cancellation never blocks dismissing the dialog.
+      }
+    }
+    if (mounted) {
+      Navigator.of(context).pop(false);
+    }
+  }
+
+  @override
   void dispose() {
     _stopCooldown();
     _codeController.dispose();
@@ -370,7 +416,7 @@ class _ServiceSecondFactorDialogState
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
               mainAxisSize: MainAxisSize.min,
-              onPress: _busy ? null : () => Navigator.of(context).pop(false),
+              onPress: _busy ? null : () => unawaited(_cancelAndClose()),
               child: const Text('取消'),
             ),
             const SizedBox(width: 8),

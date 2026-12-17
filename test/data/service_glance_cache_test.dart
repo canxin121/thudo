@@ -6,6 +6,9 @@ import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/experience_preferences.dart';
+import 'package:thudo/data/thukit_failure.dart';
+import 'package:thudo/features/services/widgets/service_state_views.dart'
+    show requiresServiceSecondFactor;
 import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
 
@@ -531,6 +534,38 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('¥12.00'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ServiceGlancePreview surfaces 需要二次验证 instead of generic failure on interaction_required',
+    (tester) async {
+      final coordinator = ServiceRefreshCoordinator();
+      expect(requiresServiceSecondFactor('需要完成当前验证步骤后重试'), isTrue);
+      expect(requiresServiceSecondFactor('统一认证需要额外验证，请完成当前验证步骤'), isTrue);
+      expect(requiresServiceSecondFactor('请先完成当前服务的二次认证'), isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.light(),
+          home: Scaffold(
+            body: ServiceGlancePreview(
+              serviceId: 'electricity',
+              enabled: true,
+              refreshCoordinator: coordinator,
+              peek: (_) async => null,
+              load: (_) async => throw const ThuKitFailure(
+                service: 'electricity',
+                code: 'interaction_required',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('需要二次验证'), findsOneWidget);
+      expect(find.text('概况读取失败'), findsNothing);
     },
   );
 }

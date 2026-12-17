@@ -34,6 +34,12 @@ class _FakeIdentityAuthClient implements IdentityAuthClient {
   }
 
   @override
+  Future<bool> cancelServiceSecondFactor() async {
+    _owner.cancelCalls += 1;
+    return true;
+  }
+
+  @override
   Future<AuthStatus> completeServiceSecondFactor({
     SecondFactorMethod method = SecondFactorMethod.wechat,
     required String verificationCode,
@@ -72,6 +78,7 @@ class _FakeThuKitClient implements ThuKitClient {
   @override
   late final AuthClient auth;
 
+  int cancelCalls = 0;
   final List<SecondFactorMethod> sentMethods = <SecondFactorMethod>[];
   final List<({SecondFactorMethod method, String code})> submittedCalls =
       <({SecondFactorMethod method, String code})>[];
@@ -185,6 +192,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(await resultFuture, isFalse);
+      expect(client.cancelCalls, 1);
     },
   );
 

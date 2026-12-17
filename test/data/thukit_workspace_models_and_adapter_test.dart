@@ -134,6 +134,9 @@ class _FakeIdentityAuthClient implements sdk.IdentityAuthClient {
   sdk.SecondFactorMethod? lastCompletedMethod;
   String? lastCompletedCode;
   int revalidateCalls = 0;
+  final List<String> establishedServices = <String>[];
+  int cancelServiceSecondFactorCalls = 0;
+  sdk.IdentityLoginResult? pendingInteraction;
 
   @override
   Future<sdk.AuthStatus> sendServiceSecondFactorCode(
@@ -154,9 +157,26 @@ class _FakeIdentityAuthClient implements sdk.IdentityAuthClient {
   }
 
   @override
+  Future<sdk.IdentityLoginResult?> interaction() async => pendingInteraction;
+
+  @override
   Future<sdk.AuthStatus> revalidateRestoredSession() async {
     revalidateCalls++;
     return _owner.currentStatus;
+  }
+
+  @override
+  Future<sdk.AuthStatus> establishServiceSession(String service) async {
+    establishedServices.add(service);
+    return _owner.currentStatus;
+  }
+
+  @override
+  Future<bool> cancelServiceSecondFactor() async {
+    cancelServiceSecondFactorCalls++;
+    final had = pendingInteraction != null;
+    pendingInteraction = null;
+    return had;
   }
 
   @override
@@ -1074,7 +1094,37 @@ void main() {
       expect(client.auth.identity.lastSentMethod, sdk.SecondFactorMethod.wechat);
 
       await adapter.establishServiceSession(service: 'learn');
+      expect(client.auth.identity.establishedServices, ['learn']);
+      expect(client.auth.identity.revalidateCalls, 0);
+
+      await adapter.establishServiceSession(service: 'custom_unknown');
       expect(client.auth.identity.revalidateCalls, 1);
+
+      // Service-level 2FA while primary Identity stays authenticated projects
+      // requires_second_factor + methods/maskedPhone through status(), and
+      // cancelServiceSecondFactor() clears it cleanly.
+      client.auth.currentStatus = const sdk.AuthStatus(
+        identity: sdk.AccountStatus(
+          sdk.AccountState.authenticated,
+          username: 'alice',
+        ),
+        selfService: sdk.AccountStatus(sdk.AccountState.signedOut),
+      );
+      client.auth.identity.pendingInteraction = sdk.IdentityLoginResult(
+        status: client.auth.currentStatus,
+        requiresInteraction: true,
+        methods: const [sdk.SecondFactorMethod.sms, sdk.SecondFactorMethod.wechat],
+        maskedPhone: '138****9999',
+      );
+      final service2fa = await adapter.status();
+      expect(service2fa.state, 'requires_second_factor');
+      expect(service2fa.secondFactorMethods, ['sms', 'wechat']);
+      expect(service2fa.maskedPhone, '138****9999');
+
+      expect(await adapter.cancelServiceSecondFactor(), isTrue);
+      expect(client.auth.identity.cancelServiceSecondFactorCalls, 1);
+      final restored = await adapter.status();
+      expect(restored.state, 'authenticated');
     });
 
     test('loads learn, electricity, campus card, and classrooms', () async {
@@ -1375,8 +1425,8 @@ void main() {
       // Glance delegation works through the adapter.
       expect(await adapter.peekServiceGlance('electricity'), isNull);
       final g = await adapter.loadServiceGlance('electricity');
-      expect(g.headline, '¥63.50');
-      expect((await adapter.peekServiceGlance('electricity'))?.headline, '¥63.50');
+      expect(g.headline, '63.50');
+      expect((await adapter.peekServiceGlance('electricity'))?.headline, '63.50');
 
       // Provider wiring.
       final container = ProviderContainer(

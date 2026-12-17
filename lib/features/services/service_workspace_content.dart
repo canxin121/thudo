@@ -87,8 +87,20 @@ Future<void> _workspaceSessionChanged(
     _rememberCampusDestination(ref, serviceId, feature, status.username);
     const ThudoApp()._returnToLogin(ref, status);
   } else if (status.state == 'requires_second_factor') {
-    _rememberCampusDestination(ref, serviceId, feature, status.username);
-    ref.read(campusAuthProvider.notifier).updateFromStatus(status);
+    // Only route to the global auth shell when primary Identity itself needs
+    // interaction. Service-level 2FA (e.g. Electricity / CampusCard) stays
+    // scoped to the workspace's own verification CTA so unrelated tabs remain
+    // usable and the user can back out cleanly.
+    try {
+      final rawAuth = await gateway.client.auth.status();
+      if (!ref.context.mounted) return;
+      if (rawAuth.identity.state != AccountState.authenticated) {
+        _rememberCampusDestination(ref, serviceId, feature, status.username);
+        ref.read(campusAuthProvider.notifier).updateFromStatus(status);
+      }
+    } on Object {
+      // Keep the workspace error visible if auth status could not be checked.
+    }
   }
 }
 
@@ -136,12 +148,6 @@ Future<void> _connectWorkspace(
     const ThudoApp()._returnToLogin(ref, status);
     return;
   }
-  if (status.state == 'requires_second_factor' &&
-      false) {
-    _rememberCampusDestination(ref, service.id, feature, status.username);
-    ref.read(campusAuthProvider.notifier).updateFromStatus(status);
-    return; // The shared auth root owns this exact pending challenge.
-  }
   if (status.state == 'requires_second_factor') {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -153,6 +159,14 @@ Future<void> _connectWorkspace(
           onRestart: () => const ThudoApp()._returnToAuthenticationFlow(ref),
         ),
       ),
+    );
+  } else if (service.id == 'campus_card' &&
+      await gateway.campusCardPasswordPending()) {
+    if (!context.mounted) return;
+    await readCampusCardWithVerification(
+      context,
+      gateway,
+      gateway.loadCampusCardAccountResult,
     );
   } else if (connectionError != null) {
     throw StateError(runtimeErrorMessage(connectionError));
@@ -192,6 +206,16 @@ class _WorkspaceVerificationPageState
   late CampusRuntimeStatus _status = widget.initial;
   bool _busy = false;
   String? _error;
+
+  @override
+  void dispose() {
+    if (_status.state == 'requires_second_factor') {
+      unawaited(
+        widget.gateway.cancelServiceSecondFactor().catchError((_) => false),
+      );
+    }
+    super.dispose();
+  }
 
   Future<void> _operate(
     Future<CampusRuntimeStatus> Function() operation,
@@ -1956,8 +1980,11 @@ bool _isWorkspaceSessionError(Object error, String message) {
   final raw = error.toString();
   return isServiceSessionProblem(message) ||
       isServiceSessionProblem(raw) ||
+      requiresServiceSecondFactor(message) ||
+      requiresServiceSecondFactor(raw) ||
       raw.contains(':session_required)') ||
       raw.contains(':session_expired)') ||
+      raw.contains(':interaction_required)') ||
       raw.contains('登录会话已') ||
       raw.contains('账号上下文');
 }
