@@ -111,8 +111,6 @@ abstract interface class SportsGateway {
 
   Future<sdk.ReadResult<List<sdk.SportsReservationRecord>>> records();
 
-  Future<sdk.SportsCaptcha> captcha();
-
   Future<void> makeOrder(sdk.SportsSlotReference slot, String captcha);
 
   Future<void> cancelReservation(sdk.SportsReservationReference reservation);
@@ -136,9 +134,6 @@ final class ClientSportsGateway implements SportsGateway {
   @override
   Future<sdk.ReadResult<List<sdk.SportsReservationRecord>>> records() =>
       _guardSports(_client.records);
-
-  @override
-  Future<sdk.SportsCaptcha> captcha() => _guardSports(_client.captcha);
 
   @override
   Future<void> makeOrder(sdk.SportsSlotReference slot, String captcha) =>
@@ -463,12 +458,6 @@ class SportsRecordsController
         if (generation == _generation) _refresh = null;
       }
     }();
-  }
-
-  /// Fetches a fresh booking captcha image from the venue.
-  Future<sdk.SportsCaptcha> fetchCaptcha() async {
-    final gateway = await ref.read(thuKitSportsGatewayProvider.future);
-    return gateway.captcha();
   }
 
   /// Submits one booking order for [slot] with user-entered [captcha].

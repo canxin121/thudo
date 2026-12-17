@@ -131,9 +131,6 @@ class _FakeLegacySportsGateway implements SportsGateway {
       );
 
   @override
-  Future<sdk.SportsCaptcha> captcha() async => throw UnimplementedError();
-
-  @override
   Future<void> makeOrder(sdk.SportsSlotReference slot, String captcha) async {}
 
   @override

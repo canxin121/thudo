@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,24 +10,11 @@ import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/assessment.dart' show AssessmentClient;
 import 'package:thukit/classrooms.dart' show ClassroomsClient;
 import 'package:thukit/core.dart' show ThuKitClient;
-import 'package:thukit/info_portal.dart' show InfoDownloadedFile, InfoPortalClient;
+import 'package:thukit/info_portal.dart' show InfoPortalClient;
 
 // 1x1 transparent PNG bytes for Image.memory in widget tests.
-final Uint8List _kSamplePngBytes = Uint8List.fromList(const <int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
-]);
 
 class _FakeInfoPortalClient implements InfoPortalClient {
-  int photoCalls = 0;
-
   @override
   Future<Map<String, dynamic>> allCompletedGrades() async => {
     'summary_fields': [
@@ -60,15 +46,6 @@ class _FakeInfoPortalClient implements InfoPortalClient {
     ],
   };
 
-  @override
-  Future<InfoDownloadedFile> studentPhotoBytes() async {
-    photoCalls++;
-    return InfoDownloadedFile(
-      filename: 'photo.png',
-      contentType: 'image/png',
-      bytes: _kSamplePngBytes,
-    );
-  }
 
   @override
   Future<Map<String, dynamic>> openOfficeHours() async => {
@@ -104,7 +81,6 @@ class _FakeInfoPortalClient implements InfoPortalClient {
     ],
   };
 
-  @override
   Future<Map<String, dynamic>> majorTrainingPlan() async => {
     'title': '2025级计算机硕士培养方案',
     'metadata': [
@@ -126,7 +102,6 @@ class _FakeInfoPortalClient implements InfoPortalClient {
     ],
   };
 
-  @override
   Future<Map<String, dynamic>> thesisReviewStatus() async => {
     'thesis_title': '面向校园服务的隐私保护同步架构研究',
     'overall_status': '评阅通过',
@@ -146,7 +121,6 @@ class _FakeInfoPortalClient implements InfoPortalClient {
     ],
   };
 
-  @override
   Future<Map<String, dynamic>> thesisDefenseInfo() async => {
     'thesis_title': '面向校园服务的隐私保护同步架构研究',
     'english_title': 'Privacy-Preserving Sync Architecture for Campus Services',
@@ -160,7 +134,6 @@ class _FakeInfoPortalClient implements InfoPortalClient {
     'sections': const <Map<String, dynamic>>[],
   };
 
-  @override
   Future<Map<String, dynamic>> graduationPreApplyStatus() async => {
     'apply_status': '已提交',
     'expected_graduation_date': '2026-06-30',
@@ -297,12 +270,6 @@ void main() {
         );
         expect(status['student_id'], '2025210001');
 
-        final photo = await container.read(
-          zhjwStudentPhotoBytesProvider.future,
-        );
-        expect(photo.bytes, isNotEmpty);
-        expect(fakeInfo.photoCalls, 1);
-
         final officeHours = await container.read(
           zhjwOpenOfficeHoursProvider.future,
         );
@@ -310,24 +277,6 @@ void main() {
 
         final cet = await container.read(zhjwCetTicketInfoProvider.future);
         expect((cet['tickets'] as List).length, 1);
-
-        final plan = await container.read(zhjwMajorTrainingPlanProvider.future);
-        expect(plan['title'], '2025级计算机硕士培养方案');
-
-        final review = await container.read(
-          zhjwThesisReviewStatusProvider.future,
-        );
-        expect(review['overall_status'], '评阅通过');
-
-        final defense = await container.read(
-          zhjwThesisDefenseInfoProvider.future,
-        );
-        expect(defense['defense_location'], '东主楼 10-310');
-
-        final preApply = await container.read(
-          zhjwGraduationPreApplyStatusProvider.future,
-        );
-        expect(preApply['verified'], isTrue);
 
         final clearance = await container.read(
           zhjwGraduationClearanceStatusProvider.future,
@@ -350,7 +299,7 @@ void main() {
 
   group('AcademicExtraPage Wave 3 UI', () {
     testWidgets(
-      'renders 学籍与教务 cards and loads student photo strictly on demand',
+      'renders 学籍与教务 cards',
       (tester) async {
         final fakeInfo = _FakeInfoPortalClient();
         final fakeClient = _FakeThuKitClient(
@@ -374,10 +323,8 @@ void main() {
 
         expect(find.text('全部已修成绩'), findsOneWidget);
         expect(find.text('学籍基本信息'), findsOneWidget);
-        expect(find.text('学籍证件照'), findsOneWidget);
         expect(find.text('教师开放交流时间'), findsOneWidget);
         expect(find.text('四六级准考证'), findsOneWidget);
-        expect(find.text('本专业培养方案'), findsOneWidget);
 
         // Expand 全部已修成绩
         await tester.tap(
@@ -394,29 +341,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('2025210001'), findsOneWidget);
 
-        // Expand 学籍证件照 — must NOT fetch photo until button tapped
-        await tester.tap(find.byKey(const ValueKey('zhjw-card-student-photo')));
-        await tester.pumpAndSettle();
-        expect(fakeInfo.photoCalls, 0);
-        expect(find.byKey(const ValueKey('zhjw-photo-load-button')), findsOneWidget);
-        expect(find.byKey(const ValueKey('zhjw-photo-image')), findsNothing);
-
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('zhjw-photo-load-button')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('zhjw-photo-load-button')));
-        await tester.pumpAndSettle();
-        expect(fakeInfo.photoCalls, 1);
-        expect(find.byKey(const ValueKey('zhjw-photo-image')), findsOneWidget);
-
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('zhjw-photo-hide-button')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('zhjw-photo-hide-button')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('zhjw-photo-image')), findsNothing);
 
         // Scroll and expand remaining cards on 学籍与教务
         final listScrollable = find.descendant(
@@ -439,31 +363,16 @@ void main() {
           200,
           scrollable: listScrollable,
         );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('zhjw-card-cet-ticket-info')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('zhjw-card-cet-ticket-info')),
         );
         await tester.pumpAndSettle();
         expect(find.textContaining('110001261200123'), findsOneWidget);
 
-        await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('zhjw-card-major-training-plan')),
-          200,
-          scrollable: listScrollable,
-        );
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('zhjw-card-major-training-plan')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('zhjw-card-major-training-plan')),
-        );
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.text('2025级计算机硕士培养方案'),
-          200,
-          scrollable: listScrollable,
-        );
-        expect(find.text('2025级计算机硕士培养方案'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -490,39 +399,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const ValueKey('zhjw-card-thesis-review-status')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('评阅通过'), findsOneWidget);
-      expect(find.text('同意答辩'), findsOneWidget);
-
-      await tester.tap(
-        find.byKey(const ValueKey('zhjw-card-thesis-defense-info')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('东主楼 10-310'), findsOneWidget);
-
       final thesisScrollable = find.descendant(
         of: find.byKey(const ValueKey('zhjw-thesis-graduation-list')),
         matching: find.byType(Scrollable),
       );
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('zhjw-card-graduation-pre-apply')),
-        200,
-        scrollable: thesisScrollable,
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('zhjw-card-graduation-pre-apply')),
-      );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('学分核对'),
-        200,
-        scrollable: thesisScrollable,
-      );
-      expect(find.text('学分核对'), findsOneWidget);
-
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('zhjw-card-graduation-clearance')),
         200,

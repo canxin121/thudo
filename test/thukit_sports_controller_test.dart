@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,18 +12,6 @@ import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/sports.dart' as sdk;
 
 // Minimal valid 1x1 transparent PNG for Image.memory in widget tests.
-final Uint8List _samplePngBytes = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
-]);
-
 provenance.ReadMetadata _metadata() => provenance.ReadMetadata(
   source: provenance.ReadSource.live,
   freshness: provenance.CacheFreshness.notApplicable,
@@ -150,14 +137,6 @@ class _FakeSportsGateway implements SportsGateway {
       data: List<sdk.SportsReservationRecord>.unmodifiable(reservationList),
       metadata: _metadata(),
     );
-  }
-
-  @override
-  Future<sdk.SportsCaptcha> captcha() async {
-    captchaReads++;
-    final failure = failureFor?.call('captcha');
-    if (failure != null) throw failure;
-    return sdk.SportsCaptcha(contentType: 'image/png', bytes: _samplePngBytes);
   }
 
   @override
