@@ -320,20 +320,6 @@ class _FakeInfoPortalGateway implements ThuKitInfoPortalGateway {
     );
   }
 
-  @override
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind) async {
-    return [
-      SelfPrintApplication(
-        id: 'sp-$kind-1',
-        kind: kind,
-        titleOrType: kind == 'transcript' ? '中文成绩单' : '在学证明',
-        status: '可下载',
-        createdAt: '2026-12-10',
-        copies: 2,
-        downloadPath: '/download/sp-1.pdf',
-      ),
-    ];
-  }
 }
 
 Widget _wrapWithPortalGateway(Widget child, _FakeInfoPortalGateway gateway) {
@@ -443,11 +429,11 @@ void main() {
         expect(find.text('培养环节'), findsOneWidget);
         expect(find.text('开题报告'), findsOneWidget);
         expect(find.text('已完成'), findsOneWidget);
-        expect(find.text('中文成绩单'), findsOneWidget);
-
-        await tester.tap(find.text('在学证明记录'));
-        await tester.pumpAndSettle();
-        expect(find.text('在学证明'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('self-print-webview-apply-btn')),
+          findsOneWidget,
+        );
+        expect(find.text('前往自助打印'), findsOneWidget);
       },
     );
 

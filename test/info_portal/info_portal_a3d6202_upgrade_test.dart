@@ -128,9 +128,6 @@ class _LegacyMinimalGateway implements ThuKitInfoPortalGateway {
   Future<GraduateProgressOverview> graduateProgressOverview() async =>
       GraduateProgressOverview(sections: const []);
 
-  @override
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind) async =>
-      const [];
 }
 
 class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway

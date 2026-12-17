@@ -15,7 +15,6 @@ class _FakeInfoPortalGateway implements ThuKitInfoPortalGateway {
   final List<(String eventId, bool favorited)> eventFavoriteUpdates = [];
   final List<(String yyfwId, bool favorited)> appFavoriteUpdates = [];
   final List<String> phonebookUnitCodes = [];
-  final List<String> selfPrintKinds = [];
 
   Object? Function(String operation)? failureFor;
 
@@ -361,22 +360,6 @@ class _FakeInfoPortalGateway implements ThuKitInfoPortalGateway {
     );
   }
 
-  @override
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind) async {
-    selfPrintKinds.add(kind);
-    _checkFailure('selfPrintApplications');
-    return [
-      SelfPrintApplication(
-        id: 'sp-1',
-        kind: kind,
-        titleOrType: kind == 'transcript' ? '中文成绩单' : '在学证明',
-        status: '可下载',
-        createdAt: '2026-12-10',
-        copies: 2,
-        downloadPath: '/download/sp-1.pdf',
-      ),
-    ];
-  }
 }
 
 ProviderContainer _createContainer(_FakeInfoPortalGateway gateway) {
@@ -522,22 +505,16 @@ void main() {
       expect(gateway.phonebookUnitCodes, ['010']);
     });
 
-    test('infoGraduateProgressProvider and infoSelfPrintApplicationsProvider load graduate data', () async {
+    test('infoGraduateProgressProvider loads graduate data', () async {
       final gateway = _FakeInfoPortalGateway();
       final container = _createContainer(gateway);
+      addTearDown(container.dispose);
 
       final progress = await container.read(
         infoGraduateProgressProvider.future,
       );
       expect(progress.sections.single.title, '培养环节');
       expect(progress.sections.single.rows.first, ['开题报告', '已完成']);
-
-      final apps = await container.read(
-        infoSelfPrintApplicationsProvider('transcript').future,
-      );
-      expect(apps.single.kind, 'transcript');
-      expect(apps.single.titleOrType, '中文成绩单');
-      expect(gateway.selfPrintKinds, ['transcript']);
     });
 
     test('infoPortalFailureMessage maps ThuKitFailure and unknown errors', () {

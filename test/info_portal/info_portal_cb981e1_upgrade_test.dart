@@ -378,13 +378,7 @@ class _FakeExtendedInfoPortalGateway
   Future<GraduateProgressOverview> graduateProgressOverview() async =>
       GraduateProgressOverview(sections: const []);
 
-  @override
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind) async =>
-      const [];
 
-  @override
-  Future<Uint8List> downloadSelfPrintTranscriptPdf(String sqid) async =>
-      Uint8List(0);
 
   @override
   Future<GraduateEnglishTranscript> graduateEnglishTranscript() async =>

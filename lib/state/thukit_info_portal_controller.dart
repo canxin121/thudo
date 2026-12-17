@@ -55,7 +55,6 @@ abstract class ThuKitInfoPortalGateway {
 
   Future<GraduateProgressOverview> graduateProgressOverview();
 
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind);
 }
 
 /// Extended INFO portal gateway exposing the additional `thukit` workbench,
@@ -124,7 +123,6 @@ abstract class ThuKitInfoPortalExtendedGateway
 
   Future<InfoDownloadedFile> downloadNewsAttachment(String fileId);
 
-  Future<Uint8List> downloadSelfPrintTranscriptPdf(String sqid);
 
   Future<GraduateEnglishTranscript> graduateEnglishTranscript();
 
@@ -567,13 +565,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     );
   }
 
-  Future<Uint8List> downloadSelfPrintTranscriptPdf(String sqid) {
-    final self = this;
-    if (self is ThuKitInfoPortalExtendedGateway) {
-      return self.downloadSelfPrintTranscriptPdf(sqid);
-    }
-    return Future<Uint8List>.value(Uint8List(0));
-  }
 
   Future<GraduateEnglishTranscript> graduateEnglishTranscript() {
     final self = this;
@@ -1073,9 +1064,6 @@ final class ClientInfoPortalGateway
   Future<GraduateProgressOverview> graduateProgressOverview() =>
       ThuKitFailure.guard(() => _client.infoPortal.graduateProgressOverview());
 
-  @override
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind) =>
-      ThuKitFailure.guard(() => _client.infoPortal.selfPrintApplications(kind));
 
   @override
   Future<List<InfoWorkbenchTodoGroup>> workbenchTodosMore() =>
@@ -1245,11 +1233,6 @@ final class ClientInfoPortalGateway
         () => _client.infoPortal.downloadNewsAttachment(fileId),
       );
 
-  @override
-  Future<Uint8List> downloadSelfPrintTranscriptPdf(String sqid) =>
-      ThuKitFailure.guard(
-        () => _client.infoPortal.downloadSelfPrintTranscriptPdf(sqid),
-      );
 
   @override
   Future<GraduateEnglishTranscript> graduateEnglishTranscript() =>
@@ -1661,16 +1644,6 @@ final infoGraduateProgressProvider =
       return gateway.graduateProgressOverview();
     }, retry: (_, _) => null);
 
-/// Graduate self-print applications keyed by kind (`'transcript'` or
-/// `'enrollment'`).
-final infoSelfPrintApplicationsProvider =
-    FutureProvider.autoDispose.family<List<SelfPrintApplication>, String>((
-      ref,
-      kind,
-    ) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.selfPrintApplications(kind);
-    }, retry: (_, _) => null);
 
 /// Paginated completed INFO workbench todos keyed by page number (1-based).
 final infoWorkbenchTodosDoneProvider =

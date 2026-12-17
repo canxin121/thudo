@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +21,6 @@ class _FullWiringFakeGateway
     implements
         ThuKitInfoPortalServiceHallGateway,
         ThuKitInfoPortalEventFiltersGateway {
-  final List<String> downloadedPdfSqids = <String>[];
   final List<List<String>> favoriteSortCalls = <List<String>>[];
   final List<({String? category, String? department})> eventQueryCalls = [];
   final List<({String? categoryCode, String? departmentCode, String? keyword})>
@@ -260,28 +258,7 @@ class _FullWiringFakeGateway
   Future<GraduateProgressOverview> graduateProgressOverview() async =>
       GraduateProgressOverview(sections: const <GraduateProgressSection>[]);
 
-  @override
-  Future<List<SelfPrintApplication>> selfPrintApplications(String kind) async {
-    if (kind == 'transcript') {
-      return const <SelfPrintApplication>[
-        SelfPrintApplication(
-          id: 'sqid-2026-01',
-          kind: 'transcript',
-          titleOrType: '中文成绩单（含绩点）',
-          status: '已完成',
-          createdAt: '2026-12-10 09:30',
-          copies: 2,
-        ),
-      ];
-    }
-    return const <SelfPrintApplication>[];
-  }
 
-  @override
-  Future<Uint8List> downloadSelfPrintTranscriptPdf(String sqid) async {
-    downloadedPdfSqids.add(sqid);
-    return Uint8List.fromList(<int>[0x25, 0x50, 0x44, 0x46]);
-  }
 
   @override
   Future<GraduateEnglishTranscript> graduateEnglishTranscript() async =>
@@ -394,45 +371,22 @@ void main() {
   );
 
   testWidgets(
-    'GraduateProgressAndSelfPrintPage supports PDF download and English transcript tab',
+    'GraduateProgressAndSelfPrintPage renders WebView self-print entry and English transcript',
     (tester) async {
       final gateway = _FullWiringFakeGateway();
-      String? savedFileName;
-      int? savedByteLength;
       await tester.pumpWidget(
         _wrapTestApp(
-          GraduateProgressAndSelfPrintPage(
-            onSavePdf: (suggestedName, bytes) async {
-              savedFileName = suggestedName;
-              savedByteLength = bytes.length;
-              return '/tmp/$suggestedName';
-            },
-          ),
+          const GraduateProgressAndSelfPrintPage(),
           gateway,
         ),
       );
       await tester.pumpAndSettle();
 
-      // Tap 下载电子成绩单 PDF
-      final downloadBtn = find.byKey(
-        const ValueKey('self-print-download-pdf-sqid-2026-01'),
+      expect(
+        find.byKey(const ValueKey('self-print-webview-apply-btn')),
+        findsOneWidget,
       );
-      expect(downloadBtn, findsOneWidget);
-      await tester.ensureVisible(downloadBtn);
-      await tester.tap(downloadBtn);
-      await tester.pumpAndSettle();
-      expect(gateway.downloadedPdfSqids, <String>['sqid-2026-01']);
-      expect(savedFileName, 'transcript_sqid-2026-01.pdf');
-      expect(savedByteLength, 4);
-
-      // Switch to 英文成绩单 tab
-      final englishTab = find.byKey(
-        const ValueKey('self-print-kind-english-transcript'),
-      );
-      expect(englishTab, findsOneWidget);
-      await tester.ensureVisible(englishTab);
-      await tester.tap(englishTab);
-      await tester.pumpAndSettle();
+      expect(find.text('前往自助打印'), findsOneWidget);
       expect(find.text('Advanced Algorithms'), findsOneWidget);
       expect(find.text('培养阶段：Master'), findsOneWidget);
     },
