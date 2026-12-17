@@ -332,7 +332,6 @@
 				33CC110E2044A8840003C045 /* Bundle Framework */,
 				3399D490228B24CF009A79C7 /* ShellScript */,
 				E482A65CE209BA812F9F820D /* [CP] Embed Pods Frameworks */,
-				96A620031A7B40BF9CB71A40 /* Bundle Campus Runtime */,
 				A1B2C3D42F00000400000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -452,21 +451,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		96A620031A7B40BF9CB71A40 /* Bundle Campus Runtime */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = ();
-			inputPaths = ();
-			name = "Bundle Campus Runtime";
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libthudo_campus_runtime.dylib",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "python3 \"$PROJECT_DIR/../tools/build_macos_campus_runtime.py\"\n";
-			showEnvVarsInLog = 0;
-		};
 		3399D490228B24CF009A79C7 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
