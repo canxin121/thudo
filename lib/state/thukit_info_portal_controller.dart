@@ -106,8 +106,6 @@ abstract class ThuKitInfoPortalExtendedGateway
 
   Future<List<String>> portalSelfFavoriteAppIds();
 
-  Future<void> setPortalAppLike(String yyfwId, {required bool liked});
-
   Future<PortalUnifiedSearchCounts> unifiedSearchCounts(String keyword);
 
   Future<PortalUnifiedSearchPage> unifiedSearch({
@@ -115,8 +113,6 @@ abstract class ThuKitInfoPortalExtendedGateway
     int page = 1,
     int pageSize = 10,
   });
-
-  Future<List<DepartmentServiceItem>> departmentServiceItems(String unitCode);
 
   Future<List<DepartmentServiceItem>> searchDepartmentServiceItems(
     String keyword,
@@ -160,8 +156,6 @@ abstract class ThuKitInfoPortalServiceHallGateway
 
   Future<List<InfoServiceHallItem>> serviceHallFavoritesList();
 
-  Future<InfoPortalSearchHistory> portalSearchHistory();
-
   Future<InfoPortalFilterTree> portalFilterTree();
 
   Future<String> serviceHallDetailUrl(String sxid);
@@ -203,8 +197,6 @@ abstract class ThuKitInfoPortalRichGateway implements ThuKitInfoPortalGateway {
   Future<List<InfoEventItem>> favoriteEventsByMonth(String month);
 
   // Portal Apps
-  Future<List<PortalAppEntry>> recommendedApps();
-
   Future<List<PortalAppEntry>> hotApps();
 
   Future<List<PortalAppEntry>> deptHotApps(String dwnm);
@@ -229,12 +221,6 @@ abstract class ThuKitInfoPortalRichGateway implements ThuKitInfoPortalGateway {
   Future<List<InfoWorkbenchApp>> commonServicesList();
 
   // Department
-  Future<Map<String, dynamic>> departmentInfo(String code);
-
-  Future<List<Map<String, dynamic>>> departmentRotations(String code);
-
-  Future<List<Map<String, dynamic>>> departmentColumns(String dwh);
-
   Future<bool> isDepartmentFavorite(String code);
 
   Future<Map<String, dynamic>> addDepartmentFavorite(String code);
@@ -286,10 +272,6 @@ mixin ThuKitInfoPortalRichGatewayMixin implements ThuKitInfoPortalRichGateway {
       const <InfoEventItem>[];
 
   @override
-  Future<List<PortalAppEntry>> recommendedApps() async =>
-      const <PortalAppEntry>[];
-
-  @override
   Future<List<PortalAppEntry>> hotApps() async => const <PortalAppEntry>[];
 
   @override
@@ -324,18 +306,6 @@ mixin ThuKitInfoPortalRichGatewayMixin implements ThuKitInfoPortalRichGateway {
   @override
   Future<List<InfoWorkbenchApp>> commonServicesList() async =>
       const <InfoWorkbenchApp>[];
-
-  @override
-  Future<Map<String, dynamic>> departmentInfo(String code) async =>
-      const <String, dynamic>{};
-
-  @override
-  Future<List<Map<String, dynamic>>> departmentRotations(String code) async =>
-      const <Map<String, dynamic>>[];
-
-  @override
-  Future<List<Map<String, dynamic>>> departmentColumns(String dwh) async =>
-      const <Map<String, dynamic>>[];
 
   @override
   Future<bool> isDepartmentFavorite(String code) async => false;
@@ -518,14 +488,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     return Future<List<String>>.value(const <String>[]);
   }
 
-  Future<void> setPortalAppLike(String yyfwId, {required bool liked}) {
-    final self = this;
-    if (self is ThuKitInfoPortalExtendedGateway) {
-      return self.setPortalAppLike(yyfwId, liked: liked);
-    }
-    return Future<void>.value();
-  }
-
   Future<PortalUnifiedSearchCounts> unifiedSearchCounts(String keyword) {
     final self = this;
     if (self is ThuKitInfoPortalExtendedGateway) {
@@ -564,16 +526,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
         hasMore: false,
         items: const <PortalUnifiedSearchItem>[],
       ),
-    );
-  }
-
-  Future<List<DepartmentServiceItem>> departmentServiceItems(String unitCode) {
-    final self = this;
-    if (self is ThuKitInfoPortalExtendedGateway) {
-      return self.departmentServiceItems(unitCode);
-    }
-    return Future<List<DepartmentServiceItem>>.value(
-      const <DepartmentServiceItem>[],
     );
   }
 
@@ -744,20 +696,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     );
   }
 
-  Future<InfoPortalSearchHistory> portalSearchHistory() {
-    final self = this;
-    if (self is ThuKitInfoPortalServiceHallGateway) {
-      return self.portalSearchHistory();
-    }
-    return Future<InfoPortalSearchHistory>.value(
-      const InfoPortalSearchHistory(
-        recentQueries: <String>[],
-        popularQueries: <String>[],
-        entries: <InfoPortalSearchHistoryEntry>[],
-      ),
-    );
-  }
-
   Future<InfoPortalFilterTree> portalFilterTree() {
     final self = this;
     if (self is ThuKitInfoPortalServiceHallGateway) {
@@ -888,14 +826,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     return Future<List<InfoEventItem>>.value(const <InfoEventItem>[]);
   }
 
-  Future<List<PortalAppEntry>> recommendedApps() {
-    final self = this;
-    if (self is ThuKitInfoPortalRichGateway) {
-      return self.recommendedApps();
-    }
-    return Future<List<PortalAppEntry>>.value(const <PortalAppEntry>[]);
-  }
-
   Future<List<PortalAppEntry>> hotApps() {
     final self = this;
     if (self is ThuKitInfoPortalRichGateway) {
@@ -975,34 +905,6 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
       return self.commonServicesList();
     }
     return Future<List<InfoWorkbenchApp>>.value(const <InfoWorkbenchApp>[]);
-  }
-
-  Future<Map<String, dynamic>> departmentInfo(String code) {
-    final self = this;
-    if (self is ThuKitInfoPortalRichGateway) {
-      return self.departmentInfo(code);
-    }
-    return Future<Map<String, dynamic>>.value(const <String, dynamic>{});
-  }
-
-  Future<List<Map<String, dynamic>>> departmentRotations(String code) {
-    final self = this;
-    if (self is ThuKitInfoPortalRichGateway) {
-      return self.departmentRotations(code);
-    }
-    return Future<List<Map<String, dynamic>>>.value(
-      const <Map<String, dynamic>>[],
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> departmentColumns(String dwh) {
-    final self = this;
-    if (self is ThuKitInfoPortalRichGateway) {
-      return self.departmentColumns(dwh);
-    }
-    return Future<List<Map<String, dynamic>>>.value(
-      const <Map<String, dynamic>>[],
-    );
   }
 
   Future<bool> isDepartmentFavorite(String code) {
@@ -1304,12 +1206,6 @@ final class ClientInfoPortalGateway
       ThuKitFailure.guard(() => _client.infoPortal.portalSelfFavoriteAppIds());
 
   @override
-  Future<void> setPortalAppLike(String yyfwId, {required bool liked}) =>
-      ThuKitFailure.guard(
-        () => _client.infoPortal.setPortalAppLike(yyfwId, liked: liked),
-      );
-
-  @override
   Future<PortalUnifiedSearchCounts> unifiedSearchCounts(String keyword) =>
       ThuKitFailure.guard(
         () => _client.infoPortal.unifiedSearchCounts(keyword),
@@ -1327,12 +1223,6 @@ final class ClientInfoPortalGateway
       pageSize: pageSize,
     ),
   );
-
-  @override
-  Future<List<DepartmentServiceItem>> departmentServiceItems(String unitCode) =>
-      ThuKitFailure.guard(
-        () => _client.infoPortal.departmentServiceItems(unitCode),
-      );
 
   @override
   Future<List<DepartmentServiceItem>> searchDepartmentServiceItems(
@@ -1417,10 +1307,6 @@ final class ClientInfoPortalGateway
       ThuKitFailure.guard(() => _client.infoPortal.serviceHallFavoritesList());
 
   @override
-  Future<InfoPortalSearchHistory> portalSearchHistory() =>
-      ThuKitFailure.guard(() => _client.infoPortal.portalSearchHistory());
-
-  @override
   Future<InfoPortalFilterTree> portalFilterTree() =>
       ThuKitFailure.guard(() => _client.infoPortal.portalFilterTree());
 
@@ -1471,10 +1357,6 @@ final class ClientInfoPortalGateway
       );
 
   @override
-  Future<List<PortalAppEntry>> recommendedApps() =>
-      ThuKitFailure.guard(() => _client.infoPortal.recommendedApps());
-
-  @override
   Future<List<PortalAppEntry>> hotApps() =>
       ThuKitFailure.guard(() => _client.infoPortal.hotApps());
 
@@ -1515,18 +1397,6 @@ final class ClientInfoPortalGateway
   @override
   Future<List<InfoWorkbenchApp>> commonServicesList() =>
       ThuKitFailure.guard(() => _client.infoPortal.commonServicesList());
-
-  @override
-  Future<Map<String, dynamic>> departmentInfo(String code) =>
-      ThuKitFailure.guard(() => _client.infoPortal.departmentInfo(code));
-
-  @override
-  Future<List<Map<String, dynamic>>> departmentRotations(String code) =>
-      ThuKitFailure.guard(() => _client.infoPortal.departmentRotations(code));
-
-  @override
-  Future<List<Map<String, dynamic>>> departmentColumns(String dwh) =>
-      ThuKitFailure.guard(() => _client.infoPortal.departmentColumns(dwh));
 
   @override
   Future<bool> isDepartmentFavorite(String code) =>
@@ -1826,16 +1696,6 @@ final infoWorkbenchFavoriteDepartmentsProvider =
       return gateway.workbenchFavoriteDepartments();
     }, retry: (_, _) => null);
 
-/// Department service guide items keyed by unit code (`dwh`).
-final infoDepartmentServiceItemsProvider =
-    FutureProvider.autoDispose.family<List<DepartmentServiceItem>, String>((
-      ref,
-      unitCode,
-    ) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.departmentServiceItems(unitCode);
-    }, retry: (_, _) => null);
-
 /// INFO portal user profile (`grjbxx`).
 final infoUserProfileProvider = FutureProvider.autoDispose<InfoUserProfile>((
   ref,
@@ -1892,13 +1752,6 @@ final infoEventSubscriptionRulesProvider =
     FutureProvider.autoDispose<List<InfoEventSubscriptionRule>>((ref) async {
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.eventSubscriptionRules();
-    }, retry: (_, _) => null);
-
-/// INFO portal recent & popular search history.
-final infoPortalSearchHistoryProvider =
-    FutureProvider.autoDispose<InfoPortalSearchHistory>((ref) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.portalSearchHistory();
     }, retry: (_, _) => null);
 
 /// INFO portal category & department filter tree.
@@ -1968,13 +1821,6 @@ final infoFavoriteEventsByMonthProvider =
       return gateway.favoriteEventsByMonth(month);
     }, retry: (_, _) => null);
 
-/// Recommended INFO portal apps.
-final infoRecommendedAppsProvider =
-    FutureProvider.autoDispose<List<PortalAppEntry>>((ref) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.recommendedApps();
-    }, retry: (_, _) => null);
-
 /// Hot/popular INFO portal apps.
 final infoHotAppsProvider = FutureProvider.autoDispose<List<PortalAppEntry>>((
   ref,
@@ -2012,36 +1858,6 @@ final infoCommonServicesListProvider =
     FutureProvider.autoDispose<List<InfoWorkbenchApp>>((ref) async {
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.commonServicesList();
-    }, retry: (_, _) => null);
-
-/// INFO department sub-site overview info keyed by department `code`.
-final infoDepartmentInfoProvider =
-    FutureProvider.autoDispose.family<Map<String, dynamic>, String>((
-      ref,
-      code,
-    ) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.departmentInfo(code);
-    }, retry: (_, _) => null);
-
-/// INFO department sub-site banner rotations keyed by department `code`.
-final infoDepartmentRotationsProvider =
-    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((
-      ref,
-      code,
-    ) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.departmentRotations(code);
-    }, retry: (_, _) => null);
-
-/// INFO department sub-site news/service columns keyed by department `dwh`.
-final infoDepartmentColumnsProvider =
-    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((
-      ref,
-      dwh,
-    ) async {
-      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
-      return gateway.departmentColumns(dwh);
     }, retry: (_, _) => null);
 
 /// Whether a department (`code`) is favorited on INFO.

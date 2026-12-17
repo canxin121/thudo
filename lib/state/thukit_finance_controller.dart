@@ -414,14 +414,8 @@ abstract interface class ThuKitBankExtendedGateway {
   /// 住宿费账单查询 (`BankClient.dormFeeInfo`).
   Future<Map<String, dynamic>> dormFeeInfo();
 
-  /// 助学金查询 (`BankClient.stipendAidQuery`).
-  Future<Map<String, dynamic>> stipendAidQuery();
-
   /// 研究生收入明细汇总 (`BankClient.graduateIncomeSummary`).
   Future<Map<String, dynamic>> graduateIncomeSummary();
-
-  /// 学生医疗保险信息 (`BankClient.medicalInsuranceInfo`).
-  Future<Map<String, dynamic>> medicalInsuranceInfo();
 
   /// 财务信息综合查询 (`BankClient.financeComprehensiveSummary`).
   Future<Map<String, dynamic>> financeComprehensiveSummary();
@@ -447,16 +441,8 @@ final class ClientBankExtendedGateway implements ThuKitBankExtendedGateway {
       ThuKitFailure.guard(_bank.dormFeeInfo);
 
   @override
-  Future<Map<String, dynamic>> stipendAidQuery() =>
-      ThuKitFailure.guard(_bank.stipendAidQuery);
-
-  @override
   Future<Map<String, dynamic>> graduateIncomeSummary() =>
       ThuKitFailure.guard(_bank.graduateIncomeSummary);
-
-  @override
-  Future<Map<String, dynamic>> medicalInsuranceInfo() =>
-      ThuKitFailure.guard(_bank.medicalInsuranceInfo);
 
   @override
   Future<Map<String, dynamic>> financeComprehensiveSummary() =>
@@ -540,18 +526,6 @@ class DormFeeInfoController extends _BankExtendedMapController {
       gateway.dormFeeInfo();
 }
 
-/// Riverpod provider for `助学金查询` (`BankClient.stipendAidQuery`).
-final stipendAidQueryProvider =
-    AsyncNotifierProvider<StipendAidQueryController, Map<String, dynamic>>(
-      StipendAidQueryController.new,
-    );
-
-class StipendAidQueryController extends _BankExtendedMapController {
-  @override
-  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
-      gateway.stipendAidQuery();
-}
-
 /// Riverpod provider for `研究生收入明细汇总` (`BankClient.graduateIncomeSummary`).
 final graduateIncomeSummaryProvider =
     AsyncNotifierProvider<GraduateIncomeSummaryController, Map<String, dynamic>>(
@@ -562,18 +536,6 @@ class GraduateIncomeSummaryController extends _BankExtendedMapController {
   @override
   Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
       gateway.graduateIncomeSummary();
-}
-
-/// Riverpod provider for `学生医疗保险` (`BankClient.medicalInsuranceInfo`).
-final medicalInsuranceInfoProvider =
-    AsyncNotifierProvider<MedicalInsuranceInfoController, Map<String, dynamic>>(
-      MedicalInsuranceInfoController.new,
-    );
-
-class MedicalInsuranceInfoController extends _BankExtendedMapController {
-  @override
-  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
-      gateway.medicalInsuranceInfo();
 }
 
 /// Riverpod provider for `财务信息综合查询` (`BankClient.financeComprehensiveSummary`).

@@ -142,7 +142,6 @@ class _InfoPortalDirectoryPageState
       _likedOverrides.clear();
     });
     ref.invalidate(infoPortalAppsCatalogProvider);
-    ref.invalidate(infoRecommendedAppsProvider);
     ref.invalidate(infoHotAppsProvider);
     ref.invalidate(_portalAppSizeProvider);
     if (_selectedCategoryCode != null) {
@@ -184,7 +183,6 @@ class _InfoPortalDirectoryPageState
       final client = await ref.read(thuKitInfoPortalProvider.future);
       await client.recordSearchHistory(keyword);
       if (mounted) {
-        ref.invalidate(infoPortalSearchHistoryProvider);
       }
     } on Object {
       // Recording search history is best-effort.
@@ -232,8 +230,7 @@ class _InfoPortalDirectoryPageState
     });
 
     try {
-      final client = await ref.read(thuKitInfoPortalProvider.future);
-      await client.setPortalAppLike(app.yyfwId, liked: next);
+      // App-like upstream endpoint was removed by INFO portal.
       if (!mounted) return;
       showThudoToast(context, next ? '已点赞“${app.name}”' : '已取消点赞“${app.name}”');
     } catch (error) {
@@ -568,12 +565,9 @@ class _InfoPortalDirectoryPageState
                   ),
                   data: (groups) {
             final filterTree = ref.watch(infoPortalFilterTreeProvider).value;
-            final searchHistory =
-                ref.watch(infoPortalSearchHistoryProvider).value;
+            const InfoPortalSearchHistory? searchHistory = null;
             final selfLikedIds = _currentSelfLikedIds();
-            final recommendedApps =
-                ref.watch(infoRecommendedAppsProvider).value ??
-                const <PortalAppEntry>[];
+            const recommendedApps = <PortalAppEntry>[];
             final hotApps = _selectedDepartmentCode != null
                 ? (ref
                           .watch(
@@ -1539,7 +1533,7 @@ class _InfoPortalDirectoryPageState
                   Builder(
                     builder: (context) {
                       final unifiedHistory = _collectHistoryKeywords(
-                        ref.watch(infoPortalSearchHistoryProvider).value,
+                        null,
                       );
                       if (unifiedHistory.isEmpty) {
                         return const SizedBox.shrink();

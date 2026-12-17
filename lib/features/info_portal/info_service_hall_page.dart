@@ -251,34 +251,10 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     );
   }
 
-  Future<void> _recordDetailLogSilently(
-    String sxid, {
-    String? url,
-    String? reqtype,
-  }) async {
-    final trimmedSxid = sxid.trim();
-    if (trimmedSxid.isEmpty) return;
-    try {
-      final gateway = await ref.read(thuKitInfoPortalProvider.future);
-      if (gateway is! ClientInfoPortalGateway) return;
-      final client = await ref.read(thuKitClientProvider.future);
-      await client.infoPortal.recordServiceHallDetailLog(
-        trimmedSxid,
-        url: url?.trim().isNotEmpty == true ? url!.trim() : null,
-        reqtype: reqtype,
-      );
-    } on Object {
-      // Telemetry log is strictly best-effort and must never block navigation.
-    }
-  }
-
   Future<void> _openGuide(InfoServiceHallItem item) async {
     final sxid = item.sxid.trim();
     if (sxid.isEmpty || _openingGuideIds.contains(sxid)) return;
     setState(() => _openingGuideIds.add(sxid));
-    unawaited(
-      _recordDetailLogSilently(sxid, url: item.detailUrl, reqtype: 'detail'),
-    );
     try {
       InfoServiceHallDetail? nativeDetail;
       try {
@@ -343,13 +319,6 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     final appId = (overrideAppId ?? item.appId)?.trim() ?? '';
     if (appId.isEmpty || _openingApplyIds.contains(item.sxid)) return;
     setState(() => _openingApplyIds.add(item.sxid));
-    unawaited(
-      _recordDetailLogSilently(
-        item.sxid,
-        url: item.detailUrl,
-        reqtype: 'apply',
-      ),
-    );
     try {
       String? targetUrl;
       try {

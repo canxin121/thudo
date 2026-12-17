@@ -306,7 +306,6 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
     ),
   ];
 
-  @override
   Future<List<PortalAppEntry>> recommendedApps() async => const [
     PortalAppEntry(
       yyfwId: 'rec-1',
@@ -392,7 +391,6 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
     DepartmentGuideUnit(code: 'cs', name: '计算机系'),
   ];
 
-  @override
   Future<Map<String, dynamic>> departmentInfo(String code) async =>
       <String, dynamic>{
         'code': code,
@@ -401,13 +399,11 @@ class _FakeRichInfoPortalGateway extends _LegacyMinimalGateway
         'jj': '负责全校本科教学管理与服务。',
       };
 
-  @override
   Future<List<Map<String, dynamic>>> departmentRotations(String code) async =>
       const <Map<String, dynamic>>[
         {'bt': '春季学期选课轮播公告', 'fbsj': '2026-12-14'},
       ];
 
-  @override
   Future<List<Map<String, dynamic>>> departmentColumns(String dwh) async =>
       const <Map<String, dynamic>>[
         {'lmmc': '教务通知专栏', 'lmid': 'col-1'},
@@ -539,7 +535,6 @@ void main() {
     expect(await legacy.eventMedia(const ['e1']), isEmpty);
     expect(await legacy.favoriteEventsByDay('2026-12-14'), isEmpty);
     expect(await legacy.favoriteEventsByMonth('2026-12'), isEmpty);
-    expect(await legacy.recommendedApps(), isEmpty);
     expect(await legacy.hotApps(), isEmpty);
     expect(await legacy.deptHotApps('001'), isEmpty);
     expect(await legacy.recordSearchHistory('课表'), isEmpty);
@@ -549,9 +544,6 @@ void main() {
     await legacy.setProfilePreference(key: 'k', value: 'v');
     await legacy.setPortalLanguage('en');
     expect(await legacy.commonServicesList(), isEmpty);
-    expect(await legacy.departmentInfo('jwc'), isEmpty);
-    expect(await legacy.departmentRotations('jwc'), isEmpty);
-    expect(await legacy.departmentColumns('001'), isEmpty);
     expect(await legacy.isDepartmentFavorite('jwc'), isFalse);
     expect(await legacy.addDepartmentFavorite('jwc'), isEmpty);
     expect(await legacy.removeDepartmentFavorite('jwc'), isEmpty);
@@ -641,11 +633,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('info_portal_recommended_section')),
-      findsOneWidget,
-    );
-    expect(find.text('推荐教务助手'), findsOneWidget);
     expect(
       find.byKey(const Key('info_portal_hot_apps_section')),
       findsOneWidget,

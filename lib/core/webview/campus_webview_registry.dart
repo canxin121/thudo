@@ -498,7 +498,7 @@ abstract final class CampusWebViewRegistry {
   static const String gradFundingAwardsUrl =
       '$infoRoamingBaseUrl?yyfwid=93B36360E7DC8BFEF943F824E4B11FC5';
   static const String scholarshipApplicationUrl =
-      '$infoRoamingBaseUrl?yyfwid=C40FD86CD80E21F3C7651DFF4B05CB3D';
+      'https://sa.tsinghua.edu.cn/f/main';
   static const String gradDegreeApplicationUrl =
       '$infoRoamingBaseUrl?yyfwid=1470F1FCE74B3C17B52F9030FE206E0C';
   static const String gradPreGraduationUrl =
@@ -522,11 +522,9 @@ abstract final class CampusWebViewRegistry {
   static const String onlinePaymentUrl =
       '$infoRoamingBaseUrl?yyfwid=FF64DE15F6E17E49236E60789BD789E2';
   static const String stipendQueryUrl =
-      '$infoRoamingBaseUrl?yyfwid=097FFD6A5B33EE36CE00572177222262';
+      'https://sa.tsinghua.edu.cn/f/main';
   static const String paymentInfoUrl =
       '$infoRoamingBaseUrl?yyfwid=FEB9E1CD3E0E364BC1566E6E179F5748';
-  static const String medicalInsuranceUrl =
-      '$infoRoamingBaseUrl?yyfwid=421A30234FC02A186C8245CAD6FFF0AC';
   static const String dormFeeUrl =
       '$infoRoamingBaseUrl?yyfwid=CC2AD3456D7662CC2979720DDEEF8FDE';
   static const String bankAccountUrl =
@@ -792,7 +790,6 @@ abstract final class CampusWebViewRegistry {
           title: '奖助学金申请',
           url: scholarshipApplicationUrl,
           category: CampusWebViewCategory.registrar,
-          yyfwid: 'C40FD86CD80E21F3C7651DFF4B05CB3D',
         ),
         CampusWebViewDestination(
           id: 'grad_degree_application',
@@ -855,10 +852,10 @@ abstract final class CampusWebViewRegistry {
         ),
         CampusWebViewDestination(
           id: 'stipend_query',
-          title: '助学金查询',
+          title: '奖助学金',
           url: stipendQueryUrl,
           category: CampusWebViewCategory.finance,
-          yyfwid: '097FFD6A5B33EE36CE00572177222262',
+          canonicalFlowKey: flowScholarshipAidApply,
         ),
         CampusWebViewDestination(
           id: 'payment_info',
@@ -866,14 +863,6 @@ abstract final class CampusWebViewRegistry {
           url: paymentInfoUrl,
           category: CampusWebViewCategory.finance,
           yyfwid: 'FEB9E1CD3E0E364BC1566E6E179F5748',
-        ),
-        CampusWebViewDestination(
-          id: 'medical_insurance',
-          title: '医疗保险',
-          url: medicalInsuranceUrl,
-          category: CampusWebViewCategory.finance,
-          yyfwid: '421A30234FC02A186C8245CAD6FFF0AC',
-          canonicalFlowKey: flowHospitalReimbursement,
         ),
         CampusWebViewDestination(
           id: 'dorm_fee',

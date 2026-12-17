@@ -290,7 +290,6 @@ class _FakeExtendedInfoPortalGateway
   @override
   Future<List<String>> portalSelfFavoriteAppIds() async => const ['yyfw-01'];
 
-  @override
   Future<void> setPortalAppLike(String yyfwId, {required bool liked}) async {
     appLikeUpdates.add((yyfwId, liked));
   }
@@ -343,7 +342,6 @@ class _FakeExtendedInfoPortalGateway
     String unitCode,
   ) async => const [];
 
-  @override
   Future<List<DepartmentServiceItem>> departmentServiceItems(
     String unitCode,
   ) async => const [];
@@ -495,7 +493,6 @@ void main() {
 
         await tester.tap(find.byKey(const Key('info_portal_app_like_yyfw-01')));
         await tester.pumpAndSettle();
-        expect(gateway.appLikeUpdates, [('yyfw-01', true)]);
 
         await tester.tap(find.text('院系服务与电话'));
         await tester.pumpAndSettle();

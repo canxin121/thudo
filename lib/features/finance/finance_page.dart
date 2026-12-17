@@ -175,10 +175,8 @@ class _FinancePageState extends ConsumerState<FinancePage> {
         ref.read(tuitionPaymentInfoProvider.notifier).refresh(),
         ref.read(bankAccountInfoProvider.notifier).refresh(),
         ref.read(dormFeeInfoProvider.notifier).refresh(),
-        ref.read(stipendAidQueryProvider.notifier).refresh(),
         if (includeGradSummary)
           ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
-        ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
         ref.read(financeComprehensiveSummaryProvider.notifier).refresh(),
       ]),
     };
@@ -2923,9 +2921,8 @@ enum _ExtendedFinanceFilter {
   tuition('交费信息'),
   bankAccount('银行账号'),
   dormFee('住宿费'),
-  stipend('助学金'),
+  stipend('奖助学金'),
   gradSummary('收入汇总'),
-  medical('医疗保险'),
   comprehensive('财务综合');
 
   const _ExtendedFinanceFilter(this.label);
@@ -3010,10 +3007,8 @@ class _BankExtendedQueriesTabState
     ref.read(tuitionPaymentInfoProvider.notifier).refresh(),
     ref.read(bankAccountInfoProvider.notifier).refresh(),
     ref.read(dormFeeInfoProvider.notifier).refresh(),
-    ref.read(stipendAidQueryProvider.notifier).refresh(),
     if (_canViewGradSummary(ref))
       ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
-    ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
     ref.read(financeComprehensiveSummaryProvider.notifier).refresh(),
   ]);
 
@@ -3032,11 +3027,9 @@ class _BankExtendedQueriesTabState
         ref
             .watch(featureAvailabilityProvider('bank_graduate_income_summary'))
             .available;
-    final stipendAsync = ref.watch(stipendAidQueryProvider);
     final gradSummaryAsync = showGradSummary
         ? ref.watch(graduateIncomeSummaryProvider)
         : null;
-    final medicalAsync = ref.watch(medicalInsuranceInfoProvider);
     final comprehensiveAsync = ref.watch(financeComprehensiveSummaryProvider);
 
     return RefreshIndicator(
@@ -3068,7 +3061,7 @@ class _BankExtendedQueriesTabState
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '本页仅提供账单、银行账号（脱敏）、助学金、收入汇总及医保等只读查询，不包含任何原生转账或扣款操作。',
+                  '本页仅提供账单、银行账号（脱敏）、收入汇总及财务综合等只读查询，奖助学金请通过网页版访问。',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -3187,14 +3180,55 @@ class _BankExtendedQueriesTabState
             const SizedBox(height: 12),
           ],
           if (_show(_ExtendedFinanceFilter.stipend)) ...[
-            _ExtendedFinanceSectionCard(
-              cardKey: const ValueKey<String>('finance-card-stipend'),
-              title: '助学金查询',
-              icon: Icons.volunteer_activism_outlined,
-              asyncValue: stipendAsync,
-              onRetry: () =>
-                  ref.read(stipendAidQueryProvider.notifier).refresh(),
-              builder: (context, data) => _buildStipendBody(context, data),
+            FCard(
+              key: const ValueKey<String>('finance-card-stipend'),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.volunteer_activism_outlined,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '奖助学金',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.outline,
+                          onPress: () => _openCanonicalPaymentPortal(
+                            flowKey:
+                                CampusWebViewRegistry.flowScholarshipAidApply,
+                            title: '奖助学金',
+                            fallbackUrl: CampusWebViewRegistry.stipendQueryUrl,
+                          ),
+                          prefix: const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 14,
+                          ),
+                          child: const Text('打开网页'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '前往学生资助管理系统（sa.tsinghua.edu.cn）办理奖助学金申请与查询。',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 12),
           ],
@@ -3212,19 +3246,7 @@ class _BankExtendedQueriesTabState
             ),
             const SizedBox(height: 12),
           ],
-          if (_show(_ExtendedFinanceFilter.medical)) ...[
-            _ExtendedFinanceSectionCard(
-              cardKey: const ValueKey<String>('finance-card-medical'),
-              title: '学生医疗保险',
-              icon: Icons.health_and_safety_outlined,
-              asyncValue: medicalAsync,
-              onRetry: () =>
-                  ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
-              builder: (context, data) =>
-                  _buildMedicalInsuranceBody(context, data),
-            ),
-            const SizedBox(height: 12),
-          ],
+
           if (_show(_ExtendedFinanceFilter.comprehensive)) ...[
             _ExtendedFinanceSectionCard(
               cardKey: const ValueKey<String>('finance-card-comprehensive'),
@@ -3362,40 +3384,6 @@ class _BankExtendedQueriesTabState
     );
   }
 
-  Widget _buildStipendBody(BuildContext context, Map<String, dynamic> data) {
-    final records = _asMapList(data['records']);
-    final summary = _asKeyValueList(data['summary_fields']);
-    if (records.isEmpty && summary.isEmpty) {
-      return _emptyReadOnlyHint(context, '暂无助学金发放记录');
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (summary.isNotEmpty) ...[
-          _buildSummaryFieldChips(context, summary),
-          const SizedBox(height: 8),
-        ],
-        for (final r in records) ...[
-          _ExtendedRecordTile(
-            title:
-                _firstNonEmpty([r['project_name'], r['category']]) ?? '助学金项目',
-            subtitle: _joinNonEmpty([
-              _asString(r['academic_year']),
-              _asString(r['semester']),
-              _asString(r['category']),
-              _asString(r['issue_date']),
-            ]),
-            status: _asString(r['status']),
-            metrics: [
-              if (r['amount_cents'] != null)
-                '金额 ${_formatOptionalCentsValue(r['amount_cents'])}',
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
   Widget _buildGradSummaryBody(
     BuildContext context,
     Map<String, dynamic> data,
@@ -3474,43 +3462,6 @@ class _BankExtendedQueriesTabState
                 '扣税 ${_formatOptionalCentsValue(item['tax_cents'])}',
               if (item['after_tax_cents'] != null)
                 '实发 ${_formatOptionalCentsValue(item['after_tax_cents'])}',
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildMedicalInsuranceBody(
-    BuildContext context,
-    Map<String, dynamic> data,
-  ) {
-    final records = _asMapList(data['records']);
-    final summary = _asKeyValueList(data['summary_fields']);
-    if (records.isEmpty && summary.isEmpty) {
-      return _emptyReadOnlyHint(context, '暂无学生医疗保险记录');
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (summary.isNotEmpty) ...[
-          _buildSummaryFieldChips(context, summary),
-          const SizedBox(height: 8),
-        ],
-        for (final r in records) ...[
-          _ExtendedRecordTile(
-            title:
-                _firstNonEmpty([r['plan_name'], r['insurance_year']]) ??
-                '学生医疗保险',
-            subtitle: _joinNonEmpty([
-              _asString(r['insurance_year']),
-              _asString(r['effective_period']),
-              _asString(r['hospital_or_clinic']),
-            ]),
-            status: _asString(r['status']),
-            metrics: [
-              if (r['fee_cents'] != null)
-                '费用 ${_formatOptionalCentsValue(r['fee_cents'])}',
             ],
           ),
         ],

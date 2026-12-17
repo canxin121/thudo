@@ -58,9 +58,7 @@ class _FakeBankExtendedGateway implements ThuKitBankExtendedGateway {
   int tuitionCalls = 0;
   int bankAccountCalls = 0;
   int dormFeeCalls = 0;
-  int stipendCalls = 0;
   int gradSummaryCalls = 0;
-  int medicalCalls = 0;
   int comprehensiveCalls = 0;
 
   @override
@@ -123,25 +121,6 @@ class _FakeBankExtendedGateway implements ThuKitBankExtendedGateway {
   }
 
   @override
-  Future<Map<String, dynamic>> stipendAidQuery() async {
-    stipendCalls++;
-    return {
-      'title': '助学金查询',
-      'records': [
-        {
-          'academic_year': '2026-2027',
-          'semester': '秋季学期',
-          'project_name': '研究生国家助学金',
-          'category': '国家助学金',
-          'amount_cents': 150000,
-          'issue_date': '2026-11-15',
-          'status': '已发放',
-        },
-      ],
-    };
-  }
-
-  @override
   Future<Map<String, dynamic>> graduateIncomeSummary() async {
     gradSummaryCalls++;
     return {
@@ -160,24 +139,6 @@ class _FakeBankExtendedGateway implements ThuKitBankExtendedGateway {
           'before_tax_cents': 480000,
           'tax_cents': 10000,
           'after_tax_cents': 470000,
-        },
-      ],
-    };
-  }
-
-  @override
-  Future<Map<String, dynamic>> medicalInsuranceInfo() async {
-    medicalCalls++;
-    return {
-      'title': '学生医疗保险信息',
-      'records': [
-        {
-          'insurance_year': '2026年度',
-          'plan_name': '北京市城乡居民基本医疗保险',
-          'status': '已参保',
-          'fee_cents': 40000,
-          'effective_period': '2026-01-01 至 2026-12-31',
-          'hospital_or_clinic': '清华大学医院',
         },
       ],
     };
@@ -403,9 +364,7 @@ void main() {
       final tuition = await container.read(tuitionPaymentInfoProvider.future);
       final bank = await container.read(bankAccountInfoProvider.future);
       final dorm = await container.read(dormFeeInfoProvider.future);
-      final stipend = await container.read(stipendAidQueryProvider.future);
       final summary = await container.read(graduateIncomeSummaryProvider.future);
-      final medical = await container.read(medicalInsuranceInfoProvider.future);
       final comprehensive = await container.read(
         financeComprehensiveSummaryProvider.future,
       );
@@ -413,9 +372,7 @@ void main() {
       expect(tuition['title'], '交费信息查询');
       expect((bank['accounts'] as List).length, 1);
       expect((dorm['records'] as List).length, 1);
-      expect((stipend['records'] as List).length, 1);
       expect(summary['total_after_tax_cents'], 470000);
-      expect((medical['records'] as List).length, 1);
       expect(comprehensive['authenticated'], isTrue);
 
       await container.read(tuitionPaymentInfoProvider.notifier).refresh();
@@ -506,11 +463,8 @@ void main() {
       for (final expectedText in const [
         '住宿费账单',
         '紫荆公寓14号楼 402A',
-        '助学金查询',
-        '研究生国家助学金',
+        'sa.tsinghua.edu.cn',
         '研究生收入明细汇总',
-        '学生医疗保险',
-        '北京市城乡居民基本医疗保险',
         '财务信息综合查询',
         '当前财务账户状态正常',
       ]) {

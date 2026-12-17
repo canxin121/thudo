@@ -2412,10 +2412,8 @@ class _AddSubscriptionDialogState
     if (dwh == null || dwh.isEmpty) return;
     setState(() => _loadingLinkedChannels = true);
     try {
-      final client = await ref.read(thuKitClientProvider.future);
-      final columns = await ThuKitFailure.guard(
-        () => client.infoPortal.subscribeColumnsByDepartment(dwh),
-      );
+      // Department-specific column subscription endpoint was teacher-only/restricted and removed.
+      final columns = const <dynamic>[];
       if (!mounted || gen != _sourceLinkGen) return;
       final allowedTitles = <String>{};
       for (final col in columns) {

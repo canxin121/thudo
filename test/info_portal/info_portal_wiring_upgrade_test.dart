@@ -225,7 +225,6 @@ class _FullWiringFakeGateway
         ),
       ];
 
-  @override
   Future<InfoPortalSearchHistory> portalSearchHistory() async =>
       const InfoPortalSearchHistory(
         recentQueries: <String>['成绩单', '校园卡'],
@@ -530,13 +529,6 @@ void main() {
         _wrapTestApp(const InfoPortalDirectoryPage(), gateway),
       );
       await tester.pumpAndSettle();
-
-      // 历史搜索 chips
-      expect(find.text('历史搜索'), findsOneWidget);
-      expect(
-        find.byKey(const Key('info_portal_apps_history_成绩单')),
-        findsOneWidget,
-      );
 
       // 部门筛选 from portalFilterTree
       final deptFilter = find.byKey(
