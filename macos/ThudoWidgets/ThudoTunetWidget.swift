@@ -78,7 +78,7 @@ struct ThudoTunetEntryView: View {
 
     private func ringTint(for tunet: TunetSection, theme: ThudoTheme) -> Color {
         if tunet.isOverQuota { return theme.danger }
-        if tunet.usageRatio >= 0.85 { return theme.warning }
+        if let ratio = tunet.usageRatio, ratio >= 0.85 { return theme.warning }
         return theme.accent
     }
 
@@ -102,13 +102,20 @@ struct ThudoTunetEntryView: View {
         theme: ThudoTheme
     ) -> some View {
         let tint = ringTint(for: tunet, theme: theme)
-        let pct = Int((min(tunet.usageRatio, 9.99) * 100).rounded())
+        let ratio = tunet.usageRatio
+        let badgeText: String? = {
+            if tunet.isOverQuota { return "超额" }
+            if let ratio = ratio {
+                return "\(Int((min(ratio, 9.99) * 100).rounded()))%"
+            }
+            return nil
+        }()
 
         VStack(alignment: .leading, spacing: theme.isCompact ? 4 : 6) {
             ThudoHeaderBar(
                 icon: "wifi",
                 title: "TUNet",
-                badgeText: tunet.isOverQuota ? "超额" : "\(pct)%",
+                badgeText: badgeText,
                 theme: theme,
                 refreshTarget: "tunet",
                 widgetKind: ThudoWidgetConfig.Kind.tunet,
@@ -118,7 +125,7 @@ struct ThudoTunetEntryView: View {
             // 180-degree Semicircular Traffic Gauge
             ZStack(alignment: .bottom) {
                 ThudoSemicircleGauge(
-                    progress: min(1.0, tunet.usageRatio),
+                    progress: min(1.0, ratio ?? 0),
                     lineWidth: 8,
                     tint: tint,
                     trackColor: theme.divider
@@ -131,10 +138,16 @@ struct ThudoTunetEntryView: View {
                         .foregroundColor(theme.primaryText)
                         .thudoMonospacedDigit()
                         .minimumScaleFactor(0.75)
-                    Text("/ \(tunet.formattedQuota)")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundColor(theme.mutedText)
-                        .thudoMonospacedDigit()
+                    if let quotaText = tunet.formattedQuota {
+                        Text("/ \(quotaText)")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(theme.mutedText)
+                            .thudoMonospacedDigit()
+                    } else {
+                        Text("GB")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(theme.mutedText)
+                    }
                 }
                 .padding(.bottom, 1)
             }
@@ -179,13 +192,20 @@ struct ThudoTunetEntryView: View {
         theme: ThudoTheme
     ) -> some View {
         let tint = ringTint(for: tunet, theme: theme)
-        let pct = Int((min(tunet.usageRatio, 9.99) * 100).rounded())
+        let ratio = tunet.usageRatio
+        let badgeText: String? = {
+            if tunet.isOverQuota { return "超出免费额" }
+            if let ratio = ratio {
+                return "已用 \(Int((min(ratio, 9.99) * 100).rounded()))%"
+            }
+            return nil
+        }()
 
         VStack(alignment: .leading, spacing: theme.stackSpacing) {
             ThudoHeaderBar(
                 icon: "wifi",
                 title: "TUNet 校园网",
-                badgeText: tunet.isOverQuota ? "超出免费额" : "已用 \(pct)%",
+                badgeText: badgeText,
                 theme: theme,
                 refreshTarget: "tunet",
                 widgetKind: ThudoWidgetConfig.Kind.tunet,
@@ -198,7 +218,7 @@ struct ThudoTunetEntryView: View {
                 VStack(spacing: 4) {
                     ZStack(alignment: .bottom) {
                         ThudoSemicircleGauge(
-                            progress: min(1.0, tunet.usageRatio),
+                            progress: min(1.0, ratio ?? 0),
                             lineWidth: 9.5,
                             tint: tint,
                             trackColor: theme.divider
@@ -211,17 +231,29 @@ struct ThudoTunetEntryView: View {
                                 .foregroundColor(theme.primaryText)
                                 .thudoMonospacedDigit()
                                 .minimumScaleFactor(0.75)
-                            Text("/ \(tunet.formattedQuota)")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundColor(theme.mutedText)
-                                .thudoMonospacedDigit()
+                            if let quotaText = tunet.formattedQuota {
+                                Text("/ \(quotaText)")
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundColor(theme.mutedText)
+                                    .thudoMonospacedDigit()
+                            } else {
+                                Text("GB")
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundColor(theme.mutedText)
+                            }
                         }
                         .padding(.bottom, 1)
                     }
 
-                    Text(tunet.isOverQuota ? "已超 \(tunet.formattedQuota) 免费额" : "免费额度 \(tunet.formattedQuota)")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(tint)
+                    if let quotaText = tunet.formattedQuota {
+                        Text(tunet.isOverQuota ? "已超 \(quotaText) 免费额" : "免费额度 \(quotaText)")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(tint)
+                    } else {
+                        Text("免费额度未同步")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(theme.mutedText)
+                    }
                 }
                 .frame(maxHeight: .infinity, alignment: .center)
 
@@ -276,11 +308,13 @@ struct ThudoTunetEntryView: View {
                             }
                         }
                         Spacer(minLength: 4)
-                        ThudoStatusPill(
-                            text: tunet.isOverQuota ? "计费中" : "免计费",
-                            foreground: tint,
-                            background: tunet.isOverQuota ? theme.dangerSoft : theme.accentSoft
-                        )
+                        if tunet.effectiveQuotaGb != nil {
+                            ThudoStatusPill(
+                                text: tunet.isOverQuota ? "计费中" : "免计费",
+                                foreground: tint,
+                                background: tunet.isOverQuota ? theme.dangerSoft : theme.accentSoft
+                            )
+                        }
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)

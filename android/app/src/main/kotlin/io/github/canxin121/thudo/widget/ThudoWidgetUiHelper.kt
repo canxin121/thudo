@@ -681,9 +681,9 @@ object ThudoWidgetUiHelper {
     }
 
     fun formatElectricity(remain: Double?, hideSensitive: Boolean = false): String {
-        if (hideSensitive) return "•• 度"
+        if (hideSensitive) return "••••"
         if (remain == null) return "--"
-        return String.format(Locale.US, "%.1f 度", remain)
+        return String.format(Locale.US, "%.1f", remain)
     }
 
     fun formatCampusCard(balance: Double?, hideSensitive: Boolean = false): String {

@@ -109,7 +109,7 @@ struct ThudoCampusStatusEntryView: View {
                 icon: "bolt.fill",
                 label: "宿舍电费",
                 value: status?.formattedElectricity(hideSensitive: config.hideSensitiveAmounts) ?? "--",
-                subtitle: low ? "低于 \(Int(config.electricityLowThreshold)) 度" : nil,
+                subtitle: low ? "低于 \(Int(config.electricityLowThreshold))" : nil,
                 alertTag: low ? "低电" : nil,
                 iconColor: low ? theme.danger : theme.warning,
                 iconBg: low ? theme.dangerSoft : theme.warningSoft,
@@ -156,7 +156,7 @@ struct ThudoCampusStatusEntryView: View {
             let over = synced && (tunet?.isOverQuota ?? false)
             let valueStr = synced ? (tunet?.formattedUsed ?? "--") : "--"
             let sub = synced ? tunet.map { $0.formattedBalance(hideSensitive: config.hideSensitiveAmounts) } : nil
-            let tunetRatio: Double? = synced ? tunet.map { min(1.0, max(0.0, $0.usageRatio)) } : nil
+            let tunetRatio: Double? = synced ? tunet?.usageRatio.map { min(1.0, max(0.0, $0)) } : nil
             return CampusSlotMetric(
                 id: key,
                 icon: "wifi",

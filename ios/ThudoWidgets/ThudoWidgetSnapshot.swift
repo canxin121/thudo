@@ -845,11 +845,11 @@ struct CampusStatusSection: Decodable {
 
     func formattedElectricity(hideSensitive: Bool) -> String {
         guard let rem = resolvedElectricityRemain else { return "--" }
-        if hideSensitive { return "•• 度" }
+        if hideSensitive { return "••••" }
         if abs(rem.rounded() - rem) < 0.05 {
-            return String(format: "%.0f 度", rem)
+            return String(format: "%.0f", rem)
         }
-        return String(format: "%.1f 度", rem)
+        return String(format: "%.1f", rem)
     }
 
     var isElectricityAlert: Bool {
@@ -1049,19 +1049,19 @@ struct TunetSection: Decodable {
         return (fetched && available) || usedGb != nil || balanceYuan != nil || onlineDevices != nil
     }
 
-    var effectiveQuotaGb: Double {
-        if let q = freeQuotaGb, q > 0 { return q }
-        return 50.0
+    var effectiveQuotaGb: Double? {
+        guard let q = freeQuotaGb, q > 0 else { return nil }
+        return q
     }
 
-    var usageRatio: Double {
-        guard let used = usedGb else { return 0 }
-        return max(0, used / effectiveQuotaGb)
+    var usageRatio: Double? {
+        guard let used = usedGb, let quota = effectiveQuotaGb else { return nil }
+        return max(0, used / quota)
     }
 
     var isOverQuota: Bool {
-        guard let used = usedGb else { return false }
-        return used > effectiveQuotaGb
+        guard let used = usedGb, let quota = effectiveQuotaGb else { return false }
+        return used > quota
     }
 
     var formattedUsed: String {
@@ -1069,8 +1069,8 @@ struct TunetSection: Decodable {
         return String(format: "%.1f GB", used)
     }
 
-    var formattedQuota: String {
-        let q = effectiveQuotaGb
+    var formattedQuota: String? {
+        guard let q = effectiveQuotaGb else { return nil }
         if abs(q.rounded() - q) < 0.05 {
             return String(format: "%.0f GB", q)
         }
@@ -1369,11 +1369,26 @@ enum ThudoDateFmt {
 enum ThudoSnapshotStore {
     static func load() -> ThudoWidgetSnapshot? {
         #if os(macOS)
-        if let fileSnapshot = loadFromMacOsSharedFile() {
-            return fileSnapshot
+        let fileSnapshot = loadFromMacOsSharedFile()
+        let defaultsSnapshot = loadFromAppGroupDefaults()
+        if let fileSnapshot, let defaultsSnapshot {
+            let fileSignedOut = fileSnapshot.authState == .signedOut
+            let defaultsSignedOut = defaultsSnapshot.authState == .signedOut
+            if fileSignedOut && defaultsSignedOut {
+                return (defaultsSnapshot.generatedAtMs ?? 0) > (fileSnapshot.generatedAtMs ?? 0)
+                    ? defaultsSnapshot
+                    : fileSnapshot
+            }
+            if fileSignedOut { return fileSnapshot }
+            if defaultsSignedOut { return defaultsSnapshot }
+            return (defaultsSnapshot.generatedAtMs ?? 0) > (fileSnapshot.generatedAtMs ?? 0)
+                ? defaultsSnapshot
+                : fileSnapshot
         }
-        #endif
+        return fileSnapshot ?? defaultsSnapshot
+        #else
         return loadFromAppGroupDefaults()
+        #endif
     }
 
     private static func loadFromAppGroupDefaults() -> ThudoWidgetSnapshot? {
