@@ -389,20 +389,21 @@ String _localizeServiceSecondFactorError(
   if (error is TimeoutException) {
     return '验证请求超时，请检查网络后重试';
   }
+  final rawLower = error.toString().toLowerCase();
+  if (rawLower.contains('timeout') || rawLower.contains('timed out')) {
+    return '验证请求超时，请检查网络后重试';
+  }
+  if (rawLower.contains('socketexception') ||
+      rawLower.contains('connection refused') ||
+      rawLower.contains('network') ||
+      rawLower.contains('failed host lookup')) {
+    return '网络连接异常，请检查网络设置后重试';
+  }
   final resolved = runtimeErrorMessage(error).trim();
-  if (resolved.isEmpty) {
+  if (resolved.isEmpty || resolved == '请求未完成，原因尚未确认，请重试') {
     return fallback;
   }
   final lower = resolved.toLowerCase();
-  if (lower.contains('timeout') || lower.contains('timed out')) {
-    return '验证请求超时，请检查网络后重试';
-  }
-  if (lower.contains('socketexception') ||
-      lower.contains('connection refused') ||
-      lower.contains('network') ||
-      lower.contains('failed host lookup')) {
-    return '网络连接异常，请检查网络设置后重试';
-  }
   if (lower.contains('bad state') ||
       lower.startsWith('exception:') ||
       lower.startsWith('stateerror:') ||

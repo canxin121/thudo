@@ -10,28 +10,34 @@ Future<CampusWebViewSession> prepareWebviewSessionWithClient(
 }) async {
   try {
     final json = await client.webview.prepareSession(targetUrl: targetUrl);
-    final rawCookies = json['cookies'] as List<dynamic>? ?? const <dynamic>[];
+    final rawCookiesField = json['cookies'];
+    final rawCookies = rawCookiesField is List<dynamic>
+        ? rawCookiesField
+        : const <dynamic>[];
     final cookies = <CampusWebViewCookie>[];
     for (final item in rawCookies) {
       if (item is! Map) continue;
       final map = Map<String, dynamic>.from(item);
       final expiresRaw = map['expiresEpochMs'] ?? map['expires_epoch_ms'];
       final expiresEpochMs = expiresRaw is num ? expiresRaw.toInt() : null;
+      final rawPath = (map['path'] ?? '').toString().trim();
       cookies.add(
         CampusWebViewCookie(
           name: (map['name'] ?? '').toString(),
           value: (map['value'] ?? '').toString(),
           domain: (map['domain'] ?? '').toString(),
-          path: (map['path'] ?? '/').toString(),
+          path: rawPath.isEmpty ? '/' : rawPath,
           secure: map['secure'] == true,
           httpOnly: (map['httpOnly'] ?? map['http_only']) == true,
           expiresEpochMs: expiresEpochMs,
         ),
       );
     }
+    final rawTarget =
+        (json['targetUrl'] ?? json['target_url'])?.toString().trim() ?? '';
+    final resolvedTargetUrl = rawTarget.isNotEmpty ? rawTarget : targetUrl;
     return CampusWebViewSession(
-      targetUrl: (json['targetUrl'] ?? json['target_url'] ?? targetUrl)
-          .toString(),
+      targetUrl: resolvedTargetUrl,
       authenticated: json['authenticated'] == true,
       note: json['note']?.toString(),
       cookies: List<CampusWebViewCookie>.unmodifiable(cookies),

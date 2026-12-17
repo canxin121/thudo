@@ -229,15 +229,16 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
 
       case 'extra_cloud':
         final repos = await _client.cloud.repos();
+        final repoNames = repos
+            .take(2)
+            .map((r) => (r['name'] ?? '').toString().trim())
+            .where((s) => s.isNotEmpty)
+            .join(' · ');
         return ServiceGlanceData(
           headline: '${repos.length} 个资料库',
-          detail: repos.isEmpty
-              ? '暂无资料库'
-              : repos
-                    .take(2)
-                    .map((r) => (r['name'] ?? '').toString())
-                    .where((s) => s.isNotEmpty)
-                    .join(' · '),
+          detail: repoNames.isNotEmpty
+              ? repoNames
+              : (repos.isEmpty ? '暂无资料库' : '云盘资料库'),
           source: 'live',
           status: 'ok',
           generatedAt: DateTime.now().toUtc().toIso8601String(),

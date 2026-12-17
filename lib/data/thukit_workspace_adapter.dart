@@ -47,6 +47,8 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
       <String, sdk.NewsSourceReference>{};
   final Map<String, sdk.NewsChannelReference> _newsChannelRefs =
       <String, sdk.NewsChannelReference>{};
+  final Map<String, sdk.NewsChannelReference> _newsChannelRefsByLabel =
+      <String, sdk.NewsChannelReference>{};
   final Map<String, sdk.NewsArticleReference> _newsArticleRefs =
       <String, sdk.NewsArticleReference>{};
   final Map<String, sdk.NewsSubscriptionReference> _newsSubRefs =
@@ -801,6 +803,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     final res = await ThuKitFailure.guard(() => client.news.catalog());
     _newsSourceRefs.clear();
     _newsChannelRefs.clear();
+    _newsChannelRefsByLabel.clear();
     final sources = res.data.sources.asMap().entries.map((e) {
       final id = 'src-${e.key}';
       _newsSourceRefs[id] = e.value.reference;
@@ -809,6 +812,7 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
     final channels = res.data.channels.asMap().entries.map((e) {
       final id = 'ch-${e.key}';
       _newsChannelRefs[id] = e.value.reference;
+      _newsChannelRefsByLabel[e.value.title] = e.value.reference;
       return InfoNewsFilter(id: id, label: e.value.title);
     }).toList(growable: false);
     return InfoNewsCatalog(
@@ -863,7 +867,8 @@ class ThuKitWorkspaceAdapter implements SwrGlanceRuntimeGateway {
         page: page,
         keyword: keyword,
         channel: channelFilterLabel != null
-            ? _newsChannelRefs[channelFilterLabel]
+            ? (_newsChannelRefs[channelFilterLabel] ??
+                  _newsChannelRefsByLabel[channelFilterLabel])
             : null,
         exactMatch: exactMatch,
         policy: sdk.ReadPolicy.refresh,

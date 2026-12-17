@@ -369,13 +369,11 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
       }
       return options;
     }
-    final fromCourses =
-        widget.report.courses
-            .map((course) => course.semester.trim())
-            .where((sem) => sem.isNotEmpty)
-            .toSet()
-            .toList()
-          ..sort((a, b) => b.compareTo(a));
+    final fromCourses = <String>{
+      for (final course in widget.report.courses as Iterable<dynamic>)
+        if ((course.semester as String).trim().isNotEmpty)
+          (course.semester as String).trim(),
+    }.toList()..sort((a, b) => b.compareTo(a));
     if (fromCourses.isNotEmpty) {
       options.addAll(fromCourses);
       return options;
@@ -465,22 +463,26 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
       );
     }
 
-    final visibleCourses = _selectedSemester == _registrarAutoSemester
-        ? report.courses
-        : report.courses
-              .where((course) => course.semester.trim() == _selectedSemester)
-              .toList(growable: false);
-
-    final credits = visibleCourses.fold<double>(
-      0,
-      (sum, course) => sum + course.credit,
+    final allCourses = (report.courses as Iterable<dynamic>).toList(
+      growable: false,
     );
-    double gpaCredits = 0;
-    double gpaWeighted = 0;
+    final visibleCourses = _selectedSemester == _registrarAutoSemester
+        ? allCourses
+        : <RegistrarGrade>[
+            for (final course in allCourses)
+              if ((course.semester as String).trim() == _selectedSemester)
+                course,
+          ];
+
+    double credits = 0.0;
+    double gpaCredits = 0.0;
+    double gpaWeighted = 0.0;
     for (final course in visibleCourses) {
-      if (course.gradePoint != null && course.credit > 0) {
-        gpaCredits += course.credit;
-        gpaWeighted += course.gradePoint! * course.credit;
+      final credit = (course.credit as num).toDouble();
+      credits += credit;
+      if (course.gradePoint != null && credit > 0) {
+        gpaCredits += credit;
+        gpaWeighted += (course.gradePoint as num).toDouble() * credit;
       }
     }
     final gpa = gpaCredits > 0 ? gpaWeighted / gpaCredits : null;
@@ -661,18 +663,22 @@ class _RegistrarScheduleReportViewState
 
     final anchor = _anchorDate();
     final selectedDate = anchor.add(Duration(days: _dayOffset));
-    final allRecords = overview.todaySchedule;
+    final allRecords = (overview.todaySchedule as Iterable<dynamic>).toList(
+      growable: false,
+    );
     final records = _dayOffset == 0
         ? allRecords
-        : allRecords
-              .where((item) {
+        : <dynamic>[
+            for (final item in allRecords)
+              if (() {
                 final dt = _parseWallTimestamp(item.startsAt);
                 if (dt == null) return false;
                 return dt.year == selectedDate.year &&
                     dt.month == selectedDate.month &&
                     dt.day == selectedDate.day;
-              })
-              .toList(growable: false);
+              }())
+                item,
+          ];
 
     final semester = overview.semester?.trim();
     final theme = Theme.of(context);
