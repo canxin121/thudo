@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import '../../data/app_storage_layout.dart';
-import '../../data/campus_runtime.dart';
+import '../../state/thukit_client_provider.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_auth_controller.dart';
@@ -300,21 +300,14 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       }
       _resolvedSyncDir = syncDir;
 
-      final gateway = await ref.read(campusRuntimeProvider.future);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (gateway is! P3CampusRuntimeGateway) {
-        setState(() {
-          _loading = false;
-          _error = '当前运行时暂不支持清华云盘同步';
-        });
-        return;
-      }
-      final p3Gateway = gateway as P3CampusRuntimeGateway;
 
-      final result = await p3Gateway.inspectCloudSyncDiff(
-        syncDir: syncDir,
-        repoId: widget.repoId,
+      final raw = await client.cloud.inspectSyncDiff(
+        localSyncDir: syncDir,
+        repoIdOverride: widget.repoId,
       );
+      final result = _parseCloudSyncDiffResult(raw);
       if (!mounted) return;
 
       final nextSelected = <String>{
@@ -385,22 +378,18 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
 
     setState(() => _pushing = true);
     try {
-      final gateway = await ref.read(campusRuntimeProvider.future);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (gateway is! P3CampusRuntimeGateway) {
-        showThudoToast(context, '当前运行时暂不支持清华云盘同步', isError: true);
-        return;
-      }
-      final p3Gateway = gateway as P3CampusRuntimeGateway;
 
       final effectiveRepoId =
           widget.repoId ??
           (_diff != null && _diff!.repoId.isNotEmpty ? _diff!.repoId : null);
-      final result = await p3Gateway.pushCloudSync(
-        syncDir: syncDir,
-        repoId: effectiveRepoId,
+      final raw = await client.cloud.pushSync(
+        localSyncDir: syncDir,
+        repoIdOverride: effectiveRepoId,
         relativePaths: paths,
       );
+      final result = _parseCloudSyncTransferResult(raw);
       if (!mounted) return;
 
       final succeeded = result.items.where((item) => item.ok).length;
@@ -443,22 +432,18 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
 
     setState(() => _pulling = true);
     try {
-      final gateway = await ref.read(campusRuntimeProvider.future);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (gateway is! P3CampusRuntimeGateway) {
-        showThudoToast(context, '当前运行时暂不支持清华云盘同步', isError: true);
-        return;
-      }
-      final p3Gateway = gateway as P3CampusRuntimeGateway;
 
       final effectiveRepoId =
           widget.repoId ??
           (_diff != null && _diff!.repoId.isNotEmpty ? _diff!.repoId : null);
-      final result = await p3Gateway.pullCloudSync(
-        syncDir: syncDir,
-        repoId: effectiveRepoId,
+      final raw = await client.cloud.pullSync(
+        localSyncDir: syncDir,
+        repoIdOverride: effectiveRepoId,
         relativePaths: paths,
       );
+      final result = _parseCloudSyncTransferResult(raw);
       if (!mounted) return;
 
       final succeeded = result.items.where((item) => item.ok).length;
@@ -1222,4 +1207,102 @@ class _CloudSyncDiffPreview extends StatelessWidget {
       ),
     );
   }
+}
+String _normalizeCloudSyncStatus(Object? raw) {
+  final value = (raw ?? '').toString().trim();
+  return switch (value) {
+    'Same' || 'same' => 'same',
+    'LocalOnly' || 'local_only' => 'local_only',
+    'RemoteOnly' || 'remote_only' => 'remote_only',
+    'Modified' || 'modified' => 'modified',
+    _ => value.toLowerCase(),
+  };
+}
+
+BigInt? _parseOptionalBigInt(Object? value) {
+  if (value == null) return null;
+  if (value is BigInt) return value;
+  if (value is int) return BigInt.from(value);
+  if (value is num) return BigInt.from(value.toInt());
+  return BigInt.tryParse(value.toString().trim());
+}
+
+String? _parseOptionalString(Object? value) {
+  if (value == null) return null;
+  final text = value.toString();
+  return text.isEmpty ? null : text;
+}
+
+runtime_api.CloudSyncDiffResultDto _parseCloudSyncDiffResult(
+  Map<String, dynamic> map,
+) {
+  final rawFiles = map['files'];
+  final files = <runtime_api.CloudSyncFileDiffDto>[];
+  if (rawFiles is List<dynamic>) {
+    for (final entry in rawFiles) {
+      if (entry is! Map) continue;
+      final item = Map<String, dynamic>.from(entry);
+      final rawLines = item['diff_lines'];
+      final diffLines = rawLines is List<dynamic>
+          ? rawLines.map((e) => e.toString()).toList(growable: false)
+          : const <String>[];
+      files.add(
+        runtime_api.CloudSyncFileDiffDto(
+          relativePath: (item['relative_path'] ?? '').toString(),
+          status: _normalizeCloudSyncStatus(item['status']),
+          localSize: _parseOptionalBigInt(item['local_size']),
+          remoteSize: _parseOptionalBigInt(item['remote_size']),
+          localSha256: _parseOptionalString(item['local_sha256']),
+          remoteSha256: _parseOptionalString(item['remote_sha256']),
+          localMtime: _parseOptionalString(item['local_mtime']),
+          remoteMtime: _parseOptionalString(item['remote_mtime']),
+          diffLines: diffLines,
+        ),
+      );
+    }
+  }
+  return runtime_api.CloudSyncDiffResultDto(
+    repoId: (map['repo_id'] ?? '').toString(),
+    repoName: (map['repo_name'] ?? '').toString(),
+    remoteRoot: (map['remote_root'] ?? '/THUdo/sync').toString(),
+    files: files,
+    generatedAt: (map['generated_at'] ?? DateTime.now().toIso8601String())
+        .toString(),
+    source: (map['source'] ?? 'live').toString(),
+    status: (map['status'] ?? 'ok').toString(),
+    error: _parseOptionalString(map['error']),
+  );
+}
+
+runtime_api.CloudSyncTransferResultDto _parseCloudSyncTransferResult(
+  Map<String, dynamic> map,
+) {
+  final rawItems = map['items'];
+  final items = <runtime_api.CloudSyncTransferItemDto>[];
+  if (rawItems is List<dynamic>) {
+    for (final entry in rawItems) {
+      if (entry is! Map) continue;
+      final item = Map<String, dynamic>.from(entry);
+      items.add(
+        runtime_api.CloudSyncTransferItemDto(
+          relativePath: (item['relative_path'] ?? '').toString(),
+          direction: (item['direction'] ?? '').toString(),
+          bytes: _parseOptionalBigInt(item['bytes']) ?? BigInt.zero,
+          ok: item['ok'] == true,
+          error: _parseOptionalString(item['error']),
+        ),
+      );
+    }
+  }
+  return runtime_api.CloudSyncTransferResultDto(
+    repoId: (map['repo_id'] ?? '').toString(),
+    repoName: (map['repo_name'] ?? '').toString(),
+    remoteRoot: (map['remote_root'] ?? '/THUdo/sync').toString(),
+    items: items,
+    generatedAt: (map['generated_at'] ?? DateTime.now().toIso8601String())
+        .toString(),
+    source: (map['source'] ?? 'live').toString(),
+    status: (map['status'] ?? 'ok').toString(),
+    error: _parseOptionalString(map['error']),
+  );
 }

@@ -2,17 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/academic_extra/academic_extra_page.dart';
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thudo/src/rust/api/thos.dart' as thos_api;
-import 'package:thudo/src/rust/physical_exam_read.dart' as rust_physical_exam;
-import 'package:thudo/src/rust/program_read.dart' as rust_program;
-import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_academic_extra_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/assessment.dart' hide ReadResult, ThuKitClient;
+import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/course_score.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
@@ -487,19 +482,14 @@ void main() {
     });
   });
 
-  group('RuntimeAcademicExtraGateway single-runtime binding', () {
+  group('ClientAcademicExtraGateway thuKitClientProvider binding', () {
     test(
-      'uses campusRuntimeProvider without touching thuKitClientProvider and adapts all DTOs',
+      'routes program, physical exam, assessment, and course score directly through thuKitClientProvider',
       () async {
-        final fakeRuntime = _FakeAcademicExtraCampusRuntime();
-        var clientProviderRead = false;
+        final fakeClient = _FakeAcademicExtraThuKitClient();
         final container = ProviderContainer(
           overrides: [
-            campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
-            thuKitClientProvider.overrideWith((ref) async {
-              clientProviderRead = true;
-              throw StateError('thuKitClientProvider must not be read');
-            }),
+            thuKitClientProvider.overrideWith((ref) async => fakeClient),
           ],
         );
         addTearDown(container.dispose);
@@ -507,13 +497,15 @@ void main() {
         final gateway = await container.read(
           thuKitAcademicExtraGatewayProvider.future,
         );
-        expect(gateway, isA<RuntimeAcademicExtraGateway>());
-        expect(clientProviderRead, isFalse);
+        expect(gateway, isA<ClientAcademicExtraGateway>());
 
         final program = await gateway.programCompletion();
         expect(program.metadata.source, ReadSource.live);
         expect(program.data.completedCredit, 98.0);
-        expect(program.data.courseSets.single.kind, ProgramCourseSetKind.compulsory);
+        expect(
+          program.data.courseSets.single.kind,
+          ProgramCourseSetKind.compulsory,
+        );
         expect(
           program.data.courseSets.single.courses.single.state,
           ProgramCourseState.completed,
@@ -522,7 +514,6 @@ void main() {
         final exam = await gateway.physicalExamResult();
         expect(exam.data.noResult, isFalse);
         expect(exam.data.total, '88.0');
-        expect(exam.data.referenceTotalLabel, '参考成绩（APP自动结算，仅供参考）');
         expect(exam.data.items.map((e) => e.key), [
           'bmi',
           'vital_capacity',
@@ -535,300 +526,267 @@ void main() {
         final form = await gateway.assessmentForm(referenceId: refId);
         expect(form.course, '编译原理');
         expect(form.fieldCount, 3);
-        expect(fakeRuntime.lastFormRef, same(fakeRuntime.assessmentRef));
-
-        await expectLater(
-          gateway.assessmentForm(referenceId: 'stale-ref'),
-          throwsA(
-            isA<ThuKitFailure>()
-                .having((e) => e.service, 'service', 'assessment')
-                .having((e) => e.code, 'code', 'context_mismatch'),
-          ),
-        );
+        expect(fakeClient.assessment.lastFormReferenceId, refId);
 
         final score = await gateway.courseScore(courseId: '30240184');
         expect(score.data.name, '数据结构');
         expect(score.data.grade, 'A');
-        expect(clientProviderRead, isFalse);
       },
     );
 
-    test('maps CampusRuntime errors into structured ThuKitFailure messages', () async {
-      final fakeRuntime = _FakeAcademicExtraCampusRuntime();
-      final container = ProviderContainer(
-        overrides: [
-          campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
-          thuKitClientProvider.overrideWith(
-            (ref) async => throw StateError('must not be read'),
+    test(
+      'maps ThuKitException errors into structured ThuKitFailure messages',
+      () async {
+        final fakeClient = _FakeAcademicExtraThuKitClient();
+        final container = ProviderContainer(
+          overrides: [
+            thuKitClientProvider.overrideWith((ref) async => fakeClient),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final gateway = await container.read(
+          thuKitAcademicExtraGatewayProvider.future,
+        );
+
+        fakeClient.courseScore.errorToThrow = const _FakeThuKitException(
+          service: 'course_score',
+          code: 'session_required',
+        );
+        await expectLater(
+          gateway.courseScore(courseId: '30240184'),
+          throwsA(
+            isA<ThuKitFailure>()
+                .having((e) => e.service, 'service', 'course_score')
+                .having((e) => e.code, 'code', 'session_required')
+                .having(
+                  academicExtraErrorMessage,
+                  'message',
+                  '请先完成统一认证后查询课程成绩',
+                ),
           ),
-        ],
-      );
-      addTearDown(container.dispose);
+        );
 
-      final gateway = await container.read(
-        thuKitAcademicExtraGatewayProvider.future,
-      );
+        fakeClient.assessment.errorToThrow = const _FakeThuKitException(
+          service: 'assessment',
+          code: 'not_available',
+        );
+        await expectLater(
+          gateway.assessmentList(),
+          throwsA(
+            isA<ThuKitFailure>()
+                .having((e) => e.service, 'service', 'assessment')
+                .having((e) => e.code, 'code', 'not_available')
+                .having(
+                  academicExtraErrorMessage,
+                  'message',
+                  '当前不是教学评估填写时间',
+                ),
+          ),
+        );
 
-      fakeRuntime.errorToThrow = StateError('请先完成统一认证');
-      await expectLater(
-        gateway.courseScore(courseId: '30240184'),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((e) => e.service, 'service', 'course_score')
-              .having((e) => e.code, 'code', 'session_required')
-              .having(
-                academicExtraErrorMessage,
-                'message',
-                '请先完成统一认证后查询课程成绩',
-              ),
-        ),
-      );
-
-      fakeRuntime.errorToThrow = StateError(
-        '服务读取未确认（assessment_not_open），详情见脱敏日志',
-      );
-      await expectLater(
-        gateway.assessmentList(),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((e) => e.service, 'service', 'assessment')
-              .having((e) => e.code, 'code', 'not_available')
-              .having(
-                academicExtraErrorMessage,
-                'message',
-                '当前不是教学评估填写时间',
-              ),
-        ),
-      );
-
-      fakeRuntime.errorToThrow = StateError(
-        '服务读取未确认（program_network），详情见脱敏日志',
-      );
-      await expectLater(
-        gateway.programCompletion(),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((e) => e.service, 'service', 'program')
-              .having((e) => e.code, 'code', 'network_unavailable'),
-        ),
-      );
-    });
+        fakeClient.program.errorToThrow = const _FakeThuKitException(
+          service: 'program',
+          code: 'network_unavailable',
+        );
+        await expectLater(
+          gateway.programCompletion(),
+          throwsA(
+            isA<ThuKitFailure>()
+                .having((e) => e.service, 'service', 'program')
+                .having((e) => e.code, 'code', 'network_unavailable'),
+          ),
+        );
+      },
+    );
   });
 }
 
-class _FakeAssessmentRef implements AssessmentRef {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeAssessmentListItemDto implements runtime_api.AssessmentListItemDto {
-  _FakeAssessmentListItemDto({
-    required this.name,
-    required this.evaluated,
-    required this.reference,
+class _FakeThuKitException implements ThuKitException {
+  const _FakeThuKitException({
+    required this.service,
+    required this.code,
   });
 
   @override
-  String name;
-
+  final String service;
   @override
-  bool evaluated;
-
+  final String code;
   @override
-  AssessmentRef reference;
-
+  BigInt? get retryAfterMs => null;
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  String get diagnosticId => 'diag-1';
 }
 
-class _FakeAssessmentFormViewDto implements AssessmentFormViewDto {
-  _FakeAssessmentFormViewDto({
-    required this.course,
-    required this.reference,
-    required this.score,
-    required this.comment,
-    required this.commentEditable,
-    required this.teachers,
-    required this.assistants,
-    required this.fieldCount,
-  });
-
-  @override
-  String course;
-
-  @override
-  AssessmentRef reference;
-
-  @override
-  int score;
-
-  @override
-  String? comment;
-
-  @override
-  bool commentEditable;
-
-  @override
-  List<runtime_api.AssessmentPersonDto> teachers;
-
-  @override
-  List<runtime_api.AssessmentPersonDto> assistants;
-
-  @override
-  BigInt fieldCount;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeAcademicExtraCampusRuntime
-    implements CampusRuntimeGateway, ExtraCampusModulesRuntimeGateway {
-  final AssessmentRef assessmentRef = _FakeAssessmentRef();
-  AssessmentRef? lastFormRef;
+class _FakeProgramClient implements ProgramClient {
   Object? errorToThrow;
 
-  void _checkError() {
-    if (errorToThrow != null) throw errorToThrow!;
-  }
-
   @override
-  Future<ProgramCompletionResultDto> loadProgramCompletionResult() async {
-    _checkError();
-    return const ProgramCompletionResultDto(
-      report: rust_program.ProgramCompletion(
+  Future<ReadResult<ProgramCompletion>> completion() async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return ReadResult(
+      data: ProgramCompletion(
         completedCredit: 98.0,
-        compulsoryCredit: 64.0,
-        restrictedCredit: 20.0,
-        electiveCredit: 14.0,
-        duplicatedCourses: [],
-        excludedCredit: 2.0,
+        compulsoryCredit: 60.0,
+        restrictedCredit: 22.0,
+        electiveCredit: 16.0,
+        duplicatedCourses: const [],
+        excludedCredit: 0.0,
         courseSets: [
-          rust_program.CourseSetCompletion(
+          ProgramCourseSet(
             name: '专业必修',
-            kind: rust_program.CourseSetKind.compulsory,
-            requiredCredit: 64.0,
-            completedCredit: 64.0,
-            requiredCourseCount: 16,
-            completedCourseCount: 16,
-            fullCompleted: true,
-            courses: [
-              rust_program.CourseCompletion(
+            kind: ProgramCourseSetKind.compulsory,
+            completedCredit: 60.0,
+            requiredCredit: 80.0,
+            requiredCourseCount: 20,
+            completedCourseCount: 15,
+            fullCompleted: false,
+            courses: const [
+              ProgramCourse(
                 courseId: '30240184',
                 name: '数据结构',
                 credit: 4.0,
                 point: 4.0,
                 grade: 'A',
-                state: rust_program.CourseState.completed,
+                state: ProgramCourseState.completed,
               ),
             ],
           ),
         ],
       ),
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+      metadata: _metadata(),
     );
   }
 
   @override
-  Future<PhysicalExamResultDto> loadPhysicalExamResult() async {
-    _checkError();
-    return const PhysicalExamResultDto(
-      report: rust_physical_exam.PhysicalExamReport(
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakePhysicalExamClient implements PhysicalExamClient {
+  @override
+  Future<ReadResult<PhysicalExamReport>> result() async {
+    return ReadResult(
+      data: PhysicalExamReport(
         noResult: false,
+        exemption: null,
+        exemptionReason: null,
         total: '88.0',
         standardScore: '84.0',
         bonusScore: '4.0',
+        longRunBonusScore: '0.0',
+        height: '175cm',
+        weight: '66kg',
+        physicalEducationGrade: '良好',
         referenceTotal: 87.5,
-        items: rust_physical_exam.PhysicalExamItems(
-          heightWeight: rust_physical_exam.PhysicalExamItem(
+        referenceTotalLabel: '参考成绩（APP自动结算，仅供参考）',
+        items: const [
+          PhysicalExamItem(
+            key: 'bmi',
             measurement: '21.0',
             score: '100',
           ),
-          vitalCapacity: rust_physical_exam.PhysicalExamItem(
+          PhysicalExamItem(
+            key: 'vital_capacity',
             measurement: '4600ml',
             score: '90',
           ),
-          fiftyMeter: rust_physical_exam.PhysicalExamItem(),
-          standingLongJump: rust_physical_exam.PhysicalExamItem(),
-          sitAndReach: rust_physical_exam.PhysicalExamItem(),
-          sitUp: rust_physical_exam.PhysicalExamItem(),
-          pullUp: rust_physical_exam.PhysicalExamItem(),
-          eightHundredMeter: rust_physical_exam.PhysicalExamItem(),
-          oneThousandMeter: rust_physical_exam.PhysicalExamItem(
+          PhysicalExamItem(
+            key: 'run_1000m',
             measurement: "3'40\"",
             score: '82',
           ),
-        ),
+        ],
       ),
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+      metadata: _metadata(),
     );
   }
 
   @override
-  Future<AssessmentListResultDto> loadAssessmentListResult() async {
-    _checkError();
-    return AssessmentListResultDto(
-      items: [
-        _FakeAssessmentListItemDto(
-          name: '编译原理',
-          evaluated: false,
-          reference: assessmentRef,
-        ),
-      ],
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAssessmentClient implements AssessmentClient {
+  Object? errorToThrow;
+  String? lastFormReferenceId;
+
+  @override
+  Future<ReadResult<AssessmentList>> list() async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return ReadResult(
+      data: AssessmentList(
+        items: const [
+          AssessmentItem(
+            name: '编译原理',
+            evaluated: false,
+            referenceId: 'sdk-ref-1',
+          ),
+        ],
+      ),
+      metadata: _metadata(),
     );
   }
 
   @override
-  Future<AssessmentFormViewDto> loadAssessmentFormResult({
-    required AssessmentRef reference,
-  }) async {
-    _checkError();
-    lastFormRef = reference;
-    return _FakeAssessmentFormViewDto(
+  Future<AssessmentForm> form({required String referenceId}) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    lastFormReferenceId = referenceId;
+    return AssessmentForm(
       course: '编译原理',
-      reference: assessmentRef,
+      referenceId: referenceId,
       score: 6,
       comment: '',
       commentEditable: true,
-      teachers: const [
-        runtime_api.AssessmentPersonDto(
+      teachers: [
+        AssessmentPerson(
           name: '张老师',
           assistant: false,
-          questions: [
-            runtime_api.AssessmentQuestionDto(
-              text: '授课认真',
-              score: 6,
-              comment: '',
-            ),
+          questions: const [
+            AssessmentQuestion(text: '授课认真', score: 6, comment: ''),
           ],
         ),
       ],
       assistants: const [],
-      fieldCount: BigInt.from(3),
+      fieldCount: 3,
     );
   }
 
   @override
-  Future<ThosCourseScoreDto> loadCourseScoreResult({
-    required String courseId,
-  }) async {
-    _checkError();
-    return const thos_api.ThosCourseScoreDto(
-      name: '数据结构',
-      credit: 4.0,
-      grade: 'A',
-      empty: false,
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCourseScoreClient implements CourseScoreClient {
+  Object? errorToThrow;
+
+  @override
+  Future<ReadResult<CourseScore>> lookup({required String courseId}) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return ReadResult(
+      data: const CourseScore(
+        name: '数据结构',
+        credit: 4.0,
+        grade: 'A',
+        empty: false,
+      ),
+      metadata: _metadata(),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAcademicExtraThuKitClient implements ThuKitClient {
+  @override
+  final _FakeProgramClient program = _FakeProgramClient();
+
+  @override
+  final _FakePhysicalExamClient physicalExam = _FakePhysicalExamClient();
+
+  @override
+  final _FakeAssessmentClient assessment = _FakeAssessmentClient();
+
+  @override
+  final _FakeCourseScoreClient courseScore = _FakeCourseScoreClient();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

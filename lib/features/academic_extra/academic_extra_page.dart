@@ -14,12 +14,9 @@ import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
 
 import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
-import '../../data/campus_runtime.dart';
-import '../../src/rust/api/runtime.dart' as runtime_api;
-import '../../src/rust/program_read.dart' as rust_program;
+import '../../data/thukit_failure.dart';
 import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 
-import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_academic_extra_controller.dart';
 import '../../state/student_capabilities_controller.dart';
 import 'package:thukit/thukit.dart' show StudentKind;
@@ -3215,12 +3212,12 @@ class _GraduateFullPlanDialog extends ConsumerStatefulWidget {
 
 class _GraduateFullPlanDialogState
     extends ConsumerState<_GraduateFullPlanDialog> {
-  runtime_api.FullProgramResultDto? _result;
+  GraduatePersonalPlan? _plan;
   String? _error;
   bool _loading = true;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  rust_program.CourseSetKind? _selectedKind;
+  ProgramCourseSetKind? _selectedKind;
 
   @override
   void initState() {
@@ -3241,46 +3238,77 @@ class _GraduateFullPlanDialogState
       _error = null;
     });
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      if (runtime is! SafeCampusActionsRuntimeGateway) {
-        throw StateError('当前运行时暂不支持读取研究生完整培养计划');
-      }
-      final safeGateway = runtime as SafeCampusActionsRuntimeGateway;
-      final result = await safeGateway.loadGraduateFullPlan();
+      final client = await ref.read(thuKitClientProvider.future);
+      final plan = await ThuKitFailure.guard(
+        client.infoPortal.graduatePersonalPlan,
+      );
       if (!mounted) return;
-      if (result.error != null && result.error!.trim().isNotEmpty) {
-        setState(() {
-          _result = result;
-          _error = result.error!.trim();
-          _loading = false;
-        });
-        return;
-      }
       setState(() {
-        _result = result;
+        _plan = plan;
         _loading = false;
       });
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = runtimeErrorMessage(error);
+        _error = academicExtraErrorMessage(error);
         _loading = false;
       });
     }
   }
 
-  String _kindLabel(rust_program.CourseSetKind kind) => switch (kind) {
-    rust_program.CourseSetKind.compulsory => '必修',
-    rust_program.CourseSetKind.restricted => '限选',
-    rust_program.CourseSetKind.elective => '任选',
-    rust_program.CourseSetKind.excluded => '计划外',
+  ProgramCourseSetKind _classifyCourseAttribute(String attribute) {
+    if (attribute.contains('必修') || attribute.contains('学位')) {
+      return ProgramCourseSetKind.compulsory;
+    }
+    if (attribute.contains('限选')) {
+      return ProgramCourseSetKind.restricted;
+    }
+    if (attribute.contains('任选') || attribute.contains('选修')) {
+      return ProgramCourseSetKind.elective;
+    }
+    return ProgramCourseSetKind.excluded;
+  }
+
+  List<
+    ({
+      String name,
+      ProgramCourseSetKind kind,
+      List<GraduatePersonalPlanCourse> courses,
+    })
+  >
+  _groupCourses(GraduatePersonalPlan? plan) {
+    final courses = plan?.courses ?? const <GraduatePersonalPlanCourse>[];
+    if (courses.isEmpty) return const [];
+    final grouped = <String, List<GraduatePersonalPlanCourse>>{};
+    for (final course in courses) {
+      final key = course.courseAttribute.trim().isEmpty
+          ? '其他课程'
+          : course.courseAttribute.trim();
+      grouped.putIfAbsent(key, () => <GraduatePersonalPlanCourse>[]).add(course);
+    }
+    return grouped.entries
+        .map(
+          (entry) => (
+            name: entry.key,
+            kind: _classifyCourseAttribute(entry.key),
+            courses: entry.value,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  String _kindLabel(ProgramCourseSetKind kind) => switch (kind) {
+    ProgramCourseSetKind.compulsory => '必修',
+    ProgramCourseSetKind.restricted => '限选',
+    ProgramCourseSetKind.elective => '任选',
+    ProgramCourseSetKind.excluded => '计划外',
   };
 
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final courseSets = _result?.plan.courseSets ?? const [];
+    final courseSets = _groupCourses(_plan);
 
     final dialogWidth = (MediaQuery.sizeOf(context).width - 48).clamp(
       280.0,
@@ -3341,13 +3369,13 @@ class _GraduateFullPlanDialogState
                       totalCourses++;
                       totalCredits += c.credit;
                       switch (group.kind) {
-                        case rust_program.CourseSetKind.compulsory:
+                        case ProgramCourseSetKind.compulsory:
                           compulsoryCredits += c.credit;
-                        case rust_program.CourseSetKind.restricted:
+                        case ProgramCourseSetKind.restricted:
                           restrictedCredits += c.credit;
-                        case rust_program.CourseSetKind.elective:
+                        case ProgramCourseSetKind.elective:
                           electiveCredits += c.credit;
-                        case rust_program.CourseSetKind.excluded:
+                        case ProgramCourseSetKind.excluded:
                           break;
                       }
                     }
@@ -3470,7 +3498,7 @@ class _GraduateFullPlanDialogState
                                     setState(() => _selectedKind = null),
                               ),
                               for (final kind
-                                  in rust_program.CourseSetKind.values)
+                                  in ProgramCourseSetKind.values)
                                 ThudoFilterPill(
                                   label: _kindLabel(kind),
                                   selected: _selectedKind == kind,

@@ -9,6 +9,9 @@ import 'package:thudo/features/services/extra_campus_services_page.dart';
 import 'package:thudo/features/services/p2_campus_read_views.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/extra_services.dart' show CareerClient, HallClient;
+import 'package:thukit/thukit.dart' show CloudClient, MailClient, ThuKitClient;
 
 class _FakeWave2RuntimeGateway
     implements
@@ -637,6 +640,324 @@ class _FakeWave2RuntimeGateway
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeWave2CloudClient implements CloudClient {
+  final List<String> cloudSearchQueries = [];
+  final List<(String repoId, String path)> downloadLinkRequests = [];
+  final List<(String repoId, String parentDir, String filename, int bytesLen, bool replace)>
+  uploadFileRequests = [];
+  int listCloudDirCount = 0;
+  int loadShareLinksCalls = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> repos() async => const [
+    {
+      'id': 'repo-1',
+      'name': '课程资料库',
+      'owner': 'student@tsinghua.edu.cn',
+      'owner_name': '张三',
+      'size': 204800,
+      'mtime': 1765584000,
+      'permission': 'rw',
+      'encrypted': false,
+      'repo_type': 'mine',
+    },
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> listDir({
+    required String repoId,
+    String path = '/',
+  }) async {
+    listCloudDirCount++;
+    return const [
+      {
+        'id': 'file-1',
+        'name': 'lecture01.pdf',
+        'entry_type': 'file',
+        'size': 102400,
+        'mtime': 1765584000,
+        'permission': 'rw',
+      },
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> searchFiles({
+    required String query,
+    String? repoId,
+    int? page,
+    int? perPage,
+  }) async {
+    cloudSearchQueries.add(query);
+    return {
+      'query': query,
+      'total': 1,
+      'has_more': false,
+      'results': const [
+        {
+          'repo_id': 'repo-1',
+          'repo_name': '课程资料库',
+          'fullpath': '/notes/os_review.pdf',
+          'name': 'os_review.pdf',
+          'is_dir': false,
+          'size': 51200,
+        },
+      ],
+    };
+  }
+
+  @override
+  Future<String> downloadLink({
+    required String repoId,
+    required String path,
+    bool reuse = false,
+  }) async {
+    downloadLinkRequests.add((repoId, path));
+    final fileName = path.split('/').last;
+    return 'https://cloud.tsinghua.edu.cn/seafhttp/files/token123/$fileName';
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> shareLinks({
+    String? repoId,
+    String? path,
+  }) async {
+    loadShareLinksCalls++;
+    return const [
+      {
+        'token': 'abc123',
+        'link': 'https://cloud.tsinghua.edu.cn/f/abc123/',
+        'repo_id': 'repo-1',
+        'repo_name': '课程资料库',
+        'path': '/week1.pdf',
+        'obj_name': 'week1.pdf',
+        'is_dir': false,
+        'is_expired': false,
+        'expire_date': '2027-01-01',
+        'view_cnt': 12,
+        'permissions': {
+          'can_edit': false,
+          'can_download': true,
+          'can_upload': false,
+        },
+      },
+    ];
+  }
+
+  @override
+  Future<String> getUploadLink({
+    required String repoId,
+    String parentDir = '/',
+  }) async => 'https://cloud.tsinghua.edu.cn/seafhttp/upload-api/upload-token';
+
+  @override
+  Future<Map<String, dynamic>> uploadFileBytes({
+    required String uploadLink,
+    String parentDir = '/',
+    required String filename,
+    required List<int> bytes,
+    bool replace = true,
+  }) async {
+    uploadFileRequests.add((
+      'repo-1',
+      parentDir,
+      filename,
+      bytes.length,
+      replace,
+    ));
+    return {
+      'id': 'uploaded-1',
+      'name': filename,
+      'size': bytes.length,
+      'raw_response': 'ok',
+    };
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWave2MailClient implements MailClient {
+  int loadMailProfileCalls = 0;
+  final List<(String mids, bool read)> markReadCalls = [];
+  final List<(String mids, bool flagged)> markFlaggedCalls = [];
+
+  @override
+  Future<Map<String, dynamic>> userAttrs({String? sid}) async {
+    loadMailProfileCalls++;
+    return const {
+      'email': 'zhangsan@mails.tsinghua.edu.cn',
+      'display_name': '张三',
+    };
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> folders({String? sid}) async => const [
+    {
+      'id': 1,
+      'name': '收件箱',
+      'message_count': 10,
+      'unread_count': 2,
+      'size_bytes': 1048576,
+    },
+  ];
+
+  @override
+  Future<Map<String, dynamic>> messages({
+    required int folderId,
+    int start = 0,
+    int limit = 20,
+    String? sid,
+  }) async => {
+    'folder_id': folderId,
+    'start': start,
+    'limit': limit,
+    'total': 1,
+    'messages': const [
+      {
+        'id': 'mid-1',
+        'folder_id': 1,
+        'subject': '期末考试安排通知',
+        'from': 'jwc@tsinghua.edu.cn',
+        'to': ['zhangsan@mails.tsinghua.edu.cn'],
+        'received_at': '2026-12-13T08:30:00Z',
+        'size_bytes': 4096,
+        'unread': true,
+        'flagged': false,
+        'has_attachments': false,
+        'snippet': '请各位同学按时参加期末考试。',
+      },
+    ],
+  };
+
+  @override
+  Future<Map<String, dynamic>> readMessage({
+    required String messageId,
+    bool markRead = false,
+    String? sid,
+  }) async => {
+    'id': messageId,
+    'folder_id': 1,
+    'subject': '期末考试安排通知',
+    'from': 'jwc@tsinghua.edu.cn',
+    'to': const ['zhangsan@mails.tsinghua.edu.cn'],
+    'cc': const <String>[],
+    'received_at': '2026-12-13T08:30:00Z',
+    'text_body': '请各位同学按时参加期末考试。',
+    'attachments': const <Map<String, dynamic>>[],
+  };
+
+  @override
+  Future<Map<String, dynamic>> markRead({
+    required List<String> mids,
+    required bool read,
+    String? sid,
+  }) async {
+    markReadCalls.add((mids.join(','), read));
+    return {'operation': 'mark_read', 'affected_ids': mids};
+  }
+
+  @override
+  Future<Map<String, dynamic>> markFlagged({
+    required List<String> mids,
+    required bool flagged,
+    String? sid,
+  }) async {
+    markFlaggedCalls.add((mids.join(','), flagged));
+    return {'operation': 'mark_flagged', 'affected_ids': mids};
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWave2CareerClient implements CareerClient {
+  final List<(String? keyword, int page)> jobPostsCalls = [];
+
+  @override
+  Future<List<Map<String, dynamic>>> jobPosts({
+    String? keyword,
+    String? employer,
+    String? location,
+    String? jobType,
+    String? degree,
+    int page = 1,
+  }) async {
+    jobPostsCalls.add((keyword, page));
+    if (keyword != null && keyword.isNotEmpty) {
+      return const [
+        {
+          'id': 'job-search-1',
+          'title': '大模型算法工程师',
+          'employer': '清华系AI实验室',
+          'publish_date': '2026-12-13',
+          'scope': '北京',
+          'detail_url': 'https://career.tsinghua.edu.cn/job/search-1',
+        },
+      ];
+    }
+    return const [
+      {
+        'id': 'job-1',
+        'title': '系统研发工程师',
+        'employer': '某科技公司',
+        'publish_date': '2026-12-12',
+        'scope': '北京',
+        'detail_url': 'https://career.tsinghua.edu.cn/job/1',
+      },
+    ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWave2HallClient implements HallClient {
+  final List<BigInt> detailCalls = [];
+
+  @override
+  Future<Map<String, dynamic>> eventDetail(BigInt eventId) async {
+    detailCalls.add(eventId);
+    return {
+      'id': eventId.toString(),
+      'title': '清华大学新年音乐会',
+      'show_time': '2026-12-31 19:30',
+      'venue': '新清华学堂',
+      'ticket_price': '¥80-380',
+      'status': '售票中',
+      'description': '清华大学交响乐团年度专场演出。',
+      'detail_url': 'https://www.hall.tsinghua.edu.cn/info/$eventId',
+    };
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWave2ThuKitClient implements ThuKitClient {
+  _FakeWave2ThuKitClient({
+    required this.cloud,
+    required this.mail,
+    required this.career,
+    required this.hall,
+  });
+
+  @override
+  final _FakeWave2CloudClient cloud;
+
+  @override
+  final _FakeWave2MailClient mail;
+
+  @override
+  final _FakeWave2CareerClient career;
+
+  @override
+  final _FakeWave2HallClient hall;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -679,10 +1000,16 @@ void main() {
             Center(child: Text('MOCK_WEBVIEW:${buildCtx.session.targetUrl}')),
       );
 
-      final gw = _FakeWave2RuntimeGateway();
+      final cloud = _FakeWave2CloudClient();
+      final sdk = _FakeWave2ThuKitClient(
+        cloud: cloud,
+        mail: _FakeWave2MailClient(),
+        career: _FakeWave2CareerClient(),
+        hall: _FakeWave2HallClient(),
+      );
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [campusRuntimeProvider.overrideWith((ref) async => gw)],
+          overrides: [thuKitClientProvider.overrideWith((ref) async => sdk)],
           child: const MaterialApp(
             home: Scaffold(
               body: SingleChildScrollView(child: CloudLibrariesBrowserCard()),
@@ -702,7 +1029,7 @@ void main() {
         find.byKey(const ValueKey('cloud-link-repo-1::/lecture01.pdf')),
       );
       await tester.pumpAndSettle();
-      expect(gw.downloadLinkRequests, [('repo-1', '/lecture01.pdf')]);
+      expect(cloud.downloadLinkRequests, [('repo-1', '/lecture01.pdf')]);
       expect(find.textContaining('seafhttp/files/token123'), findsOneWidget);
 
       await tester.tap(find.text('复制链接'));
@@ -718,14 +1045,14 @@ void main() {
       await tester.enterText(find.byType(ThudoTextField), 'os_review');
       await tester.tap(find.text('搜索'));
       await tester.pumpAndSettle();
-      expect(gw.cloudSearchQueries, ['os_review']);
+      expect(cloud.cloudSearchQueries, ['os_review']);
       expect(find.text('os_review.pdf'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey('cloud-link-repo-1::/notes/os_review.pdf')),
       );
       await tester.pumpAndSettle();
-      expect(gw.downloadLinkRequests.last, ('repo-1', '/notes/os_review.pdf'));
+      expect(cloud.downloadLinkRequests.last, ('repo-1', '/notes/os_review.pdf'));
       await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();
 
@@ -737,7 +1064,7 @@ void main() {
       // Open "我的外链" centered AlertDialog & copy link.
       await tester.tap(find.text('我的外链'));
       await tester.pumpAndSettle();
-      expect(gw.loadShareLinksCalls, 1);
+      expect(cloud.loadShareLinksCalls, 1);
       expect(find.byType(CloudShareLinksDialog), findsOneWidget);
       expect(find.text('week1.pdf'), findsOneWidget);
 
@@ -755,24 +1082,36 @@ void main() {
   testWidgets(
     'CloudLibrariesBrowserCard supports direct file download, open saved file, and file upload',
     (tester) async {
-      final gw = _FakeWave2RuntimeGateway();
+      final cloud = _FakeWave2CloudClient();
+      final sdk = _FakeWave2ThuKitClient(
+        cloud: cloud,
+        mail: _FakeWave2MailClient(),
+        career: _FakeWave2CareerClient(),
+        hall: _FakeWave2HallClient(),
+      );
       final openedPaths = <String>[];
+      final downloadedFiles = <(String url, String outputPath)>[];
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [campusRuntimeProvider.overrideWith((ref) async => gw)],
+          overrides: [thuKitClientProvider.overrideWith((ref) async => sdk)],
           child: MaterialApp(
             home: Scaffold(
               body: SingleChildScrollView(
                 child: CloudLibrariesBrowserCard(
                   savePathPicker: (suggested) async =>
                       '/tmp/downloads/$suggested',
-                  uploadFilePicker: () async => XFile(
-                    '/tmp/uploads/homework02.pdf',
+                  uploadFilePicker: () async => XFile.fromData(
+                    Uint8List.fromList([1, 2, 3, 4]),
+                    path: '/tmp/uploads/homework02.pdf',
                     name: 'homework02.pdf',
                   ),
                   fileOpener: (filePath) async {
                     openedPaths.add(filePath);
                     return true;
+                  },
+                  fileDownloader: (url, outputPath) async {
+                    downloadedFiles.add((url, outputPath));
+                    return 102400;
                   },
                 ),
               ),
@@ -785,15 +1124,19 @@ void main() {
       // Enter library.
       await tester.tap(find.text('课程资料库'));
       await tester.pumpAndSettle();
-      final dirLoadsBefore = gw.listCloudDirCount;
+      final dirLoadsBefore = cloud.listCloudDirCount;
 
       // Direct download.
       await tester.tap(
         find.byKey(const ValueKey('cloud-download-repo-1::/lecture01.pdf')),
       );
       await tester.pumpAndSettle();
-      expect(gw.downloadFileRequests, [
-        ('repo-1', '/lecture01.pdf', '/tmp/downloads/lecture01.pdf'),
+      expect(cloud.downloadLinkRequests, [('repo-1', '/lecture01.pdf')]);
+      expect(downloadedFiles, [
+        (
+          'https://cloud.tsinghua.edu.cn/seafhttp/files/token123/lecture01.pdf',
+          '/tmp/downloads/lecture01.pdf',
+        ),
       ]);
       expect(find.textContaining('已保存 lecture01.pdf'), findsWidgets);
 
@@ -807,20 +1150,26 @@ void main() {
       // Direct upload to current directory.
       await tester.tap(find.byKey(const ValueKey('cloud-upload-file-button')));
       await tester.pumpAndSettle();
-      expect(gw.uploadFileRequests, [
-        ('repo-1', '/', '/tmp/uploads/homework02.pdf', 'homework02.pdf', false),
+      expect(cloud.uploadFileRequests, [
+        ('repo-1', '/', 'homework02.pdf', 4, false),
       ]);
-      expect(gw.listCloudDirCount, greaterThan(dirLoadsBefore));
+      expect(cloud.listCloudDirCount, greaterThan(dirLoadsBefore));
     },
   );
 
   testWidgets(
     'CampusMailReadDialog displays profile/quota summary and supports mark read & flag in list and detail',
     (tester) async {
-      final gw = _FakeWave2RuntimeGateway();
+      final mail = _FakeWave2MailClient();
+      final sdk = _FakeWave2ThuKitClient(
+        cloud: _FakeWave2CloudClient(),
+        mail: mail,
+        career: _FakeWave2CareerClient(),
+        hall: _FakeWave2HallClient(),
+      );
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [campusRuntimeProvider.overrideWith((ref) async => gw)],
+          overrides: [thuKitClientProvider.overrideWith((ref) async => sdk)],
           child: const MaterialApp(
             home: Scaffold(body: CampusMailReadDialog()),
           ),
@@ -828,7 +1177,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(gw.loadMailProfileCalls, 1);
+      expect(mail.loadMailProfileCalls, 1);
       expect(
         find.text('张三 <zhangsan@mails.tsinghua.edu.cn>'),
         findsOneWidget,
@@ -839,12 +1188,12 @@ void main() {
       // Toggle read & star from list row.
       await tester.tap(find.byTooltip('标为已读'));
       await tester.pumpAndSettle();
-      expect(gw.markReadCalls, [('mid-1', true)]);
+      expect(mail.markReadCalls, [('mid-1', true)]);
       expect(find.byTooltip('标为未读'), findsOneWidget);
 
       await tester.tap(find.byTooltip('标星'));
       await tester.pumpAndSettle();
-      expect(gw.markFlaggedCalls, [('mid-1', true)]);
+      expect(mail.markFlaggedCalls, [('mid-1', true)]);
       expect(find.byTooltip('取消标星'), findsOneWidget);
 
       // Open message detail and toggle back to unread & unflagged.
@@ -854,21 +1203,27 @@ void main() {
 
       await tester.tap(find.text('标为未读'));
       await tester.pumpAndSettle();
-      expect(gw.markReadCalls.last, ('mid-1', false));
+      expect(mail.markReadCalls.last, ('mid-1', false));
 
       await tester.tap(find.text('取消标星'));
       await tester.pumpAndSettle();
-      expect(gw.markFlaggedCalls.last, ('mid-1', false));
+      expect(mail.markFlaggedCalls.last, ('mid-1', false));
     },
   );
 
   testWidgets(
     'CareerJobsReadSection searches by keyword and clears back to default job list',
     (tester) async {
-      final gw = _FakeWave2RuntimeGateway();
+      final career = _FakeWave2CareerClient();
+      final sdk = _FakeWave2ThuKitClient(
+        cloud: _FakeWave2CloudClient(),
+        mail: _FakeWave2MailClient(),
+        career: career,
+        hall: _FakeWave2HallClient(),
+      );
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [campusRuntimeProvider.overrideWith((ref) async => gw)],
+          overrides: [thuKitClientProvider.overrideWith((ref) async => sdk)],
           child: const MaterialApp(
             home: Scaffold(body: CareerJobsReadSection()),
           ),
@@ -876,21 +1231,60 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(gw.careerLoadPages, [1]);
+      expect(career.jobPostsCalls, [(null, 1)]);
       expect(find.text('系统研发工程师'), findsOneWidget);
 
       await tester.enterText(find.byType(ThudoTextField), '算法');
       await tester.tap(find.text('搜索'));
       await tester.pumpAndSettle();
 
-      expect(gw.careerSearchCalls, [('算法', 1)]);
+      expect(career.jobPostsCalls.last, ('算法', 1));
       expect(find.text('大模型算法工程师'), findsOneWidget);
 
       await tester.tap(find.text('清除'));
       await tester.pumpAndSettle();
 
-      expect(gw.careerLoadPages, [1, 1]);
+      expect(career.jobPostsCalls, [(null, 1), ('算法', 1), (null, 1)]);
       expect(find.text('系统研发工程师'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'showHallEventDetailDialog loads event detail directly from thuKitClientProvider',
+    (tester) async {
+      final hall = _FakeWave2HallClient();
+      final sdk = _FakeWave2ThuKitClient(
+        cloud: _FakeWave2CloudClient(),
+        mail: _FakeWave2MailClient(),
+        career: _FakeWave2CareerClient(),
+        hall: hall,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [thuKitClientProvider.overrideWith((ref) async => sdk)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showHallEventDetailDialog(
+                    context,
+                    eventId: '20261231',
+                    title: '新年音乐会',
+                  ),
+                  child: const Text('查看演出详情'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('查看演出详情'));
+      await tester.pumpAndSettle();
+
+      expect(hall.detailCalls, [BigInt.from(20261231)]);
+      expect(find.text('清华大学新年音乐会'), findsWidgets);
+      expect(find.text('新清华学堂'), findsWidgets);
+      expect(find.text('售票中'), findsWidgets);
     },
   );
 

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_read.dart';
 import 'package:thudo/data/thukit_service_hall_read.dart';
+import 'package:thudo/state/thos_controller.dart';
 import 'package:thudo/state/thukit_thos_controller.dart';
 import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/service_hall.dart' as sdk;
@@ -86,7 +87,12 @@ class _FakeServiceHallRead implements ThuKitServiceHallRead {
         tasks: [
           sdk.ServiceHallWorkflowTask(
             title: '事项一',
-            status: '正在办理',
+            status: switch (view) {
+              sdk.ServiceHallTaskView.completed => '办理成功',
+              sdk.ServiceHallTaskView.drafts => '草稿',
+              sdk.ServiceHallTaskView.copies => '未阅',
+              sdk.ServiceHallTaskView.phases || sdk.ServiceHallTaskView.unknown => '正在办理',
+            },
             step: '审核中',
             applicationTime: '2026-09-24 09:00',
             progressPercent: null,
@@ -231,5 +237,26 @@ void main() {
     final live = provenance.ReadResult(data: 'value', metadata: _metadata());
     expect(live.isComplete, isTrue);
     expect(live.fromCache, isFalse);
+  });
+
+  test('legacy-shaped thos_controller providers route through thuKitServiceHallReadProvider', () async {
+    final read = _FakeServiceHallRead();
+    final container = _containerFor(read);
+
+    final pending = await container.read(thosPendingProvider.future);
+    expect(pending.items.single.title, '奖学金申请');
+    expect(pending.complete, isTrue);
+
+    final services = await container.read(thosServicesProvider.future);
+    expect(services.items.single.name, '成绩单打印');
+    expect(services.complete, isTrue);
+
+    final completed = await container.read(thosCompletedProvider.future);
+    expect(completed.kind, 'completed');
+    expect(completed.items.single.title, '事项一');
+
+    final unread = await container.read(thosUnreadProvider.future);
+    expect(unread.kind, 'unread');
+    expect(read.taskCalls.last.view, sdk.ServiceHallTaskView.copies);
   });
 }

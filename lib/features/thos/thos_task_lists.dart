@@ -5,8 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../../core/core.dart';
 import '../../data/campus_clock.dart';
-import '../../data/campus_runtime.dart';
-import '../../state/campus_auth_controller.dart';
+import '../../src/rust/api/thos.dart' as thos_api;
+import '../../state/thukit_thos_controller.dart';
 import '../../state/thos_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 
@@ -27,7 +27,7 @@ class _ThosTaskCategory {
 
   final String kind;
   final String label;
-  final AsyncValue<ThosTaskList> value;
+  final AsyncValue<thos_api.ThosTaskListDto> value;
 }
 
 class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
@@ -354,7 +354,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
 class _TaskRow extends ConsumerStatefulWidget {
   const _TaskRow({super.key, required this.task, required this.loadSteps});
 
-  final ThosTask task;
+  final thos_api.ThosTaskDto task;
   final bool loadSteps;
 
   @override
@@ -362,21 +362,18 @@ class _TaskRow extends ConsumerStatefulWidget {
 }
 
 class _TaskRowState extends ConsumerState<_TaskRow> {
-  Future<ThosPhaseSteps>? _steps;
+  Future<thos_api.ThosPhaseStepsDto>? _steps;
 
   void _requestSteps(bool forceRefresh) {
     final taskId = widget.task.id;
     final request = () async {
-      final gateway = await ref.read(campusRuntimeProvider.future);
-      if (gateway is! ThosRuntimeGateway) {
-        throw StateError('当前版本不支持网上服务大厅阶段步骤');
-      }
-      return validateThosPhaseSteps(
-        await (gateway as ThosRuntimeGateway).loadThosPhaseSteps(
-          taskId: taskId,
-          forceRefresh: forceRefresh,
-        ),
-        expectedTaskId: taskId,
+      final read = await ref.read(thuKitServiceHallReadProvider.future);
+      final phaseRefs = ref.read(thosPhaseReferencesProvider);
+      return loadThosPhaseStepsFromServiceHall(
+        read: read,
+        phaseRefs: phaseRefs,
+        taskId: taskId,
+        forceRefresh: forceRefresh,
       );
     }();
     // The gateway can fail before FutureBuilder attaches during expansion.
@@ -616,7 +613,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 ),
                 const SizedBox(height: 8),
                 if (_steps != null)
-                  FutureBuilder<ThosPhaseSteps>(
+                  FutureBuilder<thos_api.ThosPhaseStepsDto>(
                     future: _steps,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {

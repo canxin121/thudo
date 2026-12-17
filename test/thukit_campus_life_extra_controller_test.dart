@@ -2,15 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/campus_life_extra/campus_life_extra_page.dart';
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thudo/src/rust/reserves_read.dart' as rust_reserves;
-import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_campus_life_extra_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/library_room.dart' as library_room;
+import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
@@ -362,19 +360,14 @@ void main() {
     });
   });
 
-  group('RuntimeCampusLifeExtraGateway single-runtime binding', () {
+  group('ClientCampusLifeExtraGateway thuKitClientProvider binding', () {
     test(
-      'routes reserves and library rooms through campusRuntimeProvider without instantiating thuKitClientProvider',
+      'routes reserves, library rooms, and water directly through thuKitClientProvider',
       () async {
-        final fakeRuntime = _FakeCampusLifeCampusRuntime();
-        var clientProviderReads = 0;
+        final fakeClient = _FakeCampusLifeThuKitClient();
         final container = ProviderContainer(
           overrides: [
-            campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
-            thuKitClientProvider.overrideWith((ref) async {
-              clientProviderReads++;
-              throw StateError('thuKitClientProvider should only be read for water');
-            }),
+            thuKitClientProvider.overrideWith((ref) async => fakeClient),
           ],
         );
         addTearDown(container.dispose);
@@ -382,8 +375,7 @@ void main() {
         final gateway = await container.read(
           thuKitCampusLifeExtraGatewayProvider.future,
         );
-        expect(gateway, isA<RuntimeCampusLifeExtraGateway>());
-        expect(clientProviderReads, 0);
+        expect(gateway, isA<ClientCampusLifeExtraGateway>());
 
         final search = await gateway.searchReserves(bookName: '高等代数', page: 1);
         expect(search.books, hasLength(1));
@@ -392,16 +384,7 @@ void main() {
 
         final detail = await gateway.loadReserveBookDetail(referenceId: refId);
         expect(detail.chapters.single.title, '第一章 多项式');
-        expect(fakeRuntime.lastReservesRef, same(fakeRuntime.reservesRef));
-
-        await expectLater(
-          gateway.loadReserveBookDetail(referenceId: 'stale-ref'),
-          throwsA(
-            isA<ThuKitFailure>()
-                .having((e) => e.service, 'service', 'reserves')
-                .having((e) => e.code, 'code', 'context_mismatch'),
-          ),
-        );
+        expect(fakeClient.reserves.lastReferenceId, refId);
 
         final catalog = await gateway.loadLibraryRoomCatalog();
         expect(catalog.roomCount, 1);
@@ -414,229 +397,225 @@ void main() {
         expect(records.single.deviceName, 'G301 研讨间');
         expect(records.single.members.single.name, '王五');
 
-        // Reserves and Library Rooms never touched the secondary ThuKitClient.
-        expect(clientProviderReads, 0);
+        final user = await gateway.lookupWaterUser(deliveryId: '10086');
+        expect(user.name, '紫荆 1 号楼 321');
 
-        // Water user lookup lazily touches thuKitClientProvider.
-        await expectLater(
-          gateway.lookupWaterUser(deliveryId: '10086'),
-          throwsA(isA<StateError>()),
+        final writeGateway = await container.read(
+          libraryRoomWriteGatewayProvider.future,
         );
-        expect(clientProviderReads, 1);
+        expect(writeGateway, isA<ClientLibraryRoomWriteGateway>());
       },
     );
 
-    test('maps CampusRuntime errors into structured ThuKitFailure messages', () async {
-      final fakeRuntime = _FakeCampusLifeCampusRuntime();
-      final container = ProviderContainer(
-        overrides: [
-          campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
-          thuKitClientProvider.overrideWith(
-            (ref) async => throw StateError('must not be read'),
+    test(
+      'maps ThuKitException errors into structured ThuKitFailure messages',
+      () async {
+        final fakeClient = _FakeCampusLifeThuKitClient();
+        final container = ProviderContainer(
+          overrides: [
+            thuKitClientProvider.overrideWith((ref) async => fakeClient),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final gateway = await container.read(
+          thuKitCampusLifeExtraGatewayProvider.future,
+        );
+
+        fakeClient.reserves.errorToThrow = const _FakeThuKitException(
+          service: 'reserves',
+          code: 'session_required',
+        );
+        await expectLater(
+          gateway.searchReserves(bookName: '微积分'),
+          throwsA(
+            isA<ThuKitFailure>()
+                .having((e) => e.service, 'service', 'reserves')
+                .having((e) => e.code, 'code', 'session_required')
+                .having(
+                  campusLifeExtraErrorMessage,
+                  'message',
+                  '请先完成统一认证后再检索馆藏教参',
+                ),
           ),
-        ],
-      );
-      addTearDown(container.dispose);
+        );
 
-      final gateway = await container.read(
-        thuKitCampusLifeExtraGatewayProvider.future,
-      );
-
-      fakeRuntime.errorToThrow = StateError('请先完成统一认证');
-      await expectLater(
-        gateway.searchReserves(bookName: '微积分'),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((e) => e.service, 'service', 'reserves')
-              .having((e) => e.code, 'code', 'session_required')
-              .having(
-                campusLifeExtraErrorMessage,
-                'message',
-                '请先完成统一认证后再检索馆藏教参',
-              ),
-        ),
-      );
-
-      fakeRuntime.errorToThrow = StateError(
-        '服务读取未确认（library_room_auth_required），详情见脱敏日志',
-      );
-      await expectLater(
-        gateway.loadLibraryRoomCatalog(),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((e) => e.service, 'service', 'library_room')
-              .having((e) => e.code, 'code', 'session_expired')
-              .having(
-                campusLifeExtraErrorMessage,
-                'message',
-                '研讨间会话已过期，请重新登录',
-              ),
-        ),
-      );
-
-      fakeRuntime.errorToThrow = StateError(
-        '服务读取未确认（library_room_window），详情见脱敏日志',
-      );
-      await expectLater(
-        gateway.loadLibraryRoomRecords(begin: '2026-10-15', end: '2026-10-01'),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((e) => e.service, 'service', 'library_room')
-              .having((e) => e.code, 'code', 'invalid_input')
-              .having(
-                campusLifeExtraErrorMessage,
-                'message',
-                '研讨间查询日期范围无效，请稍后重试',
-              ),
-        ),
-      );
-    });
+        fakeClient.libraryRoom.errorToThrow = const _FakeThuKitException(
+          service: 'library_room',
+          code: 'session_expired',
+        );
+        await expectLater(
+          gateway.loadLibraryRoomCatalog(),
+          throwsA(
+            isA<ThuKitFailure>()
+                .having((e) => e.service, 'service', 'library_room')
+                .having((e) => e.code, 'code', 'session_expired')
+                .having(
+                  campusLifeExtraErrorMessage,
+                  'message',
+                  '研讨间会话已过期，请重新登录',
+                ),
+          ),
+        );
+      },
+    );
   });
 }
 
-class _FakeReservesRef implements ReservesRef {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+provenance.ReadMetadata _liveMeta() => provenance.ReadMetadata(
+  source: provenance.ReadSource.live,
+  freshness: provenance.CacheFreshness.notApplicable,
+  observedAt: DateTime.utc(2026, 10, 15, 8),
+  coverage: provenance.ReadCoverage.complete,
+);
 
-class _FakeReservesBookItemDto implements ReservesBookItemDto {
-  _FakeReservesBookItemDto({
-    required this.title,
-    required this.imageUrl,
-    required this.isbn,
-    required this.author,
-    required this.publisher,
-    required this.reference,
+class _FakeThuKitException implements ThuKitException {
+  const _FakeThuKitException({
+    required this.service,
+    required this.code,
   });
 
   @override
-  String title;
+  final String service;
   @override
-  String imageUrl;
+  final String code;
   @override
-  String isbn;
+  BigInt? get retryAfterMs => null;
   @override
-  String author;
-  @override
-  String publisher;
-  @override
-  ReservesRef reference;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  String get diagnosticId => 'diag-1';
 }
 
-class _FakeCampusLifeCampusRuntime
-    implements CampusRuntimeGateway, ExtraCampusModulesRuntimeGateway {
-  final ReservesRef reservesRef = _FakeReservesRef();
-  ReservesRef? lastReservesRef;
+class _FakeReservesClient implements reserves.ReservesClient {
   Object? errorToThrow;
-
-  void _checkError() {
-    if (errorToThrow != null) throw errorToThrow!;
-  }
+  String? lastReferenceId;
 
   @override
-  Future<ReservesSearchItemsResultDto> loadReservesSearchItemsResult({
+  Future<provenance.ReadResult<reserves.ReservesSearch>> search({
     required String bookName,
     required int page,
   }) async {
-    _checkError();
-    return ReservesSearchItemsResultDto(
-      books: [
-        _FakeReservesBookItemDto(
-          title: '高等代数',
-          imageUrl: '',
-          isbn: '978-7-302-00001-0',
-          author: '清华大学数学系',
-          publisher: '清华大学出版社',
-          reference: reservesRef,
-        ),
-      ],
-      total: BigInt.one,
-      pageCount: BigInt.one,
-      page: page,
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+    if (errorToThrow != null) throw errorToThrow!;
+    return provenance.ReadResult(
+      data: reserves.ReservesSearch(
+        books: const [
+          reserves.ReservesBook(
+            title: '高等代数',
+            imageUrl: '',
+            isbn: '978-7-04-000001-1',
+            author: '丘维声',
+            publisher: '清华大学出版社',
+            referenceId: 'sdk-reserves-1',
+          ),
+        ],
+        total: BigInt.one,
+        pageCount: BigInt.one,
+        page: page,
+      ),
+      metadata: _liveMeta(),
     );
   }
 
   @override
-  Future<ReservesDetailResultDto> loadReservesDetailResult({
-    required ReservesRef reference,
+  Future<provenance.ReadResult<reserves.ReservesBookDetail>> detail({
+    required String referenceId,
   }) async {
-    _checkError();
-    lastReservesRef = reference;
-    return const ReservesDetailResultDto(
-      book: rust_reserves.ReservesBookDetail(
+    if (errorToThrow != null) throw errorToThrow!;
+    lastReferenceId = referenceId;
+    return provenance.ReadResult(
+      data: reserves.ReservesBookDetail(
         title: '高等代数',
         imageUrl: '',
-        author: '清华大学数学系',
+        author: '丘维声',
         publisher: '清华大学出版社',
-        isbn: '978-7-302-00001-0',
-        version: '第 1 版',
-        volume: '全册',
-        chapters: [
-          rust_reserves.ReservesChapter(
-            title: '第一章 多项式',
-            url: 'https://example/ch1',
+        isbn: '978-7-04-000001-1',
+        version: '第 2 版',
+        volume: '上册',
+        chapters: const [
+          reserves.ReservesChapter(title: '第一章 多项式', url: 'https://example/1'),
+        ],
+      ),
+      metadata: _liveMeta(),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeLibraryRoomClient implements library_room.LibraryRoomClient {
+  Object? errorToThrow;
+
+  @override
+  Future<provenance.ReadResult<library_room.LibraryRoomCatalog>> catalog() async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return provenance.ReadResult(
+      data: library_room.LibraryRoomCatalog(
+        roomCount: 1,
+        kinds: [
+          library_room.LibraryRoomKind(
+            kindId: BigInt.from(20),
+            kindName: '李文正馆研读间',
+            rooms: [
+              library_room.LibraryRoom(
+                deviceId: BigInt.from(301),
+                name: 'G301 研讨间',
+                minReserveMinutes: BigInt.from(60),
+              ),
+            ],
           ),
         ],
       ),
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+      metadata: _liveMeta(),
     );
   }
 
   @override
-  Future<LibraryRoomCatalogResultDto> loadLibraryRoomCatalogResult() async {
-    _checkError();
-    return LibraryRoomCatalogResultDto(
-      roomCount: 1,
-      kinds: [
-        runtime_api.LibraryRoomCatalogKindDto(
-          kindId: BigInt.from(20),
-          kindName: '人文馆研讨间',
-          rooms: [
-            runtime_api.LibraryRoomDto(
-              deviceId: BigInt.from(301),
-              name: 'G301 研讨间',
-              minReserveMinutes: BigInt.from(60),
-            ),
-          ],
-        ),
-      ],
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
-    );
-  }
-
-  @override
-  Future<LibraryRoomRecordsResultDto> loadLibraryRoomRecordsResult({
+  Future<provenance.ReadResult<List<library_room.LibraryRoomRecord>>> records({
     required String begin,
     required String end,
   }) async {
-    _checkError();
-    return const LibraryRoomRecordsResultDto(
-      records: [
-        runtime_api.LibraryRoomRecordDto(
-          name: '专题研讨',
+    if (errorToThrow != null) throw errorToThrow!;
+    return provenance.ReadResult(
+      data: [
+        library_room.LibraryRoomRecord(
+          name: '研讨会',
           deviceName: 'G301 研讨间',
-          kindName: '人文馆研讨间',
-          date: '2026-10-12',
+          kindName: '李文正馆研读间',
+          date: begin,
           beginTime: '09:00',
           endTime: '11:00',
-          members: [runtime_api.LibraryRoomMemberDto(name: '王五')],
+          members: const [library_room.LibraryRoomMember(name: '王五')],
         ),
       ],
-      generatedAt: '2026-12-12T08:00:00Z',
-      source: 'live',
-      status: 'ready',
+      metadata: _liveMeta(),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWaterClient implements water.WaterClient {
+  @override
+  Future<water.WaterUser> user({required String deliveryId}) async =>
+      const water.WaterUser(
+        name: '紫荆 1 号楼 321',
+        address: '紫荆公寓 1 号楼 321 室',
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCampusLifeThuKitClient implements ThuKitClient {
+  @override
+  final _FakeReservesClient reserves = _FakeReservesClient();
+
+  @override
+  final _FakeLibraryRoomClient libraryRoom = _FakeLibraryRoomClient();
+
+  @override
+  final _FakeWaterClient water = _FakeWaterClient();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

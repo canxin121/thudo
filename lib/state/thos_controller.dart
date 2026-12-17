@@ -1,46 +1,115 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'swr_async_value.dart';
+import 'package:thukit/core.dart' show ThuKitException;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/service_hall.dart' as sdk;
 
 import '../core/service_data_sync.dart';
-import '../data/campus_runtime.dart';
-import 'campus_auth_controller.dart';
+import '../data/thukit_failure.dart';
+import '../data/thukit_service_hall_read.dart';
+import '../src/rust/api/thos.dart' as thos_api;
+import 'swr_async_value.dart';
+import 'thukit_thos_controller.dart';
+
+/// Per-container registry mapping synthetic phase task IDs produced by
+/// [ThosTaskListController] to the SDK's opaque [sdk.ServiceHallPhaseReference].
+final thosPhaseReferencesProvider =
+    Provider<Map<String, sdk.ServiceHallPhaseReference>>((ref) => {});
 
 final thosPendingProvider =
-    AsyncNotifierProvider.autoDispose<ThosPendingController, ThosPending>(
-      ThosPendingController.new,
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ThosPendingController,
+      thos_api.ThosPendingDto
+    >(ThosPendingController.new, retry: (_, _) => null);
 
 final thosServicesProvider =
-    AsyncNotifierProvider.autoDispose<ThosServicesController, ThosServices>(
-      ThosServicesController.new,
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ThosServicesController,
+      thos_api.ThosServicesDto
+    >(ThosServicesController.new, retry: (_, _) => null);
 
 final thosCompletedProvider =
-    AsyncNotifierProvider.autoDispose<ThosTaskListController, ThosTaskList>(
-      () => ThosTaskListController('completed'),
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ThosTaskListController,
+      thos_api.ThosTaskListDto
+    >(() => ThosTaskListController('completed'), retry: (_, _) => null);
 final thosDraftsProvider =
-    AsyncNotifierProvider.autoDispose<ThosTaskListController, ThosTaskList>(
-      () => ThosTaskListController('drafts'),
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ThosTaskListController,
+      thos_api.ThosTaskListDto
+    >(() => ThosTaskListController('drafts'), retry: (_, _) => null);
 final thosUnreadProvider =
-    AsyncNotifierProvider.autoDispose<ThosTaskListController, ThosTaskList>(
-      () => ThosTaskListController('unread'),
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ThosTaskListController,
+      thos_api.ThosTaskListDto
+    >(() => ThosTaskListController('unread'), retry: (_, _) => null);
 final thosPhasesProvider =
-    AsyncNotifierProvider.autoDispose<ThosTaskListController, ThosTaskList>(
-      () => ThosTaskListController('phases'),
-      retry: (_, _) => null,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ThosTaskListController,
+      thos_api.ThosTaskListDto
+    >(() => ThosTaskListController('phases'), retry: (_, _) => null);
 
-class ThosTaskListController extends AsyncNotifier<ThosTaskList> {
+String _sourceLabel(provenance.ReadSource source) => switch (source) {
+  provenance.ReadSource.persistentCache => 'cache',
+  _ => 'live',
+};
+
+sdk.ServiceHallReadPolicy _readPolicy(bool forceRefresh) => forceRefresh
+    ? sdk.ServiceHallReadPolicy.refresh
+    : sdk.ServiceHallReadPolicy.preferFreshCache;
+
+sdk.ServiceHallTaskView _taskViewForKind(String kind) => switch (kind) {
+  'completed' => sdk.ServiceHallTaskView.completed,
+  'drafts' => sdk.ServiceHallTaskView.drafts,
+  'unread' => sdk.ServiceHallTaskView.copies,
+  'phases' => sdk.ServiceHallTaskView.phases,
+  _ => throw StateError('网上服务大厅事项类别未确认，已停止读取'),
+};
+
+/// Loads phase step details for [taskId] via [ThuKitServiceHallRead] (backed
+/// by `thuKitClientProvider` / `client.serviceHall.phaseDetails`).
+Future<thos_api.ThosPhaseStepsDto> loadThosPhaseStepsFromServiceHall({
+  required ThuKitServiceHallRead read,
+  required Map<String, sdk.ServiceHallPhaseReference> phaseRefs,
+  required String taskId,
+  required bool forceRefresh,
+}) async {
+  final reference = phaseRefs[taskId];
+  if (reference == null) {
+    throw StateError('请先刷新完整的阶段性事项列表，再读取步骤');
+  }
+  final result = await read.phaseDetails(
+    reference: reference,
+    policy: _readPolicy(forceRefresh),
+  );
+  final dto = thos_api.ThosPhaseStepsDto(
+    taskId: taskId,
+    steps: result.data.steps
+        .map(
+          (step) => thos_api.ThosPhaseStepDto(
+            order: step.order,
+            name: step.name,
+            state: step.state,
+            items: step.items
+                .map(
+                  (item) => thos_api.ThosPhaseStepItemDto(
+                    name: item.name,
+                    state: item.state,
+                  ),
+                )
+                .toList(growable: false),
+          ),
+        )
+        .toList(growable: false),
+    generatedAt: result.metadata.observedAt.toUtc().toIso8601String(),
+    source: _sourceLabel(result.metadata.source),
+    status: 'ready',
+  );
+  return validateThosPhaseSteps(dto, expectedTaskId: taskId);
+}
+
+class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
   ThosTaskListController(this.kind);
 
   final String kind;
@@ -48,32 +117,63 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskList> {
   int _generation = 0;
 
   @override
-  Future<ThosTaskList> build() async {
+  Future<thos_api.ThosTaskListDto> build() async {
     final generation = ++_generation;
     _refresh = null;
     ref.onDispose(() => _generation++);
-    final gateway = await ref.watch(campusRuntimeProvider.future);
+    final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务大厅事项会话已改变');
     }
-    final result = await _load(gateway, false);
+    final result = await _load(read, false);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务大厅事项会话已改变');
     }
     return result;
   }
 
-  Future<ThosTaskList> _load(CampusRuntimeGateway gateway, bool force) async {
-    if (gateway is! ThosRuntimeGateway) {
-      throw StateError('当前版本不支持网上服务大厅事项');
+  Future<thos_api.ThosTaskListDto> _load(
+    ThuKitServiceHallRead read,
+    bool force,
+  ) async {
+    final view = _taskViewForKind(kind);
+    final result = await read.tasks(view: view, policy: _readPolicy(force));
+    final complete = result.data.coverage == provenance.ReadCoverage.complete;
+    final phaseRefs = kind == 'phases'
+        ? ref.read(thosPhaseReferencesProvider)
+        : null;
+    phaseRefs?.clear();
+
+    final items = <thos_api.ThosTaskDto>[];
+    for (var i = 0; i < result.data.tasks.length; i++) {
+      final task = result.data.tasks[i];
+      final id = '$kind:$i';
+      if (phaseRefs != null && task.phaseReference != null) {
+        phaseRefs[id] = task.phaseReference!;
+      }
+      items.add(
+        thos_api.ThosTaskDto(
+          id: id,
+          title: task.title,
+          status: task.status,
+          node: task.step,
+          date: task.applicationTime,
+          progress: task.progressPercent,
+        ),
+      );
     }
-    return validateThosTaskList(
-      await (gateway as ThosRuntimeGateway).loadThosTaskList(
-        kind: kind,
-        forceRefresh: force,
-      ),
-      expectedKind: kind,
+
+    final dto = thos_api.ThosTaskListDto(
+      kind: kind,
+      items: items,
+      reportedTotal: result.data.reportedTotal,
+      complete: complete,
+      generatedAt: result.metadata.observedAt.toUtc().toIso8601String(),
+      source: _sourceLabel(result.metadata.source),
+      status: complete ? 'ready' : 'partial',
+      error: complete ? null : '部分事项未完整读取，请稍后刷新',
     );
+    return validateThosTaskList(dto, expectedKind: kind);
   }
 
   Future<void> refresh() {
@@ -83,9 +183,9 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskList> {
     state = state.toSwrLoading();
     return _refresh = () async {
       try {
-        final gateway = await ref.read(campusRuntimeProvider.future);
+        final read = await ref.read(thuKitServiceHallReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await _load(gateway, true);
+        final result = await _load(read, true);
         if (ref.mounted && generation == _generation) state = AsyncData(result);
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
@@ -98,8 +198,8 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskList> {
   }
 }
 
-ThosTaskList validateThosTaskList(
-  ThosTaskList value, {
+thos_api.ThosTaskListDto validateThosTaskList(
+  thos_api.ThosTaskListDto value, {
   required String expectedKind,
 }) {
   final generated = DateTime.tryParse(value.generatedAt);
@@ -136,8 +236,8 @@ ThosTaskList validateThosTaskList(
   return value;
 }
 
-ThosPhaseSteps validateThosPhaseSteps(
-  ThosPhaseSteps value, {
+thos_api.ThosPhaseStepsDto validateThosPhaseSteps(
+  thos_api.ThosPhaseStepsDto value, {
   required String expectedTaskId,
 }) {
   bool safe(String text) =>
@@ -165,35 +265,52 @@ ThosPhaseSteps validateThosPhaseSteps(
   return value;
 }
 
-class ThosServicesController extends AsyncNotifier<ThosServices> {
+class ThosServicesController extends AsyncNotifier<thos_api.ThosServicesDto> {
   Future<void>? _refresh;
   int _generation = 0;
 
   @override
-  Future<ThosServices> build() async {
+  Future<thos_api.ThosServicesDto> build() async {
     final generation = ++_generation;
     _refresh = null;
     ref.onDispose(() => _generation++);
-    final gateway = await ref.watch(campusRuntimeProvider.future);
+    final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务目录会话已改变');
     }
-    final result = await _load(gateway, false);
+    final result = await _load(read, false);
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务目录会话已改变');
     }
     return result;
   }
 
-  Future<ThosServices> _load(CampusRuntimeGateway gateway, bool force) async {
-    if (gateway is! ThosRuntimeGateway) {
-      throw StateError('当前版本不支持网上服务大厅服务目录');
-    }
-    return validateThosServices(
-      await (gateway as ThosRuntimeGateway).loadThosServices(
-        forceRefresh: force,
-      ),
+  Future<thos_api.ThosServicesDto> _load(
+    ThuKitServiceHallRead read,
+    bool force,
+  ) async {
+    final result = await read.services(policy: _readPolicy(force));
+    final complete = result.data.coverage == provenance.ReadCoverage.complete;
+    final items = <thos_api.ThosServiceDto>[
+      for (var i = 0; i < result.data.services.length; i++)
+        thos_api.ThosServiceDto(
+          id: 'service:$i',
+          name: result.data.services[i].name,
+          department: result.data.services[i].department,
+          kind: result.data.services[i].kind,
+          inOpenPeriod: result.data.services[i].inOpenPeriod,
+        ),
+    ];
+    final dto = thos_api.ThosServicesDto(
+      items: items,
+      reportedTotal: result.data.reportedTotal,
+      complete: complete,
+      generatedAt: result.metadata.observedAt.toUtc().toIso8601String(),
+      source: _sourceLabel(result.metadata.source),
+      status: complete ? 'ready' : 'partial',
+      error: complete ? null : '部分服务目录未完整读取，请稍后刷新',
     );
+    return validateThosServices(dto);
   }
 
   Future<void> refresh() {
@@ -203,9 +320,9 @@ class ThosServicesController extends AsyncNotifier<ThosServices> {
     state = state.toSwrLoading();
     return _refresh = () async {
       try {
-        final gateway = await ref.read(campusRuntimeProvider.future);
+        final read = await ref.read(thuKitServiceHallReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await _load(gateway, true);
+        final result = await _load(read, true);
         if (ref.mounted && generation == _generation) state = AsyncData(result);
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
@@ -218,7 +335,7 @@ class ThosServicesController extends AsyncNotifier<ThosServices> {
   }
 }
 
-ThosServices validateThosServices(ThosServices value) {
+thos_api.ThosServicesDto validateThosServices(thos_api.ThosServicesDto value) {
   final generated = DateTime.tryParse(value.generatedAt);
   bool safe(String s) => !s.contains(RegExp(r'[\u0000-\u001F\u007F]'));
   if (!{'live', 'cache'}.contains(value.source) ||
@@ -244,7 +361,7 @@ ThosServices validateThosServices(ThosServices value) {
   return value;
 }
 
-class ThosPendingController extends AsyncNotifier<ThosPending> {
+class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
   static const _syncServiceId = 'thos';
 
   Future<void>? _refresh;
@@ -253,7 +370,7 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
   bool _notifyingSync = false;
 
   @override
-  Future<ThosPending> build() async {
+  Future<thos_api.ThosPendingDto> build() async {
     final generation = ++_generation;
     _refresh = null;
     _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
@@ -272,14 +389,14 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
       _generation++;
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
-    final gateway = await ref.watch(campusRuntimeProvider.future);
+    final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('待办会话已改变');
     }
     _notifyingSync = true;
-    final ThosPending result;
+    final thos_api.ThosPendingDto result;
     try {
-      result = await _load(gateway, false);
+      result = await _load(read, false);
     } finally {
       _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(
         _syncServiceId,
@@ -292,15 +409,33 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
     return result;
   }
 
-  Future<ThosPending> _load(CampusRuntimeGateway gateway, bool force) async {
-    if (gateway is! ThosRuntimeGateway) {
-      throw StateError('当前版本不支持网上服务大厅待办');
-    }
-    return validateThosPending(
-      await (gateway as ThosRuntimeGateway).loadThosPending(
-        forceRefresh: force,
-      ),
+  Future<thos_api.ThosPendingDto> _load(
+    ThuKitServiceHallRead read,
+    bool force,
+  ) async {
+    final result = await read.pending(policy: _readPolicy(force));
+    final complete = result.data.coverage == provenance.ReadCoverage.complete;
+    final items = <thos_api.ThosTaskDto>[
+      for (var i = 0; i < result.data.tasks.length; i++)
+        thos_api.ThosTaskDto(
+          id: 'pending:$i',
+          title: result.data.tasks[i].title,
+          status: result.data.tasks[i].status,
+          node: result.data.tasks[i].step,
+          date: result.data.tasks[i].applicationTime,
+          progress: result.data.tasks[i].progressPercent,
+        ),
+    ];
+    final dto = thos_api.ThosPendingDto(
+      items: items,
+      reportedTodoCount: result.data.reportedPendingCount,
+      complete: complete,
+      generatedAt: result.metadata.observedAt.toUtc().toIso8601String(),
+      source: _sourceLabel(result.metadata.source),
+      status: complete ? 'ready' : 'partial',
+      error: complete ? null : '部分待办未完整读取，请稍后刷新',
     );
+    return validateThosPending(dto);
   }
 
   Future<void> refresh() {
@@ -312,9 +447,9 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
       final revBefore = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
       _notifyingSync = true;
       try {
-        final gateway = await ref.read(campusRuntimeProvider.future);
+        final read = await ref.read(thuKitServiceHallReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await _load(gateway, true);
+        final result = await _load(read, true);
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           if (result.source == 'live' &&
@@ -340,7 +475,7 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
 
 /// Bridge shape validation only. Pagination, merging, account proof and
 /// deciding whether the list is complete are all owned by Rust.
-ThosPending validateThosPending(ThosPending value) {
+thos_api.ThosPendingDto validateThosPending(thos_api.ThosPendingDto value) {
   final generated = DateTime.tryParse(value.generatedAt);
   bool safe(String s) => !s.contains(RegExp(r'[\u0000-\u001F\u007F]'));
   if (!{'live', 'cache'}.contains(value.source) ||
@@ -367,6 +502,14 @@ ThosPending validateThosPending(ThosPending value) {
 }
 
 String thosErrorMessage(Object error) {
+  final failure = switch (error) {
+    ThuKitFailure() => error,
+    ThuKitException() => ThuKitFailure.fromSdk(error),
+    _ => null,
+  };
+  if (failure != null) {
+    return thuKitErrorMessage(failure);
+  }
   final message = error.toString();
   // Only Rust's fixed public errors may be shown, never arbitrary bridge text.
   const messages = [

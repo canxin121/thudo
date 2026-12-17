@@ -4,14 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/app_storage_layout.dart';
 import 'package:thudo/data/campus_native_bridge.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_failure.dart';
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/thukit_sports_controller.dart';
 import 'package:thukit/auth.dart' show JsonDirectoryIdentitySessionPersistence;
 import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/sports.dart' as sdk;
 
 class _FakeSportsV2Gateway implements SportsV2Gateway {
@@ -143,14 +141,51 @@ class _FakeLegacySportsGateway implements SportsGateway {
   Future<void> cancelReservation(sdk.SportsReservationReference r) async {}
 }
 
-class _FakeP3Runtime implements CampusRuntimeGateway, P3CampusRuntimeGateway {
-  _FakeP3Runtime();
-
-  String? periodError;
+class _FakeThuKitException implements ThuKitException {
+  const _FakeThuKitException({
+    required this.service,
+    required this.code,
+  });
 
   @override
-  Future<runtime_api.SportsVenuePeriodAvailabilityResultDto>
-  loadSportsVenuePeriodAvailability({
+  final String service;
+  @override
+  final String code;
+  @override
+  BigInt? get retryAfterMs => null;
+  @override
+  String get diagnosticId => 'diag-1';
+}
+
+class _FakeSportsClient implements sdk.SportsClient {
+  String? periodErrorCode;
+  int resourcesCalls = 0;
+
+  @override
+  Future<provenance.ReadResult<sdk.SportsResources>> resources({
+    required String gymId,
+    required String itemId,
+    required String date,
+  }) async {
+    resourcesCalls++;
+    return provenance.ReadResult(
+      data: sdk.SportsResources(
+        count: 1,
+        init: 1,
+        phone: '13800000000',
+        data: const <sdk.SportsResource>[],
+      ),
+      metadata: provenance.ReadMetadata(
+        source: provenance.ReadSource.live,
+        freshness: provenance.CacheFreshness.notApplicable,
+        observedAt: DateTime.utc(2026, 12, 16),
+        coverage: provenance.ReadCoverage.complete,
+      ),
+    );
+  }
+
+  @override
+  Future<List<sdk.VenuePeriodSlot>> readVenuePeriodAvailability({
     required String sceneUuid,
     required String siteUuid,
     required String siteType,
@@ -159,27 +194,30 @@ class _FakeP3Runtime implements CampusRuntimeGateway, P3CampusRuntimeGateway {
     required String startTime,
     required String endTime,
   }) async {
-    return runtime_api.SportsVenuePeriodAvailabilityResultDto(
-      sceneUuid: sceneUuid,
-      siteUuid: siteUuid,
-      slots: const [
-        runtime_api.SportsVenuePeriodSlotDto(
-          currentDate: '2026-12-16',
-          available: true,
-          openRanges: [
-            runtime_api.SportsVenueTimeRangeDto(
-              startTime: '08:00',
-              endTime: '22:00',
-            ),
-          ],
-        ),
-      ],
-      error: periodError,
-      generatedAt: '2026-12-15T12:00:00+08:00',
-      source: 'live',
-      status: 'ready',
-    );
+    if (periodErrorCode != null) {
+      throw _FakeThuKitException(
+        service: 'sports',
+        code: periodErrorCode!,
+      );
+    }
+    return const <sdk.VenuePeriodSlot>[
+      sdk.VenuePeriodSlot(
+        currentDate: '2026-12-16',
+        available: true,
+        openRanges: [('08:00', '22:00')],
+      ),
+    ];
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeThuKitClient implements ThuKitClient {
+  _FakeThuKitClient(this.sports);
+
+  @override
+  final sdk.SportsClient sports;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -256,19 +294,31 @@ void main() {
       );
     });
 
-    test('P3Runtime adapter maps openRanges, propagates dto.error, and guards unsupported writes', () async {
-      final p3 = _FakeP3Runtime();
+    test('thuKitSportsGatewayProvider and thuKitSportsV2GatewayProvider wire directly to thuKitClientProvider', () async {
+      final sportsClient = _FakeSportsClient();
       final container = ProviderContainer(
         overrides: [
-          campusRuntimeProvider.overrideWith((_) async => p3),
+          thuKitClientProvider.overrideWith(
+            (_) async => _FakeThuKitClient(sportsClient),
+          ),
         ],
       );
       addTearDown(container.dispose);
 
-      final gateway = await container.read(thuKitSportsV2GatewayProvider.future);
-      expect(gateway, isNotNull);
+      final legacyGateway = await container.read(thuKitSportsGatewayProvider.future);
+      expect(legacyGateway, isA<ClientSportsGateway>());
+      final res = await legacyGateway.resources(
+        gymId: '3998000',
+        itemId: '4045681',
+        date: '2026-12-16',
+      );
+      expect(sportsClient.resourcesCalls, 1);
+      expect(res.data.phone, '13800000000');
 
-      final slots = await gateway!.readVenuePeriodAvailability(
+      final v2Gateway = await container.read(thuKitSportsV2GatewayProvider.future);
+      expect(v2Gateway, isA<ClientSportsV2Gateway>());
+
+      final slots = await v2Gateway!.readVenuePeriodAvailability(
         sceneUuid: 's1',
         siteUuid: 'site1',
         siteType: '1',
@@ -279,9 +329,9 @@ void main() {
       );
       expect(slots.single.openRanges, [('08:00', '22:00')]);
 
-      p3.periodError = '场馆尚未开放预约';
+      sportsClient.periodErrorCode = 'service_unavailable';
       await expectLater(
-        gateway.readVenuePeriodAvailability(
+        v2Gateway.readVenuePeriodAvailability(
           sceneUuid: 's1',
           siteUuid: 'site1',
           siteType: '1',
@@ -291,10 +341,11 @@ void main() {
           endTime: '22:00',
         ),
         throwsA(
-          isA<ThuKitFailure>().having((e) => e.service, 'service', 'sports'),
+          isA<ThuKitFailure>()
+              .having((e) => e.service, 'service', 'sports')
+              .having((e) => e.code, 'code', 'service_unavailable'),
         ),
       );
-
     });
 
     test('sportsFailureMessage maps structured sports codes and bridge errors', () {

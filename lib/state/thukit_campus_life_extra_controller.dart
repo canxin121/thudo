@@ -6,9 +6,7 @@ import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
 import '../data/campus_native_bridge.dart';
-import '../data/campus_runtime.dart';
 import '../data/thukit_failure.dart';
-import 'campus_auth_controller.dart';
 import 'thukit_client_provider.dart';
 
 /// Gateway for the Campus Study & Life Extra feature (教参检索、研讨间与宿舍订水).
@@ -34,144 +32,56 @@ abstract class CampusLifeExtraGateway {
   Future<List<water.WaterBrandOption>> loadWaterBrands();
 }
 
-/// Runtime-backed implementation routing authenticated reserves and study-room
-/// reads through the single shared `CampusRuntime` session, while keeping only
-/// account-independent bottled-water lookups lazily backed by [ThuKitClient].
-class RuntimeCampusLifeExtraGateway implements CampusLifeExtraGateway {
-  RuntimeCampusLifeExtraGateway(
-    this._runtime, {
-    required this.loadWaterClient,
-  });
+/// SDK-backed implementation delegating reserves, library room, and water
+/// operations directly to [ThuKitClient].
+final class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
+  const ClientCampusLifeExtraGateway(this._client);
 
-  final ExtraCampusModulesRuntimeGateway _runtime;
-  final Future<ThuKitClient> Function() loadWaterClient;
-  int _reservesGeneration = 0;
-  final Map<String, ReservesRef> _reservesRefs = {};
+  final ThuKitClient _client;
 
   @override
   Future<reserves.ReservesSearch> searchReserves({
     required String bookName,
     int page = 1,
-  }) => _guardCampusLifeRuntime('reserves', () async {
-    final dto = await _runtime.loadReservesSearchItemsResult(
+  }) => _guardCampusLife(() async {
+    final result = await _client.reserves.search(
       bookName: bookName,
       page: page,
     );
-    final generation = ++_reservesGeneration;
-    _reservesRefs.clear();
-    final books = <reserves.ReservesBook>[];
-    for (var i = 0; i < dto.books.length; i++) {
-      final item = dto.books[i];
-      final refId = 'reserves:$generation:$i';
-      _reservesRefs[refId] = item.reference;
-      books.add(
-        reserves.ReservesBook(
-          title: item.title,
-          imageUrl: item.imageUrl,
-          isbn: item.isbn,
-          author: item.author,
-          publisher: item.publisher,
-          referenceId: refId,
-        ),
-      );
-    }
-    return reserves.ReservesSearch(
-      books: books,
-      total: dto.total,
-      pageCount: dto.pageCount,
-      page: dto.page,
-    );
+    return result.data;
   });
 
   @override
   Future<reserves.ReservesBookDetail> loadReserveBookDetail({
     required String referenceId,
-  }) => _guardCampusLifeRuntime('reserves', () async {
-    final reference = _reservesRefs[referenceId];
-    if (reference == null) {
-      throw const ThuKitFailure(service: 'reserves', code: 'context_mismatch');
-    }
-    final dto = await _runtime.loadReservesDetailResult(reference: reference);
-    final book = dto.book;
-    return reserves.ReservesBookDetail(
-      title: book.title,
-      imageUrl: book.imageUrl,
-      author: book.author,
-      publisher: book.publisher,
-      isbn: book.isbn,
-      version: book.version,
-      volume: book.volume,
-      chapters: book.chapters
-          .map(
-            (chapter) =>
-                reserves.ReservesChapter(title: chapter.title, url: chapter.url),
-          )
-          .toList(growable: false),
-    );
+  }) => _guardCampusLife(() async {
+    final result = await _client.reserves.detail(referenceId: referenceId);
+    return result.data;
   });
 
   @override
   Future<library_room.LibraryRoomCatalog> loadLibraryRoomCatalog() =>
-      _guardCampusLifeRuntime('library_room', () async {
-        final dto = await _runtime.loadLibraryRoomCatalogResult();
-        return library_room.LibraryRoomCatalog(
-          roomCount: dto.roomCount,
-          kinds: dto.kinds
-              .map(
-                (kind) => library_room.LibraryRoomKind(
-                  kindId: kind.kindId,
-                  kindName: kind.kindName,
-                  rooms: kind.rooms
-                      .map(
-                        (room) => library_room.LibraryRoom(
-                          deviceId: room.deviceId,
-                          name: room.name,
-                          minReserveMinutes: room.minReserveMinutes,
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              )
-              .toList(growable: false),
-        );
+      _guardCampusLife(() async {
+        final result = await _client.libraryRoom.catalog();
+        return result.data;
       });
 
   @override
   Future<List<library_room.LibraryRoomRecord>> loadLibraryRoomRecords({
     required String begin,
     required String end,
-  }) => _guardCampusLifeRuntime('library_room', () async {
-    final dto = await _runtime.loadLibraryRoomRecordsResult(
-      begin: begin,
-      end: end,
-    );
-    return dto.records
-        .map(
-          (record) => library_room.LibraryRoomRecord(
-            name: record.name,
-            deviceName: record.deviceName,
-            kindName: record.kindName,
-            date: record.date,
-            beginTime: record.beginTime,
-            endTime: record.endTime,
-            members: record.members
-                .map((member) => library_room.LibraryRoomMember(name: member.name))
-                .toList(growable: false),
-          ),
-        )
-        .toList(growable: false);
+  }) => _guardCampusLife(() async {
+    final result = await _client.libraryRoom.records(begin: begin, end: end);
+    return result.data;
   });
 
   @override
   Future<water.WaterUser> lookupWaterUser({required String deliveryId}) =>
-      ThuKitFailure.guard(() async {
-        final client = await loadWaterClient();
-        return client.water.user(deliveryId: deliveryId);
-      });
+      _guardCampusLife(() => _client.water.user(deliveryId: deliveryId));
 
   @override
   Future<List<water.WaterBrandOption>> loadWaterBrands() =>
-      ThuKitFailure.guard(water.WaterClient.brands);
+      _guardCampusLife(water.WaterClient.brands);
 }
 
 /// Formats a 21-day `YYYY-MM-DD` date window (7 days before through 14 days
@@ -192,14 +102,8 @@ class RuntimeCampusLifeExtraGateway implements CampusLifeExtraGateway {
 
 final thuKitCampusLifeExtraGatewayProvider =
     FutureProvider<CampusLifeExtraGateway>((ref) async {
-      final runtime = await ref.watch(campusRuntimeProvider.future);
-      if (runtime case final ExtraCampusModulesRuntimeGateway extra) {
-        return RuntimeCampusLifeExtraGateway(
-          extra,
-          loadWaterClient: () => ref.read(thuKitClientProvider.future),
-        );
-      }
-      throw const ThuKitFailure(service: 'reserves', code: 'unsupported');
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientCampusLifeExtraGateway(client);
     });
 
 final libraryRoomCatalogProvider =
@@ -265,8 +169,7 @@ final class ClientLibraryRoomWriteGateway implements LibraryRoomWriteGateway {
     int sysKind = 8,
     int memberKind = 1,
     int resvProperty = 0,
-  }) => _guardCampusLifeRuntime(
-    'library_room',
+  }) => _guardCampusLife(
     () => _client.bookRoom(
       deviceId: deviceId,
       applicantAccNo: applicantAccNo,
@@ -286,81 +189,14 @@ final class ClientLibraryRoomWriteGateway implements LibraryRoomWriteGateway {
   Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
     required String uuid,
     BigInt? resvId,
-  }) => _guardCampusLifeRuntime(
-    'library_room',
+  }) => _guardCampusLife(
     () => _client.cancelRoomReservation(uuid: uuid, resvId: resvId),
   );
 }
 
-final class _SafeRuntimeLibraryRoomWriteAdapter
-    implements LibraryRoomWriteGateway {
-  const _SafeRuntimeLibraryRoomWriteAdapter(this._safeGateway);
-
-  final SafeCampusActionsRuntimeGateway _safeGateway;
-
-  @override
-  Future<library_room.LibraryRoomBookReceipt> bookRoom({
-    required BigInt deviceId,
-    required BigInt applicantAccNo,
-    List<BigInt> memberAccNos = const [],
-    required String beginTime,
-    required String endTime,
-    required String topic,
-    String? memo,
-    String? captcha,
-    int sysKind = 8,
-    int memberKind = 1,
-    int resvProperty = 0,
-  }) => _guardCampusLifeRuntime('library_room', () async {
-    final result = await _safeGateway.reserveLibraryRoom(
-      deviceId: deviceId,
-      applicantAccNo: applicantAccNo,
-      beginTime: beginTime,
-      endTime: endTime,
-      topic: topic,
-      memo: memo,
-      memberAccNos: memberAccNos,
-    );
-    if (result.error != null && result.error!.trim().isNotEmpty) {
-      throw StateError(result.error!.trim());
-    }
-    return library_room.LibraryRoomBookReceipt(
-      uuid: result.uuid,
-      resvId: result.resvId,
-    );
-  });
-
-  @override
-  Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
-    required String uuid,
-    BigInt? resvId,
-  }) => _guardCampusLifeRuntime('library_room', () async {
-    final result = await _safeGateway.cancelLibraryRoomReservation(
-      uuid: uuid,
-      resvId: resvId,
-    );
-    if (result.error != null && result.error!.trim().isNotEmpty) {
-      throw StateError(result.error!.trim());
-    }
-    return library_room.LibraryRoomCancelReceipt(uuid: result.uuid);
-  });
-}
-
-/// Resolves [LibraryRoomWriteGateway] from the app-scope [ThuKitClient],
-/// falling back to [SafeCampusActionsRuntimeGateway] in isolated runtime tests.
+/// Resolves [LibraryRoomWriteGateway] directly from [thuKitClientProvider].
 final libraryRoomWriteGatewayProvider =
     FutureProvider<LibraryRoomWriteGateway>((ref) async {
-      try {
-        final runtime = await ref.watch(campusRuntimeProvider.future);
-        if (runtime is! FrbCampusRuntimeGateway &&
-            runtime is SafeCampusActionsRuntimeGateway) {
-          return _SafeRuntimeLibraryRoomWriteAdapter(
-            runtime as SafeCampusActionsRuntimeGateway,
-          );
-        }
-      } on Object {
-        // Fall through to ThuKitClient when legacy runtime is absent.
-      }
       final client = await ref.watch(thuKitClientProvider.future);
       return ClientLibraryRoomWriteGateway(client.libraryRoom);
     }, retry: (_, _) => null);
@@ -420,23 +256,16 @@ final libraryRoomActionsProvider = Provider<LibraryRoomActionsController>(
   LibraryRoomActionsController.new,
 );
 
-
 final classroomMyApplicationsProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return _guardCampusLifeRuntime(
-        'classrooms',
-        () => client.classrooms.myApplications(),
-      );
+      return _guardCampusLife(() => client.classrooms.myApplications());
     });
 
 final assessmentHistoryEvaluationsProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return _guardCampusLifeRuntime(
-        'assessment',
-        () => client.assessment.historyEvaluations(),
-      );
+      return _guardCampusLife(() => client.assessment.historyEvaluations());
     });
 
 final waterBrandsProvider =
@@ -583,17 +412,10 @@ String campusLifeExtraErrorMessage(Object error) {
     if (specific != null) return specific;
     return thuKitErrorMessage(failure);
   }
-  final runtimeMsg = runtimeErrorMessage(error);
-  if (runtimeMsg != '请求未完成，原因尚未确认，请重试') {
-    return runtimeMsg;
-  }
   return thuKitErrorMessage(error);
 }
 
-Future<T> _guardCampusLifeRuntime<T>(
-  String service,
-  Future<T> Function() operation,
-) async {
+Future<T> _guardCampusLife<T>(Future<T> Function() operation) async {
   try {
     return await operation();
   } on ThuKitFailure {
@@ -602,58 +424,5 @@ Future<T> _guardCampusLifeRuntime<T>(
     throw ThuKitFailure.fromSdk(error);
   } on CampusNativeBridgeException {
     rethrow;
-  } on Object catch (error) {
-    throw _mapCampusLifeRuntimeError(service, error);
   }
-}
-
-ThuKitFailure _mapCampusLifeRuntimeError(String service, Object error) {
-  final message = error.toString();
-  final diagnostic = RegExp(r'（([a-z0-9_]+)）').firstMatch(message)?.group(1);
-  if (diagnostic != null) {
-    final mapped = switch (diagnostic) {
-      'reserves_auth_required' ||
-      'library_room_auth_required' => 'session_expired',
-      'reserves_config' ||
-      'reserves_input' ||
-      'library_room_config' ||
-      'library_room_window' => 'invalid_input',
-      'reserves_network' || 'library_room_network' => 'network_unavailable',
-      'reserves_origin' ||
-      'reserves_path' ||
-      'library_room_origin' ||
-      'library_room_path' ||
-      'library_room_mapping_rejected' => 'redirect_refused',
-      'reserves_http' ||
-      'library_room_http' ||
-      'library_room_deployment' => 'service_unavailable',
-      'reserves_reference' => 'context_mismatch',
-      'library_room_rejected' => 'not_available',
-      'reserves_size' || 'library_room_size' => 'incomplete_result',
-      _ => 'invalid_response',
-    };
-    return ThuKitFailure(service: service, code: mapped);
-  }
-  if (message.contains('请先完成统一认证') ||
-      message.contains('服务会话未建立') ||
-      message.contains('服务会话尚未建立')) {
-    return ThuKitFailure(service: service, code: 'session_required');
-  }
-  if (message.contains('需要交互认证') || message.contains('需要二次认证')) {
-    return ThuKitFailure(service: service, code: 'interaction_required');
-  }
-  if (message.contains('会话已过期') ||
-      message.contains('会话已失效') ||
-      message.contains('凭证已失效') ||
-      message.contains('需要重新完成统一认证') ||
-      message.contains('已过期')) {
-    return ThuKitFailure(service: service, code: 'session_expired');
-  }
-  if (message.contains('请求过于频繁') || message.contains('429')) {
-    return ThuKitFailure(service: service, code: 'rate_limited');
-  }
-  if (message.contains('网络连接失败') || message.contains('连接暂时不可用')) {
-    return ThuKitFailure(service: service, code: 'network_unavailable');
-  }
-  return ThuKitFailure(service: service, code: 'service_unavailable');
 }

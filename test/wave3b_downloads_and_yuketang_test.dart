@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
 import 'package:thudo/data/campus_runtime.dart';
@@ -9,7 +8,10 @@ import 'package:thudo/features/finance/finance_page.dart';
 import 'package:thudo/features/learn_announcements/learn_announcements_page.dart';
 import 'package:thudo/features/services/yuketang_read_page.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/thukit_finance_controller.dart';
+import 'package:thukit/extra_services.dart' show YuketangClient;
+import 'package:thukit/thukit.dart' show ThuKitClient;
 import 'package:thukit/bank.dart' as bank_sdk;
 import 'package:thukit/invoice.dart' as invoice_sdk;
 import 'package:thukit/read.dart'
@@ -70,14 +72,9 @@ class _FakeFinanceGateway implements FinanceGateway {
 }
 
 class _FakeWave3BP3Gateway implements P3CampusRuntimeGateway {
-  bool failUserInfo = false;
-
   final List<({String courseId, String announcementId, String savePath})>
   attachmentDownloads = [];
   final List<({InvoiceRef reference, String savePath})> invoiceDownloads = [];
-  int userInfoCalls = 0;
-  final List<({BigInt lessonId, BigInt presentationId})>
-  lessonPresentationCalls = [];
 
   @override
   Future<runtime_api.LearnAttachmentDownloadResultDto>
@@ -120,124 +117,105 @@ class _FakeWave3BP3Gateway implements P3CampusRuntimeGateway {
   }
 
   @override
-  Future<runtime_api.YuketangUserInfoResultDto> loadYuketangUserInfo() async {
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWave3BYuketangClient implements YuketangClient {
+  bool failUserInfo = false;
+  int userInfoCalls = 0;
+  final List<BigInt> presentationCalls = [];
+
+  @override
+  Future<Map<String, dynamic>> userInfo() async {
     userInfoCalls++;
     if (failUserInfo) {
       throw StateError('network unavailable');
     }
-    return runtime_api.YuketangUserInfoResultDto(
-      user: runtime_api.YuketangUserInfoDto(
-        userId: BigInt.from(42),
-        name: '张清华',
-        schoolNumber: '2024010001',
-        schoolName: '清华大学',
-      ),
-      generatedAt: '2026-12-13T12:00:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
+    return const {
+      'user_id': 42,
+      'name': '张清华',
+      'school_number': '2024010001',
+      'school_name': '清华大学',
+    };
   }
 
   @override
-  Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses() async {
-    return runtime_api.YuketangCoursesResultDto(
-      courses: [
-        runtime_api.YuketangCourseDto(
-          classroomId: BigInt.from(2001),
-          courseId: BigInt.from(601),
-          classroomName: '2026秋-编译原理01班',
-          courseName: '编译原理',
-          teacherName: '张悠慧',
-          term: '2026-2027秋',
-        ),
-      ],
-      generatedAt: '2026-12-13T12:00:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
+  Future<List<Map<String, dynamic>>> courses() async => const [
+    {
+      'classroom_id': 2001,
+      'course_id': 601,
+      'classroom_name': '2026秋-编译原理01班',
+      'course_name': '编译原理',
+      'teacher_name': '张悠慧',
+      'term': '2026-2027秋',
+    },
+  ];
 
   @override
-  Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
+  Future<Map<String, dynamic>> learnLogs({
     required BigInt classroomId,
-    required int page,
-    required int offset,
-  }) async {
-    return runtime_api.YuketangActivitiesResultDto(
-      classroomId: classroomId,
-      page: page,
-      offset: offset,
-      total: BigInt.from(2),
-      hasMore: false,
-      activities: [
-        runtime_api.YuketangActivityDto(
-          id: BigInt.from(8001),
-          classroomId: classroomId,
-          coursewareId: '7001',
-          kind: 'replay',
-          rawType: PlatformInt64Util.from(14),
-          title: '第 3 讲：词法分析回放',
-          createdAt: '2026-09-20 08:00',
-          status: '可回看',
-        ),
-        runtime_api.YuketangActivityDto(
-          id: BigInt.from(7002),
-          classroomId: classroomId,
-          coursewareId: '8002',
-          kind: 'presentation',
-          rawType: PlatformInt64Util.from(2),
-          title: '第 4 讲：语法分析课件',
-          createdAt: '2026-09-22 09:50',
-        ),
+    int page = 1,
+    int offset = 0,
+  }) async => {
+    'classroom_id': classroomId.toInt(),
+    'page': page,
+    'offset': offset,
+    'total': 2,
+    'has_more': false,
+    'activities': [
+      {
+        'id': 8001,
+        'classroom_id': classroomId.toInt(),
+        'courseware_id': '7001',
+        'kind': 'replay',
+        'raw_type': 14,
+        'title': '第 3 讲：词法分析回放',
+        'created_at': '2026-09-20 08:00',
+        'status': '可回看',
+      },
+      {
+        'id': 7002,
+        'classroom_id': classroomId.toInt(),
+        'courseware_id': '8002',
+        'kind': 'presentation',
+        'raw_type': 2,
+        'title': '第 4 讲：语法分析课件',
+        'created_at': '2026-09-22 09:50',
+      },
+    ],
+  };
+
+  @override
+  Future<Map<String, dynamic>> replayInfo(BigInt lessonId) async => {
+    'lesson_id': lessonId.toInt(),
+    'title': '第 3 讲：词法分析回放',
+    'duration_seconds': 3600,
+    'video_url': 'https://pro.yuketang.cn/v2/web/replay/8001',
+    'created_at': '2026-09-20 08:00',
+  };
+
+  @override
+  Future<Map<String, dynamic>> presentation(BigInt presentationId) async {
+    presentationCalls.add(presentationId);
+    return {
+      'presentation_id': presentationId.toInt(),
+      'title': '单节课件-$presentationId',
+      'slides': const [
+        {'index': 0, 'has_problem': false},
+        {'index': 1, 'has_problem': true},
       ],
-      generatedAt: '2026-12-13T12:01:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
+    };
   }
 
   @override
-  Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
-    required BigInt lessonId,
-  }) async {
-    return runtime_api.YuketangReplayInfoResultDto(
-      replay: runtime_api.YuketangReplayInfoDto(
-        lessonId: lessonId,
-        title: '第 3 讲：词法分析回放',
-        durationSeconds: BigInt.from(3600),
-        videoUrl: 'https://pro.yuketang.cn/v2/web/replay/8001',
-        createdAt: '2026-09-20 08:00',
-      ),
-      generatedAt: '2026-12-13T12:02:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWave3BThuKitClient implements ThuKitClient {
+  _FakeWave3BThuKitClient(this.yuketang);
 
   @override
-  Future<runtime_api.YuketangPresentationDetailResultDto>
-  loadYuketangLessonPresentationDetail({
-    required BigInt lessonId,
-    required BigInt presentationId,
-  }) async {
-    lessonPresentationCalls.add((
-      lessonId: lessonId,
-      presentationId: presentationId,
-    ));
-    return runtime_api.YuketangPresentationDetailResultDto(
-      presentation: runtime_api.YuketangPresentationDetailDto(
-        presentationId: presentationId,
-        title: '单节课件-$lessonId-$presentationId',
-        slides: const [
-          runtime_api.YuketangSlideDto(index: 0, hasProblem: false),
-          runtime_api.YuketangSlideDto(index: 1, hasProblem: true),
-        ],
-      ),
-      generatedAt: '2026-12-13T12:03:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
+  final YuketangClient yuketang;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -447,18 +425,23 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.binding.setSurfaceSize(const Size(1200, 900));
 
-        final gateway = _FakeWave3BP3Gateway();
+        final yuketang = _FakeWave3BYuketangClient();
         await tester.pumpWidget(
           ProviderScope(
+            overrides: [
+              thuKitClientProvider.overrideWith(
+                (ref) async => _FakeWave3BThuKitClient(yuketang),
+              ),
+            ],
             child: MaterialApp(
               theme: ThudoTheme.light(),
-              home: YuketangReadPage(gateway: gateway),
+              home: const YuketangReadPage(),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(gateway.userInfoCalls, 1);
+        expect(yuketang.userInfoCalls, 1);
         expect(
           find.byKey(const ValueKey<String>('yuketang-user-info-banner')),
           findsOneWidget,
@@ -482,10 +465,8 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(gateway.lessonPresentationCalls, [
-          (lessonId: BigInt.from(8001), presentationId: BigInt.from(7001)),
-        ]);
-        expect(find.text('单节课件-8001-7001'), findsOneWidget);
+        expect(yuketang.presentationCalls, [BigInt.from(7001)]);
+        expect(find.text('单节课件-7001'), findsOneWidget);
         expect(find.text('共 2 页课件'), findsOneWidget);
 
         await tester.tap(find.text('关闭'));
@@ -496,11 +477,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(AlertDialog), findsOneWidget);
-        expect(gateway.lessonPresentationCalls, [
-          (lessonId: BigInt.from(8001), presentationId: BigInt.from(7001)),
-          (lessonId: BigInt.from(8002), presentationId: BigInt.from(7002)),
+        expect(yuketang.presentationCalls, [
+          BigInt.from(7001),
+          BigInt.from(7002),
         ]);
-        expect(find.text('单节课件-8002-7002'), findsOneWidget);
+        expect(find.text('单节课件-7002'), findsOneWidget);
       },
     );
 
@@ -510,18 +491,23 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.binding.setSurfaceSize(const Size(1200, 900));
 
-        final gateway = _FakeWave3BP3Gateway()..failUserInfo = true;
+        final yuketang = _FakeWave3BYuketangClient()..failUserInfo = true;
         await tester.pumpWidget(
           ProviderScope(
+            overrides: [
+              thuKitClientProvider.overrideWith(
+                (ref) async => _FakeWave3BThuKitClient(yuketang),
+              ),
+            ],
             child: MaterialApp(
               theme: ThudoTheme.light(),
-              home: YuketangReadPage(gateway: gateway),
+              home: const YuketangReadPage(),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(gateway.userInfoCalls, 1);
+        expect(yuketang.userInfoCalls, 1);
         expect(
           find.byKey(const ValueKey<String>('yuketang-user-info-banner')),
           findsNothing,

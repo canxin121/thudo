@@ -2,11 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/services/cloud_sync_dialog.dart';
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/state/app_settings_controller.dart';
-import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/thukit.dart' show CloudClient, ThuKitClient;
 
 class _InMemoryAppSettingsStore implements AppSettingsStore {
   int loadCount = 0;
@@ -24,138 +23,140 @@ class _InMemoryAppSettingsStore implements AppSettingsStore {
   }
 }
 
-class _FakeCloudSyncGateway
-    implements CampusRuntimeGateway, P3CampusRuntimeGateway {
-  _FakeCloudSyncGateway({required this.diffResult});
+class _FakeCloudSyncClient implements CloudClient {
+  _FakeCloudSyncClient({required this.diffResult});
 
-  runtime_api.CloudSyncDiffResultDto diffResult;
+  Map<String, dynamic> diffResult;
   final List<String> inspectSyncDirs = <String>[];
   final List<List<String>> pushedPathBatches = <List<String>>[];
   final List<List<String>> pulledPathBatches = <List<String>>[];
 
   @override
-  Future<runtime_api.CloudSyncDiffResultDto> inspectCloudSyncDiff({
-    required String syncDir,
-    String? repoId,
+  Future<Map<String, dynamic>> inspectSyncDiff({
+    required String localSyncDir,
+    String? repoIdOverride,
   }) async {
-    inspectSyncDirs.add(syncDir);
+    inspectSyncDirs.add(localSyncDir);
     return diffResult;
   }
 
   @override
-  Future<runtime_api.CloudSyncTransferResultDto> pushCloudSync({
-    required String syncDir,
-    String? repoId,
-    required List<String> relativePaths,
+  Future<Map<String, dynamic>> pushSync({
+    required String localSyncDir,
+    String? repoIdOverride,
+    List<String> relativePaths = const [],
   }) async {
     pushedPathBatches.add(List<String>.of(relativePaths));
-    return runtime_api.CloudSyncTransferResultDto(
-      repoId: diffResult.repoId,
-      repoName: diffResult.repoName,
-      remoteRoot: diffResult.remoteRoot,
-      items: [
+    return {
+      'repo_id': diffResult['repo_id'],
+      'repo_name': diffResult['repo_name'],
+      'remote_root': diffResult['remote_root'],
+      'items': [
         for (final path in relativePaths)
-          runtime_api.CloudSyncTransferItemDto(
-            relativePath: path,
-            direction: 'push',
-            bytes: BigInt.from(128),
-            ok: true,
-          ),
+          {
+            'relative_path': path,
+            'direction': 'push',
+            'bytes': 128,
+            'ok': true,
+          },
       ],
-      generatedAt: '2026-12-13T12:00:00Z',
-      source: 'live',
-      status: 'ok',
-    );
+    };
   }
 
   @override
-  Future<runtime_api.CloudSyncTransferResultDto> pullCloudSync({
-    required String syncDir,
-    String? repoId,
-    required List<String> relativePaths,
+  Future<Map<String, dynamic>> pullSync({
+    required String localSyncDir,
+    String? repoIdOverride,
+    List<String> relativePaths = const [],
   }) async {
     pulledPathBatches.add(List<String>.of(relativePaths));
-    return runtime_api.CloudSyncTransferResultDto(
-      repoId: diffResult.repoId,
-      repoName: diffResult.repoName,
-      remoteRoot: diffResult.remoteRoot,
-      items: [
+    return {
+      'repo_id': diffResult['repo_id'],
+      'repo_name': diffResult['repo_name'],
+      'remote_root': diffResult['remote_root'],
+      'items': [
         for (final path in relativePaths)
-          runtime_api.CloudSyncTransferItemDto(
-            relativePath: path,
-            direction: 'pull',
-            bytes: BigInt.from(256),
-            ok: true,
-          ),
+          {
+            'relative_path': path,
+            'direction': 'pull',
+            'bytes': 256,
+            'ok': true,
+          },
       ],
-      generatedAt: '2026-12-13T12:00:00Z',
-      source: 'live',
-      status: 'ok',
-    );
+    };
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-runtime_api.CloudSyncDiffResultDto _sampleDiff() {
-  return runtime_api.CloudSyncDiffResultDto(
-    repoId: 'repo-default',
-    repoName: '我的资料库',
-    remoteRoot: '/THUdo/sync',
-    files: [
-      runtime_api.CloudSyncFileDiffDto(
-        relativePath: 'campus/preferences.json',
-        status: 'modified',
-        localSize: BigInt.from(512),
-        remoteSize: BigInt.from(480),
-        localMtime: '2026-12-13T10:00:00Z',
-        remoteMtime: '2026-12-12T10:00:00Z',
-        diffLines: const [
+class _FakeThuKitClient implements ThuKitClient {
+  _FakeThuKitClient(this.cloud);
+
+  @override
+  final CloudClient cloud;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Map<String, dynamic> _sampleDiff() {
+  return {
+    'repo_id': 'repo-sync-1',
+    'repo_name': '我的资料库',
+    'remote_root': '/THUdo/sync',
+    'files': [
+      {
+        'relative_path': 'campus/preferences.json',
+        'status': 'Modified',
+        'local_size': 512,
+        'remote_size': 480,
+        'local_mtime': '2026-12-13T10:00:00Z',
+        'remote_mtime': '2026-12-12T10:00:00Z',
+        'diff_lines': [
           '~ academic.selectedSemester: "2026-2027-1" -> "2026-2027-2"',
           '+ laundry.defaultBuilding: "zijing-1"',
           '- laundry.legacyKey: true',
         ],
-      ),
-      runtime_api.CloudSyncFileDiffDto(
-        relativePath: 'campus/todos.json',
-        status: 'local_only',
-        localSize: BigInt.from(1024),
-        localMtime: '2026-12-13T11:00:00Z',
-        diffLines: const [],
-      ),
-      runtime_api.CloudSyncFileDiffDto(
-        relativePath: 'campus/accounts/abcd1234/residence.json',
-        status: 'remote_only',
-        remoteSize: BigInt.from(256),
-        remoteMtime: '2026-12-11T09:00:00Z',
-        diffLines: const [],
-      ),
-      runtime_api.CloudSyncFileDiffDto(
-        relativePath: 'app/preferences.json',
-        status: 'same',
-        localSize: BigInt.from(320),
-        remoteSize: BigInt.from(320),
-        localMtime: '2026-12-10T08:00:00Z',
-        remoteMtime: '2026-12-10T08:00:00Z',
-        diffLines: const [],
-      ),
+      },
+      {
+        'relative_path': 'campus/todos.json',
+        'status': 'LocalOnly',
+        'local_size': 1024,
+        'local_mtime': '2026-12-13T11:00:00Z',
+        'diff_lines': <String>[],
+      },
+      {
+        'relative_path': 'campus/accounts/abcd1234/residence.json',
+        'status': 'RemoteOnly',
+        'remote_size': 256,
+        'remote_mtime': '2026-12-11T09:00:00Z',
+        'diff_lines': <String>[],
+      },
+      {
+        'relative_path': 'app/preferences.json',
+        'status': 'Same',
+        'local_size': 320,
+        'remote_size': 320,
+        'local_mtime': '2026-12-10T08:00:00Z',
+        'remote_mtime': '2026-12-10T08:00:00Z',
+        'diff_lines': <String>[],
+      },
     ],
-    generatedAt: '2026-12-13T12:00:00Z',
-    source: 'live',
-    status: 'ok',
-  );
+  };
 }
 
 Widget _wrapDialog(
-  _FakeCloudSyncGateway gateway, {
+  _FakeCloudSyncClient gateway, {
   _InMemoryAppSettingsStore? settingsStore,
   Future<void> Function()? onPullCompleted,
 }) {
   final store = settingsStore ?? _InMemoryAppSettingsStore();
   return ProviderScope(
     overrides: [
-      campusRuntimeProvider.overrideWith((ref) async => gateway),
+      thuKitClientProvider.overrideWith(
+        (ref) async => _FakeThuKitClient(gateway),
+      ),
       appSettingsStoreProvider.overrideWithValue(store),
     ],
     child: MaterialApp(
@@ -186,7 +187,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final gateway = _FakeCloudSyncGateway(diffResult: _sampleDiff());
+        final gateway = _FakeCloudSyncClient(diffResult: _sampleDiff());
         await tester.pumpWidget(_wrapDialog(gateway));
         await tester.pumpAndSettle();
 
@@ -264,7 +265,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final gateway = _FakeCloudSyncGateway(diffResult: _sampleDiff());
+        final gateway = _FakeCloudSyncClient(diffResult: _sampleDiff());
         await tester.pumpWidget(_wrapDialog(gateway));
         await tester.pumpAndSettle();
 
@@ -301,7 +302,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         var pullReloadCount = 0;
-        final gateway = _FakeCloudSyncGateway(diffResult: _sampleDiff());
+        final gateway = _FakeCloudSyncClient(diffResult: _sampleDiff());
         await tester.pumpWidget(
           _wrapDialog(
             gateway,
@@ -359,33 +360,30 @@ void main() {
   });
 }
 
-class _FailingPushCloudSyncGateway extends _FakeCloudSyncGateway {
+class _FailingPushCloudSyncGateway extends _FakeCloudSyncClient {
   _FailingPushCloudSyncGateway({required super.diffResult});
 
   @override
-  Future<runtime_api.CloudSyncTransferResultDto> pushCloudSync({
-    required String syncDir,
-    String? repoId,
-    required List<String> relativePaths,
+  Future<Map<String, dynamic>> pushSync({
+    required String localSyncDir,
+    String? repoIdOverride,
+    List<String> relativePaths = const [],
   }) async {
     pushedPathBatches.add(List<String>.of(relativePaths));
-    return runtime_api.CloudSyncTransferResultDto(
-      repoId: diffResult.repoId,
-      repoName: diffResult.repoName,
-      remoteRoot: diffResult.remoteRoot,
-      items: [
+    return {
+      'repo_id': diffResult['repo_id'],
+      'repo_name': diffResult['repo_name'],
+      'remote_root': diffResult['remote_root'],
+      'items': [
         for (final path in relativePaths)
-          runtime_api.CloudSyncTransferItemDto(
-            relativePath: path,
-            direction: 'push',
-            bytes: BigInt.zero,
-            ok: false,
-            error: '创建云盘目录失败（HTTP 403）',
-          ),
+          {
+            'relative_path': path,
+            'direction': 'push',
+            'bytes': 0,
+            'ok': false,
+            'error': '创建云盘目录失败（HTTP 403）',
+          },
       ],
-      generatedAt: '2026-12-13T12:00:00Z',
-      source: 'live',
-      status: 'partial',
-    );
+    };
   }
 }

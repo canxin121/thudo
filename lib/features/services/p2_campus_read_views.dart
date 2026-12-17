@@ -8,8 +8,8 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
-import 'package:thudo/core/service_data_sync.dart';
-import '../../data/campus_runtime.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64Util;
 import '../../data/runtime_lifecycle.dart' show RuntimeOperationCancelled;
 import '../../src/rust/api/runtime.dart' as runtime_api;
 import 'package:thukit/extra_services.dart' as extra_sdk;
@@ -472,22 +472,17 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
       _error = null;
     });
     try {
-      final gw = await ref.read(campusRuntimeProvider.future);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (gw is! P3CampusRuntimeGateway) {
-        setState(() {
-          _loading = false;
-          _error = '当前运行时暂不支持读取云盘外链，请使用网页端查看';
-        });
-        return;
-      }
-      final res = await (gw as P3CampusRuntimeGateway).loadCloudShareLinks();
+      final rawLinks = await client.cloud.shareLinks();
       if (!mounted) return;
-      final err = res.error?.trim();
+      final links = rawLinks
+          .map(_parseCloudShareLinkJson)
+          .toList(growable: false);
       setState(() {
         _loading = false;
-        _links = res.links;
-        _error = (err != null && err.isNotEmpty) ? err : null;
+        _links = links;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -717,6 +712,7 @@ class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
     this.savePathPicker,
     this.uploadFilePicker,
     this.fileOpener,
+    this.fileDownloader,
   });
 
   /// Override only for deterministic widget tests; production uses `file_selector`.
@@ -727,6 +723,10 @@ class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
 
   /// Override only for deterministic widget tests; production opens via OS handler.
   final Future<bool> Function(String filePath)? fileOpener;
+
+  /// Override only for deterministic widget tests; production downloads via HTTP.
+  final Future<int> Function(String downloadUrl, String outputPath)?
+  fileDownloader;
 
   @override
   ConsumerState<CloudLibrariesBrowserCard> createState() =>
@@ -771,25 +771,7 @@ class CloudLibrariesBrowserCardState
     super.dispose();
   }
 
-  Future<P2ReadOnlyCampusRuntimeGateway?> _gateway() async {
-    try {
-      final gw = await ref.read(campusRuntimeProvider.future);
-      return gw is P2ReadOnlyCampusRuntimeGateway
-          ? gw as P2ReadOnlyCampusRuntimeGateway
-          : null;
-    } catch (_) {
-      return null;
-    }
-  }
 
-  Future<P3CampusRuntimeGateway?> _p3Gateway() async {
-    try {
-      final gw = await ref.read(campusRuntimeProvider.future);
-      return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
-    } catch (_) {
-      return null;
-    }
-  }
 
   Future<void> refresh() {
     if (_searchActive) return _searchFiles();
@@ -820,30 +802,18 @@ class CloudLibrariesBrowserCardState
       _loading = true;
       _error = null;
     });
-    final gw = await _gateway();
-    if (!mounted) return;
-    if (gw == null) {
-      setState(() {
-        _loading = false;
-        _error = '当前运行时未启用云盘只读浏览，可直接点击下方“免登录打开清华云盘”';
-      });
-      return;
-    }
     try {
-      final res = await gw.loadCloudLibraries();
-      if (res.source == 'live' && gw is! FrbCampusRuntimeGateway) {
-        ServiceDataSyncBus.instance.notifyUpdated('extra_cloud');
-      }
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final resError = res.error?.trim();
+      final rawRepos = await client.cloud.repos();
+      if (!mounted) return;
+      final libraries = rawRepos
+          .map(_parseCloudLibraryJson)
+          .toList(growable: false);
       setState(() {
         _loading = false;
-        _libraries = res.libraries;
-        _error = (resError == null || resError.isEmpty)
-            ? null
-            : (resError == '请求未完成，原因尚未确认，请重试'
-                  ? '云盘会话未建立或请求未完成，请重试或点击下方“免登录打开清华云盘”'
-                  : resError);
+        _libraries = libraries;
+        _error = null;
       });
     } on RuntimeOperationCancelled {
       if (!mounted) return;
@@ -867,22 +837,21 @@ class CloudLibrariesBrowserCardState
       _dirLoading = true;
       _dirError = null;
     });
-    final gw = await _gateway();
-    if (!mounted) return;
-    if (gw == null) {
-      setState(() {
-        _dirLoading = false;
-        _dirError = '当前运行时不支持目录读取';
-      });
-      return;
-    }
     try {
-      final res = await gw.listCloudDir(repoId: repo.id, path: path);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
+      final rawEntries = await client.cloud.listDir(
+        repoId: repo.id,
+        path: path,
+      );
+      if (!mounted) return;
+      final entries = rawEntries
+          .map(_parseCloudDirEntryJson)
+          .toList(growable: false);
       setState(() {
         _dirLoading = false;
-        _entries = res.entries;
-        _dirError = res.error;
+        _entries = entries;
+        _dirError = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -905,28 +874,27 @@ class CloudLibrariesBrowserCardState
       _activeQuery = query;
       _searchError = null;
     });
-    final p3 = await _p3Gateway();
-    if (!mounted) return;
-    if (p3 == null) {
-      setState(() {
-        _searching = false;
-        _searchError = '当前运行时暂不支持跨库文件搜索';
-      });
-      return;
-    }
     try {
-      final res = await p3.searchCloudFiles(
+      final client = await ref.read(thuKitClientProvider.future);
+      if (!mounted) return;
+      final raw = await client.cloud.searchFiles(
         query: query,
         page: 1,
         perPage: 20,
       );
       if (!mounted) return;
-      final err = res.error?.trim();
+      final rawResults = raw['results'];
+      final hits = rawResults is List<dynamic>
+          ? rawResults
+                .whereType<Map>()
+                .map((m) => _parseCloudSearchHitJson(Map<String, dynamic>.from(m)))
+                .toList(growable: false)
+          : const <runtime_api.CloudSearchHitDto>[];
       setState(() {
         _searching = false;
-        _searchHits = res.results;
-        _searchTotal = res.total;
-        _searchError = (err != null && err.isNotEmpty) ? err : null;
+        _searchHits = hits;
+        _searchTotal = _p2BigInt(raw['total'], BigInt.from(hits.length));
+        _searchError = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -991,31 +959,29 @@ class CloudLibrariesBrowserCardState
     if (_downloadingKey != null) return;
     setState(() => _downloadingKey = key);
     try {
-      final p3 = await _p3Gateway();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (p3 == null) {
-        showThudoToast(context, '当前运行时暂不支持直接下载云盘文件', isError: true);
-        return;
-      }
       final outputPath = await _pickSavePath(fileName);
       if (!mounted) return;
       if (outputPath == null || outputPath.trim().isEmpty) {
         return;
       }
-      final res = await p3.downloadCloudFile(
+      final downloadUrl = (await client.cloud.downloadLink(
         repoId: repoId,
         path: path,
-        outputPath: outputPath,
-      );
+        reuse: true,
+      )).trim();
       if (!mounted) return;
-      final err = res.error?.trim();
-      if (err != null && err.isNotEmpty) {
-        showThudoToast(context, '下载失败：$err', isError: true);
+      if (downloadUrl.isEmpty) {
+        showThudoToast(context, '下载失败：未返回有效下载链接', isError: true);
         return;
       }
-      final notice = '已保存 ${res.fileName}（${_formatBytes(res.bytesWritten)}）';
+      final downloader = widget.fileDownloader ?? _downloadCloudUrlToFile;
+      final bytesWritten = await downloader(downloadUrl, outputPath);
+      if (!mounted) return;
+      final notice = '已保存 $fileName（${_formatBytes(BigInt.from(bytesWritten))}）';
       setState(() {
-        _lastDownloadedPath = res.outputPath;
+        _lastDownloadedPath = outputPath;
         _lastDownloadNotice = notice;
       });
       showThudoToast(context, notice);
@@ -1099,28 +1065,28 @@ class CloudLibrariesBrowserCardState
       }
 
       setState(() => _uploading = true);
-      final p3 = await _p3Gateway();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (p3 == null) {
-        showThudoToast(context, '当前运行时暂不支持上传云盘文件', isError: true);
-        return;
-      }
-      final res = await p3.uploadCloudFile(
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      final uploadLink = await client.cloud.getUploadLink(
         repoId: repo.id,
         parentDir: _currentPath,
-        localPath: localPath,
-        fileName: pickedName.isNotEmpty ? pickedName : null,
+      );
+      if (!mounted) return;
+      final res = await client.cloud.uploadFileBytes(
+        uploadLink: uploadLink,
+        parentDir: _currentPath,
+        filename: pickedName,
+        bytes: bytes,
         replace: replace,
       );
       if (!mounted) return;
-      final err = res.error?.trim();
-      if (err != null && err.isNotEmpty) {
-        showThudoToast(context, '上传失败：$err', isError: true);
-        return;
-      }
+      final uploadedName = _p2OptStr(res['name']) ?? pickedName;
+      final uploadedSize = _p2BigInt(res['size'], BigInt.from(bytes.length));
       showThudoToast(
         context,
-        '已上传 ${res.fileName}（${_formatBytes(res.bytesUploaded)}）',
+        '已上传 $uploadedName（${_formatBytes(uploadedSize)}）',
       );
       await _openDir(repo, _currentPath);
     } catch (e) {
@@ -1142,28 +1108,22 @@ class CloudLibrariesBrowserCardState
     if (_linkLoadingKey != null) return;
     setState(() => _linkLoadingKey = key);
     try {
-      final p3 = await _p3Gateway();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (p3 == null) {
-        showThudoToast(context, '当前运行时暂不支持获取云盘下载链接', isError: true);
-        return;
-      }
-      final res = await p3.getCloudFileDownloadLink(
+      final url = (await client.cloud.downloadLink(
         repoId: repoId,
         path: path,
         reuse: true,
-      );
+      )).trim();
       if (!mounted) return;
-      final err = res.error?.trim();
-      if ((err != null && err.isNotEmpty) || res.downloadUrl.trim().isEmpty) {
+      if (url.isEmpty) {
         showThudoToast(
           context,
-          '获取下载链接失败：${err ?? '未返回有效链接'}',
+          '获取下载链接失败：未返回有效链接',
           isError: true,
         );
         return;
       }
-      final url = res.downloadUrl.trim();
       setState(() => _linkLoadingKey = null);
       await showThudoDialog<void>(
         context: context,
@@ -2155,64 +2115,32 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
       _error = null;
     });
     try {
-      final gw = await ref.read(campusRuntimeProvider.future);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final runtime_api.CareerJobsResultDto res;
-      if (gw is FrbCampusRuntimeGateway) {
-        final client = await ref.read(thuKitClientProvider.future);
-        final extra_sdk.CareerClient career = client.career;
-        final rawJobs = await career.jobPosts(
-          keyword: _activeKeyword.isEmpty ? null : _activeKeyword,
-          page: page,
-        );
-        res = runtime_api.CareerJobsResultDto(
-          page: page,
-          jobs: rawJobs
-              .map(
-                (m) => runtime_api.CareerJobDto(
-                  id: (m['id'] ?? '').toString(),
-                  title: (m['title'] ?? '').toString(),
-                  employer: _p2OptStr(m['employer'] ?? m['company']),
-                  publishDate: (m['publish_date'] ?? m['publishDate'] ?? '').toString(),
-                  scope: _p2OptStr(m['scope'] ?? m['location']),
-                  detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '').toString(),
-                ),
-              )
-              .toList(growable: false),
-          generatedAt: DateTime.now().toUtc().toIso8601String(),
-          source: 'live',
-          status: 'ready',
-        );
-      } else if (_activeKeyword.isNotEmpty) {
-        if (gw is! P3CampusRuntimeGateway) {
-          setState(() {
-            _loading = false;
-            _error = '当前运行时暂不支持招聘岗位关键词搜索';
-          });
-          return;
-        }
-        res = await (gw as P3CampusRuntimeGateway).searchCareerJobs(
-          keyword: _activeKeyword,
-          page: page,
-        );
-      } else {
-        if (gw is! P2ReadOnlyCampusRuntimeGateway) {
-          setState(() {
-            _loading = false;
-            _error = '当前运行时暂不支持招聘岗位查询';
-          });
-          return;
-        }
-        res = await (gw as P2ReadOnlyCampusRuntimeGateway).loadCareerJobs(
-          page: page,
-        );
-      }
+      final extra_sdk.CareerClient career = client.career;
+      final rawJobs = await career.jobPosts(
+        keyword: _activeKeyword.isEmpty ? null : _activeKeyword,
+        page: page,
+      );
       if (!mounted) return;
-      final err = res.error?.trim();
+      final jobs = rawJobs
+          .map(
+            (m) => runtime_api.CareerJobDto(
+              id: (m['id'] ?? '').toString(),
+              title: (m['title'] ?? '').toString(),
+              employer: _p2OptStr(m['employer'] ?? m['company']),
+              publishDate: (m['publish_date'] ?? m['publishDate'] ?? '')
+                  .toString(),
+              scope: _p2OptStr(m['scope'] ?? m['location']),
+              detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '')
+                  .toString(),
+            ),
+          )
+          .toList(growable: false);
       setState(() {
         _loading = false;
-        _jobs = res.jobs;
-        _error = (err != null && err.isNotEmpty) ? err : null;
+        _jobs = jobs;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -2495,43 +2423,24 @@ class _HallEventDetailDialogState
       _error = null;
     });
     try {
-      final gw = await ref.read(campusRuntimeProvider.future);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final runtime_api.HallEventDetailResultDto res;
-      if (gw is FrbCampusRuntimeGateway) {
-        final client = await ref.read(thuKitClientProvider.future);
-        final extra_sdk.HallClient hall = client.hall;
-        final parsedId = BigInt.tryParse(widget.eventId.trim());
-        if (parsedId == null) {
-          throw StateError('演出编号格式无效');
-        }
-        final m = await hall.eventDetail(parsedId);
-        res = runtime_api.HallEventDetailResultDto(
-          detail: parseHallEventDetailJson(
-            m,
-            fallbackId: widget.eventId,
-            fallbackTitle: widget.title,
-          ),
-          generatedAt: DateTime.now().toUtc().toIso8601String(),
-          source: 'live',
-          status: 'ready',
-        );
-      } else {
-        if (gw is! P2ReadOnlyCampusRuntimeGateway) {
-          setState(() {
-            _loading = false;
-            _error = '当前运行时暂不支持演出详情读取';
-          });
-          return;
-        }
-        res = await (gw as P2ReadOnlyCampusRuntimeGateway)
-            .loadHallEventDetail(eventId: widget.eventId);
+      final extra_sdk.HallClient hall = client.hall;
+      final parsedId = BigInt.tryParse(widget.eventId.trim());
+      if (parsedId == null) {
+        throw StateError('演出编号格式无效');
       }
+      final m = await hall.eventDetail(parsedId);
       if (!mounted) return;
+      final detail = parseHallEventDetailJson(
+        m,
+        fallbackId: widget.eventId,
+        fallbackTitle: widget.title,
+      );
       setState(() {
         _loading = false;
-        _detail = res.detail;
-        _error = res.error;
+        _detail = detail;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -2887,33 +2796,21 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     return '(无正文内容)';
   }
 
-  Future<P2ReadOnlyCampusRuntimeGateway?> _gateway() async {
-    try {
-      final gw = await ref.read(campusRuntimeProvider.future);
-      return gw is P2ReadOnlyCampusRuntimeGateway
-          ? gw as P2ReadOnlyCampusRuntimeGateway
-          : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<P3CampusRuntimeGateway?> _p3Gateway() async {
-    try {
-      final gw = await ref.read(campusRuntimeProvider.future);
-      return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
   Future<void> _loadProfile() async {
-    final p3 = await _p3Gateway();
-    if (!mounted || p3 == null) return;
     try {
-      final profile = await p3.loadMailUserProfile();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      setState(() => _profile = profile);
+      final raw = await client.mail.userAttrs();
+      if (!mounted) return;
+      setState(
+        () => _profile = runtime_api.MailUserProfileResultDto(
+          email: _p2OptStr(raw['email']),
+          displayName: _p2OptStr(raw['display_name'] ?? raw['displayName']),
+          generatedAt: DateTime.now().toUtc().toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        ),
+      );
     } catch (_) {
       // Profile summary is optional enhancement; ignore silently on failure.
     }
@@ -2924,29 +2821,23 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       _loadingFolders = true;
       _error = null;
     });
-    final gw = await _gateway();
-    if (!mounted) return;
-    if (gw == null) {
-      setState(() {
-        _loadingFolders = false;
-        _error = '当前运行时暂不支持只读邮箱，可直接点击右上角免登录网页邮箱';
-      });
-      return;
-    }
     try {
-      final res = await gw.loadMailFolders();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
+      final rawFolders = await client.mail.folders();
+      if (!mounted) return;
+      final folders = rawFolders
+          .map(_parseMailFolderJson)
+          .toList(growable: false);
       setState(() {
         _loadingFolders = false;
-        _folders = res.folders;
-        _error = res.error;
+        _folders = folders;
+        _error = null;
         if (_folders.isNotEmpty) {
           _selectedFid = _folders.first.id;
         }
       });
-      if (res.error == null) {
-        await _loadMessages(_selectedFid);
-      }
+      await _loadMessages(_selectedFid);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -2963,15 +2854,27 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       _detail = null;
       _error = null;
     });
-    final gw = await _gateway();
-    if (!mounted || gw == null) return;
     try {
-      final res = await gw.loadMailMessages(fid: fid, limit: 30);
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
+      final raw = await client.mail.messages(folderId: fid, start: 0, limit: 30);
+      if (!mounted) return;
+      final rawMessages = raw['messages'];
+      final messages = rawMessages is List<dynamic>
+          ? rawMessages
+                .whereType<Map>()
+                .map(
+                  (m) => _parseMailMessageSummaryJson(
+                    Map<String, dynamic>.from(m),
+                    fallbackFolderId: fid,
+                  ),
+                )
+                .toList(growable: false)
+          : const <runtime_api.MailMessageSummaryDto>[];
       setState(() {
         _loadingMessages = false;
-        _messages = res.messages;
-        _error = res.error;
+        _messages = messages;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -2987,15 +2890,15 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       _loadingDetail = true;
       _error = null;
     });
-    final gw = await _gateway();
-    if (!mounted || gw == null) return;
     try {
-      final res = await gw.loadMailDetail(mid: msg.id);
+      final client = await ref.read(thuKitClientProvider.future);
+      if (!mounted) return;
+      final raw = await client.mail.readMessage(messageId: msg.id);
       if (!mounted) return;
       setState(() {
         _loadingDetail = false;
-        _detail = res.message;
-        _error = res.error;
+        _detail = _parseMailMessageDetailJson(raw, fallbackId: msg.id);
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -3018,19 +2921,10 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     final markAsRead = msg.unread;
     setState(() => _mutatingMailIds.add(msg.id));
     try {
-      final p3 = await _p3Gateway();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (p3 == null) {
-        showThudoToast(context, '当前运行时暂不支持标记已读/未读', isError: true);
-        return;
-      }
-      final res = await p3.markMailRead(mids: [msg.id], read: markAsRead);
+      await client.mail.markRead(mids: [msg.id], read: markAsRead);
       if (!mounted) return;
-      final err = res.error?.trim();
-      if (err != null && err.isNotEmpty) {
-        showThudoToast(context, '操作失败：$err', isError: true);
-        return;
-      }
       setState(() {
         _messages = [
           for (final item in _messages)
@@ -3087,22 +2981,13 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     final nextFlagged = !msg.flagged;
     setState(() => _mutatingMailIds.add(msg.id));
     try {
-      final p3 = await _p3Gateway();
+      final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      if (p3 == null) {
-        showThudoToast(context, '当前运行时暂不支持标星操作', isError: true);
-        return;
-      }
-      final res = await p3.markMailFlagged(
+      await client.mail.markFlagged(
         mids: [msg.id],
         flagged: nextFlagged,
       );
       if (!mounted) return;
-      final err = res.error?.trim();
-      if (err != null && err.isNotEmpty) {
-        showThudoToast(context, '标星操作失败：$err', isError: true);
-        return;
-      }
       setState(() {
         _messages = [
           for (final item in _messages)
@@ -3999,5 +3884,204 @@ runtime_api.HallEventDetailDto parseHallEventDetailJson(
     posterUrl: _p2OptStr(m['poster_url'] ?? m['posterUrl']),
     detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? '').toString(),
     description: (m['description'] ?? '').toString(),
+  );
+}
+BigInt _p2BigInt(Object? value, [BigInt? fallback]) {
+  if (value is BigInt) return value;
+  if (value is int) return BigInt.from(value);
+  if (value is num) return BigInt.from(value.toInt());
+  if (value != null) {
+    final parsed = BigInt.tryParse(value.toString().trim());
+    if (parsed != null) return parsed;
+  }
+  return fallback ?? BigInt.zero;
+}
+
+BigInt? _p2OptBigInt(Object? value) {
+  if (value == null) return null;
+  if (value is BigInt) return value;
+  if (value is int) return BigInt.from(value);
+  if (value is num) return BigInt.from(value.toInt());
+  return BigInt.tryParse(value.toString().trim());
+}
+
+int? _p2OptInt(Object? value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value.toString().trim());
+}
+
+List<String> _p2StrList(Object? value) {
+  if (value is! List<dynamic>) return const <String>[];
+  return value.map((e) => e.toString()).toList(growable: false);
+}
+
+Future<int> _downloadCloudUrlToFile(
+  String downloadUrl,
+  String outputPath,
+) async {
+  final uri = Uri.parse(downloadUrl);
+  final httpClient = HttpClient();
+  try {
+    final request = await httpClient.getUrl(uri);
+    final response = await request.close();
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException(
+        'HTTP ${response.statusCode}',
+        uri: uri,
+      );
+    }
+    final file = File(outputPath);
+    await file.parent.create(recursive: true);
+    final sink = file.openWrite();
+    var bytesWritten = 0;
+    try {
+      await for (final chunk in response) {
+        bytesWritten += chunk.length;
+        sink.add(chunk);
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+    return bytesWritten;
+  } finally {
+    httpClient.close();
+  }
+}
+
+runtime_api.CloudLibraryDto _parseCloudLibraryJson(Map<String, dynamic> m) {
+  return runtime_api.CloudLibraryDto(
+    id: (m['id'] ?? '').toString(),
+    name: (m['name'] ?? '').toString(),
+    owner: (m['owner'] ?? '').toString(),
+    ownerName: _p2OptStr(m['owner_name'] ?? m['ownerName']),
+    size: _p2BigInt(m['size']),
+    mtime: PlatformInt64Util.from(_p2OptInt(m['mtime']) ?? 0),
+    permission: (m['permission'] ?? 'r').toString(),
+    encrypted: m['encrypted'] == true,
+    repoType: (m['repo_type'] ?? m['repoType'] ?? 'repo').toString(),
+  );
+}
+
+runtime_api.CloudDirEntryDto _parseCloudDirEntryJson(Map<String, dynamic> m) {
+  return runtime_api.CloudDirEntryDto(
+    id: (m['id'] ?? '').toString(),
+    name: (m['name'] ?? '').toString(),
+    entryType: (m['entry_type'] ?? m['entryType'] ?? m['type'] ?? 'file')
+        .toString(),
+    size: _p2OptBigInt(m['size']),
+    mtime: PlatformInt64Util.from(_p2OptInt(m['mtime']) ?? 0),
+    permission: _p2OptStr(m['permission']),
+    modifierName: _p2OptStr(m['modifier_name'] ?? m['modifierName']),
+    parentDir: _p2OptStr(m['parent_dir'] ?? m['parentDir']),
+  );
+}
+
+runtime_api.CloudSearchHitDto _parseCloudSearchHitJson(Map<String, dynamic> m) {
+  final rawMtime = _p2OptInt(m['mtime']);
+  return runtime_api.CloudSearchHitDto(
+    repoId: (m['repo_id'] ?? m['repoId'] ?? '').toString(),
+    repoName: _p2OptStr(m['repo_name'] ?? m['repoName']),
+    fullpath: (m['fullpath'] ?? m['path'] ?? '').toString(),
+    name: (m['name'] ?? '').toString(),
+    isDir: m['is_dir'] == true || m['isDir'] == true,
+    size: _p2OptBigInt(m['size']),
+    mtime: rawMtime != null ? PlatformInt64Util.from(rawMtime) : null,
+    contentHighlight: _p2OptStr(m['content_highlight'] ?? m['contentHighlight']),
+  );
+}
+
+runtime_api.CloudShareLinkDto _parseCloudShareLinkJson(Map<String, dynamic> m) {
+  final rawPerms = m['permissions'];
+  final perms = rawPerms is Map
+      ? Map<String, dynamic>.from(rawPerms)
+      : const <String, dynamic>{};
+  return runtime_api.CloudShareLinkDto(
+    token: (m['token'] ?? '').toString(),
+    link: (m['link'] ?? '').toString(),
+    repoId: (m['repo_id'] ?? m['repoId'] ?? '').toString(),
+    repoName: _p2OptStr(m['repo_name'] ?? m['repoName']),
+    path: (m['path'] ?? '').toString(),
+    objName: _p2OptStr(m['obj_name'] ?? m['objName']),
+    isDir: m['is_dir'] == true || m['isDir'] == true,
+    isExpired: m['is_expired'] == true || m['isExpired'] == true,
+    expireDate: _p2OptStr(m['expire_date'] ?? m['expireDate']),
+    ctime: _p2OptStr(m['ctime']),
+    viewCnt: _p2BigInt(m['view_cnt'] ?? m['viewCnt']),
+    username: _p2OptStr(m['username']),
+    permissions: runtime_api.CloudSharePermissionsDto(
+      canEdit: perms['can_edit'] == true || perms['canEdit'] == true,
+      canDownload: perms['can_download'] != false && perms['canDownload'] != false,
+      canUpload: perms['can_upload'] == true || perms['canUpload'] == true,
+    ),
+  );
+}
+
+runtime_api.MailFolderDto _parseMailFolderJson(Map<String, dynamic> m) {
+  return runtime_api.MailFolderDto(
+    id: _p2OptInt(m['id']) ?? 1,
+    name: (m['name'] ?? '').toString(),
+    parentId: _p2OptInt(m['parent_id'] ?? m['parentId']),
+    messageCount: _p2BigInt(m['message_count'] ?? m['messageCount']),
+    unreadCount: _p2BigInt(m['unread_count'] ?? m['unreadCount']),
+    sizeBytes: _p2BigInt(m['size_bytes'] ?? m['sizeBytes']),
+  );
+}
+
+runtime_api.MailMessageSummaryDto _parseMailMessageSummaryJson(
+  Map<String, dynamic> m, {
+  required int fallbackFolderId,
+}) {
+  return runtime_api.MailMessageSummaryDto(
+    id: (m['id'] ?? '').toString(),
+    folderId: _p2OptInt(m['folder_id'] ?? m['folderId']) ?? fallbackFolderId,
+    subject: (m['subject'] ?? '').toString(),
+    from: (m['from'] ?? '').toString(),
+    to: _p2StrList(m['to']),
+    receivedAt: _p2OptStr(m['received_at'] ?? m['receivedAt']),
+    sentAt: _p2OptStr(m['sent_at'] ?? m['sentAt']),
+    sizeBytes: _p2BigInt(m['size_bytes'] ?? m['sizeBytes']),
+    unread: m['unread'] == true,
+    flagged: m['flagged'] == true,
+    hasAttachments: m['has_attachments'] == true || m['hasAttachments'] == true,
+    snippet: _p2OptStr(m['snippet']),
+  );
+}
+
+runtime_api.MailMessageDetailDto _parseMailMessageDetailJson(
+  Map<String, dynamic> m, {
+  required String fallbackId,
+}) {
+  final rawAttachments = m['attachments'];
+  final attachments = <runtime_api.MailAttachmentDto>[];
+  if (rawAttachments is List<dynamic>) {
+    for (final item in rawAttachments) {
+      if (item is! Map) continue;
+      final a = Map<String, dynamic>.from(item);
+      attachments.add(
+        runtime_api.MailAttachmentDto(
+          partId: (a['part_id'] ?? a['partId'] ?? '').toString(),
+          filename: (a['filename'] ?? '').toString(),
+          contentType: _p2OptStr(a['content_type'] ?? a['contentType']),
+          sizeBytes: _p2BigInt(a['size_bytes'] ?? a['sizeBytes']),
+          inline: a['inline'] == true,
+        ),
+      );
+    }
+  }
+  return runtime_api.MailMessageDetailDto(
+    id: _p2OptStr(m['id']) ?? fallbackId,
+    folderId: _p2OptInt(m['folder_id'] ?? m['folderId']),
+    subject: (m['subject'] ?? '').toString(),
+    from: (m['from'] ?? '').toString(),
+    to: _p2StrList(m['to']),
+    cc: _p2StrList(m['cc']),
+    receivedAt: _p2OptStr(m['received_at'] ?? m['receivedAt']),
+    sentAt: _p2OptStr(m['sent_at'] ?? m['sentAt']),
+    textBody: _p2OptStr(m['text_body'] ?? m['textBody']),
+    htmlBody: _p2OptStr(m['html_body'] ?? m['htmlBody']),
+    attachments: attachments,
   );
 }

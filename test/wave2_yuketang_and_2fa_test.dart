@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/campus_runtime.dart';
@@ -9,152 +8,150 @@ import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/features/services/yuketang_read_page.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/extra_services.dart' show YuketangClient;
+import 'package:thukit/thukit.dart' show ThuKitClient;
 
-class _FakeP3Gateway implements P3CampusRuntimeGateway {
+class _FakeYuketangClient implements YuketangClient {
   int coursesLoadCount = 0;
   final List<({BigInt classroomId, int page, int offset})> activityCalls = [];
   final List<BigInt> replayCalls = [];
   final List<BigInt> presentationCalls = [];
   final List<({BigInt classroomId, BigInt cardId})> cardCalls = [];
+
+  @override
+  Future<Map<String, dynamic>> userInfo() async => const {};
+
+  @override
+  Future<List<Map<String, dynamic>>> courses() async {
+    coursesLoadCount++;
+    return const [
+      {
+        'classroom_id': 1001,
+        'course_id': 501,
+        'classroom_name': '2026秋-数据结构01班',
+        'course_name': '数据结构与算法',
+        'teacher_name': '邓俊辉',
+        'term': '2026-2027秋',
+      },
+      {
+        'classroom_id': 1002,
+        'course_id': 502,
+        'classroom_name': '2026秋-操作系统02班',
+        'course_name': '操作系统原理',
+        'teacher_name': '陈渝',
+        'term': '2026-2027秋',
+      },
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> learnLogs({
+    required BigInt classroomId,
+    int page = 1,
+    int offset = 0,
+  }) async {
+    activityCalls.add((classroomId: classroomId, page: page, offset: offset));
+    return {
+      'classroom_id': classroomId.toInt(),
+      'page': page,
+      'offset': offset,
+      'total': 3,
+      'has_more': false,
+      'activities': [
+        {
+          'id': 9001,
+          'classroom_id': classroomId.toInt(),
+          'kind': 'replay',
+          'raw_type': 14,
+          'title': '第 1 讲：绪论与复杂度分析回放',
+          'created_at': '2026-09-16 08:00',
+          'status': '可回看',
+        },
+        {
+          'id': 9002,
+          'classroom_id': classroomId.toInt(),
+          'kind': 'presentation',
+          'raw_type': 2,
+          'title': '第 2 讲：向量与列表课件',
+          'created_at': '2026-09-18 09:50',
+          'problem_count': 2,
+        },
+        {
+          'id': 9003,
+          'classroom_id': classroomId.toInt(),
+          'kind': 'homework',
+          'raw_type': 3,
+          'title': '第一次书面与上机练习',
+          'deadline': '2026-09-25 23:59',
+          'status': '未提交',
+        },
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> replayInfo(BigInt lessonId) async {
+    replayCalls.add(lessonId);
+    return {
+      'lesson_id': lessonId.toInt(),
+      'title': '第 1 讲：绪论与复杂度分析回放',
+      'duration_seconds': 5430,
+      'video_url': 'https://pro.yuketang.cn/v2/web/replay/9001',
+      'created_at': '2026-09-16 08:00',
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> presentation(BigInt presentationId) async {
+    presentationCalls.add(presentationId);
+    return {
+      'presentation_id': presentationId.toInt(),
+      'title': '第 2 讲：向量与列表课件',
+      'slides': const [
+        {'index': 0, 'has_problem': false},
+        {'index': 1, 'has_problem': true},
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> cardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  }) async {
+    cardCalls.add((classroomId: classroomId, cardId: cardId));
+    return {
+      'card_id': cardId.toInt(),
+      'classroom_id': classroomId.toInt(),
+      'title': '第一次书面与上机练习',
+      'slide_count': 1,
+      'slides': const [
+        {'index': 0, 'has_problem': true},
+      ],
+    };
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeThuKitClient implements ThuKitClient {
+  _FakeThuKitClient(this.yuketang);
+
+  @override
+  final YuketangClient yuketang;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeP3Gateway implements P3CampusRuntimeGateway {
   final List<String> sent2faMethods = [];
   final List<String> submitted2faCodes = [];
 
   bool failNext2faSubmit = false;
   String? next2faSubmitError;
-
-  @override
-  Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses() async {
-    coursesLoadCount++;
-    return runtime_api.YuketangCoursesResultDto(
-      courses: [
-        runtime_api.YuketangCourseDto(
-          classroomId: BigInt.from(1001),
-          courseId: BigInt.from(501),
-          classroomName: '2026秋-数据结构01班',
-          courseName: '数据结构与算法',
-          teacherName: '邓俊辉',
-          term: '2026-2027秋',
-        ),
-        runtime_api.YuketangCourseDto(
-          classroomId: BigInt.from(1002),
-          courseId: BigInt.from(502),
-          classroomName: '2026秋-操作系统02班',
-          courseName: '操作系统原理',
-          teacherName: '陈渝',
-          term: '2026-2027秋',
-        ),
-      ],
-      generatedAt: '2026-12-13T11:00:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
-
-  @override
-  Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
-    required BigInt classroomId,
-    required int page,
-    required int offset,
-  }) async {
-    activityCalls.add((classroomId: classroomId, page: page, offset: offset));
-    return runtime_api.YuketangActivitiesResultDto(
-      classroomId: classroomId,
-      page: page,
-      offset: offset,
-      total: BigInt.from(3),
-      hasMore: false,
-      activities: [
-        runtime_api.YuketangActivityDto(
-          id: BigInt.from(9001),
-          classroomId: classroomId,
-          kind: 'replay',
-          rawType: PlatformInt64Util.from(14),
-          title: '第 1 讲：绪论与复杂度分析回放',
-          createdAt: '2026-09-16 08:00',
-          status: '可回看',
-        ),
-        runtime_api.YuketangActivityDto(
-          id: BigInt.from(9002),
-          classroomId: classroomId,
-          kind: 'presentation',
-          rawType: PlatformInt64Util.from(2),
-          title: '第 2 讲：向量与列表课件',
-          createdAt: '2026-09-18 09:50',
-          problemCount: 2,
-        ),
-        runtime_api.YuketangActivityDto(
-          id: BigInt.from(9003),
-          classroomId: classroomId,
-          kind: 'homework',
-          rawType: PlatformInt64Util.from(3),
-          title: '第一次书面与上机练习',
-          deadline: '2026-09-25 23:59',
-          status: '未提交',
-        ),
-      ],
-      generatedAt: '2026-12-13T11:01:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
-
-  @override
-  Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
-    required BigInt lessonId,
-  }) async {
-    replayCalls.add(lessonId);
-    return runtime_api.YuketangReplayInfoResultDto(
-      replay: runtime_api.YuketangReplayInfoDto(
-        lessonId: lessonId,
-        title: '第 1 讲：绪论与复杂度分析回放',
-        durationSeconds: BigInt.from(5430),
-        videoUrl: 'https://pro.yuketang.cn/v2/web/replay/9001',
-        createdAt: '2026-09-16 08:00',
-      ),
-      generatedAt: '2026-12-13T11:02:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
-
-  @override
-  Future<runtime_api.YuketangPresentationDetailResultDto>
-  loadYuketangPresentationDetail({required BigInt presentationId}) async {
-    presentationCalls.add(presentationId);
-    return runtime_api.YuketangPresentationDetailResultDto(
-      presentation: runtime_api.YuketangPresentationDetailDto(
-        presentationId: presentationId,
-        title: '第 2 讲：向量与列表课件',
-        slides: const [
-          runtime_api.YuketangSlideDto(index: 0, hasProblem: false),
-          runtime_api.YuketangSlideDto(index: 1, hasProblem: true),
-        ],
-      ),
-      generatedAt: '2026-12-13T11:03:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
-
-  @override
-  Future<runtime_api.YuketangCardDetailResultDto> loadYuketangCardDetail({
-    required BigInt classroomId,
-    required BigInt cardId,
-  }) async {
-    cardCalls.add((classroomId: classroomId, cardId: cardId));
-    return runtime_api.YuketangCardDetailResultDto(
-      card: runtime_api.YuketangCardDetailDto(
-        cardId: cardId,
-        classroomId: classroomId,
-        title: '第一次书面与上机练习',
-        slideCount: 1,
-        slides: const [runtime_api.YuketangSlideDto(index: 0, hasProblem: true)],
-      ),
-      generatedAt: '2026-12-13T11:04:00+08:00',
-      source: 'live',
-      status: 'ok',
-    );
-  }
 
   @override
   Future<runtime_api.CampusRuntimeStatusDto> sendServiceSecondFactorCode({
@@ -198,9 +195,16 @@ class _FakeP3Gateway implements P3CampusRuntimeGateway {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _appHost(Widget child) => ProviderScope(
-  child: MaterialApp(theme: ThudoTheme.light(), home: child),
-);
+Widget _appHost(Widget child, {YuketangClient? yuketangClient}) =>
+    ProviderScope(
+      overrides: [
+        if (yuketangClient != null)
+          thuKitClientProvider.overrideWith(
+            (ref) async => _FakeThuKitClient(yuketangClient),
+          ),
+      ],
+      child: MaterialApp(theme: ThudoTheme.light(), home: child),
+    );
 
 void main() {
   group('YuketangReadPage', () {
@@ -210,8 +214,10 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.binding.setSurfaceSize(const Size(1200, 900));
 
-        final gateway = _FakeP3Gateway();
-        await tester.pumpWidget(_appHost(YuketangReadPage(gateway: gateway)));
+        final gateway = _FakeYuketangClient();
+        await tester.pumpWidget(
+          _appHost(const YuketangReadPage(), yuketangClient: gateway),
+        );
         await tester.pumpAndSettle();
 
         expect(gateway.coursesLoadCount, 1);

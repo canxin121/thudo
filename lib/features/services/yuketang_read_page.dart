@@ -8,13 +8,11 @@ import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/campus_runtime.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
-import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_client_provider.dart';
 
 /// Read-only native view for Tsinghua Hetang Yuketang (荷塘雨课堂).
@@ -25,8 +23,9 @@ import '../../state/thukit_client_provider.dart';
 class YuketangReadPage extends ConsumerStatefulWidget {
   const YuketangReadPage({super.key, this.gateway, this.embedded = false});
 
-  /// Optional gateway override for widget/unit tests.
-  final P3CampusRuntimeGateway? gateway;
+  /// Deprecated: retained only for call-site compatibility; Yuketang reads
+  /// directly from [thuKitClientProvider].
+  final Object? gateway;
 
   /// When true, renders without an outer [ThudoPageScaffold] so it can be
   /// embedded directly inside the main 课程 (learn) workspace.
@@ -140,17 +139,10 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     }).toList();
   }
 
-  Future<P3CampusRuntimeGateway?> _resolveGateway() async {
-    if (widget.gateway != null) {
-      return widget.gateway;
-    }
+  Future<_YuketangSdkAdapter?> _resolveGateway() async {
     try {
-      final gw = await ref.read(campusRuntimeProvider.future);
-      if (gw is FrbCampusRuntimeGateway) {
-        final client = await ref.read(thuKitClientProvider.future);
-        return _ThuKitYuketangGatewayAdapter(client.yuketang);
-      }
-      return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
+      final client = await ref.read(thuKitClientProvider.future);
+      return _YuketangSdkAdapter(client.yuketang);
     } catch (_) {
       return null;
     }
@@ -1167,7 +1159,7 @@ class _YuketangActivityDetailDialog extends StatefulWidget {
   });
 
   final runtime_api.YuketangActivityDto activity;
-  final P3CampusRuntimeGateway? gateway;
+  final _YuketangSdkAdapter? gateway;
   final void Function(String? url) onOpenWebView;
 
   @override
@@ -1885,15 +1877,14 @@ List<runtime_api.YuketangSlideDto> _parseYkSlides(dynamic rawSlides) {
 }
 
 /// Adapts [extra_sdk.YuketangClient] (`package:thukit/extra_services.dart`)
-/// to the [P3CampusRuntimeGateway] Yuketang read methods.
-class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
-  const _ThuKitYuketangGatewayAdapter(this._client);
+/// into typed Yuketang DTOs for [YuketangReadPage].
+class _YuketangSdkAdapter {
+  const _YuketangSdkAdapter(this._client);
 
   final extra_sdk.YuketangClient _client;
 
   String get _now => DateTime.now().toUtc().toIso8601String();
 
-  @override
   Future<runtime_api.YuketangUserInfoResultDto> loadYuketangUserInfo() async {
     final map = await _client.userInfo();
     return runtime_api.YuketangUserInfoResultDto(
@@ -1911,7 +1902,6 @@ class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
     );
   }
 
-  @override
   Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses() async {
     final list = await _client.courses();
     final courses = list
@@ -1938,7 +1928,6 @@ class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
     );
   }
 
-  @override
   Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
     required BigInt classroomId,
     required int page,
@@ -1989,7 +1978,6 @@ class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
     );
   }
 
-  @override
   Future<runtime_api.YuketangCardDetailResultDto> loadYuketangCardDetail({
     required BigInt classroomId,
     required BigInt cardId,
@@ -2017,7 +2005,6 @@ class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
     );
   }
 
-  @override
   Future<runtime_api.YuketangPresentationDetailResultDto>
   loadYuketangPresentationDetail({required BigInt presentationId}) async {
     final map = await _client.presentation(presentationId);
@@ -2037,14 +2024,12 @@ class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
     );
   }
 
-  @override
   Future<runtime_api.YuketangPresentationDetailResultDto>
   loadYuketangLessonPresentationDetail({
     required BigInt lessonId,
     required BigInt presentationId,
   }) => loadYuketangPresentationDetail(presentationId: presentationId);
 
-  @override
   Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
     required BigInt lessonId,
   }) async {
@@ -2066,6 +2051,4 @@ class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
     );
   }
 
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
