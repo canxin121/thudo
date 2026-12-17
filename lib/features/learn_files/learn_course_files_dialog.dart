@@ -9,7 +9,13 @@ import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 
-import '../../data/campus_runtime.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
+
+import '../../data/thukit_failure.dart';
+import '../../data/thukit_learn_read.dart';
+import '../../state/thukit_learn_controller.dart';
 import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../services/widgets/service_feature_frame.dart';
 
@@ -154,13 +160,41 @@ Future<bool> openSavedLearnFileOnDesktop(String filePath) async {
   }
 }
 
+({String id, String title, String? code, sdk.LearnCourseReference? reference})
+_extractFileCourseMeta(Object course) {
+  if (course is sdk.LearnCourse) {
+    return (
+      id: course.code ?? course.title,
+      title: course.title,
+      code: course.code,
+      reference: course.reference,
+    );
+  }
+  final dynamic raw = course;
+  String? tryStr(String? Function() fn) {
+    try {
+      return fn();
+    } on Object {
+      return null;
+    }
+  }
+  final id = tryStr(() => raw.courseId as String?) ?? '';
+  final title = tryStr(() => raw.title as String?) ?? '';
+  final code = tryStr(() => raw.courseCode as String?) ??
+      tryStr(() => raw.code as String?);
+  return (id: id, title: title, code: code, reference: null);
+}
+
+String _fileKey(sdk.LearnCourseFile file) =>
+    '${file.title}::${file.suggestedFilename}';
+
 /// One selected course's live, read-only file metadata. Rust retains file IDs,
 /// download routes, authentication, and the full-response limit check.
-class LearnCourseFilesDialog extends StatefulWidget {
+class LearnCourseFilesDialog extends ConsumerStatefulWidget {
   const LearnCourseFilesDialog({
     super.key,
     required this.course,
-    required this.gateway,
+    this.gateway,
     required this.onSessionExpired,
     this.onRequestError,
     this.savePathPicker,
@@ -168,8 +202,11 @@ class LearnCourseFilesDialog extends StatefulWidget {
     this.embedded = false,
   });
 
-  final LearnCourse course;
-  final LearnFilesRuntimeGateway gateway;
+  /// Accepts [sdk.LearnCourse] or legacy LearnCourseDto until Wave 3.
+  final Object course;
+
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? gateway;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
 
@@ -181,12 +218,15 @@ class LearnCourseFilesDialog extends StatefulWidget {
   final bool embedded;
 
   @override
-  State<LearnCourseFilesDialog> createState() => _LearnCourseFilesDialogState();
+  ConsumerState<LearnCourseFilesDialog> createState() =>
+      _LearnCourseFilesDialogState();
 }
 
-class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
-  LearnFileList? _result;
-  LearnFileCategoryList? _categories;
+class _LearnCourseFilesDialogState
+    extends ConsumerState<LearnCourseFilesDialog> {
+  sdk.LearnCourseFiles? _result;
+  sdk.LearnCourseFileCategories? _categories;
+  sdk.LearnCourseReference? _resolvedCourseRef;
   String? _error;
   String? _categoryError;
   String? _downloadNotice;
@@ -211,16 +251,56 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     unawaited(Future<void>.microtask(_load));
   }
 
+  String get _courseTitle => _extractFileCourseMeta(widget.course).title;
+  String get _courseId => _extractFileCourseMeta(widget.course).id;
+
+  Future<sdk.LearnCourseReference> _resolveCourseReference(
+    ThuKitLearnRead read,
+  ) async {
+    final meta = _extractFileCourseMeta(widget.course);
+    if (meta.reference != null) {
+      _resolvedCourseRef = meta.reference!;
+      return meta.reference!;
+    }
+    if (_resolvedCourseRef != null) return _resolvedCourseRef!;
+    final catalog = (await read.courses()).data;
+    final titleTrim = meta.title.trim();
+    final codeTrim = meta.code?.trim();
+    for (final c in catalog.courses) {
+      if (codeTrim != null &&
+          codeTrim.isNotEmpty &&
+          c.code?.trim() == codeTrim &&
+          c.title.trim() == titleTrim) {
+        _resolvedCourseRef = c.reference;
+        return c.reference;
+      }
+    }
+    for (final c in catalog.courses) {
+      if (c.title.trim() == titleTrim) {
+        _resolvedCourseRef = c.reference;
+        return c.reference;
+      }
+    }
+    if (catalog.courses.length == 1) {
+      _resolvedCourseRef = catalog.courses.first.reference;
+      return catalog.courses.first.reference;
+    }
+    throw StateError('课程不在当前真实课程列表中');
+  }
+
   @override
   void didUpdateWidget(covariant LearnCourseFilesDialog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.course.courseId != widget.course.courseId ||
-        oldWidget.gateway != widget.gateway) {
-      final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
+    final oldMeta = _extractFileCourseMeta(oldWidget.course);
+    final newMeta = _extractFileCourseMeta(widget.course);
+    if (oldMeta.id != newMeta.id ||
+        oldMeta.title != newMeta.title ||
+        oldMeta.reference != newMeta.reference) {
+      _resolvedCourseRef = null;
       _searchCtrl.clear();
       _searchQuery = '';
       _onlyNewFiles = false;
-      unawaited(_load(switchingCourse: switchedCourse));
+      unawaited(_load(switchingCourse: true));
     }
   }
 
@@ -252,10 +332,10 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     // Automatically load categories in parallel with files.
     unawaited(_loadCategories(resetSelection: switchingCourse));
     try {
-      final result = validateLearnFileList(
-        await widget.gateway.loadLearnFiles(courseId: widget.course.courseId),
-        courseId: widget.course.courseId,
-      );
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final courseRef = await _resolveCourseReference(read);
+      final readResult = await read.files(courseRef);
+      final result = readResult.data;
       if (!mounted || generation != _generation) return;
       setState(() {
         _result = result;
@@ -266,7 +346,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       widget.onRequestError?.call(error);
       if (!mounted || generation != _generation) return;
       final message = _fileErrorMessage(error);
-      if (message.contains('会话已过期') || message.contains('会话未建立')) {
+      if (_isSessionError(error, message)) {
         widget.onSessionExpired();
         if (!mounted || generation != _generation) return;
       }
@@ -288,12 +368,10 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       }
     });
     try {
-      final result = validateLearnFileCategoryList(
-        await widget.gateway.loadLearnFileCategories(
-          courseId: widget.course.courseId,
-        ),
-        courseId: widget.course.courseId,
-      );
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final courseRef = await _resolveCourseReference(read);
+      final readResult = await read.fileCategories(courseRef);
+      final result = readResult.data;
       if (!mounted || generation != _categoryGeneration) return;
       setState(() {
         _categories = result;
@@ -303,7 +381,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       if (!mounted || generation != _categoryGeneration) return;
       widget.onRequestError?.call(error);
       final message = _fileErrorMessage(error);
-      if (message.contains('会话已过期') || message.contains('会话未建立')) {
+      if (_isSessionError(error, message)) {
         widget.onSessionExpired();
         if (!mounted || generation != _categoryGeneration) return;
       }
@@ -314,12 +392,13 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     }
   }
 
-  Future<void> _download(LearnFile file) async {
+  Future<void> _download(sdk.LearnCourseFile file) async {
     if (_downloadingFileId != null) return;
     final generation = ++_downloadGeneration;
+    final fileKey = _fileKey(file);
     var choosingLocation = true;
     setState(() {
-      _downloadingFileId = file.id;
+      _downloadingFileId = fileKey;
       _downloadNotice = null;
       _downloadError = null;
     });
@@ -335,19 +414,18 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
         return;
       }
       choosingLocation = false;
-      final result = validateLearnFileDownload(
-        await widget.gateway.downloadLearnFile(
-          courseId: widget.course.courseId,
-          fileId: file.id,
-          outputPath: path,
-        ),
-        courseId: widget.course.courseId,
-        fileId: file.id,
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final result = await read.saveFile(
+        file: file.reference,
+        destinationPath: path,
       );
+      if (result.bytesWritten <= BigInt.zero) {
+        throw StateError('网络学堂资料下载结果未确认，请检查所选文件');
+      }
       if (!mounted || generation != _downloadGeneration) return;
       setState(() {
         _downloadingFileId = null;
-        _downloadedFileIds.add(file.id);
+        _downloadedFileIds.add(fileKey);
         _lastSavedFilePath = path;
         _downloadNotice =
             '已保存 ${file.title} · ${formatLearnFileBytes(result.bytesWritten)}';
@@ -360,7 +438,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       widget.onRequestError?.call(
         choosingLocation ? StateError(message) : error,
       );
-      if (message.contains('会话已过期') || message.contains('会话未建立')) {
+      if (_isSessionError(error, message)) {
         widget.onSessionExpired();
         if (!mounted || generation != _downloadGeneration) return;
       }
@@ -396,9 +474,21 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     showThudoToast(context, '已复制保存路径');
   }
 
+  bool _isSessionError(Object error, String message) {
+    if (error is ThuKitFailure &&
+        (error.code == 'session_expired' ||
+            error.code == 'session_not_established' ||
+            error.code == 'unauthenticated')) {
+      return true;
+    }
+    return message.contains('会话已过期') || message.contains('会话未建立');
+  }
+
   String _fileErrorMessage(Object error) {
+    if (error is ThuKitFailure) {
+      return learnFailureMessage(error);
+    }
     final message = error.toString();
-    final runtime = learnRuntimeErrorMessage(error);
     for (final known in [
       '目标文件已存在，请另选保存位置',
       '所选保存位置无法写入，请重新选择',
@@ -412,7 +502,6 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     ]) {
       if (message.contains(known)) return known;
     }
-    if (runtime != null && runtime.contains('服务会话')) return runtime;
     if (message.contains('课程不在当前真实课程列表中')) {
       return '课程已不在当前列表中，请刷新课程';
     }
@@ -442,7 +531,8 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     ]) {
       if (message.contains(known)) return known;
     }
-    if (runtime != null) return runtime;
+    if (message.contains('会话已过期')) return '学习平台服务会话已过期，请重新建立';
+    if (message.contains('会话未建立')) return '学习平台服务会话未建立，请重新建立';
     return '网络学堂课程资料加载失败，请稍后重试';
   }
 
@@ -460,9 +550,9 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
         size: FButtonSizeVariant.sm,
         onPress: () => openAuthenticatedWebView(
           context,
-          title: '${widget.course.title} · 课程文件',
+          title: '$_courseTitle · 课程文件',
           url: CampusWebViewRegistry.learnCourseFilesUrl(
-            widget.course.courseId,
+            _courseId,
           ),
           subtitle: '网络学堂 · 免登录文件页',
         ),
@@ -484,7 +574,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
         !(_loading && _result == null) &&
         !(_error != null && _result == null) &&
         _result != null &&
-        _result!.files.isNotEmpty;
+        _result!.items.isNotEmpty;
 
     final bodyColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -504,7 +594,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
           ],
         ] else ...[
           Text(
-            widget.course.title,
+            _courseTitle,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -552,7 +642,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
             ),
             const SizedBox(height: 6),
           ],
-          if (_result!.files.isNotEmpty) ...[
+          if (_result!.items.isNotEmpty) ...[
             LayoutBuilder(
               builder: (context, constraints) {
                 final searchRow = Row(
@@ -631,7 +721,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                 ),
               ],
             ),
-          if ((_categories != null && _categories!.categories.isNotEmpty) ||
+          if ((_categories != null && _categories!.items.isNotEmpty) ||
               _newFilesCount > 0) ...[
             if (_categoryError != null) const SizedBox(height: 6),
             Wrap(
@@ -648,20 +738,20 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                         setState(() => _onlyNewFiles = !_onlyNewFiles),
                   ),
                 if (_categories != null &&
-                    _categories!.categories.isNotEmpty) ...[
+                    _categories!.items.isNotEmpty) ...[
                   ThudoFilterPill(
                     label: '全部',
                     selected: _selectedCategory == null,
                     expand: false,
                     onPressed: () => setState(() => _selectedCategory = null),
                   ),
-                  for (final category in _categories!.categories)
+                  for (final category in _categories!.items)
                     ThudoFilterPill(
                       label: category.title,
-                      selected: _selectedCategory == category.selector,
+                      selected: _selectedCategory == category.title,
                       expand: false,
                       onPressed: () =>
-                          setState(() => _selectedCategory = category.selector),
+                          setState(() => _selectedCategory = category.title),
                     ),
                 ],
               ],
@@ -669,15 +759,17 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
           ],
           const SizedBox(height: 6),
           Text(
-            _result!.complete
-                ? '课程资料 ${_result!.files.length} 项 · 实时读取'
-                : '已读取 ${_result!.files.length} 项 · 结果可能未完整',
+            _result!.coverage == provenance.ReadCoverage.complete
+                ? '课程资料 ${_result!.items.length} 项 · 实时读取'
+                : '已读取 ${_result!.items.length} 项 · 结果可能未完整',
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (_result!.error != null) ...[
+          if (_result!.coverage != provenance.ReadCoverage.complete) ...[
             const SizedBox(height: 6),
             Text(
-              _result!.error!,
+              _result!.coverage == provenance.ReadCoverage.partialReadLimitReached
+                  ? '课程资料达到单次读取上限，列表可能未完整'
+                  : '课程资料未能完整读取，列表可能不完整',
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
@@ -785,21 +877,11 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     );
   }
 
-  String? _categoryTitleFor(String? selector) {
-    if (selector == null || selector.isEmpty) return null;
-    final categories = _categories?.categories;
-    if (categories == null) return null;
-    for (final category in categories) {
-      if (category.selector == selector) {
-        return category.title;
-      }
-    }
-    return null;
-  }
 
-  bool _isRecentUnreadFile(LearnFile file) {
-    if (_downloadedFileIds.contains(file.id)) return false;
-    final raw = file.uploadedAt?.trim();
+
+  bool _isRecentUnreadFile(sdk.LearnCourseFile file) {
+    if (_downloadedFileIds.contains(_fileKey(file))) return false;
+    final raw = file.uploadedAtLabel?.trim();
     if (raw == null || raw.isEmpty) return false;
     final normalized = raw.replaceFirst(' ', 'T');
     final parsed = DateTime.tryParse(normalized);
@@ -808,7 +890,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     return !diff.isNegative && diff.inDays <= 7;
   }
 
-  String? _fileExtensionTag(LearnFile file) {
+  String? _fileExtensionTag(sdk.LearnCourseFile file) {
     var ext = (file.fileType ?? '').trim().toLowerCase();
     if (ext.isEmpty) {
       final dot = file.suggestedFilename.lastIndexOf('.');
@@ -821,7 +903,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     return ext.toUpperCase();
   }
 
-  Widget _buildFileCard(BuildContext context, LearnFile file) {
+  Widget _buildFileCard(BuildContext context, sdk.LearnCourseFile file) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
@@ -830,19 +912,19 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       file.suggestedFilename,
       fileType: file.fileType,
     );
-    final formattedSize = formatLearnFileSizeLabel(file.size);
-    final categoryTitle = _categoryTitleFor(file.categorySelector);
+    final formattedSize = formatLearnFileSizeLabel(file.sizeLabel);
+    const String? categoryTitle = null;
     final extTag = _fileExtensionTag(file);
     final isNew = _isRecentUnreadFile(file);
-    final isDownloading = _downloadingFileId == file.id;
+    final isDownloading = _downloadingFileId == _fileKey(file);
     final details = [
       ?formattedSize,
-      ?file.uploadedAt,
+      ?file.uploadedAtLabel,
       ?file.description,
     ];
 
     return ThudoSurface(
-      key: ValueKey(file.id),
+      key: ValueKey(_fileKey(file)),
       leadingAccentColor: visual.color.withValues(alpha: isDark ? 0.85 : 0.78),
       leadingAccentWidth: 3.0,
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
@@ -939,7 +1021,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   }
 
   int get _newFilesCount {
-    final files = _result?.files ?? const <LearnFile>[];
+    final files = _result?.items ?? const <sdk.LearnCourseFile>[];
     var count = 0;
     for (final file in files) {
       if (_isRecentUnreadFile(file)) count++;
@@ -947,14 +1029,19 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     return count;
   }
 
-  List<LearnFile> get _visibleFiles {
-    final files = _result?.files ?? const <LearnFile>[];
+  List<sdk.LearnCourseFile> get _visibleFiles {
+    final files = _result?.items ?? const <sdk.LearnCourseFile>[];
     final selector = _selectedCategory;
     final filterNew = _onlyNewFiles && _newFilesCount > 0;
     final q = _searchQuery.trim().toLowerCase();
     return files.where((file) {
       if (filterNew && !_isRecentUnreadFile(file)) return false;
-      if (selector != null && file.categorySelector != selector) return false;
+      if (selector != null) {
+        final catHaystack =
+            '${file.title} ${file.suggestedFilename} ${file.description ?? ''}'
+                .toLowerCase();
+        if (!catHaystack.contains(selector.toLowerCase())) return false;
+      }
       if (q.isNotEmpty) {
         final haystack =
             '${file.title} ${file.suggestedFilename} ${file.description ?? ''}'

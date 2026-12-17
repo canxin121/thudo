@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/core.dart';
 import '../../data/campus_clock.dart';
-import '../../src/rust/api/thos.dart' as thos_api;
 import '../../state/thukit_thos_controller.dart';
 import '../../state/thos_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -27,7 +26,7 @@ class _ThosTaskCategory {
 
   final String kind;
   final String label;
-  final AsyncValue<thos_api.ThosTaskListDto> value;
+  final AsyncValue<ThosTaskListData> value;
 }
 
 class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
@@ -354,7 +353,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
 class _TaskRow extends ConsumerStatefulWidget {
   const _TaskRow({super.key, required this.task, required this.loadSteps});
 
-  final thos_api.ThosTaskDto task;
+  final ThosTaskData task;
   final bool loadSteps;
 
   @override
@@ -362,7 +361,7 @@ class _TaskRow extends ConsumerStatefulWidget {
 }
 
 class _TaskRowState extends ConsumerState<_TaskRow> {
-  Future<thos_api.ThosPhaseStepsDto>? _steps;
+  Future<ThosPhaseStepsData>? _steps;
 
   void _requestSteps(bool forceRefresh) {
     final taskId = widget.task.id;
@@ -613,7 +612,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 ),
                 const SizedBox(height: 8),
                 if (_steps != null)
-                  FutureBuilder<thos_api.ThosPhaseStepsDto>(
+                  FutureBuilder<ThosPhaseStepsData>(
                     future: _steps,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {

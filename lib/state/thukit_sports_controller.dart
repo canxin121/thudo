@@ -4,7 +4,6 @@ import 'swr_async_value.dart';
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/sports.dart' as sdk;
 
-import '../data/campus_native_bridge.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
 
@@ -152,9 +151,6 @@ final class ClientSportsGateway implements SportsGateway {
 
 /// Maps structured SDK failures to user-facing Chinese messages for sports.
 String sportsFailureMessage(Object error) {
-  if (error is CampusNativeBridgeException) {
-    return CampusNativeBridgeException.message;
-  }
   final failure = switch (error) {
     ThuKitFailure() => error,
     ThuKitException() => ThuKitFailure.fromSdk(error),
@@ -525,7 +521,5 @@ Future<T> _guardSports<T>(Future<T> Function() operation) async {
     rethrow;
   } on ThuKitException catch (error) {
     throw ThuKitFailure.fromSdk(error);
-  } on CampusNativeBridgeException {
-    rethrow;
   }
 }

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart' show TextScaler;
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/data/semester_schedule_repository.dart' show ScheduleEventModel;
 import '../../data/campus_clock.dart';
 
 /// The Registrar period boundaries used by the reference schedule view.
@@ -238,7 +238,7 @@ class PlacedScheduleEvent {
     required this.laneCount,
   });
 
-  final campus_api.CampusScheduleDto event;
+  final ScheduleEventModel event;
   final double top;
   final double height;
   final int startMinute;
@@ -355,7 +355,7 @@ ScheduleBoardLayout buildScheduleBoardLayout({
 
 List<PlacedScheduleEvent> placeScheduleEvents(
   ScheduleBoardLayout layout,
-  List<campus_api.CampusScheduleDto> events, {
+  List<ScheduleEventModel> events, {
   double minimumEventHeight = 30,
   DateTime? day,
 }) {
@@ -459,7 +459,7 @@ DateTime? campusWallDate(String value) {
 DateTime? campusWallDateTime(String value) => parseCampusWallTimestamp(value);
 
 bool scheduleEventOverlapsDay(
-  campus_api.CampusScheduleDto event,
+  ScheduleEventModel event,
   DateTime day,
 ) {
   final start = campusWallDateTime(event.startsAt);
@@ -473,7 +473,7 @@ bool scheduleEventOverlapsDay(
 /// Row-major miniature: five time bands by all seven days. Date overlap uses
 /// the same campus wall clock as the main board, including multi-day events.
 List<bool> scheduleWeekOccupancy(
-  List<campus_api.CampusScheduleDto> events,
+  List<ScheduleEventModel> events,
   DateTime weekStart,
 ) {
   const bands = [0, 590, 810, 920, 1160, 1440];
@@ -503,7 +503,7 @@ class _ScheduleInterval {
     required this.index,
   });
 
-  final campus_api.CampusScheduleDto event;
+  final ScheduleEventModel event;
   final int startMinute;
   final int endMinute;
   final int index;

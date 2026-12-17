@@ -8,10 +8,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show PlatformInt64Util;
-import '../../data/runtime_lifecycle.dart' show RuntimeOperationCancelled;
-import '../../src/rust/api/runtime.dart' as runtime_api;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
 import '../../state/campus_auth_controller.dart';
@@ -458,7 +454,7 @@ class CloudShareLinksDialog extends ConsumerStatefulWidget {
 class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
   bool _loading = true;
   String? _error;
-  List<runtime_api.CloudShareLinkDto> _links = const [];
+  List<_CloudShareLink> _links = const [];
 
   @override
   void initState() {
@@ -739,10 +735,10 @@ class CloudLibrariesBrowserCardState
 
   bool _loading = false;
   String? _error;
-  List<runtime_api.CloudLibraryDto> _libraries = const [];
-  runtime_api.CloudLibraryDto? _selectedRepo;
+  List<_CloudLibrary> _libraries = const [];
+  _CloudLibrary? _selectedRepo;
   String _currentPath = '/';
-  List<runtime_api.CloudDirEntryDto> _entries = const [];
+  List<_CloudDirEntry> _entries = const [];
   bool _dirLoading = false;
   String? _dirError;
 
@@ -751,7 +747,7 @@ class CloudLibrariesBrowserCardState
   String? _searchError;
   String _activeQuery = '';
   BigInt _searchTotal = BigInt.zero;
-  List<runtime_api.CloudSearchHitDto> _searchHits = const [];
+  List<_CloudSearchHit> _searchHits = const [];
 
   String? _downloadingKey;
   String? _linkLoadingKey;
@@ -815,11 +811,6 @@ class CloudLibrariesBrowserCardState
         _libraries = libraries;
         _error = null;
       });
-    } on RuntimeOperationCancelled {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -829,7 +820,7 @@ class CloudLibrariesBrowserCardState
     }
   }
 
-  Future<void> _openDir(runtime_api.CloudLibraryDto repo, String path) async {
+  Future<void> _openDir(_CloudLibrary repo, String path) async {
     setState(() {
       _searchActive = false;
       _selectedRepo = repo;
@@ -889,7 +880,7 @@ class CloudLibrariesBrowserCardState
                 .whereType<Map>()
                 .map((m) => _parseCloudSearchHitJson(Map<String, dynamic>.from(m)))
                 .toList(growable: false)
-          : const <runtime_api.CloudSearchHitDto>[];
+          : const <_CloudSearchHit>[];
       setState(() {
         _searching = false;
         _searchHits = hits;
@@ -1927,7 +1918,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
   bool _loading = false;
   String? _error;
   String _activeKeyword = '';
-  List<runtime_api.CareerJobDto> _jobs = const [];
+  List<_CareerJob> _jobs = const [];
 
   bool get _hasNextPage => _jobs.length >= _minFullPageSize;
 
@@ -1957,7 +1948,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
 
   ({Color accent, ThudoStatusTone scopeTone}) _resolveJobStyle(
     BuildContext context,
-    runtime_api.CareerJobDto job,
+    _CareerJob job,
   ) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = ThudoThemeExtension.of(context);
@@ -1974,7 +1965,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
     return (accent: scheme.primary, scopeTone: ThudoStatusTone.primary);
   }
 
-  void _openJobDetail(runtime_api.CareerJobDto job) {
+  void _openJobDetail(_CareerJob job) {
     final url = job.detailUrl.trim();
     final targetUrl =
         url.isNotEmpty ? url : 'https://career.tsinghua.edu.cn/';
@@ -2125,7 +2116,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
       if (!mounted) return;
       final jobs = rawJobs
           .map(
-            (m) => runtime_api.CareerJobDto(
+            (m) => _CareerJob(
               id: (m['id'] ?? '').toString(),
               title: (m['title'] ?? '').toString(),
               employer: _p2OptStr(m['employer'] ?? m['company']),
@@ -2409,7 +2400,7 @@ class _HallEventDetailDialogState
     extends ConsumerState<_HallEventDetailDialog> {
   bool _loading = true;
   String? _error;
-  runtime_api.HallEventDetailDto? _detail;
+  HallEventDetailData? _detail;
 
   @override
   void initState() {
@@ -2750,13 +2741,13 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   final TextEditingController _mailSearchController = TextEditingController();
   bool _loadingFolders = true;
   String? _error;
-  List<runtime_api.MailFolderDto> _folders = const [];
+  List<_MailFolder> _folders = const [];
   int _selectedFid = 1;
   bool _loadingMessages = false;
-  List<runtime_api.MailMessageSummaryDto> _messages = const [];
-  runtime_api.MailMessageDetailDto? _detail;
+  List<_MailMessageSummary> _messages = const [];
+  _MailMessageDetail? _detail;
   bool _loadingDetail = false;
-  runtime_api.MailUserProfileResultDto? _profile;
+  _MailUserProfileResult? _profile;
   final Set<String> _mutatingMailIds = <String>{};
   String _mailSearchQuery = '';
   bool _unreadOnly = false;
@@ -2774,7 +2765,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     super.dispose();
   }
 
-  List<runtime_api.MailMessageSummaryDto> get _filteredMessages {
+  List<_MailMessageSummary> get _filteredMessages {
     final query = _mailSearchQuery.trim().toLowerCase();
     return _messages.where((msg) {
       if (_unreadOnly && !msg.unread) return false;
@@ -2785,7 +2776,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     }).toList();
   }
 
-  String _resolveMailBody(runtime_api.MailMessageDetailDto detail) {
+  String _resolveMailBody(_MailMessageDetail detail) {
     final text = (detail.textBody ?? '').trim();
     if (text.isNotEmpty) return text;
     final html = (detail.htmlBody ?? '').trim();
@@ -2803,7 +2794,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       final raw = await client.mail.userAttrs();
       if (!mounted) return;
       setState(
-        () => _profile = runtime_api.MailUserProfileResultDto(
+        () => _profile = _MailUserProfileResult(
           email: _p2OptStr(raw['email']),
           displayName: _p2OptStr(raw['display_name'] ?? raw['displayName']),
           generatedAt: DateTime.now().toUtc().toIso8601String(),
@@ -2870,7 +2861,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                   ),
                 )
                 .toList(growable: false)
-          : const <runtime_api.MailMessageSummaryDto>[];
+          : const <_MailMessageSummary>[];
       setState(() {
         _loadingMessages = false;
         _messages = messages;
@@ -2885,7 +2876,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     }
   }
 
-  Future<void> _openMessage(runtime_api.MailMessageSummaryDto msg) async {
+  Future<void> _openMessage(_MailMessageSummary msg) async {
     setState(() {
       _loadingDetail = true;
       _error = null;
@@ -2909,14 +2900,14 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     }
   }
 
-  runtime_api.MailMessageSummaryDto? _findSummaryById(String mid) {
+  _MailMessageSummary? _findSummaryById(String mid) {
     for (final msg in _messages) {
       if (msg.id == mid) return msg;
     }
     return null;
   }
 
-  Future<void> _toggleMailRead(runtime_api.MailMessageSummaryDto msg) async {
+  Future<void> _toggleMailRead(_MailMessageSummary msg) async {
     if (_mutatingMailIds.contains(msg.id)) return;
     final markAsRead = msg.unread;
     setState(() => _mutatingMailIds.add(msg.id));
@@ -2929,7 +2920,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         _messages = [
           for (final item in _messages)
             if (item.id == msg.id)
-              runtime_api.MailMessageSummaryDto(
+              _MailMessageSummary(
                 id: item.id,
                 folderId: item.folderId,
                 subject: item.subject,
@@ -2949,7 +2940,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         _folders = [
           for (final folder in _folders)
             if (folder.id == msg.folderId)
-              runtime_api.MailFolderDto(
+              _MailFolder(
                 id: folder.id,
                 name: folder.name,
                 parentId: folder.parentId,
@@ -2976,7 +2967,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     }
   }
 
-  Future<void> _toggleMailFlagged(runtime_api.MailMessageSummaryDto msg) async {
+  Future<void> _toggleMailFlagged(_MailMessageSummary msg) async {
     if (_mutatingMailIds.contains(msg.id)) return;
     final nextFlagged = !msg.flagged;
     setState(() => _mutatingMailIds.add(msg.id));
@@ -2992,7 +2983,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         _messages = [
           for (final item in _messages)
             if (item.id == msg.id)
-              runtime_api.MailMessageSummaryDto(
+              _MailMessageSummary(
                 id: item.id,
                 folderId: item.folderId,
                 subject: item.subject,
@@ -3114,7 +3105,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     );
   }
 
-  String _formatMailBodyForReading(runtime_api.MailMessageDetailDto detail) {
+  String _formatMailBodyForReading(_MailMessageDetail detail) {
     final raw = _resolveMailBody(detail).replaceAll('\r\n', '\n');
     return raw.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
   }
@@ -3183,7 +3174,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
 
   Widget _buildMailListPane(
     BuildContext context, {
-    required List<runtime_api.MailMessageSummaryDto> filteredMessages,
+    required List<_MailMessageSummary> filteredMessages,
     required bool splitMode,
   }) {
     final theme = Theme.of(context);
@@ -3361,7 +3352,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
 
   Widget _buildMailDetailPane(
     BuildContext context, {
-    required runtime_api.MailMessageSummaryDto? detailSummary,
+    required _MailMessageSummary? detailSummary,
     required bool showBackButton,
   }) {
     final theme = Theme.of(context);
@@ -3866,12 +3857,12 @@ String? _p2OptStr(dynamic value) {
 }
 
 @visibleForTesting
-runtime_api.HallEventDetailDto parseHallEventDetailJson(
+HallEventDetailData parseHallEventDetailJson(
   Map<String, dynamic> m, {
   String fallbackId = '',
   String fallbackTitle = '',
 }) {
-  return runtime_api.HallEventDetailDto(
+  return HallEventDetailData(
     id: (m['id'] ?? fallbackId).toString(),
     title: (m['title'] ?? fallbackTitle).toString(),
     showTime: (m['show_time'] ?? m['showTime'] ?? '').toString(),
@@ -3951,54 +3942,54 @@ Future<int> _downloadCloudUrlToFile(
   }
 }
 
-runtime_api.CloudLibraryDto _parseCloudLibraryJson(Map<String, dynamic> m) {
-  return runtime_api.CloudLibraryDto(
+_CloudLibrary _parseCloudLibraryJson(Map<String, dynamic> m) {
+  return _CloudLibrary(
     id: (m['id'] ?? '').toString(),
     name: (m['name'] ?? '').toString(),
     owner: (m['owner'] ?? '').toString(),
     ownerName: _p2OptStr(m['owner_name'] ?? m['ownerName']),
     size: _p2BigInt(m['size']),
-    mtime: PlatformInt64Util.from(_p2OptInt(m['mtime']) ?? 0),
+    mtime: _p2OptInt(m['mtime']) ?? 0,
     permission: (m['permission'] ?? 'r').toString(),
     encrypted: m['encrypted'] == true,
     repoType: (m['repo_type'] ?? m['repoType'] ?? 'repo').toString(),
   );
 }
 
-runtime_api.CloudDirEntryDto _parseCloudDirEntryJson(Map<String, dynamic> m) {
-  return runtime_api.CloudDirEntryDto(
+_CloudDirEntry _parseCloudDirEntryJson(Map<String, dynamic> m) {
+  return _CloudDirEntry(
     id: (m['id'] ?? '').toString(),
     name: (m['name'] ?? '').toString(),
     entryType: (m['entry_type'] ?? m['entryType'] ?? m['type'] ?? 'file')
         .toString(),
     size: _p2OptBigInt(m['size']),
-    mtime: PlatformInt64Util.from(_p2OptInt(m['mtime']) ?? 0),
+    mtime: _p2OptInt(m['mtime']) ?? 0,
     permission: _p2OptStr(m['permission']),
     modifierName: _p2OptStr(m['modifier_name'] ?? m['modifierName']),
     parentDir: _p2OptStr(m['parent_dir'] ?? m['parentDir']),
   );
 }
 
-runtime_api.CloudSearchHitDto _parseCloudSearchHitJson(Map<String, dynamic> m) {
+_CloudSearchHit _parseCloudSearchHitJson(Map<String, dynamic> m) {
   final rawMtime = _p2OptInt(m['mtime']);
-  return runtime_api.CloudSearchHitDto(
+  return _CloudSearchHit(
     repoId: (m['repo_id'] ?? m['repoId'] ?? '').toString(),
     repoName: _p2OptStr(m['repo_name'] ?? m['repoName']),
     fullpath: (m['fullpath'] ?? m['path'] ?? '').toString(),
     name: (m['name'] ?? '').toString(),
     isDir: m['is_dir'] == true || m['isDir'] == true,
     size: _p2OptBigInt(m['size']),
-    mtime: rawMtime != null ? PlatformInt64Util.from(rawMtime) : null,
+    mtime: rawMtime,
     contentHighlight: _p2OptStr(m['content_highlight'] ?? m['contentHighlight']),
   );
 }
 
-runtime_api.CloudShareLinkDto _parseCloudShareLinkJson(Map<String, dynamic> m) {
+_CloudShareLink _parseCloudShareLinkJson(Map<String, dynamic> m) {
   final rawPerms = m['permissions'];
   final perms = rawPerms is Map
       ? Map<String, dynamic>.from(rawPerms)
       : const <String, dynamic>{};
-  return runtime_api.CloudShareLinkDto(
+  return _CloudShareLink(
     token: (m['token'] ?? '').toString(),
     link: (m['link'] ?? '').toString(),
     repoId: (m['repo_id'] ?? m['repoId'] ?? '').toString(),
@@ -4011,7 +4002,7 @@ runtime_api.CloudShareLinkDto _parseCloudShareLinkJson(Map<String, dynamic> m) {
     ctime: _p2OptStr(m['ctime']),
     viewCnt: _p2BigInt(m['view_cnt'] ?? m['viewCnt']),
     username: _p2OptStr(m['username']),
-    permissions: runtime_api.CloudSharePermissionsDto(
+    permissions: _CloudSharePermissions(
       canEdit: perms['can_edit'] == true || perms['canEdit'] == true,
       canDownload: perms['can_download'] != false && perms['canDownload'] != false,
       canUpload: perms['can_upload'] == true || perms['canUpload'] == true,
@@ -4019,8 +4010,8 @@ runtime_api.CloudShareLinkDto _parseCloudShareLinkJson(Map<String, dynamic> m) {
   );
 }
 
-runtime_api.MailFolderDto _parseMailFolderJson(Map<String, dynamic> m) {
-  return runtime_api.MailFolderDto(
+_MailFolder _parseMailFolderJson(Map<String, dynamic> m) {
+  return _MailFolder(
     id: _p2OptInt(m['id']) ?? 1,
     name: (m['name'] ?? '').toString(),
     parentId: _p2OptInt(m['parent_id'] ?? m['parentId']),
@@ -4030,11 +4021,11 @@ runtime_api.MailFolderDto _parseMailFolderJson(Map<String, dynamic> m) {
   );
 }
 
-runtime_api.MailMessageSummaryDto _parseMailMessageSummaryJson(
+_MailMessageSummary _parseMailMessageSummaryJson(
   Map<String, dynamic> m, {
   required int fallbackFolderId,
 }) {
-  return runtime_api.MailMessageSummaryDto(
+  return _MailMessageSummary(
     id: (m['id'] ?? '').toString(),
     folderId: _p2OptInt(m['folder_id'] ?? m['folderId']) ?? fallbackFolderId,
     subject: (m['subject'] ?? '').toString(),
@@ -4050,18 +4041,18 @@ runtime_api.MailMessageSummaryDto _parseMailMessageSummaryJson(
   );
 }
 
-runtime_api.MailMessageDetailDto _parseMailMessageDetailJson(
+_MailMessageDetail _parseMailMessageDetailJson(
   Map<String, dynamic> m, {
   required String fallbackId,
 }) {
   final rawAttachments = m['attachments'];
-  final attachments = <runtime_api.MailAttachmentDto>[];
+  final attachments = <_MailAttachment>[];
   if (rawAttachments is List<dynamic>) {
     for (final item in rawAttachments) {
       if (item is! Map) continue;
       final a = Map<String, dynamic>.from(item);
       attachments.add(
-        runtime_api.MailAttachmentDto(
+        _MailAttachment(
           partId: (a['part_id'] ?? a['partId'] ?? '').toString(),
           filename: (a['filename'] ?? '').toString(),
           contentType: _p2OptStr(a['content_type'] ?? a['contentType']),
@@ -4071,7 +4062,7 @@ runtime_api.MailMessageDetailDto _parseMailMessageDetailJson(
       );
     }
   }
-  return runtime_api.MailMessageDetailDto(
+  return _MailMessageDetail(
     id: _p2OptStr(m['id']) ?? fallbackId,
     folderId: _p2OptInt(m['folder_id'] ?? m['folderId']),
     subject: (m['subject'] ?? '').toString(),
@@ -4084,4 +4075,271 @@ runtime_api.MailMessageDetailDto _parseMailMessageDetailJson(
     htmlBody: _p2OptStr(m['html_body'] ?? m['htmlBody']),
     attachments: attachments,
   );
+}
+
+
+class HallEventDetailData {
+  const HallEventDetailData({
+    required this.id,
+    required this.title,
+    required this.showTime,
+    required this.venue,
+    this.ticketPrice,
+    this.saleTime,
+    required this.ticketStatus,
+    this.warmNotice,
+    this.posterUrl,
+    required this.detailUrl,
+    required this.description,
+  });
+
+  final String id;
+  final String title;
+  final String showTime;
+  final String venue;
+  final String? ticketPrice;
+  final String? saleTime;
+  final String ticketStatus;
+  final String? warmNotice;
+  final String? posterUrl;
+  final String detailUrl;
+  final String description;
+}
+
+class _CareerJob {
+  const _CareerJob({
+    required this.id,
+    required this.title,
+    this.employer,
+    required this.publishDate,
+    this.scope,
+    required this.detailUrl,
+  });
+
+  final String id;
+  final String title;
+  final String? employer;
+  final String publishDate;
+  final String? scope;
+  final String detailUrl;
+}
+
+class _CloudLibrary {
+  const _CloudLibrary({
+    required this.id,
+    required this.name,
+    required this.owner,
+    this.ownerName,
+    required this.size,
+    required this.mtime,
+    required this.permission,
+    required this.encrypted,
+    required this.repoType,
+  });
+
+  final String id;
+  final String name;
+  final String owner;
+  final String? ownerName;
+  final BigInt size;
+  final int mtime;
+  final String permission;
+  final bool encrypted;
+  final String repoType;
+}
+
+class _CloudDirEntry {
+  const _CloudDirEntry({
+    required this.id,
+    required this.name,
+    required this.entryType,
+    this.size,
+    required this.mtime,
+    this.permission,
+    this.modifierName,
+    this.parentDir,
+  });
+
+  final String id;
+  final String name;
+  final String entryType;
+  final BigInt? size;
+  final int mtime;
+  final String? permission;
+  final String? modifierName;
+  final String? parentDir;
+}
+
+class _CloudSearchHit {
+  const _CloudSearchHit({
+    required this.repoId,
+    this.repoName,
+    required this.fullpath,
+    required this.name,
+    required this.isDir,
+    this.size,
+    this.mtime,
+    this.contentHighlight,
+  });
+
+  final String repoId;
+  final String? repoName;
+  final String fullpath;
+  final String name;
+  final bool isDir;
+  final BigInt? size;
+  final int? mtime;
+  final String? contentHighlight;
+}
+
+class _CloudSharePermissions {
+  const _CloudSharePermissions({
+    required this.canEdit,
+    required this.canDownload,
+    required this.canUpload,
+  });
+
+  final bool canEdit;
+  final bool canDownload;
+  final bool canUpload;
+}
+
+class _CloudShareLink {
+  const _CloudShareLink({
+    required this.token,
+    required this.link,
+    required this.repoId,
+    this.repoName,
+    required this.path,
+    this.objName,
+    required this.isDir,
+    required this.isExpired,
+    this.expireDate,
+    this.ctime,
+    required this.viewCnt,
+    this.username,
+    required this.permissions,
+  });
+
+  final String token;
+  final String link;
+  final String repoId;
+  final String? repoName;
+  final String path;
+  final String? objName;
+  final bool isDir;
+  final bool isExpired;
+  final String? expireDate;
+  final String? ctime;
+  final BigInt viewCnt;
+  final String? username;
+  final _CloudSharePermissions permissions;
+}
+
+class _MailUserProfileResult {
+  const _MailUserProfileResult({
+    this.email,
+    this.displayName,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final String? email;
+  final String? displayName;
+  final String generatedAt;
+  final String source;
+  final String status;
+}
+
+class _MailFolder {
+  const _MailFolder({
+    required this.id,
+    required this.name,
+    this.parentId,
+    required this.messageCount,
+    required this.unreadCount,
+    required this.sizeBytes,
+  });
+
+  final int id;
+  final String name;
+  final int? parentId;
+  final BigInt messageCount;
+  final BigInt unreadCount;
+  final BigInt sizeBytes;
+}
+
+class _MailMessageSummary {
+  const _MailMessageSummary({
+    required this.id,
+    required this.folderId,
+    required this.subject,
+    required this.from,
+    required this.to,
+    this.receivedAt,
+    this.sentAt,
+    required this.sizeBytes,
+    required this.unread,
+    required this.flagged,
+    required this.hasAttachments,
+    this.snippet,
+  });
+
+  final String id;
+  final int folderId;
+  final String subject;
+  final String from;
+  final List<String> to;
+  final String? receivedAt;
+  final String? sentAt;
+  final BigInt sizeBytes;
+  final bool unread;
+  final bool flagged;
+  final bool hasAttachments;
+  final String? snippet;
+}
+
+class _MailAttachment {
+  const _MailAttachment({
+    required this.partId,
+    required this.filename,
+    this.contentType,
+    required this.sizeBytes,
+    required this.inline,
+  });
+
+  final String partId;
+  final String filename;
+  final String? contentType;
+  final BigInt sizeBytes;
+  final bool inline;
+}
+
+class _MailMessageDetail {
+  const _MailMessageDetail({
+    required this.id,
+    this.folderId,
+    required this.subject,
+    required this.from,
+    required this.to,
+    required this.cc,
+    this.receivedAt,
+    this.sentAt,
+    this.textBody,
+    this.htmlBody,
+    required this.attachments,
+  });
+
+  final String id;
+  final int? folderId;
+  final String subject;
+  final String from;
+  final List<String> to;
+  final List<String> cc;
+  final String? receivedAt;
+  final String? sentAt;
+  final String? textBody;
+  final String? htmlBody;
+  final List<_MailAttachment> attachments;
 }

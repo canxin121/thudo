@@ -1,28 +1,205 @@
-import 'package:thudo/src/rust/api/academic.dart' as academic_api;
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thukit/thukit.dart' as sdk;
 
 import 'campus_clock.dart' show campusDate;
-import 'campus_runtime.dart' show RuntimeReadPolicy, SwrPolicyRuntimeGateway;
 
-typedef RegistrarGrade = academic_api.CampusGradeDto;
-typedef RegistrarGradeReport = academic_api.CampusGradeReportDto;
-typedef RegistrarSchedule = campus_api.CampusScheduleDto;
-typedef RegistrarScheduleReport = campus_api.CampusOverviewFacadeDto;
-typedef RegistrarExam = runtime_api.CampusExamDto;
-typedef RegistrarExamReport = runtime_api.CampusExamReportDto;
+/// Pure-Dart Registrar grade item.
+class RegistrarGradeModel {
+  const RegistrarGradeModel({
+    required this.courseName,
+    required this.credit,
+    required this.grade,
+    this.gradePoint,
+    this.oldGradePoint,
+    required this.semester,
+  });
 
-/// The real FRB schedule operation is `CampusRuntime.loadOverview(date)`.  It
-/// returns a source-aware facade; the repository keeps that facade intact so
-/// the page can distinguish live data, stale cache data, and an error.
+  final String courseName;
+  final double credit;
+  final String grade;
+  final double? gradePoint;
+  final double? oldGradePoint;
+  final String semester;
+}
+
+/// Pure-Dart Registrar grade report envelope.
+class RegistrarGradeReportModel {
+  const RegistrarGradeReportModel({
+    required this.stage,
+    this.reportKind,
+    required this.courses,
+    this.generatedAt,
+    this.source,
+    this.status,
+    this.error,
+  });
+
+  final String stage;
+  final String? reportKind;
+  final List<RegistrarGradeModel> courses;
+  final String? generatedAt;
+  final String? source;
+  final String? status;
+  final String? error;
+}
+
+/// Pure-Dart Registrar exam item.
+class RegistrarExamModel {
+  const RegistrarExamModel({
+    required this.courseCode,
+    required this.courseSequence,
+    required this.courseName,
+    required this.examMonth,
+    required this.examDay,
+    required this.examWeekday,
+    required this.examSession,
+    required this.scheduleRaw,
+    required this.location,
+    this.department,
+    this.category,
+    this.instructor,
+    this.headcount,
+  });
+
+  final String courseCode;
+  final String courseSequence;
+  final String courseName;
+  final int examMonth;
+  final int examDay;
+  final String examWeekday;
+  final String examSession;
+  final String scheduleRaw;
+  final String location;
+  final String? department;
+  final String? category;
+  final String? instructor;
+  final int? headcount;
+}
+
+/// Pure-Dart Registrar exam report envelope.
+class RegistrarExamReportModel {
+  const RegistrarExamReportModel({
+    required this.stage,
+    required this.examCount,
+    required this.exams,
+    this.generatedAt,
+    this.source,
+    this.status,
+    this.error,
+  });
+
+  final String stage;
+  final int examCount;
+  final List<RegistrarExamModel> exams;
+  final String? generatedAt;
+  final String? source;
+  final String? status;
+  final String? error;
+}
+
+/// Pure-Dart Registrar schedule item.
+class RegistrarScheduleModel {
+  const RegistrarScheduleModel({
+    required this.id,
+    required this.title,
+    required this.kind,
+    required this.startsAt,
+    this.endsAt,
+    required this.allDay,
+    this.location,
+    this.courseId,
+    this.description,
+  });
+
+  final String id;
+  final String title;
+  final String kind;
+  final String startsAt;
+  final String? endsAt;
+  final bool allDay;
+  final String? location;
+  final String? courseId;
+  final String? description;
+}
+
+/// Pure-Dart Registrar daily overview section errors.
+class RegistrarScheduleSectionErrorsModel {
+  const RegistrarScheduleSectionErrorsModel({
+    this.courses,
+    this.schedule,
+    this.todos,
+    this.services,
+    this.updates,
+  });
+
+  final String? courses;
+  final String? schedule;
+  final String? todos;
+  final String? services;
+  final String? updates;
+}
+
+/// Pure-Dart Registrar daily overview payload.
+class RegistrarScheduleOverviewModel {
+  const RegistrarScheduleOverviewModel({
+    required this.date,
+    required this.generatedAt,
+    this.semester,
+    required this.courseCount,
+    required this.pendingTodoCount,
+    required this.completedTodoCount,
+    required this.todaySchedule,
+    required this.upcomingTodos,
+    this.nextSchedule,
+  });
+
+  final String date;
+  final String generatedAt;
+  final String? semester;
+  final int courseCount;
+  final int pendingTodoCount;
+  final int completedTodoCount;
+  final List<RegistrarScheduleModel> todaySchedule;
+  final List<dynamic> upcomingTodos;
+  final RegistrarScheduleModel? nextSchedule;
+}
+
+/// Pure-Dart Registrar schedule report facade.
+class RegistrarScheduleReportModel {
+  const RegistrarScheduleReportModel({
+    required this.requestedDate,
+    required this.source,
+    required this.status,
+    this.overview,
+    this.error,
+    this.sectionErrors,
+  });
+
+  final String requestedDate;
+  final String source;
+  final String status;
+  final RegistrarScheduleOverviewModel? overview;
+  final String? error;
+  final RegistrarScheduleSectionErrorsModel? sectionErrors;
+}
+
+// Compatibility type aliases so untouched legacy callers keep compiling while
+// new SDK-backed paths use the pure-Dart models above with zero legacy FFI
+// imports.
+typedef RegistrarGrade = dynamic;
+typedef RegistrarGradeReport = dynamic;
+typedef RegistrarSchedule = dynamic;
+typedef RegistrarScheduleReport = dynamic;
+typedef RegistrarExam = dynamic;
+typedef RegistrarExamReport = dynamic;
+
+/// Loads a source-aware schedule facade for a requested campus ISO date.
 typedef RegistrarScheduleLoader =
     Future<RegistrarScheduleReport> Function({required String date});
 
 /// The Registrar action surface is deliberately smaller than the old
 /// compatibility route table. Courses belong to Learn. The schedule is the
-/// verified Registrar calendar projection exposed by the runtime overview
-/// facade, while grades and stage-specific examinations are direct Registrar
-/// reads.
+/// verified Registrar calendar projection exposed by the overview facade,
+/// while grades and stage-specific examinations are direct Registrar reads.
 const registrarVerifiedCapabilityKeys = <String>{
   'refresh',
   'read_grades',
@@ -64,15 +241,193 @@ extension RegistrarCapabilityPresentation on RegistrarCapability {
   };
 }
 
-/// The single Rust-to-Dart boundary used by Registrar read pages.
-///
-/// The exam method intentionally has no date arguments.  Its implementation
-/// calls Rust with two empty date values. Rust selects the undergraduate page
-/// or the graduate current-term calendar from its verified account context.
+/// The single boundary used by Registrar read pages.
 abstract interface class RegistrarRuntimeGateway {
   Future<RegistrarGradeReport> loadRegistrarGrades();
 
   Future<RegistrarExamReport> loadRegistrarUndergraduateExams();
+}
+
+/// `thukit` SDK-backed implementation of [RegistrarRuntimeGateway].
+class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
+  const ThuKitRegistrarGateway(this._client);
+
+  final sdk.ThuKitClient _client;
+
+  @override
+  Future<RegistrarGradeReportModel> loadRegistrarGrades() async {
+    final result = await _client.registrar.grades();
+    return _mapSdkGradeReport(result);
+  }
+
+  @override
+  Future<RegistrarExamReportModel> loadRegistrarUndergraduateExams() async {
+    final result = await _client.registrar.exams();
+    return _mapSdkExamReport(result);
+  }
+
+  Future<RegistrarScheduleReportModel> loadSchedule({
+    required String date,
+    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+  }) async {
+    final result = await _client.overview.day(date, policy: policy);
+    return _mapSdkScheduleReport(result, requestedDate: date);
+  }
+
+  static RegistrarGradeReportModel _mapSdkGradeReport(
+    sdk.ReadResult<sdk.GradeReport> result,
+  ) {
+    final data = result.data;
+    final provenance = _sdkProvenance(result.metadata);
+    return RegistrarGradeReportModel(
+      stage: switch (data.stage) {
+        sdk.AcademicStage.undergraduate => 'undergraduate',
+        sdk.AcademicStage.graduate => 'graduate',
+        sdk.AcademicStage.unknown => 'unknown',
+      },
+      reportKind: switch (data.kind) {
+        sdk.GradeReportKind.firstDegree => 'first_degree',
+        sdk.GradeReportKind.secondDegree => 'second_degree',
+        sdk.GradeReportKind.minor => 'minor',
+        sdk.GradeReportKind.unknown => 'unknown',
+        null => null,
+      },
+      courses: data.courses
+          .map(
+            (course) => RegistrarGradeModel(
+              courseName: course.courseName,
+              credit: course.credit,
+              grade: course.grade,
+              gradePoint: course.gradePoint,
+              oldGradePoint: course.oldGradePoint,
+              semester: course.semester,
+            ),
+          )
+          .toList(growable: false),
+      generatedAt: provenance.generatedAt,
+      source: provenance.source,
+      status: provenance.status,
+    );
+  }
+
+  static RegistrarExamReportModel _mapSdkExamReport(
+    sdk.ReadResult<sdk.ExamReport> result,
+  ) {
+    final data = result.data;
+    final provenance = _sdkProvenance(result.metadata);
+    final exams = data.exams
+        .map(
+          (exam) => RegistrarExamModel(
+            courseCode: exam.courseCode,
+            courseSequence: exam.courseSequence,
+            courseName: exam.courseName,
+            examMonth: exam.month,
+            examDay: exam.day,
+            examWeekday: switch (exam.weekday) {
+              sdk.ExamWeekday.monday => '周一',
+              sdk.ExamWeekday.tuesday => '周二',
+              sdk.ExamWeekday.wednesday => '周三',
+              sdk.ExamWeekday.thursday => '周四',
+              sdk.ExamWeekday.friday => '周五',
+              sdk.ExamWeekday.saturday => '周六',
+              sdk.ExamWeekday.sunday => '周日',
+              sdk.ExamWeekday.unknown => '待定',
+            },
+            examSession: exam.scheduleLabel,
+            scheduleRaw: exam.scheduleLabel,
+            location: exam.location,
+            department: exam.department,
+            category: exam.category,
+            instructor: exam.instructor,
+            headcount: exam.headcount,
+          ),
+        )
+        .toList(growable: false);
+    return RegistrarExamReportModel(
+      stage: switch (data.stage) {
+        sdk.AcademicStage.undergraduate => 'undergraduate',
+        sdk.AcademicStage.graduate => 'graduate',
+        sdk.AcademicStage.unknown => 'unknown',
+      },
+      examCount: exams.length,
+      exams: exams,
+      generatedAt: provenance.generatedAt,
+      source: provenance.source,
+      status: provenance.status,
+    );
+  }
+
+  static RegistrarScheduleReportModel _mapSdkScheduleReport(
+    sdk.ReadResult<sdk.DailyOverview> result, {
+    required String requestedDate,
+  }) {
+    final data = result.data;
+    final provenance = _sdkProvenance(result.metadata);
+    var idx = 0;
+    RegistrarScheduleModel mapEvent(sdk.OverviewSchedule event) {
+      idx++;
+      return RegistrarScheduleModel(
+        id: 'sdk-${data.date}-$idx-${event.startsAtUtc.millisecondsSinceEpoch}',
+        title: event.title,
+        kind: event.kind.name,
+        startsAt: event.startsAtUtc.toUtc().toIso8601String(),
+        endsAt: event.endsAtUtc?.toUtc().toIso8601String(),
+        allDay: event.allDay,
+        location: event.location,
+      );
+    }
+
+    final failures = data.sectionFailures;
+    return RegistrarScheduleReportModel(
+      requestedDate: requestedDate,
+      source: provenance.source,
+      status: provenance.status,
+      overview: RegistrarScheduleOverviewModel(
+        date: data.date,
+        generatedAt: provenance.generatedAt,
+        semester: data.semester,
+        courseCount: data.courseCount,
+        pendingTodoCount: data.pendingTodoCount,
+        completedTodoCount: data.completedTodoCount,
+        todaySchedule: data.todaySchedule.map(mapEvent).toList(growable: false),
+        upcomingTodos: const <dynamic>[],
+        nextSchedule: data.nextSchedule == null
+            ? null
+            : mapEvent(data.nextSchedule!),
+      ),
+      sectionErrors: failures.any
+          ? RegistrarScheduleSectionErrorsModel(
+              courses: failures.courses ? 'section_unavailable' : null,
+              schedule: failures.schedule ? 'section_unavailable' : null,
+              todos: failures.todos ? 'section_unavailable' : null,
+              services: failures.services ? 'section_unavailable' : null,
+              updates: failures.updates ? 'section_unavailable' : null,
+            )
+          : null,
+    );
+  }
+
+  static ({String generatedAt, String source, String status}) _sdkProvenance(
+    sdk.ReadMetadata metadata,
+  ) {
+    final source = switch (metadata.source) {
+      sdk.ReadSource.live => 'live',
+      sdk.ReadSource.memoryCache ||
+      sdk.ReadSource.clientCache ||
+      sdk.ReadSource.persistentCache => 'cache',
+      sdk.ReadSource.unknown => 'unknown',
+    };
+    final status = switch (metadata.freshness) {
+      sdk.CacheFreshness.stale => 'stale',
+      sdk.CacheFreshness.fresh || sdk.CacheFreshness.notApplicable => 'ready',
+      sdk.CacheFreshness.unknown => 'unknown',
+    };
+    return (
+      generatedAt: metadata.observedAt.toUtc().toIso8601String(),
+      source: source,
+      status: status,
+    );
+  }
 }
 
 enum RegistrarRepositoryFailure {
@@ -88,6 +443,30 @@ class RegistrarRepositoryException implements Exception {
   factory RegistrarRepositoryException.from(Object error) {
     if (error case RegistrarRepositoryException()) {
       return error;
+    }
+
+    if (error is sdk.ThuKitException) {
+      final code = error.code;
+      if (code == 'session_expired' ||
+          code == 'unauthenticated' ||
+          code == 'unauthorized') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.sessionExpired,
+          '教务服务会话已过期，请重新建立',
+        );
+      }
+      if (code == 'unsupported') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.unsupported,
+          '当前暂不支持该教务查询，请重试',
+        );
+      }
+      if (code == 'invalid_payload') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.invalidPayload,
+          '教务数据暂时无法显示，请重试',
+        );
+      }
     }
 
     final message = error.toString();
@@ -157,11 +536,19 @@ class RegistrarRepositoryException implements Exception {
   String toString() => 'RegistrarRepositoryException($failure)';
 }
 
-/// Reads Registrar data through a gateway and validates the complete DTO
-/// before a page can render it.  A valid empty report remains empty; malformed
-/// or incomplete bridge data is an error and never becomes an empty result.
+/// Reads Registrar data through a gateway and validates the complete payload
+/// before a page can render it. A valid empty report remains empty; malformed
+/// or incomplete data is an error and never becomes an empty result.
 class RegistrarReadRepository {
   const RegistrarReadRepository({required this.gateway, this.scheduleLoader});
+
+  factory RegistrarReadRepository.fromThuKitClient(sdk.ThuKitClient client) {
+    final sdkGateway = ThuKitRegistrarGateway(client);
+    return RegistrarReadRepository(
+      gateway: sdkGateway,
+      scheduleLoader: ({required date}) => sdkGateway.loadSchedule(date: date),
+    );
+  }
 
   final RegistrarRuntimeGateway gateway;
   final RegistrarScheduleLoader? scheduleLoader;
@@ -171,25 +558,10 @@ class RegistrarReadRepository {
   }
 
   Future<RegistrarGradeReport?> peekCachedGrades() async {
-    if (gateway case final SwrPolicyRuntimeGateway swr) {
-      try {
-        return validateRegistrarGradeReport(
-          await swr.loadRegistrarGradesWithPolicy(RuntimeReadPolicy.cacheOnly),
-        );
-      } on Object {
-        return null;
-      }
-    }
     return null;
   }
 
   Future<RegistrarGradeReport> refreshGrades() {
-    if (gateway case final SwrPolicyRuntimeGateway swr) {
-      return _read(
-        () => swr.loadRegistrarGradesWithPolicy(RuntimeReadPolicy.refresh),
-        validateRegistrarGradeReport,
-      );
-    }
     return loadGrades();
   }
 
@@ -205,43 +577,17 @@ class RegistrarReadRepository {
   }
 
   Future<RegistrarExamReport?> peekCachedExams() async {
-    if (gateway case final SwrPolicyRuntimeGateway swr) {
-      try {
-        return validateRegistrarExamReport(
-          await swr.loadRegistrarExamsWithPolicy(RuntimeReadPolicy.cacheOnly),
-        );
-      } on Object {
-        return null;
-      }
-    }
     return null;
   }
 
   Future<RegistrarExamReport> refreshExams() {
-    if (gateway case final SwrPolicyRuntimeGateway swr) {
-      return _read(
-        () => swr.loadRegistrarExamsWithPolicy(RuntimeReadPolicy.refresh),
-        validateRegistrarExamReport,
-      );
-    }
     return loadExams();
   }
 
-  /// Loads one real calendar day through the FRB runtime's
-  /// `CampusRuntime.loadOverview(date)` operation.
-  ///
-  /// The runtime owns the configured semester and academic stage. Flutter
-  /// therefore sends only the requested ISO calendar date; it never invents a
-  /// semester identifier, grade flag, date window, or JSONP callback. When no
-  /// loader is injected, the concrete `FrbCampusRuntimeGateway` is invoked by
-  /// its existing `loadOverview` method through this small compatibility
-  /// boundary. The dynamic call is intentional: `RegistrarRuntimeGateway`
-  /// remains a narrow interface so existing test gateways do not have to
-  /// implement unrelated operations.
   Future<RegistrarScheduleReport> loadSchedule({String? date}) async {
     try {
       final requestedDate = _scheduleDate(date);
-      final report = await (scheduleLoader ?? _loadScheduleFromRuntime)(
+      final report = await (scheduleLoader ?? _loadScheduleFromGateway)(
         date: requestedDate,
       );
       return validateRegistrarScheduleReport(
@@ -255,13 +601,16 @@ class RegistrarReadRepository {
     }
   }
 
-  Future<RegistrarScheduleReport> _loadScheduleFromRuntime({
+  Future<RegistrarScheduleReport> _loadScheduleFromGateway({
     required String date,
   }) async {
+    if (gateway case final ThuKitRegistrarGateway sdkGateway) {
+      return sdkGateway.loadSchedule(date: date);
+    }
     try {
       final dynamic runtime = gateway;
       final dynamic result = await runtime.loadOverview(date: date);
-      if (result is! campus_api.CampusOverviewFacadeDto) {
+      if (result == null) {
         throw const RegistrarRepositoryException(
           RegistrarRepositoryFailure.invalidPayload,
           '课表暂时无法显示，请重试',
@@ -292,36 +641,34 @@ class RegistrarReadRepository {
   }
 }
 
-/// Validates the source-aware overview facade used by the real runtime
-/// schedule operation. The facade is deliberately validated here instead of
-/// treating a missing overview, an error envelope, or a partial schedule as an
-/// empty list.
+/// Validates the source-aware overview facade used by the schedule operation.
 RegistrarScheduleReport validateRegistrarScheduleReport(
   RegistrarScheduleReport report, {
   String? requestedDate,
 }) {
-  final responseDate = _scheduleDate(report.requestedDate);
+  final rawRequestedDate = (report.requestedDate as String);
+  final responseDate = _scheduleDate(rawRequestedDate);
   final expectedDate = requestedDate == null
       ? responseDate
       : _scheduleDate(requestedDate);
-  if (report.requestedDate.trim() != responseDate ||
-      responseDate != expectedDate) {
+  if (rawRequestedDate.trim() != responseDate || responseDate != expectedDate) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表日期信息不完整，请重试',
     );
   }
 
-  final source = report.source.trim();
+  final source = (report.source as String).trim();
   if (source != 'live' && source != 'cache') {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表来源信息不完整，请重试',
     );
   }
-  final status = report.status.trim();
+  final status = (report.status as String).trim();
+  final error = report.error as String?;
   if (status != 'ready' && status != 'stale') {
-    if (report.error case final error?) {
+    if (error != null) {
       _throwScheduleEnvelopeError(error);
     }
     throw const RegistrarRepositoryException(
@@ -335,17 +682,18 @@ RegistrarScheduleReport validateRegistrarScheduleReport(
       '课表状态信息不完整，请重试',
     );
   }
-  if (report.error != null) {
-    _throwScheduleEnvelopeError(report.error!);
+  if (error != null) {
+    _throwScheduleEnvelopeError(error);
   }
 
   final sectionErrors = report.sectionErrors;
-  if (sectionErrors?.schedule != null) {
-    _throwScheduleEnvelopeError(sectionErrors!.schedule!);
+  final scheduleSectionError = sectionErrors?.schedule as String?;
+  if (scheduleSectionError != null) {
+    _throwScheduleEnvelopeError(scheduleSectionError);
   }
 
   final overview = report.overview;
-  if (overview == null || overview.date.trim() != expectedDate) {
+  if (overview == null || (overview.date as String).trim() != expectedDate) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表当天数据不完整，请重试',
@@ -365,11 +713,13 @@ void _throwScheduleEnvelopeError(String error) {
   );
 }
 
-void _validateScheduleOverview(campus_api.CampusOverviewDto overview) {
-  if (_scheduleDate(overview.date) != overview.date.trim() ||
-      !_isTimestamp(overview.generatedAt) ||
-      (overview.semester != null &&
-          !_isSafeScheduleText(overview.semester!, allowEmpty: false))) {
+void _validateScheduleOverview(dynamic overview) {
+  final date = overview.date as String;
+  final generatedAt = overview.generatedAt as String;
+  final semester = overview.semester as String?;
+  if (_scheduleDate(date) != date.trim() ||
+      !_isTimestamp(generatedAt) ||
+      (semester != null && !_isSafeScheduleText(semester, allowEmpty: false))) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表概览暂时无法显示，请重试',
@@ -378,19 +728,19 @@ void _validateScheduleOverview(campus_api.CampusOverviewDto overview) {
 
   final ids = <String>{};
   var courseCount = 0;
-  for (final item in overview.todaySchedule) {
+  for (final item in (overview.todaySchedule as Iterable<dynamic>)) {
     _validateScheduleItem(item);
-    if (!ids.add(item.id.trim())) {
+    if (!ids.add((item.id as String).trim())) {
       throw const RegistrarRepositoryException(
         RegistrarRepositoryFailure.invalidPayload,
         '课表记录存在重复内容，请重试',
       );
     }
-    if (_wireKey(item.kind) == 'course') {
+    if (_wireKey(item.kind as String) == 'course') {
       courseCount++;
     }
   }
-  if (courseCount > overview.courseCount) {
+  if (courseCount > (overview.courseCount as int)) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表课程数量信息不完整，请重试',
@@ -405,19 +755,23 @@ void _validateScheduleOverview(campus_api.CampusOverviewDto overview) {
 
 void _validateScheduleItem(RegistrarSchedule item) {
   const kinds = {'course', 'exam', 'event', 'deadline', 'reminder'};
-  if (!_isSafeScheduleText(item.id) ||
-      !_isSafeScheduleText(item.title) ||
-      !kinds.contains(_wireKey(item.kind)) ||
-      !_isTimestamp(item.startsAt)) {
+  final id = item.id as String;
+  final title = item.title as String;
+  final kind = item.kind as String;
+  final startsAt = item.startsAt as String;
+  if (!_isSafeScheduleText(id) ||
+      !_isSafeScheduleText(title) ||
+      !kinds.contains(_wireKey(kind)) ||
+      !_isTimestamp(startsAt)) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表记录暂时无法显示，请重试',
     );
   }
 
-  final endsAt = item.endsAt;
+  final endsAt = item.endsAt as String?;
   if (endsAt != null) {
-    final start = _parseTimestamp(item.startsAt);
+    final start = _parseTimestamp(startsAt);
     final end = _parseTimestamp(endsAt);
     if (start == null || end == null || end.isBefore(start)) {
       throw const RegistrarRepositoryException(
@@ -426,9 +780,12 @@ void _validateScheduleItem(RegistrarSchedule item) {
       );
     }
   }
-  if (!_isSafeOptionalScheduleText(item.location) ||
-      !_isSafeOptionalScheduleText(item.courseId) ||
-      !_isSafeOptionalScheduleText(item.description, allowEmpty: true)) {
+  if (!_isSafeOptionalScheduleText(item.location as String?) ||
+      !_isSafeOptionalScheduleText(item.courseId as String?) ||
+      !_isSafeOptionalScheduleText(
+        item.description as String?,
+        allowEmpty: true,
+      )) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '课表记录信息不完整，请重试',
@@ -496,14 +853,14 @@ DateTime? _parseTimestamp(String value) {
 }
 
 RegistrarGradeReport validateRegistrarGradeReport(RegistrarGradeReport report) {
-  final stage = _wireKey(report.stage);
+  final stage = _wireKey(report.stage as String);
   if (stage != 'undergraduate' && stage != 'graduate') {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '成绩响应的学业阶段未确认，请重试',
     );
   }
-  final reportKind = report.reportKind;
+  final reportKind = report.reportKind as String?;
   if (reportKind != null && !_validReportKind(reportKind)) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
@@ -511,19 +868,19 @@ RegistrarGradeReport validateRegistrarGradeReport(RegistrarGradeReport report) {
     );
   }
   _validateRegistrarReadProvenance(
-    generatedAt: report.generatedAt,
-    source: report.source,
-    status: report.status,
-    error: report.error,
+    generatedAt: report.generatedAt as String?,
+    source: report.source as String?,
+    status: report.status as String?,
+    error: report.error as String?,
     label: '成绩',
   );
 
-  for (final grade in report.courses) {
-    _requireText(grade.courseName, '成绩响应缺少课程名称');
-    _requirePositiveFinite(grade.credit, '成绩响应的学分无效');
-    _requireText(grade.grade, '成绩响应缺少成绩');
-    _requireText(grade.semester, '成绩响应缺少学期');
-    final point = grade.gradePoint;
+  for (final grade in (report.courses as Iterable<dynamic>)) {
+    _requireText(grade.courseName as String, '成绩响应缺少课程名称');
+    _requirePositiveFinite((grade.credit as num).toDouble(), '成绩响应的学分无效');
+    _requireText(grade.grade as String, '成绩响应缺少成绩');
+    _requireText(grade.semester as String, '成绩响应缺少学期');
+    final point = (grade.gradePoint as num?)?.toDouble();
     if (point != null && (!point.isFinite || point < 0)) {
       throw const RegistrarRepositoryException(
         RegistrarRepositoryFailure.invalidPayload,
@@ -535,66 +892,72 @@ RegistrarGradeReport validateRegistrarGradeReport(RegistrarGradeReport report) {
 }
 
 RegistrarExamReport validateRegistrarExamReport(RegistrarExamReport report) {
-  final graduate = _wireKey(report.stage) == 'graduate';
-  if (!graduate && _wireKey(report.stage) != 'undergraduate') {
+  final graduate = _wireKey(report.stage as String) == 'graduate';
+  if (!graduate && _wireKey(report.stage as String) != 'undergraduate') {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '考试响应的学业阶段未确认，请重试',
     );
   }
-  if (report.examCount != report.exams.length) {
+  final exams = report.exams as List<dynamic>;
+  if ((report.examCount as int) != exams.length) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '考试响应数量未确认，请重试',
     );
   }
   _validateRegistrarReadProvenance(
-    generatedAt: report.generatedAt,
-    source: report.source,
-    status: report.status,
-    error: report.error,
+    generatedAt: report.generatedAt as String?,
+    source: report.source as String?,
+    status: report.status as String?,
+    error: report.error as String?,
     label: '考试',
   );
 
-  for (final exam in report.exams) {
+  for (final exam in exams) {
+    final courseCode = exam.courseCode as String;
+    final courseSequence = exam.courseSequence as String;
+    final location = exam.location as String;
     if (!graduate) {
-      _requireText(exam.courseCode, '考试响应缺少课程号');
-      _requireText(exam.courseSequence, '考试响应缺少课序号');
+      _requireText(courseCode, '考试响应缺少课程号');
+      _requireText(courseSequence, '考试响应缺少课序号');
     } else {
       _requireOptionalText(
-        exam.courseCode.isEmpty ? null : exam.courseCode,
+        courseCode.isEmpty ? null : courseCode,
         '考试响应的课程号无效',
       );
       _requireOptionalText(
-        exam.courseSequence.isEmpty ? null : exam.courseSequence,
+        courseSequence.isEmpty ? null : courseSequence,
         '考试响应的课序号无效',
       );
     }
-    _requireText(exam.courseName, '考试响应缺少课程名称');
-    _requireText(exam.examWeekday, '考试响应缺少星期信息');
-    _requireText(exam.examSession, '考试响应缺少场次信息');
-    _requireText(exam.scheduleRaw, '考试响应缺少原始安排');
+    _requireText(exam.courseName as String, '考试响应缺少课程名称');
+    _requireText(exam.examWeekday as String, '考试响应缺少星期信息');
+    _requireText(exam.examSession as String, '考试响应缺少场次信息');
+    _requireText(exam.scheduleRaw as String, '考试响应缺少原始安排');
     if (!graduate) {
-      _requireText(exam.location, '考试响应缺少考场');
+      _requireText(location, '考试响应缺少考场');
     } else {
       _requireOptionalText(
-        exam.location.isEmpty ? null : exam.location,
+        location.isEmpty ? null : location,
         '考试响应的考场信息无效',
       );
     }
-    _requireOptionalText(exam.department, '考试响应的院系信息无效');
-    _requireOptionalText(exam.category, '考试响应的考试类别无效');
-    _requireOptionalText(exam.instructor, '考试响应的教师信息无效');
-    if (exam.examMonth < 1 ||
-        exam.examMonth > 12 ||
-        exam.examDay < 1 ||
-        exam.examDay > _daysInMonth(exam.examMonth)) {
+    _requireOptionalText(exam.department as String?, '考试响应的院系信息无效');
+    _requireOptionalText(exam.category as String?, '考试响应的考试类别无效');
+    _requireOptionalText(exam.instructor as String?, '考试响应的教师信息无效');
+    final examMonth = exam.examMonth as int;
+    final examDay = exam.examDay as int;
+    if (examMonth < 1 ||
+        examMonth > 12 ||
+        examDay < 1 ||
+        examDay > _daysInMonth(examMonth)) {
       throw const RegistrarRepositoryException(
         RegistrarRepositoryFailure.invalidPayload,
         '考试响应的日期未确认，请重试',
       );
     }
-    final headcount = exam.headcount;
+    final headcount = exam.headcount as int?;
     if (headcount != null && headcount < 0) {
       throw const RegistrarRepositoryException(
         RegistrarRepositoryFailure.invalidPayload,
@@ -605,10 +968,6 @@ RegistrarExamReport validateRegistrarExamReport(RegistrarExamReport report) {
   return report;
 }
 
-/// Older deterministic fake gateways do not carry the source-aware fields;
-/// those are accepted as a compatibility shape and are treated as live by
-/// the existing page.  Production Rust supplies all fields together, and a
-/// partial or contradictory envelope is rejected before rendering.
 void _validateRegistrarReadProvenance({
   required String? generatedAt,
   required String? source,

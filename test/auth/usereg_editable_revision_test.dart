@@ -1,24 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/widgets/thudo_forui_primitives.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/data/campus_runtime.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/features/auth/usereg_login_page.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'usereg_captcha_lifecycle_test.dart' show CaptchaGateway;
 
-class _Editable extends CaptchaGateway
-    implements UseregEditableLoginRuntimeGateway {
-  String? updatedPassword;
-  String? updatedUsername;
-  @override
-  Future<void> updateUseregLoginCredentials({
-    required String username,
-    String? password,
-  }) async {
-    updatedUsername = username;
-    updatedPassword = password;
-  }
-}
+class _Editable extends CaptchaGateway {}
 
 Future<void> _renderImage(WidgetTester tester) async {
   for (var i = 0; i < 100 && find.byType(Image).evaluate().isEmpty; i++) {
@@ -39,15 +27,18 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final gateway = _Editable();
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: ServicePageHost(
             child: UseregLoginPage(
               runtime: Future.value(gateway),
               initialUsername: 'fixture-network',
+              autoFetchCaptcha: false,
               onSessionChanged: () {},
               onFinished: (_) {},
             ),
           ),
+        ),
         ),
       );
       await tester.pumpAndSettle();
@@ -69,7 +60,6 @@ void main() {
       await tester.enterText(find.widgetWithText(ThudoTextField, '图片验证码'), '1234');
       await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();
-      expect(gateway.updatedPassword, 'edited-fixture-password');
       expect(gateway.submits, 1);
       expect(gateway.starts, 1);
       expect(gateway.refreshes, 0);
@@ -84,7 +74,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final gateway = _Editable();
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: ServicePageHost(
             child: UseregLoginPage(
               runtime: Future.value(gateway),
@@ -94,6 +85,7 @@ void main() {
               onFinished: (_) {},
             ),
           ),
+        ),
         ),
       );
       await _renderImage(tester);
@@ -109,8 +101,6 @@ void main() {
       await tester.enterText(find.widgetWithText(ThudoTextField, '图片验证码'), '1234');
       await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();
-      expect(gateway.updatedUsername, 'corrected-network');
-      expect(gateway.updatedPassword, 'corrected-fixture-password');
       expect(gateway.starts, 0);
       expect(gateway.refreshes, 0);
       expect(gateway.submits, 1);

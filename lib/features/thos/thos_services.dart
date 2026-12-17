@@ -7,7 +7,6 @@ import 'package:thukit/service_hall.dart' as sdk;
 
 import '../../core/core.dart';
 import '../../data/campus_clock.dart';
-import '../../data/campus_runtime.dart';
 import '../../state/thos_controller.dart';
 import '../../state/thukit_thos_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
@@ -41,7 +40,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   String _query = '';
   bool _onlyOpen = false;
   bool _searchingServer = false;
-  List<ThosService>? _serverItems;
+  List<ThosServiceData>? _serverItems;
   int? _serverReportedTotal;
   String? _serverSearchError;
   int _searchGeneration = 0;
@@ -63,7 +62,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   }
 
   Future<void> _runServerSearch(
-    List<ThosService> localCatalog, {
+    List<ThosServiceData> localCatalog, {
     bool forceRefresh = false,
   }) async {
     final generation = ++_searchGeneration;
@@ -97,7 +96,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
       };
       final mapped = response.data.services
           .map(
-            (service) => ThosService(
+            (service) => ThosServiceData(
               id:
                   idByNameDept['${service.name}\u0000${service.department}'] ??
                   idByName[service.name] ??
@@ -134,7 +133,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
     });
   }
 
-  Future<void> _openServiceForm(BuildContext context, ThosService item) async {
+  Future<void> _openServiceForm(BuildContext context, ThosServiceData item) async {
     String url;
     try {
       final search = await _resolveSearch();
@@ -193,7 +192,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
     );
   }
 
-  Widget _body(BuildContext context, AsyncValue<ThosServices> value) {
+  Widget _body(BuildContext context, AsyncValue<ThosServicesData> value) {
     final cached = value.value;
     if (value.isLoading && cached == null) {
       return const ThudoListSkeleton(itemCount: 6, showLeadingAccent: true);
@@ -371,7 +370,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
 class _ServiceRow extends StatelessWidget {
   const _ServiceRow({required this.item, required this.onOpen});
 
-  final ThosService item;
+  final ThosServiceData item;
   final VoidCallback onOpen;
 
   String _kindLabel(String? kind) => switch ((kind ?? '').trim().toLowerCase()) {

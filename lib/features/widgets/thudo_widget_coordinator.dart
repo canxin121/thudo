@@ -10,7 +10,10 @@ import 'package:widgets_kit/widgets_kit.dart';
 import '../../core/course_color.dart';
 import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
-import '../../data/campus_runtime.dart';
+import 'package:thukit/learn.dart' as learn_sdk;
+import '../../data/registrar_repository.dart' show RegistrarExamReportModel;
+import '../../data/service_glance_service.dart';
+import '../../state/thukit_registrar_controller.dart';
 import '../../data/experience_preferences.dart';
 import '../../data/laundry_read.dart';
 import '../../data/overview_repository.dart' show isOverviewScheduleCourseKind;
@@ -186,7 +189,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       _handleConfigChange(previous, next);
     });
 
-    ref.listen<AsyncValue<ThosPending>>(thosPendingProvider, (previous, next) {
+    ref.listen<AsyncValue<ThosPendingData>>(thosPendingProvider, (previous, next) {
       final pending = next.value;
       if (pending != null) {
         _handleThosPendingUpdate(pending);
@@ -258,20 +261,17 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
 
   Future<void> _peekSyncedService(String serviceId) async {
     if (!ref.mounted || _isSignedOutForDataUpdate()) return;
-    CampusRuntimeGateway? gateway;
+    ServiceGlanceService? glanceService;
     try {
-      gateway =
-          ref.read(campusRuntimeProvider).value ??
-          await ref.read(campusRuntimeProvider.future);
+      glanceService = ref.read(thuKitServiceGlanceProvider).value;
     } on Object {
-      return;
+      glanceService = null;
     }
     if (!ref.mounted || _isSignedOutForDataUpdate()) return;
 
-    if (gateway is SwrGlanceRuntimeGateway) {
+    if (glanceService != null) {
       try {
-        final glance = await (gateway as SwrGlanceRuntimeGateway)
-            .peekServiceGlance(serviceId);
+        final glance = await glanceService.peekServiceGlance(serviceId);
         if (ref.mounted && glance != null) {
           recordServiceGlance(serviceId, glance);
         }
@@ -280,14 +280,13 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       }
     }
 
-    if (serviceId == 'schedule' &&
-        ref.mounted &&
-        gateway is SwrPolicyRuntimeGateway) {
+    if (serviceId == 'schedule' && ref.mounted) {
       try {
-        final report = await (gateway as SwrPolicyRuntimeGateway)
-            .loadSemesterScheduleWithPolicy(RuntimeReadPolicy.cacheOnly);
-        if (ref.mounted) {
-          recordSemesterSchedule(report);
+        final loaded = ref.read(thuKitSemesterScheduleProvider).value;
+        if (ref.mounted && loaded != null) {
+          recordSemesterSchedule(
+            SemesterScheduleModel.fromSdk(loaded),
+          );
         }
       } on Object {
         // Best-effort cache-only schedule peek.
@@ -450,7 +449,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     _scheduleDebouncedPush();
   }
 
-  void _handleThosPendingUpdate(ThosPending pending) {
+  void _handleThosPendingUpdate(ThosPendingData pending) {
     if (_isSignedOutForDataUpdate()) {
       return;
     }
@@ -973,7 +972,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   /// Merges verified registrar examination entries into the schedule section so
   /// `ThudoExamWidget` displays upcoming exam countdowns without duplicating or
   /// wiping course events.
-  void recordExamReport(CampusExamReport report) {
+  void recordExamReport(RegistrarExamReportModel report) {
     if (_isSignedOutForDataUpdate()) {
       return;
     }
@@ -1212,7 +1211,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   /// learn-updates widget section without inventing unread counts.
   void recordLearnAnnouncements({
     required String courseName,
-    required List<LearnAnnouncement> announcements,
+    required List<learn_sdk.LearnAnnouncement> announcements,
     DateTime? updatedAt,
     ThudoWidgetDataSource source = ThudoWidgetDataSource.live,
   }) {
@@ -1226,17 +1225,15 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     for (final item in announcements) {
       final title = item.title.trim();
       if (title.isEmpty) continue;
-      if (item.read == false) unreadIncoming++;
-      final pub = parseCampusInstant(item.publishedAt) ??
-          parseCampusLedgerTime(item.publishedAt)
-              ?.subtract(const Duration(hours: 8));
+      if (item.isRead == false) unreadIncoming++;
+      final pub = item.publishedAt;
       incoming.add(
         ThudoWidgetLearnUpdateItem(
-          id: '${item.courseId}:${item.announcementId}',
+          id: '$trimmedCourse:${item.title}:${pub.millisecondsSinceEpoch}',
           courseName: trimmedCourse,
           title: title,
           kind: 'notice',
-          publishedAtMs: pub?.millisecondsSinceEpoch ?? 0,
+          publishedAtMs: pub.millisecondsSinceEpoch,
         ),
       );
     }

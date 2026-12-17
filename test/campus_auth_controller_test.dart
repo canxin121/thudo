@@ -1,222 +1,203 @@
 import 'dart:typed_data';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thudo/data/campus_runtime.dart';
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thudo/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/auth.dart';
 
-class _SecondFactorRuntime implements CampusRuntimeGateway {
-  var _state = 'signed_out';
-  String? lastMethod;
-  bool? lastTrustDevice;
-  bool? lastGraduate;
-  bool? lastStageSelectionExplicit;
-  bool? lastRememberCredentials;
+class _FakeIdentityAuthClient implements IdentityAuthClient {
+  _FakeIdentityAuthClient(this._owner);
 
-  runtime_api.CampusRuntimeStatusDto _status() {
-    return runtime_api.CampusRuntimeStatusDto(
-      state: _state,
-      username: _state == 'signed_out' ? null : 'student',
-      secondFactorMethods: _state == 'requires_second_factor'
-          ? const ['sms', 'totp']
-          : const [],
-      maskedPhone: _state == 'requires_second_factor' ? '138****0000' : null,
-      overviewAvailable: _state == 'authenticated',
-      automaticRecoveryEnabled: false,
-      error: null,
+  final _FakeThuKitClient _owner;
+
+  @override
+  Future<IdentityLoginResult?> interaction() async {
+    if (_owner.identityState != AccountState.needsInteraction) return null;
+    return IdentityLoginResult(
+      status: _owner.buildStatus(),
+      requiresInteraction: true,
+      methods: const [SecondFactorMethod.sms, SecondFactorMethod.totp],
+      maskedPhone: '138****0000',
     );
   }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> status() async => _status();
+  Future<AuthStatus> revalidateRestoredSession() async {
+    if (_owner.identityState == AccountState.restoredUnverified) {
+      _owner.identityState = AccountState.authenticated;
+    }
+    return _owner.buildStatus();
+  }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> login({
+  Future<IdentityLoginResult> login({
     required String username,
     required String password,
-    bool? graduate,
-    bool stageSelectionExplicit = false,
+    LoginStage stage = LoginStage.auto,
     bool trustDevice = false,
     bool rememberCredentials = false,
   }) async {
-    lastGraduate = graduate;
-    lastStageSelectionExplicit = stageSelectionExplicit;
-    lastTrustDevice = trustDevice;
-    lastRememberCredentials = rememberCredentials;
-    _state = 'requires_second_factor';
-    return _status();
-  }
-
-  @override
-  Future<runtime_api.CampusRuntimeStatusDto> sendSecondFactorCode({
-    required String method,
-  }) async {
-    lastMethod = method;
-    return _status();
-  }
-
-  @override
-  Future<runtime_api.CampusRuntimeStatusDto> completeSecondFactor({
-    required String method,
-    required String verificationCode,
-  }) async {
-    lastMethod = method;
-    _state = 'authenticated';
-    return _status();
-  }
-
-  @override
-  Future<campus_api.CampusOverviewFacadeDto> loadOverview({
-    required String date,
-  }) async => throw UnimplementedError();
-
-  @override
-  Future<CampusGradeReport> loadGrades() async => throw UnimplementedError();
-
-  @override
-  Future<runtime_api.CampusRuntimeStatusDto> logout() async {
-    _state = 'signed_out';
-    return _status();
-  }
-}
-
-class _ErrorRuntime implements CampusRuntimeGateway {
-  _ErrorRuntime({this.statusError, required this.thrownError});
-
-  final String? statusError;
-  final Object thrownError;
-
-  runtime_api.CampusRuntimeStatusDto _status() {
-    return runtime_api.CampusRuntimeStatusDto(
-      state: 'signed_out',
-      secondFactorMethods: const [],
-      overviewAvailable: false,
-      automaticRecoveryEnabled: false,
-      error: statusError,
+    if (_owner.loginError != null) {
+      throw _owner.loginError!;
+    }
+    _owner.lastStage = stage;
+    _owner.lastTrustDevice = trustDevice;
+    _owner.lastRememberCredentials = rememberCredentials;
+    _owner.identityUsername = username;
+    _owner.identityState = AccountState.needsInteraction;
+    return IdentityLoginResult(
+      status: _owner.buildStatus(),
+      requiresInteraction: true,
+      methods: const [SecondFactorMethod.sms, SecondFactorMethod.totp],
+      maskedPhone: '138****0000',
     );
   }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> status() async => _status();
-
-  @override
-  Future<runtime_api.CampusRuntimeStatusDto> login({
-    required String username,
-    required String password,
-    bool? graduate,
-    bool stageSelectionExplicit = false,
-    bool trustDevice = false,
-    bool rememberCredentials = false,
-  }) async {
-    throw thrownError;
+  Future<IdentityLoginResult> sendCode(SecondFactorMethod method) async {
+    _owner.lastMethod = method;
+    return IdentityLoginResult(
+      status: _owner.buildStatus(),
+      requiresInteraction: true,
+      methods: const [SecondFactorMethod.sms, SecondFactorMethod.totp],
+      maskedPhone: '138****0000',
+    );
   }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> sendSecondFactorCode({
-    required String method,
-  }) async => _status();
+  Future<IdentityLoginResult> submitCode({
+    required SecondFactorMethod method,
+    required String code,
+  }) async {
+    _owner.lastMethod = method;
+    _owner.identityState = AccountState.authenticated;
+    return IdentityLoginResult(
+      status: _owner.buildStatus(),
+      requiresInteraction: false,
+      methods: const [],
+    );
+  }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> completeSecondFactor({
-    required String method,
-    required String verificationCode,
-  }) async => _status();
+  Future<AuthStatus> logout() async {
+    _owner.identityState = AccountState.signedOut;
+    _owner.identityUsername = null;
+    return _owner.buildStatus();
+  }
 
   @override
-  Future<campus_api.CampusOverviewFacadeDto> loadOverview({
-    required String date,
-  }) async => throw UnimplementedError();
-
-  @override
-  Future<CampusGradeReport> loadGrades() async => throw UnimplementedError();
-
-  @override
-  Future<runtime_api.CampusRuntimeStatusDto> logout() async => _status();
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _IndependentNetworkRuntime extends _SecondFactorRuntime
-    implements UseregRuntimeGateway, CampusServiceSessionRuntimeGateway {
-  var startUseregCalls = 0;
-  var refreshCaptchaCalls = 0;
-  String? completedVerifyCode;
-  String? completedSmsCode;
+class _FakeSelfServiceAuthClient implements SelfServiceAuthClient {
+  _FakeSelfServiceAuthClient(this._owner);
+
+  final _FakeThuKitClient _owner;
 
   @override
-  Future<UseregCaptcha> startUseregLogin({
+  Future<SelfServiceCaptcha> startLogin({
     required String username,
     required String password,
+    bool rememberCredentials = false,
   }) async {
-    startUseregCalls += 1;
-    return UseregCaptcha(
+    _owner.startUseregCalls += 1;
+    return SelfServiceCaptcha(
       contentType: 'image/png',
       bytes: Uint8List.fromList(const [1, 2, 3]),
     );
   }
 
   @override
-  Future<UseregCaptcha> refreshUseregCaptcha() async {
-    refreshCaptchaCalls += 1;
-    return UseregCaptcha(
+  Future<SelfServiceCaptcha> refreshCaptcha() async {
+    _owner.refreshCaptchaCalls += 1;
+    return SelfServiceCaptcha(
       contentType: 'image/png',
       bytes: Uint8List.fromList(const [4, 5, 6]),
     );
   }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> completeUseregLogin({
-    required String verifyCode,
+  Future<SelfServiceLoginResult> submitCaptcha({
+    required String answer,
     String? smsCode,
   }) async {
-    completedVerifyCode = verifyCode;
-    completedSmsCode = smsCode;
-    return const runtime_api.CampusRuntimeStatusDto(
-      state: 'authenticated',
-      username: 'student',
-      secondFactorMethods: [],
-      overviewAvailable: true,
-      automaticRecoveryEnabled: false,
+    _owner.completedVerifyCode = answer;
+    _owner.completedSmsCode = smsCode;
+    _owner.selfServiceState = AccountState.authenticated;
+    _owner.selfServiceUsername = 'student';
+    return SelfServiceLoginResult(
+      status: _owner.buildStatus(),
+      requiresInteraction: false,
+      credentialsSaved: false,
     );
   }
 
   @override
-  Future<service_catalog_api.ServiceCatalogDto> serviceCatalog() async {
-    return const service_catalog_api.ServiceCatalogDto(services: []);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAuthClient implements AuthClient {
+  _FakeAuthClient(this._owner)
+    : identity = _FakeIdentityAuthClient(_owner),
+      selfService = _FakeSelfServiceAuthClient(_owner);
+
+  final _FakeThuKitClient _owner;
+
+  @override
+  final _FakeIdentityAuthClient identity;
+
+  @override
+  final _FakeSelfServiceAuthClient selfService;
+
+  @override
+  Future<AuthStatus> status() async => _owner.buildStatus();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeThuKitClient implements ThuKitClient {
+  _FakeThuKitClient({this.loginError}) {
+    auth = _FakeAuthClient(this);
   }
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> establishServiceSession({
-    required String service,
-  }) async {
-    return const runtime_api.CampusRuntimeStatusDto(
-      state: 'authenticated',
-      secondFactorMethods: [],
-      overviewAvailable: true,
-      automaticRecoveryEnabled: false,
-    );
-  }
+  late final AuthClient auth;
+
+  AccountState identityState = AccountState.signedOut;
+  String? identityUsername;
+  AccountState selfServiceState = AccountState.signedOut;
+  String? selfServiceUsername;
+
+  SecondFactorMethod? lastMethod;
+  bool? lastTrustDevice;
+  LoginStage? lastStage;
+  bool? lastRememberCredentials;
+  final Object? loginError;
+
+  int startUseregCalls = 0;
+  int refreshCaptchaCalls = 0;
+  String? completedVerifyCode;
+  String? completedSmsCode;
+
+  AuthStatus buildStatus() => AuthStatus(
+    identity: AccountStatus(identityState, username: identityUsername),
+    selfService: AccountStatus(selfServiceState, username: selfServiceUsername),
+  );
 
   @override
-  Future<runtime_api.CampusRuntimeStatusDto> loginTunet({
-    required String username,
-    required String password,
-  }) async {
-    return const runtime_api.CampusRuntimeStatusDto(
-      state: 'authenticated',
-      secondFactorMethods: [],
-      overviewAvailable: true,
-      automaticRecoveryEnabled: false,
-    );
-  }
+  void dispose() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
-  test('keeps the Rust session available across second-factor steps', () async {
-    final runtime = _SecondFactorRuntime();
+  test('keeps the SDK session available across second-factor steps', () async {
+    final client = _FakeThuKitClient();
     final container = ProviderContainer(
-      overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
+      overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
     );
     addTearDown(container.dispose);
 
@@ -225,14 +206,14 @@ void main() {
 
     final controller = container.read(campusAuthProvider.notifier);
     await controller.login(username: 'student', password: 'password');
-    expect(runtime.lastTrustDevice, isFalse);
+    expect(client.lastTrustDevice, isFalse);
     expect(
       container.read(campusAuthProvider).value?.phase,
       CampusAuthPhase.requiresSecondFactor,
     );
 
     await controller.sendSecondFactorCode('sms');
-    expect(runtime.lastMethod, 'sms');
+    expect(client.lastMethod, SecondFactorMethod.sms);
     await controller.completeSecondFactor(
       method: 'sms',
       verificationCode: '123456',
@@ -244,11 +225,11 @@ void main() {
   });
 
   test(
-    'routes independent USEREG login controls through the same runtime',
+    'routes independent USEREG login controls through the same SDK client',
     () async {
-      final runtime = _IndependentNetworkRuntime();
+      final client = _FakeThuKitClient();
       final container = ProviderContainer(
-        overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
       );
       addTearDown(container.dispose);
 
@@ -257,29 +238,29 @@ void main() {
         username: 'student',
         password: 'network-password',
       );
-      expect(runtime.startUseregCalls, 1);
+      expect(client.startUseregCalls, 1);
       expect(captcha.contentType, 'image/png');
       expect(captcha.bytes, [1, 2, 3]);
 
       await controller.refreshUseregCaptcha();
-      expect(runtime.refreshCaptchaCalls, 1);
+      expect(client.refreshCaptchaCalls, 1);
 
       final status = await controller.completeUseregLogin(
         verifyCode: 'captcha-code',
         smsCode: ' sms-code ',
       );
-      expect(status.state, 'authenticated');
-      expect(runtime.completedVerifyCode, 'captcha-code');
-      expect(runtime.completedSmsCode, 'sms-code');
+      expect(status.selfService.state, AccountState.authenticated);
+      expect(client.completedVerifyCode, 'captcha-code');
+      expect(client.completedSmsCode, 'sms-code');
     },
   );
 
   test(
-    'keeps stage and trust choices while always saving local login credentials',
+    'passes stage, trust, and rememberCredentials choices through SDK login',
     () async {
-      final runtime = _SecondFactorRuntime();
+      final client = _FakeThuKitClient();
       final container = ProviderContainer(
-        overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
       );
       addTearDown(container.dispose);
 
@@ -295,19 +276,18 @@ void main() {
             rememberCredentials: false,
           );
 
-      expect(runtime.lastGraduate, isTrue);
-      expect(runtime.lastStageSelectionExplicit, isTrue);
-      expect(runtime.lastTrustDevice, isTrue);
-      expect(runtime.lastRememberCredentials, isTrue);
+      expect(client.lastStage, LoginStage.graduate);
+      expect(client.lastTrustDevice, isTrue);
+      expect(client.lastRememberCredentials, isFalse);
     },
   );
 
   test(
-    'passes the explicit automatic-recovery choice through the gateway',
+    'passes the explicit automatic-recovery choice through SDK login',
     () async {
-      final runtime = _SecondFactorRuntime();
+      final client = _FakeThuKitClient();
       final container = ProviderContainer(
-        overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
       );
       addTearDown(container.dispose);
 
@@ -320,10 +300,24 @@ void main() {
             rememberCredentials: true,
           );
 
-      expect(runtime.lastRememberCredentials, isTrue);
-      expect(runtime.lastStageSelectionExplicit, isFalse);
+      expect(client.lastRememberCredentials, isTrue);
+      expect(client.lastStage, LoginStage.auto);
     },
   );
+
+  test('infers academic stage from canonical 10-digit student IDs', () async {
+    final client = _FakeThuKitClient();
+    final container = ProviderContainer(
+      overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(campusAuthProvider.notifier);
+    expect(await controller.inferAcademicStage('2021010123'), isFalse);
+    expect(await controller.inferAcademicStage('2023210123'), isTrue);
+    expect(await controller.inferAcademicStage('2023310456'), isTrue);
+    expect(await controller.inferAcademicStage('faculty'), isNull);
+  });
 
   test('maps runtime failures to stable UI messages', () {
     expect(
@@ -362,56 +356,13 @@ void main() {
     );
   });
 
-  test('prefers a safe status error over a generic FFI exception', () async {
-    final runtime = _ErrorRuntime(
-      statusError: '统一认证暂时不可用，请稍后重试',
-      thrownError: Exception('request failed: https://id.example.test/check'),
-    );
-    final container = ProviderContainer(
-      overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
-    );
-    addTearDown(container.dispose);
-
-    await container.read(campusAuthProvider.future);
-    await container
-        .read(campusAuthProvider.notifier)
-        .login(username: 'student', password: 'password');
-
-    expect(container.read(campusAuthProvider).value?.error, '统一认证暂时不可用，请稍后重试');
-  });
-
-  test(
-    'prefers a safe data-service status error over another category',
-    () async {
-      final runtime = _ErrorRuntime(
-        statusError: '校园数据服务暂时不可用，请稍后重试',
-        thrownError: Exception('统一认证暂时不可用，请稍后重试'),
-      );
-      final container = ProviderContainer(
-        overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
-      );
-      addTearDown(container.dispose);
-
-      await container.read(campusAuthProvider.future);
-      await container
-          .read(campusAuthProvider.notifier)
-          .login(username: 'student', password: 'password');
-
-      expect(
-        container.read(campusAuthProvider).value?.error,
-        '校园数据服务暂时不可用，请稍后重试',
-      );
-    },
-  );
-
-  test('rejects unsafe status errors without exposing URL or ticket', () async {
+  test('rejects unsafe errors without exposing URL or ticket', () async {
     const secretUrl = 'https://id.example.test/check?ticket=secret-ticket';
-    final runtime = _ErrorRuntime(
-      statusError: secretUrl,
-      thrownError: Exception('request failed: $secretUrl'),
+    final client = _FakeThuKitClient(
+      loginError: Exception('request failed: $secretUrl'),
     );
     final container = ProviderContainer(
-      overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
+      overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
     );
     addTearDown(container.dispose);
 
@@ -433,50 +384,31 @@ void main() {
     );
   });
 
-  test('filters unsafe errors from an initial status snapshot', () {
-    final state = CampusAuthState.fromStatus(
-      const runtime_api.CampusRuntimeStatusDto(
-        state: 'signed_out',
-        secondFactorMethods: [],
-        overviewAvailable: false,
-        automaticRecoveryEnabled: false,
-        error: 'https://id.example.test/check?ticket=secret-ticket',
+  test('filters unsafe errors from an AuthStatus snapshot', () {
+    final state = CampusAuthState.fromAuthStatus(
+      const AuthStatus(
+        identity: AccountStatus(AccountState.signedOut),
+        selfService: AccountStatus(AccountState.signedOut),
       ),
+      error: 'https://id.example.test/check?ticket=secret-ticket',
     );
 
     expect(state.error, isNull);
   });
 
-  test('keeps the non-sensitive automatic-recovery opt-in in auth state', () {
-    final state = CampusAuthState.fromStatus(
-      const runtime_api.CampusRuntimeStatusDto(
-        state: 'expired',
-        username: 'student',
-        secondFactorMethods: [],
-        overviewAvailable: false,
-        automaticRecoveryEnabled: true,
-      ),
-    );
-
-    expect(state.automaticRecoveryEnabled, isTrue);
-  });
-
-  test('preserves safe Rust recovery status errors for the login surface', () {
+  test('preserves safe recovery status errors for the login surface', () {
     for (final message in [
       '登录状态已恢复，但门户续接未通过验证',
       'WebVPN 门户需要交互认证，已保留其他会话',
       'THUdo 私有凭证记录不可用，请重新登录确认自动续接',
       '本地会话已过期，请重新登录',
     ]) {
-      final state = CampusAuthState.fromStatus(
-        runtime_api.CampusRuntimeStatusDto(
-          state: 'expired',
-          username: 'student',
-          secondFactorMethods: const [],
-          overviewAvailable: false,
-          automaticRecoveryEnabled: true,
-          error: message,
+      final state = CampusAuthState.fromAuthStatus(
+        const AuthStatus(
+          identity: AccountStatus(AccountState.expired, username: 'student'),
+          selfService: AccountStatus(AccountState.signedOut),
         ),
+        error: message,
       );
       expect(state.error, message);
     }
@@ -485,9 +417,9 @@ void main() {
   test(
     'updates to an already fetched expired status without another request',
     () async {
-      final runtime = _SecondFactorRuntime();
+      final client = _FakeThuKitClient();
       final container = ProviderContainer(
-        overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
       );
       addTearDown(container.dispose);
 
@@ -495,19 +427,18 @@ void main() {
       container
           .read(campusAuthProvider.notifier)
           .updateFromStatus(
-            const runtime_api.CampusRuntimeStatusDto(
-              state: 'expired',
-              username: 'student',
-              secondFactorMethods: [],
-              overviewAvailable: false,
-              automaticRecoveryEnabled: true,
+            const AuthStatus(
+              identity: AccountStatus(
+                AccountState.expired,
+                username: 'student',
+              ),
+              selfService: AccountStatus(AccountState.signedOut),
             ),
           );
 
       final state = container.read(campusAuthProvider).requireValue;
       expect(state.phase, CampusAuthPhase.expired);
       expect(state.username, 'student');
-      expect(state.automaticRecoveryEnabled, isTrue);
     },
   );
 }

@@ -4,30 +4,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thukit/info_portal.dart';
+import 'package:thukit/registrar_calendar.dart' as calendar_sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
-import 'package:thudo/data/campus_runtime.dart';
-import 'package:thudo/data/runtime_lifecycle.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/state/service_action_state.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thudo/state/thukit_registrar_controller.dart';
 
 /// Presents the official school calendar image for the selected year,
 /// semester, and language.
-class SchoolCalendarPage extends StatefulWidget {
+class SchoolCalendarPage extends ConsumerStatefulWidget {
   const SchoolCalendarPage({
     super.key,
-    required this.gateway,
+    this.gateway,
     this.onSessionExpired,
     this.onRequestError,
     this.officialCalendarLoader,
   });
 
-  final SchoolCalendarRuntimeGateway gateway;
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? gateway;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onRequestError;
 
@@ -35,14 +36,11 @@ class SchoolCalendarPage extends StatefulWidget {
   final Future<OfficialSchoolCalendarInfo> Function()? officialCalendarLoader;
 
   @override
-  State<SchoolCalendarPage> createState() => _SchoolCalendarPageState();
+  ConsumerState<SchoolCalendarPage> createState() => _SchoolCalendarPageState();
 }
 
-class _SchoolCalendarPageState extends State<SchoolCalendarPage>
+class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
     with SingleTickerProviderStateMixin {
-  final _scope = RuntimeReadScope(
-    priority: RuntimeOperationPriority.foreground,
-  );
   final TransformationController _transformController =
       TransformationController();
   late final AnimationController _zoomController;
@@ -52,7 +50,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
   int? _latestYear;
   String _semester = 'autumn';
   String _language = 'zh';
-  SchoolCalendar? _image;
+  calendar_sdk.SchoolCalendarImage? _image;
   OfficialSchoolCalendarInfo? _officialCalendar;
   bool _officialExpanded = false;
   Object? _error;
@@ -82,8 +80,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
         info = await customLoader();
       } else {
         if (!mounted) return;
-        final container = ProviderScope.containerOf(context, listen: false);
-        final client = await container.read(thuKitClientProvider.future);
+        final client = await ref.read(thuKitClientProvider.future);
         info = await client.infoPortal.officialInfoSchoolCalendar();
       }
       if (!mounted) return;
@@ -107,7 +104,6 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
     _generation++;
     _zoomController.dispose();
     _transformController.dispose();
-    _scope.dispose();
     super.dispose();
   }
 
@@ -163,15 +159,20 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
       _error = null;
     });
     try {
-      final image = validateSchoolCalendar(
-        await _scope.run(
-          () => widget.gateway.loadSchoolCalendar(
-            year: _year,
-            semester: _semester,
-            language: _language,
-          ),
-        ),
+      final read = await ref.read(thuKitRegistrarReadProvider.future);
+      final result = await read.schoolCalendarImage(
+        year: _year,
+        semester: _semester == 'spring'
+            ? calendar_sdk.SchoolCalendarSemester.spring
+            : calendar_sdk.SchoolCalendarSemester.autumn,
+        language: _language == 'en'
+            ? calendar_sdk.SchoolCalendarLanguage.english
+            : calendar_sdk.SchoolCalendarLanguage.chinese,
       );
+      final image = result.data;
+      if (image.bytes.isEmpty) {
+        throw StateError('学校校历图片为空，请稍后重试');
+      }
       if (!mounted || generation != _generation) return;
       if (switchingSelection || _image == null) {
         _resetZoom();
@@ -437,7 +438,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
                                   boundaryMargin: const EdgeInsets.all(80),
                                   child: Center(
                                     child: Image.memory(
-                                      _image!.imageBytes,
+                                      _image!.bytes,
                                       fit: BoxFit.contain,
                                       gaplessPlayback: true,
                                       frameBuilder: thudoImageFrameBuilder(),

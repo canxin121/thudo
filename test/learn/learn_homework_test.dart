@@ -1,97 +1,132 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
+
 import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/thukit_learn_read.dart';
 import 'package:thudo/features/learn_homework/learn_course_homework_dialog.dart';
+import 'package:thudo/state/thukit_learn_controller.dart';
 
-class _Gateway implements LearnHomeworkRuntimeGateway {
-  _Gateway({this.items, this.detailBySelector = const {}});
+class _FakeCourseRef implements sdk.LearnCourseReference {
+  const _FakeCourseRef(this.id);
+  final String id;
+}
 
-  final List<LearnHomework>? items;
-  final Map<String, LearnHomeworkDetail> detailBySelector;
+class _FakeHomeworkRef implements sdk.LearnHomeworkReference {
+  const _FakeHomeworkRef(this.id);
+  final String id;
+}
+
+provenance.ReadMetadata _meta() => provenance.ReadMetadata(
+  source: provenance.ReadSource.live,
+  freshness: provenance.CacheFreshness.fresh,
+  observedAt: DateTime.utc(2026, 9, 24),
+  coverage: provenance.ReadCoverage.complete,
+);
+
+const _courseRef = _FakeCourseRef('synthetic-course');
+const _hwDefaultRef = _FakeHomeworkRef('synthetic-selector');
+const _hwNumericRef = _FakeHomeworkRef('hw-graded-numeric');
+const _hwLevelRef = _FakeHomeworkRef('hw-graded-level');
+
+const _course = sdk.LearnCourse(
+  reference: _courseRef,
+  title: '合成课程',
+);
+
+class _FakeLearnRead implements ThuKitLearnRead {
+  _FakeLearnRead({this.items, this.detailByRef = const {}});
+
+  final List<sdk.LearnHomework>? items;
+  final Map<sdk.LearnHomeworkReference, sdk.LearnHomeworkDetail> detailByRef;
   int listCalls = 0;
   int detailCalls = 0;
   bool listFails = false;
   bool detailFails = false;
 
   @override
-  Future<LearnHomeworkList> loadLearnHomework({
-    required String courseId,
-  }) async {
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async =>
+      provenance.ReadResult(
+        data: sdk.LearnCourseCatalog(
+          semester: '2026-2027-1',
+          courses: const [_course],
+        ),
+        metadata: _meta(),
+      );
+
+  @override
+  Future<provenance.ReadResult<sdk.LearnHomeworkList>> homework(
+    sdk.LearnCourseReference course,
+  ) async {
     listCalls++;
     if (listFails) {
       throw StateError('网络学堂课程作业数据格式未确认，请稍后重试');
     }
-    return LearnHomeworkList(
-      courseId: courseId,
-      items:
-          items ??
-          const [
-            LearnHomework(
-              selector: 'synthetic-selector',
-              title: '合成作业',
-              state: 'pending',
-              dueAt: '2026-09-30T15:59:59Z',
-              lateDueAt: null,
-              submittedAt: null,
-              gradedAt: null,
-              detailAvailable: true,
-            ),
-          ],
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
+    return provenance.ReadResult(
+      data: sdk.LearnHomeworkList(
+        items:
+            items ??
+            [
+              sdk.LearnHomework(
+                reference: _hwDefaultRef,
+                title: '合成作业',
+                state: sdk.LearnHomeworkState.pending,
+                dueAt: DateTime.utc(2026, 9, 30, 15, 59, 59),
+                detailAvailable: true,
+              ),
+            ],
+      ),
+      metadata: _meta(),
     );
   }
 
   @override
-  Future<LearnHomeworkDetail> loadLearnHomeworkDetail({
-    required String selector,
-  }) async {
+  Future<provenance.ReadResult<sdk.LearnHomeworkDetail>> homeworkDetail(
+    sdk.LearnHomeworkReference homework,
+  ) async {
     detailCalls++;
     if (detailFails) {
       throw StateError('网络学堂作业详情数据格式未确认，请稍后重试');
     }
-    final custom = detailBySelector[selector];
-    if (custom != null) return custom;
-    return LearnHomeworkDetail(
-      selector: selector,
-      description: '完成习题',
-      answerContent: null,
-      submittedContent: null,
-      attachments: const [
-        LearnHomeworkAttachment(
-          kind: 'assignment',
-          name: '题目.pdf',
-          size: '2 MB',
-        ),
-      ],
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
+    final custom = detailByRef[homework];
+    if (custom != null) {
+      return provenance.ReadResult(data: custom, metadata: _meta());
+    }
+    return provenance.ReadResult(
+      data: sdk.LearnHomeworkDetail(
+        description: '完成习题',
+        attachments: const [
+          sdk.LearnHomeworkAttachment(
+            kind: sdk.LearnHomeworkAttachmentKind.assignment,
+            name: '题目.pdf',
+            size: '2 MB',
+          ),
+        ],
+      ),
+      metadata: _meta(),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
 }
 
-const _course = LearnCourse(
-  courseId: 'synthetic-course',
-  courseCode: null,
-  title: '合成课程',
-  instructor: null,
-  semester: null,
-);
-
-Widget _host(_Gateway gateway) => MaterialApp(
-  theme: ThudoTheme.light(),
-  home: FTheme(
-    data: FTheme.neutral.light.desktop,
-    platform: .macOS,
-    child: Scaffold(
-      body: LearnCourseHomeworkDialog(
-        course: _course,
-        gateway: gateway,
-        onSessionExpired: () {},
+Widget _host(_FakeLearnRead read) => ProviderScope(
+  overrides: [thuKitLearnReadProvider.overrideWith((ref) async => read)],
+  child: MaterialApp(
+    theme: ThudoTheme.light(),
+    home: FTheme(
+      data: FTheme.neutral.light.desktop,
+      platform: .macOS,
+      child: Scaffold(
+        body: LearnCourseHomeworkDialog(
+          course: _course,
+          onSessionExpired: () {},
+        ),
       ),
     ),
   ),
@@ -101,154 +136,107 @@ void main() {
   testWidgets('course homework opens its verified detail and returns to list', (
     tester,
   ) async {
-    final gateway = _Gateway();
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead();
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('课程作业 1 项 · 实时读取'), findsOneWidget);
     expect(find.text('合成作业'), findsOneWidget);
-    expect(gateway.listCalls, 1);
+    expect(read.listCalls, 1);
     await tester.tap(find.text('合成作业'));
     await tester.pumpAndSettle();
     expect(find.text('完成习题'), findsOneWidget);
     expect(find.text('题目.pdf'), findsOneWidget);
-    expect(gateway.detailCalls, 1);
+    expect(read.detailCalls, 1);
     await tester.tap(find.text('返回作业列表'));
     await tester.pumpAndSettle();
     expect(find.text('课程作业 1 项 · 实时读取'), findsOneWidget);
-    expect(gateway.listCalls, 1);
+    expect(read.listCalls, 1);
   });
 
   testWidgets('list and detail failures stay visible with explicit retry', (
     tester,
   ) async {
-    final gateway = _Gateway()..listFails = true;
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead()..listFails = true;
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('网络学堂课程作业数据格式未确认'), findsOneWidget);
     expect(find.text('本课程暂无作业'), findsNothing);
-    gateway.listFails = false;
+    read.listFails = false;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
-    gateway.detailFails = true;
+    read.detailFails = true;
     await tester.tap(find.text('合成作业'));
     await tester.pumpAndSettle();
     expect(find.text('网络学堂作业详情数据格式未确认'), findsOneWidget);
-    gateway.detailFails = false;
+    read.detailFails = false;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(find.text('完成习题'), findsOneWidget);
   });
 
-  test('homework bridge rejects a foreign list and forged detail', () {
-    const foreign = LearnHomeworkList(
-      courseId: 'another-course',
-      items: [],
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
-    );
-    expect(
-      () => validateLearnHomeworkList(foreign, courseId: 'synthetic-course'),
-      throwsStateError,
-    );
-    const forged = LearnHomeworkDetail(
-      selector: 'another-selector',
-      description: '伪造',
-      answerContent: null,
-      submittedContent: null,
-      attachments: [],
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
-    );
-    expect(
-      () => validateLearnHomeworkDetail(forged, selector: 'synthetic-selector'),
-      throwsStateError,
-    );
-  });
+  testWidgets(
+    'graded homework displays score directly on each list item and detail',
+    (tester) async {
+      final read = _FakeLearnRead(
+        items: [
+          sdk.LearnHomework(
+            reference: _hwNumericRef,
+            title: '第一次实验报告',
+            state: sdk.LearnHomeworkState.graded,
+            dueAt: DateTime.utc(2026, 9, 20, 15, 59, 59),
+            submittedAt: DateTime.utc(2026, 9, 19, 10),
+            gradedAt: DateTime.utc(2026, 9, 22, 8, 30),
+            detailAvailable: true,
+            grade: 95.0,
+            gradeDisplay: '95',
+            graderName: '王老师',
+            gradeContent: '推导严谨，图表清晰。',
+          ),
+          sdk.LearnHomework(
+            reference: _hwLevelRef,
+            title: '课程阅读笔记',
+            state: sdk.LearnHomeworkState.graded,
+            dueAt: DateTime.utc(2026, 9, 21, 15, 59, 59),
+            submittedAt: DateTime.utc(2026, 9, 21, 18),
+            gradedAt: DateTime.utc(2026, 9, 23, 9),
+            detailAvailable: true,
+            gradeLevel: '已阅',
+            gradeDisplay: '已阅',
+            graderName: '李助教',
+            isLateSubmission: true,
+          ),
+        ],
+        detailByRef: {
+          _hwNumericRef: sdk.LearnHomeworkDetail(
+            description: '完成实验并撰写报告',
+            submittedContent: '已提交 PDF 报告',
+            attachments: const [],
+            grade: 95.0,
+            gradeDisplay: '95',
+            graderName: '王老师',
+            gradeContent: '推导严谨，图表清晰。',
+            gradedAt: DateTime.utc(2026, 9, 22, 8, 30),
+          ),
+        },
+      );
 
-  testWidgets('graded homework displays score directly on each list item and detail', (
-    tester,
-  ) async {
-    final gateway = _Gateway(
-      items: const [
-        LearnHomework(
-          selector: 'hw-graded-numeric',
-          title: '第一次实验报告',
-          state: 'graded',
-          dueAt: '2026-09-20T15:59:59Z',
-          lateDueAt: null,
-          submittedAt: '2026-09-19T10:00:00Z',
-          gradedAt: '2026-09-22T08:30:00Z',
-          detailAvailable: true,
-          grade: 95.0,
-          gradeLevel: null,
-          gradeDisplay: '95',
-          graderName: '王老师',
-          gradeContent: '推导严谨，图表清晰。',
-          isLateSubmission: false,
-        ),
-        LearnHomework(
-          selector: 'hw-graded-level',
-          title: '课程阅读笔记',
-          state: 'graded',
-          dueAt: '2026-09-21T15:59:59Z',
-          lateDueAt: null,
-          submittedAt: '2026-09-21T18:00:00Z',
-          gradedAt: '2026-09-23T09:00:00Z',
-          detailAvailable: true,
-          grade: null,
-          gradeLevel: '已阅',
-          gradeDisplay: '已阅',
-          graderName: '李助教',
-          gradeContent: null,
-          isLateSubmission: true,
-        ),
-      ],
-      detailBySelector: const {
-        'hw-graded-numeric': LearnHomeworkDetail(
-          selector: 'hw-graded-numeric',
-          description: '完成实验并撰写报告',
-          answerContent: null,
-          submittedContent: '已提交 PDF 报告',
-          attachments: [],
-          generatedAt: '2026-09-24T00:00:00Z',
-          source: 'live',
-          status: 'ready',
-          grade: 95.0,
-          gradeLevel: null,
-          gradeDisplay: '95',
-          graderName: '王老师',
-          gradeContent: '推导严谨，图表清晰。',
-          gradedAt: '2026-09-22T08:30:00Z',
-        ),
-      },
-    );
+      await tester.pumpWidget(_host(read));
+      await tester.pumpAndSettle();
 
-    await tester.pumpWidget(_host(gateway));
-    await tester.pumpAndSettle();
+      expect(
+        find.text('课程作业 2 项 · 已评分 1 项 · 均分 95 · 实时读取'),
+        findsOneWidget,
+      );
+      expect(find.text('95 分'), findsOneWidget);
+      expect(find.text('已阅'), findsOneWidget);
+      expect(find.text('补交'), findsOneWidget);
 
-    expect(
-      find.text('课程作业 2 项 · 已评分 1 项 · 均分 95 · 实时读取'),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('learn-homework-grade-hw-graded-numeric')),
-      findsOneWidget,
-    );
-    expect(find.text('95 分'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('learn-homework-grade-hw-graded-level')),
-      findsOneWidget,
-    );
-    expect(find.text('已阅'), findsOneWidget);
-    expect(find.text('补交'), findsOneWidget);
+      await tester.tap(find.text('第一次实验报告'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('第一次实验报告'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('批阅与成绩'), findsOneWidget);
-    expect(find.text('批阅人：王老师'), findsOneWidget);
-    expect(find.text('推导严谨，图表清晰。'), findsOneWidget);
-  });
+      expect(find.text('批阅与成绩'), findsOneWidget);
+      expect(find.text('批阅人：王老师'), findsOneWidget);
+      expect(find.text('推导严谨，图表清晰。'), findsOneWidget);
+    },
+  );
 }

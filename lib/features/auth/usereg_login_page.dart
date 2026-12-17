@@ -1,17 +1,85 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/auth.dart';
 
 import '../../core/core.dart';
-
-import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
+import '../../state/thukit_client_provider.dart';
 import '../services/widgets/service_feature_frame.dart';
 
+/// Minimal self-service (USEREG) login surface backed by [ThuKitClient].
+///
+/// Offline widget tests may implement this interface directly and pass it via
+/// [UseregLoginPage.runtime].
+abstract interface class UseregSelfServiceGateway {
+  Future<SelfServiceLoginPhase> phase();
+  Future<SelfServiceCaptcha> startLogin({
+    required String username,
+    required String password,
+  });
+  Future<SelfServiceCaptcha> startSavedLogin({required String username});
+  Future<SelfServiceCaptcha> refreshCaptcha();
+  Future<SelfServiceLoginResult> submitCaptcha({
+    required String answer,
+    String? smsCode,
+  });
+  Future<void> cancelLogin();
+}
+
+class _ThuKitSelfServiceAdapter implements UseregSelfServiceGateway {
+  const _ThuKitSelfServiceAdapter(this._client);
+
+  final SelfServiceAuthClient _client;
+
+  @override
+  Future<SelfServiceLoginPhase> phase() => _client.phase();
+
+  @override
+  Future<SelfServiceCaptcha> startLogin({
+    required String username,
+    required String password,
+  }) => _client.startLogin(username: username, password: password);
+
+  @override
+  Future<SelfServiceCaptcha> startSavedLogin({required String username}) =>
+      _client.startSavedLogin(username: username);
+
+  @override
+  Future<SelfServiceCaptcha> refreshCaptcha() => _client.refreshCaptcha();
+
+  @override
+  Future<SelfServiceLoginResult> submitCaptcha({
+    required String answer,
+    String? smsCode,
+  }) => _client.submitCaptcha(answer: answer, smsCode: smsCode);
+
+  @override
+  Future<void> cancelLogin() => _client.cancelLogin();
+}
+
+SelfServiceCaptcha? _coerceCaptcha(Object? raw) {
+  if (raw == null) return null;
+  if (raw is SelfServiceCaptcha) return raw;
+  try {
+    final dynamic candidate = raw;
+    final bytes = candidate.bytes;
+    final contentType = candidate.contentType;
+    if (bytes is Uint8List && contentType is String) {
+      return SelfServiceCaptcha(contentType: contentType, bytes: bytes);
+    }
+  } on Object {
+    return null;
+  }
+  return null;
+}
+
 /// Navigation ownership, not an authentication decision. Only one form may
-/// present the shared Rust runtime's unfinished network login at a time.
+/// present the shared SDK client's unfinished network login at a time.
 class UseregLoginRouteGuard {
   bool _open = false;
 
@@ -28,10 +96,10 @@ class UseregLoginRouteGuard {
 
 /// Only presentation and explicit user actions live here. Rust retains the
 /// login page, credentials, challenge lifetime and all request decisions.
-class UseregLoginPage extends StatefulWidget {
+class UseregLoginPage extends ConsumerStatefulWidget {
   const UseregLoginPage({
     super.key,
-    required this.runtime,
+    this.runtime,
     required this.initialUsername,
     required this.onSessionChanged,
     this.autoFetchCaptcha = true,
@@ -40,24 +108,29 @@ class UseregLoginPage extends StatefulWidget {
     this.embedded = false,
   });
 
-  final Future<UseregRuntimeGateway> runtime;
+  /// Optional test or caller-supplied runtime future. When it resolves to a
+  /// [UseregSelfServiceGateway], [SelfServiceAuthClient], or [ThuKitClient],
+  /// that instance is used; otherwise [thuKitClientProvider] is resolved.
+  final Future<Object>? runtime;
   final String initialUsername;
   final VoidCallback onSessionChanged;
   final bool autoFetchCaptcha;
-  final UseregCaptcha? initialCaptcha;
-  final ValueChanged<CampusRuntimeStatus?>? onFinished;
+  final Object? initialCaptcha;
+  final ValueChanged<AuthStatus?>? onFinished;
   final bool embedded;
 
   @override
-  State<UseregLoginPage> createState() => _UseregLoginPageState();
+  ConsumerState<UseregLoginPage> createState() => _UseregLoginPageState();
 }
 
-class _UseregLoginPageState extends State<UseregLoginPage> {
+class _UseregLoginPageState extends ConsumerState<UseregLoginPage> {
   late final _username = TextEditingController(text: widget.initialUsername);
   final _password = TextEditingController();
   final _code = TextEditingController();
-  UseregRuntimeGateway? _gateway;
-  UseregCaptcha? _captcha;
+  UseregSelfServiceGateway? _gateway;
+  SelfServiceCaptcha? _captcha;
+  String? _activeUsername;
+  String? _activePassword;
   int _captchaVersion = 0;
   String? _error;
   bool _pending = false;
@@ -81,10 +154,39 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     return true;
   }
 
+  Future<UseregSelfServiceGateway> _resolveGateway() async {
+    if (_gateway case final existing?) return existing;
+    if (widget.runtime case final supplied?) {
+      try {
+        final resolved = await supplied;
+        if (resolved is UseregSelfServiceGateway) {
+          _gateway = resolved;
+          return resolved;
+        }
+        if (resolved is SelfServiceAuthClient) {
+          final adapter = _ThuKitSelfServiceAdapter(resolved);
+          _gateway = adapter;
+          return adapter;
+        }
+        if (resolved is ThuKitClient) {
+          final adapter = _ThuKitSelfServiceAdapter(resolved.auth.selfService);
+          _gateway = adapter;
+          return adapter;
+        }
+      } on Object {
+        // Fall through to thuKitClientProvider when legacy runtime is absent.
+      }
+    }
+    final client = await ref.read(thuKitClientProvider.future);
+    final adapter = _ThuKitSelfServiceAdapter(client.auth.selfService);
+    _gateway = adapter;
+    return adapter;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (widget.initialCaptcha != null) {
+    if (_coerceCaptcha(widget.initialCaptcha) != null) {
       _started = true;
       _pending = true;
       _loadingCaptcha = true;
@@ -100,9 +202,14 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
 
   Future<void> _attachPreparedLogin() async {
     try {
-      _gateway = await widget.runtime;
+      await _resolveGateway();
       if (!mounted) return;
-      await _showImage(widget.initialCaptcha!);
+      final captcha = _coerceCaptcha(widget.initialCaptcha);
+      if (captcha != null) {
+        _activeUsername = _username.text.trim();
+        _activePassword = _password.text;
+        await _showImage(captcha);
+      }
     } on Object catch (error) {
       if (mounted) await _recoverPresentation(error);
     } finally {
@@ -110,28 +217,20 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     }
   }
 
-  void _finish(CampusRuntimeStatus? status) {
+  void _finish(AuthStatus? status) {
     if (widget.onFinished case final onFinished?) {
       onFinished(status);
     } else {
-      Navigator.of(context).pop(status);
+      Navigator.of(context).pop();
     }
-  }
-
-  UseregLoginLifecycleRuntimeGateway get _lifecycle {
-    final gateway = _gateway;
-    if (gateway is UseregLoginLifecycleRuntimeGateway) {
-      return gateway as UseregLoginLifecycleRuntimeGateway;
-    }
-    throw StateError('网络自助登录状态未确认');
   }
 
   @override
   void dispose() {
     if (_started && !_completed && _gateway != null) {
-      // The gateway serializes this local cleanup behind any in-flight
-      // request; it cannot replay login or revoke an already proven session.
-      unawaited(_lifecycle.cancelUseregLogin().catchError((Object _) {}));
+      // Local cleanup behind any in-flight request; it cannot replay login
+      // or revoke an already proven session.
+      unawaited(_gateway!.cancelLogin().catchError((Object _) {}));
     }
     _username.dispose();
     _password.dispose();
@@ -139,7 +238,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     super.dispose();
   }
 
-  Future<void> _showImage(UseregCaptcha image) async {
+  Future<void> _showImage(SelfServiceCaptcha image) async {
     // Rendering validation only: never parse protocol or fetch an image from
     // Flutter. Keep submit disabled if the supplied bytes cannot be displayed.
     final codec = await ui.instantiateImageCodec(image.bytes);
@@ -158,10 +257,10 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
   }
 
   Future<void> _recoverPresentation(Object error) async {
-    var phase = UseregLoginPhase.restartRequired;
+    var phase = SelfServiceLoginPhase.restartRequired;
     var stateConfirmed = true;
     try {
-      if (_gateway != null) phase = await _lifecycle.useregLoginPhase();
+      if (_gateway != null) phase = await _gateway!.phase();
     } on Object {
       stateConfirmed = false;
     }
@@ -170,7 +269,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _captcha = null;
       _code.clear();
       _pending = stateConfirmed
-          ? phase != UseregLoginPhase.restartRequired
+          ? phase != SelfServiceLoginPhase.restartRequired
           : _started;
       _error = stateConfirmed
           ? runtimeErrorMessage(error)
@@ -191,18 +290,30 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _code.clear();
     });
     try {
-      _gateway ??= await widget.runtime;
+      final gateway = await _resolveGateway();
       if (!mounted) return;
-      final _ = _lifecycle;
       _started = true;
-      if (_pending) await _updateCredentials();
-      final image = _pending
-          ? await _gateway!.refreshUseregCaptcha()
-          : await _gateway!.startUseregLogin(
-              username: username,
-              password: password,
-            );
+      final credentialsChanged =
+          _pending &&
+          (_activeUsername != username || _activePassword != password);
+      if (credentialsChanged) {
+        await gateway.cancelLogin();
+        _pending = false;
+      }
+      final SelfServiceCaptcha image;
+      if (_pending) {
+        image = await gateway.refreshCaptcha();
+      } else if (password.isEmpty) {
+        image = await gateway.startSavedLogin(username: username);
+      } else {
+        image = await gateway.startLogin(
+          username: username,
+          password: password,
+        );
+      }
       if (!mounted) return;
+      _activeUsername = username;
+      _activePassword = password;
       _pending = true;
       try {
         await _showImage(image);
@@ -220,7 +331,9 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     if (_busy) return;
     setState(() => _closing = true);
     try {
-      if (_started && !_completed) await _lifecycle.cancelUseregLogin();
+      if (_started && !_completed && _gateway != null) {
+        await _gateway!.cancelLogin();
+      }
       if (!mounted) return;
       _started = false;
       setState(() => _closing = false);
@@ -233,17 +346,6 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
           _error = runtimeErrorMessage(error);
         });
       }
-    }
-  }
-
-  Future<void> _updateCredentials() async {
-    final gateway = _gateway;
-    if (gateway is UseregEditableLoginRuntimeGateway) {
-      await (gateway as UseregEditableLoginRuntimeGateway)
-          .updateUseregLoginCredentials(
-            username: _username.text.trim(),
-            password: _password.text.isEmpty ? null : _password.text,
-          );
     }
   }
 
@@ -260,11 +362,14 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _error = null;
     });
     try {
-      await _updateCredentials();
-      final status = await _gateway!.completeUseregLogin(verifyCode: code);
+      final gateway = await _resolveGateway();
+      final result = await gateway.submitCaptcha(answer: code);
       if (!mounted) return;
-      if (status.error case final error? when error.trim().isNotEmpty) {
-        await _recoverPresentation(error);
+      if (result.requiresInteraction ||
+          result.status.selfService.state != AccountState.authenticated) {
+        await _recoverPresentation(
+          StateError('网络自助登录未完成，请检查验证码后重试'),
+        );
         return;
       }
       _completed = true;
@@ -272,9 +377,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _code.clear();
       setState(() => _submitting = false);
       widget.onSessionChanged();
-      // The parent verifies the actual USEREG catalog proof, not merely the
-      // primary identity state carried by this return value.
-      _finish(status);
+      _finish(result.status);
     } on Object catch (error) {
       await _recoverPresentation(error);
     } finally {

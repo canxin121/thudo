@@ -4,66 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/overview_repository.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart';
-
-import 'campus_auth_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
 
 final overviewRepositoryProvider = Provider<OverviewReader>((ref) {
-  final runtime = ref.watch(campusRuntimeProvider.future);
-  return OverviewRepository(
-    peekLoader: ({required date}) async {
-      final gateway = await runtime;
-      return gateway is OverviewSnapshotRuntimeGateway
-          ? (gateway as OverviewSnapshotRuntimeGateway).peekOverview(date: date)
-          : null;
-    },
-    refreshLoader: ({required date}) async {
-      final gateway = await runtime;
-      return gateway is OverviewSnapshotRuntimeGateway
-          ? (gateway as OverviewSnapshotRuntimeGateway).refreshOverview(
-              date: date,
-            )
-          : gateway.loadOverview(date: date);
-    },
-    cachedWorkspaceLoader: () async {
-      final gateway = await runtime;
-      if (gateway is! SwrPolicyRuntimeGateway) return null;
-      final swr = gateway as SwrPolicyRuntimeGateway;
-      try {
-        return await swr.loadScheduleWorkspaceWithPolicy(
-          RuntimeReadPolicy.cacheOnly,
-        );
-      } on Object {
-        return null;
-      }
-    },
-    cachedScheduleLoader: () async {
-      final gateway = await runtime;
-      if (gateway is! SwrPolicyRuntimeGateway) return null;
-      final swr = gateway as SwrPolicyRuntimeGateway;
-      try {
-        return await swr.loadSemesterScheduleWithPolicy(
-          RuntimeReadPolicy.cacheOnly,
-        );
-      } on Object {
-        return null;
-      }
-    },
-    loader: ({required date}) async {
-      final gateway = await runtime;
-      try {
-        return await gateway.loadOverview(date: date);
-      } finally {
-        if (ref.mounted && gateway is! CampusRuntimeStatusSource) {
-          unawaited(
-            ref.read(campusAuthProvider.notifier).synchronizeFromRuntime(),
-          );
-        }
-      }
-    },
-  );
+  final clientFuture = ref.watch(thuKitClientProvider.future);
+  return ThuKitCompositeOverviewRepository(clientFuture: clientFuture);
 });
 
 final overviewProvider =
@@ -72,14 +19,13 @@ final overviewProvider =
       retry: (_, _) => null,
     );
 
-/// Unified `campusRuntimeProvider`-backed semester schedule provider for the
+/// Unified `thuKitClientProvider`-backed semester schedule provider for the
 /// homepage ("今明课程" and current teaching week chip).
 ///
-/// Reads Rust's `registrar-semester-schedule-v1` cache via [CampusRuntime]
-/// (`cacheOnly` first, then `preferFreshCache` once when authenticated and
-/// overview is live), sharing the exact same pipeline and disk cache as
-/// `SemesterSchedulePage`. Listens to [ServiceDataSyncBus] for `'schedule'`
-/// updates so edits or refreshes in `SemesterSchedulePage` stay in sync.
+/// Reads the editable schedule workspace via `client.registrar.scheduleWorkspace()`
+/// (falling back to `client.registrar.semesterSchedule()`), sharing the same
+/// backend pipeline as `SemesterSchedulePage`. Listens to [ServiceDataSyncBus]
+/// for `'schedule'` updates so edits or refreshes stay in sync.
 final overviewSemesterScheduleProvider =
     FutureProvider.autoDispose<SemesterScheduleReport?>((ref) async {
       var lastRevision = ServiceDataSyncBus.instance.revisionOf('schedule');
@@ -96,85 +42,31 @@ final overviewSemesterScheduleProvider =
       ServiceDataSyncBus.instance.addListener(handleSync);
       ref.onDispose(() => ServiceDataSyncBus.instance.removeListener(handleSync));
 
-      final gateway = await ref.watch(campusRuntimeProvider.future);
+      final client = await ref.watch(thuKitClientProvider.future);
       if (!ref.mounted) return null;
 
-      if (gateway is SwrPolicyRuntimeGateway) {
-        final swr = gateway as SwrPolicyRuntimeGateway;
+      final gateway = ThuKitScheduleWorkspaceGateway(client);
+      SemesterScheduleModel? report;
+      try {
+        final workspace = await gateway.loadScheduleWorkspace();
+        report = workspace.schedule;
+      } on Object {
         try {
-          if (gateway is ScheduleEditingRuntimeGateway) {
-            final cachedWorkspace = await swr.loadScheduleWorkspaceWithPolicy(
-              RuntimeReadPolicy.cacheOnly,
-            );
-            return cachedWorkspace.schedule;
-          }
-          return await swr.loadSemesterScheduleWithPolicy(
-            RuntimeReadPolicy.cacheOnly,
-          );
-        } on Object {
-          // Cache miss: fall through to preferFreshCache only when live.
-        }
-        if (!ref.mounted) return null;
-
-        // ignore: deprecated_member_use
-        final authState = ref.exists(campusAuthProvider)
-            ? ref.read(campusAuthProvider).asData?.value
-            : null;
-        // ignore: deprecated_member_use
-        final overviewState = ref.exists(overviewProvider)
-            ? ref.read(overviewProvider).asData?.value
-            : null;
-        final canFetchLive =
-            (authState == null || authState.isAuthenticated) &&
-            (overviewState == null ||
-                overviewState.source == OverviewSource.live);
-        if (!canFetchLive) return null;
-
-        try {
-          final SemesterScheduleReport report;
-          if (gateway is ScheduleEditingRuntimeGateway) {
-            final workspace = await swr.loadScheduleWorkspaceWithPolicy(
-              RuntimeReadPolicy.preferFreshCache,
-            );
-            report = workspace.schedule;
-          } else {
-            report = await swr.loadSemesterScheduleWithPolicy(
-              RuntimeReadPolicy.preferFreshCache,
-            );
-          }
-          if (report.source == 'live') {
-            notifyingSelf = true;
-            try {
-              ServiceDataSyncBus.instance.notifyUpdated('schedule');
-            } finally {
-              lastRevision = ServiceDataSyncBus.instance.revisionOf('schedule');
-              notifyingSelf = false;
-            }
-          }
-          return report;
+          report = await gateway.loadSemesterSchedule();
         } on Object {
           return null;
         }
       }
-
-      if (gateway is ScheduleEditingRuntimeGateway) {
+      if (report.source == 'live') {
+        notifyingSelf = true;
         try {
-          final workspace = await (gateway as ScheduleEditingRuntimeGateway)
-              .loadScheduleWorkspace();
-          return workspace.schedule;
-        } on Object {
-          return null;
+          ServiceDataSyncBus.instance.notifyUpdated('schedule');
+        } finally {
+          lastRevision = ServiceDataSyncBus.instance.revisionOf('schedule');
+          notifyingSelf = false;
         }
       }
-      if (gateway is SemesterScheduleRuntimeGateway) {
-        try {
-          return await (gateway as SemesterScheduleRuntimeGateway)
-              .loadSemesterSchedule();
-        } on Object {
-          return null;
-        }
-      }
-      return null;
+      return report;
     });
 
 class OverviewController extends AsyncNotifier<OverviewData> {

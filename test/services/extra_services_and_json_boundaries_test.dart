@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
-import 'package:thudo/data/thukit_extra_services.dart';
+import 'package:thudo/data/extra_services_repository.dart';
 import 'package:thudo/features/info_portal/info_events_page.dart';
 import 'package:thudo/features/info_portal/info_news_page.dart';
 import 'package:thudo/features/services/extra_campus_services_page.dart';

@@ -5,8 +5,51 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart';
 
-import '../../data/campus_runtime.dart';
+import 'package:thukit/campus_card.dart';
+
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
+
+/// Minimal password-challenge surface for campus-card verification.
+///
+/// Backed by [ThuKitClient.campusCard] in production and directly implementable
+/// by offline widget tests.
+abstract interface class CampusCardVerificationGateway {
+  Future<bool> campusCardPasswordPending();
+  Future<void> submitCampusCardPassword(String password);
+  Future<void> cancelCampusCardPassword();
+}
+
+class _ThuKitCampusCardVerificationAdapter
+    implements CampusCardVerificationGateway {
+  const _ThuKitCampusCardVerificationAdapter(this._client);
+
+  final CampusCardClient _client;
+
+  @override
+  Future<bool> campusCardPasswordPending() async =>
+      await _client.pendingInteraction() ==
+      CampusCardInteraction.passwordRequired;
+
+  @override
+  Future<void> submitCampusCardPassword(String password) =>
+      _client.submitPassword(password);
+
+  @override
+  Future<void> cancelCampusCardPassword() async {
+    await _client.cancelPasswordChallenge();
+  }
+}
+
+CampusCardVerificationGateway? _resolveVerificationGateway(Object gateway) {
+  if (gateway is CampusCardVerificationGateway) return gateway;
+  if (gateway is ThuKitClient) {
+    return _ThuKitCampusCardVerificationAdapter(gateway.campusCard);
+  }
+  if (gateway is CampusCardClient) {
+    return _ThuKitCampusCardVerificationAdapter(gateway);
+  }
+  return null;
+}
 
 final _pendingVerifications = Expando<Future<void>>();
 
@@ -20,20 +63,21 @@ Future<T> readCampusCardWithVerification<T>(
   try {
     return await read();
   } on Object {
-    if (gateway is! CampusCardPasswordRuntimeGateway || !context.mounted) {
+    final adapter = _resolveVerificationGateway(gateway);
+    if (adapter == null || !context.mounted) {
       rethrow;
     }
     final pending = _pendingVerifications[gateway];
     if (pending != null) {
       await pending;
     } else {
-      if (!await gateway.campusCardPasswordPending() || !context.mounted) {
+      if (!await adapter.campusCardPasswordPending() || !context.mounted) {
         rethrow;
       }
       // Recheck after the async status call; concurrent visible readers must
       // share one prompt and one submission to the same Rust challenge.
       final existing = _pendingVerifications[gateway];
-      final verification = existing ?? _verify(context, gateway);
+      final verification = existing ?? _verify(context, adapter);
       _pendingVerifications[gateway] = verification;
       try {
         await verification;
@@ -52,13 +96,13 @@ Future<T> readCampusCardWithVerification<T>(
 
 Future<void> _verify(
   BuildContext context,
-  CampusCardPasswordRuntimeGateway gateway,
+  CampusCardVerificationGateway gateway,
 ) async {
   final verified = await showThudoDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _CardPasswordDialog(
-      onVerify: gateway.completeCampusCardPassword,
+      onVerify: gateway.submitCampusCardPassword,
     ),
   );
   if (verified != true) {
@@ -70,7 +114,7 @@ Future<void> _verify(
 class _CardPasswordDialog extends StatefulWidget {
   const _CardPasswordDialog({required this.onVerify});
 
-  final Future<CampusRuntimeStatus> Function(String password) onVerify;
+  final Future<void> Function(String password) onVerify;
 
   @override
   State<_CardPasswordDialog> createState() => _CardPasswordDialogState();
@@ -101,19 +145,9 @@ class _CardPasswordDialogState extends State<_CardPasswordDialog> {
       _error = null;
     });
     try {
-      final status = await widget.onVerify(password);
+      await widget.onVerify(password);
       if (!mounted) return;
-      if (status.state == 'authenticated') {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      final statusError = status.error?.trim();
-      setState(() {
-        _submitting = false;
-        _error = statusError != null && statusError.isNotEmpty
-            ? statusError
-            : '请完成校园卡身份验证后重试';
-      });
+      Navigator.of(context).pop(true);
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {

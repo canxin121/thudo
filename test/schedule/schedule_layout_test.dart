@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart' show TextScaler;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/features/schedule/schedule_layout.dart';
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/data/semester_schedule_repository.dart';
 
 void main() {
   test('builds the fourteen period rows with visible breaks', () {
@@ -143,13 +143,13 @@ final _minimumPeriodHeight = scheduleMinimumPeriodHeight(
   naturalPeriodHeight: schedulePeriodHeight,
 );
 
-campus_api.CampusScheduleDto _event({
+ScheduleEventModel _event({
   required String id,
   required String startsAt,
   required String endsAt,
   bool allDay = false,
 }) {
-  return campus_api.CampusScheduleDto(
+  return ScheduleEventModel(
     id: id,
     title: id,
     kind: 'course',

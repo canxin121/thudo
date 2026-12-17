@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/campus_card_verification.dart';
 
-class _CardVerificationFixture implements CampusCardPasswordRuntimeGateway {
+class _CardVerificationFixture implements CampusCardVerificationGateway {
   int reads = 0, submissions = 0, cancellations = 0;
   bool verified = false, pending = true, reject = false;
 
@@ -23,9 +22,7 @@ class _CardVerificationFixture implements CampusCardPasswordRuntimeGateway {
   }
 
   @override
-  Future<CampusRuntimeStatus> completeCampusCardPassword(
-    String password,
-  ) async {
+  Future<void> submitCampusCardPassword(String password) async {
     submissions++;
     pending = false;
     if (password != 'fixture-password') {
@@ -33,13 +30,6 @@ class _CardVerificationFixture implements CampusCardPasswordRuntimeGateway {
     }
     if (reject) throw StateError('fixture rejection');
     verified = true;
-    return const CampusRuntimeStatus(
-      state: 'authenticated',
-      username: 'fixture-user',
-      secondFactorMethods: [],
-      overviewAvailable: false,
-      automaticRecoveryEnabled: false,
-    );
   }
 }
 

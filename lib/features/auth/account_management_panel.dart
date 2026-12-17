@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/info_portal.dart';
 
 import '../../data/app_data_reset.dart';
-import '../../data/campus_runtime.dart';
+import '../../state/thukit_client_provider.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
@@ -115,11 +115,8 @@ class _AccountManagementPanelState
   }
 
   Future<void> _logoutSelfService() async {
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (runtime is! CampusAccountManagementRuntimeGateway) {
-      throw UnsupportedError('当前组件不支持分别退出');
-    }
-    await (runtime as CampusAccountManagementRuntimeGateway).logoutUsereg();
+    final client = await ref.read(thuKitClientProvider.future);
+    await client.auth.selfService.logout();
   }
 
   Future<void> _selectAcademicStage(AcademicStage stage) async {

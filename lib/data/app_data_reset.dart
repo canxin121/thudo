@@ -33,7 +33,6 @@ import '../core/refresh_policy.dart';
 import '../core/service_data_sync.dart';
 import '../core/webview/campus_webview_registry.dart';
 import 'app_storage_layout.dart';
-import 'campus_runtime.dart';
 
 /// Resolves the private Rust application-data directory (overridable in tests
 /// so offline tests never touch host storage).
@@ -96,24 +95,8 @@ Future<AppDataResetReport> resetAllLocalAppData(
   void Function()? onAfterInvalidate,
 }) async {
   ServiceDataSyncBus.instance.reset();
-  // 1. Quiesce any currently live local runtime handles without issuing HTTP
+  // 1. Quiesce any currently live SDK client handle without issuing HTTP
   // requests so files/locks are released before wiping disk storage.
-  final activeRuntime = ref.read(campusRuntimeProvider).value;
-  if (activeRuntime != null) {
-    try {
-      await activeRuntime.logout();
-    } on Object {
-      // Best-effort: broken or half-initialized runtimes must never block reset.
-    }
-    if (activeRuntime is CampusRuntimeStatusSource) {
-      try {
-        (activeRuntime as CampusRuntimeStatusSource).disposeLifecycle();
-      } on Object {
-        // Ignore lifecycle disposal errors during recovery.
-      }
-    }
-  }
-
   final activeSdkClient = ref.read(thuKitClientProvider).value;
   if (activeSdkClient != null) {
     try {
@@ -230,7 +213,6 @@ Future<AppDataResetReport> resetAllLocalAppData(
 
   // 5. Synchronously invalidate all stateful providers AFTER disk cleanup so
   // fresh rebuilds start from a completely clean storage layout.
-  ref.invalidate(campusRuntimeProvider);
   ref.invalidate(thuKitClientProvider);
   ref.invalidate(thuKitAuthGatewayProvider);
   ref.invalidate(thuKitAuthProvider);

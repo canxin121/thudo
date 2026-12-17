@@ -8,9 +8,6 @@ import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../src/rust/api/runtime.dart' as runtime_api;
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show PlatformInt64Util;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
 import '../../state/thukit_client_provider.dart';
@@ -38,16 +35,16 @@ class YuketangReadPage extends ConsumerStatefulWidget {
 class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   static const int _pageSize = 20;
 
-  runtime_api.YuketangUserInfoDto? _userInfo;
+  _YuketangUserInfo? _userInfo;
   bool _loadingCourses = false;
   String? _coursesError;
-  List<runtime_api.YuketangCourseDto> _courses = const [];
+  List<_YuketangCourse> _courses = const [];
 
-  runtime_api.YuketangCourseDto? _selectedCourse;
+  _YuketangCourse? _selectedCourse;
   bool _loadingActivities = false;
   bool _loadingMoreActivities = false;
   String? _activitiesError;
-  List<runtime_api.YuketangActivityDto> _activities = const [];
+  List<_YuketangActivity> _activities = const [];
   int _activitiesPage = 1;
   bool _hasMoreActivities = false;
   BigInt _totalActivities = BigInt.zero;
@@ -70,7 +67,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     super.dispose();
   }
 
-  bool _isActivityActiveOrUnfinished(runtime_api.YuketangActivityDto activity) {
+  bool _isActivityActiveOrUnfinished(_YuketangActivity activity) {
     final status = (activity.status ?? '').trim().toLowerCase();
     const doneKeywords = [
       '已完成',
@@ -114,7 +111,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     return (kind == 'homework' || kind == 'quiz') && hasDeadline;
   }
 
-  List<runtime_api.YuketangActivityDto> get _filteredActivities {
+  List<_YuketangActivity> get _filteredActivities {
     final query = _activitySearchQuery.trim().toLowerCase();
     return _activities.where((activity) {
       if (_onlyActiveOrUnfinished && !_isActivityActiveOrUnfinished(activity)) {
@@ -198,7 +195,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     }
   }
 
-  Future<void> _selectCourse(runtime_api.YuketangCourseDto course) async {
+  Future<void> _selectCourse(_YuketangCourse course) async {
     if (!mounted) return;
     _activitySearchController.clear();
     setState(() {
@@ -231,7 +228,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   }
 
   Future<void> _fetchActivities({
-    required runtime_api.YuketangCourseDto course,
+    required _YuketangCourse course,
     required int page,
     required bool append,
   }) async {
@@ -258,7 +255,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
         _loadingActivities = false;
         _loadingMoreActivities = false;
         _activities = append
-            ? <runtime_api.YuketangActivityDto>[..._activities, ...res.activities]
+            ? <_YuketangActivity>[..._activities, ...res.activities]
             : res.activities;
         _activitiesPage = res.page;
         _hasMoreActivities = res.hasMore;
@@ -302,7 +299,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     );
   }
 
-  Future<void> _openActivityDetail(runtime_api.YuketangActivityDto activity) async {
+  Future<void> _openActivityDetail(_YuketangActivity activity) async {
     final gw = await _resolveGateway();
     if (!mounted) return;
     await showThudoDialog<void>(
@@ -457,7 +454,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
 
   Widget _buildUserInfoBanner(
     ThemeData theme,
-    runtime_api.YuketangUserInfoDto user,
+    _YuketangUserInfo user,
   ) {
     final tags = <String>[
       if ((user.schoolName ?? '').trim().isNotEmpty) user.schoolName!.trim(),
@@ -1158,7 +1155,7 @@ class _YuketangActivityDetailDialog extends StatefulWidget {
     required this.onOpenWebView,
   });
 
-  final runtime_api.YuketangActivityDto activity;
+  final _YuketangActivity activity;
   final _YuketangSdkAdapter? gateway;
   final void Function(String? url) onOpenWebView;
 
@@ -1171,10 +1168,10 @@ class _YuketangActivityDetailDialogState
     extends State<_YuketangActivityDetailDialog> {
   bool _loading = true;
   String? _error;
-  runtime_api.YuketangReplayInfoDto? _replay;
-  runtime_api.YuketangPresentationDetailDto? _presentation;
-  runtime_api.YuketangCardDetailDto? _card;
-  runtime_api.YuketangPresentationDetailDto? _lessonPresentation;
+  _YuketangReplayInfo? _replay;
+  _YuketangPresentationDetail? _presentation;
+  _YuketangCardDetail? _card;
+  _YuketangPresentationDetail? _lessonPresentation;
   bool _loadingLessonPresentation = false;
   String? _lessonPresentationError;
 
@@ -1267,7 +1264,7 @@ class _YuketangActivityDetailDialogState
           _error = _normalizeError(res.error);
         });
       } else if (kind == 'presentation') {
-        runtime_api.YuketangPresentationDetailResultDto? lessonResult;
+        _YuketangPresentationDetailResult? lessonResult;
         if (linkedId != null) {
           try {
             final res = await gw.loadYuketangLessonPresentationDetail(
@@ -1410,7 +1407,7 @@ class _YuketangActivityDetailDialogState
 
   List<Widget> _buildReplayContent(
     ThemeData theme,
-    runtime_api.YuketangReplayInfoDto replay,
+    _YuketangReplayInfo replay,
   ) {
     final trimmedUrl = (replay.videoUrl ?? '').trim();
     final tabularStyle = theme.textTheme.bodyMedium?.copyWith(
@@ -1506,7 +1503,7 @@ class _YuketangActivityDetailDialogState
 
   List<Widget> _buildPresentationContent(
     ThemeData theme,
-    runtime_api.YuketangPresentationDetailDto presentation,
+    _YuketangPresentationDetail presentation,
   ) {
     return [
       Text(presentation.title, style: theme.textTheme.titleSmall),
@@ -1524,7 +1521,7 @@ class _YuketangActivityDetailDialogState
 
   List<Widget> _buildCardContent(
     ThemeData theme,
-    runtime_api.YuketangCardDetailDto card,
+    _YuketangCardDetail card,
   ) {
     return [
       Text(card.title, style: theme.textTheme.titleSmall),
@@ -1540,7 +1537,7 @@ class _YuketangActivityDetailDialogState
     ];
   }
 
-  List<Widget> _buildSlidesList(List<runtime_api.YuketangSlideDto> slides) {
+  List<Widget> _buildSlidesList(List<_YuketangSlide> slides) {
     if (slides.isEmpty) {
       return const [Text('暂无页面预览信息')];
     }
@@ -1856,14 +1853,14 @@ String? _ykStrOrNull(dynamic value) {
   return text.isEmpty ? null : text;
 }
 
-List<runtime_api.YuketangSlideDto> _parseYkSlides(dynamic rawSlides) {
+List<_YuketangSlide> _parseYkSlides(dynamic rawSlides) {
   if (rawSlides is! List<dynamic>) return const [];
-  final out = <runtime_api.YuketangSlideDto>[];
+  final out = <_YuketangSlide>[];
   for (var i = 0; i < rawSlides.length; i++) {
     final item = rawSlides[i];
     if (item is! Map<String, dynamic>) continue;
     out.add(
-      runtime_api.YuketangSlideDto(
+      _YuketangSlide(
         index: _ykIntOrNull(item['index']) ?? (i + 1),
         coverUrl: _ykStrOrNull(item['cover_url'] ?? item['coverUrl'] ?? item['cover']),
         thumbnailUrl: _ykStrOrNull(
@@ -1885,10 +1882,10 @@ class _YuketangSdkAdapter {
 
   String get _now => DateTime.now().toUtc().toIso8601String();
 
-  Future<runtime_api.YuketangUserInfoResultDto> loadYuketangUserInfo() async {
+  Future<_YuketangUserInfoResult> loadYuketangUserInfo() async {
     final map = await _client.userInfo();
-    return runtime_api.YuketangUserInfoResultDto(
-      user: runtime_api.YuketangUserInfoDto(
+    return _YuketangUserInfoResult(
+      user: _YuketangUserInfo(
         userId: _ykBigInt(map['user_id'] ?? map['userId'] ?? map['id']),
         name: (map['name'] ?? '').toString(),
         schoolNumber: _ykStrOrNull(map['school_number'] ?? map['schoolNumber']),
@@ -1902,11 +1899,11 @@ class _YuketangSdkAdapter {
     );
   }
 
-  Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses() async {
+  Future<_YuketangCoursesResult> loadYuketangCourses() async {
     final list = await _client.courses();
     final courses = list
         .map(
-          (map) => runtime_api.YuketangCourseDto(
+          (map) => _YuketangCourse(
             classroomId: _ykBigInt(map['classroom_id'] ?? map['classroomId']),
             courseId: _ykBigInt(map['course_id'] ?? map['courseId']),
             classroomName: (map['classroom_name'] ?? map['classroomName'] ?? '').toString(),
@@ -1920,7 +1917,7 @@ class _YuketangSdkAdapter {
           ),
         )
         .toList(growable: false);
-    return runtime_api.YuketangCoursesResultDto(
+    return _YuketangCoursesResult(
       courses: courses,
       generatedAt: _now,
       source: 'live',
@@ -1928,7 +1925,7 @@ class _YuketangSdkAdapter {
     );
   }
 
-  Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
+  Future<_YuketangActivitiesResult> loadYuketangActivities({
     required BigInt classroomId,
     required int page,
     required int offset,
@@ -1939,11 +1936,11 @@ class _YuketangSdkAdapter {
       offset: offset,
     );
     final rawItems = map['activities'] ?? map['results'] ?? map['list'] ?? const [];
-    final activities = <runtime_api.YuketangActivityDto>[];
+    final activities = <_YuketangActivity>[];
     if (rawItems is List<dynamic>) {
       for (final item in rawItems.whereType<Map<String, dynamic>>()) {
         activities.add(
-          runtime_api.YuketangActivityDto(
+          _YuketangActivity(
             id: _ykBigInt(item['id'] ?? item['activity_id']),
             classroomId: _ykBigInt(
               item['classroom_id'] ?? item['classroomId'],
@@ -1953,9 +1950,7 @@ class _YuketangSdkAdapter {
               item['courseware_id'] ?? item['coursewareId'],
             ),
             kind: (item['kind'] ?? item['type_name'] ?? 'card').toString(),
-            rawType: PlatformInt64Util.from(
-              _ykIntOrNull(item['raw_type'] ?? item['type']) ?? 0,
-            ),
+            rawType: _ykIntOrNull(item['raw_type'] ?? item['type']) ?? 0,
             title: (item['title'] ?? '').toString(),
             createdAt: _ykStrOrNull(item['created_at'] ?? item['create_time']),
             deadline: _ykStrOrNull(item['deadline']),
@@ -1965,7 +1960,7 @@ class _YuketangSdkAdapter {
         );
       }
     }
-    return runtime_api.YuketangActivitiesResultDto(
+    return _YuketangActivitiesResult(
       classroomId: classroomId,
       page: _ykIntOrNull(map['page']) ?? page,
       offset: _ykIntOrNull(map['offset']) ?? offset,
@@ -1978,7 +1973,7 @@ class _YuketangSdkAdapter {
     );
   }
 
-  Future<runtime_api.YuketangCardDetailResultDto> loadYuketangCardDetail({
+  Future<_YuketangCardDetailResult> loadYuketangCardDetail({
     required BigInt classroomId,
     required BigInt cardId,
   }) async {
@@ -1987,8 +1982,8 @@ class _YuketangSdkAdapter {
       cardId: cardId,
     );
     final slides = _parseYkSlides(map['slides']);
-    return runtime_api.YuketangCardDetailResultDto(
-      card: runtime_api.YuketangCardDetailDto(
+    return _YuketangCardDetailResult(
+      card: _YuketangCardDetail(
         cardId: _ykBigInt(map['card_id'] ?? map['cardId'], cardId),
         classroomId: _ykBigInt(
           map['classroom_id'] ?? map['classroomId'],
@@ -2005,12 +2000,12 @@ class _YuketangSdkAdapter {
     );
   }
 
-  Future<runtime_api.YuketangPresentationDetailResultDto>
+  Future<_YuketangPresentationDetailResult>
   loadYuketangPresentationDetail({required BigInt presentationId}) async {
     final map = await _client.presentation(presentationId);
     final slides = _parseYkSlides(map['slides']);
-    return runtime_api.YuketangPresentationDetailResultDto(
-      presentation: runtime_api.YuketangPresentationDetailDto(
+    return _YuketangPresentationDetailResult(
+      presentation: _YuketangPresentationDetail(
         presentationId: _ykBigInt(
           map['presentation_id'] ?? map['presentationId'],
           presentationId,
@@ -2024,18 +2019,18 @@ class _YuketangSdkAdapter {
     );
   }
 
-  Future<runtime_api.YuketangPresentationDetailResultDto>
+  Future<_YuketangPresentationDetailResult>
   loadYuketangLessonPresentationDetail({
     required BigInt lessonId,
     required BigInt presentationId,
   }) => loadYuketangPresentationDetail(presentationId: presentationId);
 
-  Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
+  Future<_YuketangReplayInfoResult> loadYuketangReplayInfo({
     required BigInt lessonId,
   }) async {
     final map = await _client.replayInfo(lessonId);
-    return runtime_api.YuketangReplayInfoResultDto(
-      replay: runtime_api.YuketangReplayInfoDto(
+    return _YuketangReplayInfoResult(
+      replay: _YuketangReplayInfo(
         lessonId: _ykBigInt(map['lesson_id'] ?? map['lessonId'], lessonId),
         title: (map['title'] ?? '').toString(),
         durationSeconds: map['duration_seconds'] != null ||
@@ -2051,4 +2046,229 @@ class _YuketangSdkAdapter {
     );
   }
 
+}
+
+
+class _YuketangUserInfo {
+  const _YuketangUserInfo({
+    required this.userId,
+    required this.name,
+    this.schoolNumber,
+    this.schoolName,
+    this.avatarUrl,
+    this.email,
+  });
+
+  final BigInt userId;
+  final String name;
+  final String? schoolNumber;
+  final String? schoolName;
+  final String? avatarUrl;
+  final String? email;
+}
+
+class _YuketangUserInfoResult {
+  const _YuketangUserInfoResult({
+    required this.user,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final _YuketangUserInfo user;
+  final String generatedAt;
+  final String source;
+  final String status;
+  String? get error => null;
+}
+
+class _YuketangCourse {
+  const _YuketangCourse({
+    required this.classroomId,
+    required this.courseId,
+    required this.classroomName,
+    required this.courseName,
+    this.teacherName,
+    this.term,
+    this.coverUrl,
+    this.universityId,
+  });
+
+  final BigInt classroomId;
+  final BigInt courseId;
+  final String classroomName;
+  final String courseName;
+  final String? teacherName;
+  final String? term;
+  final String? coverUrl;
+  final BigInt? universityId;
+}
+
+class _YuketangCoursesResult {
+  const _YuketangCoursesResult({
+    required this.courses,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final List<_YuketangCourse> courses;
+  final String generatedAt;
+  final String source;
+  final String status;
+  String? get error => null;
+}
+
+class _YuketangActivity {
+  const _YuketangActivity({
+    required this.id,
+    required this.classroomId,
+    this.coursewareId,
+    required this.kind,
+    required this.rawType,
+    required this.title,
+    this.createdAt,
+    this.deadline,
+    this.status,
+    this.problemCount,
+  });
+
+  final BigInt id;
+  final BigInt classroomId;
+  final String? coursewareId;
+  final String kind;
+  final int rawType;
+  final String title;
+  final String? createdAt;
+  final String? deadline;
+  final String? status;
+  final int? problemCount;
+}
+
+class _YuketangActivitiesResult {
+  const _YuketangActivitiesResult({
+    required this.classroomId,
+    required this.page,
+    required this.offset,
+    required this.total,
+    required this.hasMore,
+    required this.activities,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final BigInt classroomId;
+  final int page;
+  final int offset;
+  final BigInt total;
+  final bool hasMore;
+  final List<_YuketangActivity> activities;
+  final String generatedAt;
+  final String source;
+  final String status;
+  String? get error => null;
+}
+
+class _YuketangSlide {
+  const _YuketangSlide({
+    required this.index,
+    this.coverUrl,
+    this.thumbnailUrl,
+    required this.hasProblem,
+  });
+
+  final int index;
+  final String? coverUrl;
+  final String? thumbnailUrl;
+  final bool hasProblem;
+}
+
+class _YuketangCardDetail {
+  const _YuketangCardDetail({
+    required this.cardId,
+    required this.classroomId,
+    required this.title,
+    required this.slideCount,
+    required this.slides,
+  });
+
+  final BigInt cardId;
+  final BigInt classroomId;
+  final String title;
+  final int slideCount;
+  final List<_YuketangSlide> slides;
+}
+
+class _YuketangCardDetailResult {
+  const _YuketangCardDetailResult({
+    required this.card,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final _YuketangCardDetail card;
+  final String generatedAt;
+  final String source;
+  final String status;
+  String? get error => null;
+}
+
+class _YuketangPresentationDetail {
+  const _YuketangPresentationDetail({
+    required this.presentationId,
+    required this.title,
+    required this.slides,
+  });
+
+  final BigInt presentationId;
+  final String title;
+  final List<_YuketangSlide> slides;
+}
+
+class _YuketangPresentationDetailResult {
+  const _YuketangPresentationDetailResult({
+    required this.presentation,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final _YuketangPresentationDetail presentation;
+  final String generatedAt;
+  final String source;
+  final String status;
+  String? get error => null;
+}
+
+class _YuketangReplayInfo {
+  const _YuketangReplayInfo({
+    required this.lessonId,
+    required this.title,
+    this.durationSeconds,
+    this.videoUrl,
+    this.createdAt,
+  });
+
+  final BigInt lessonId;
+  final String title;
+  final BigInt? durationSeconds;
+  final String? videoUrl;
+  final String? createdAt;
+}
+
+class _YuketangReplayInfoResult {
+  const _YuketangReplayInfoResult({
+    required this.replay,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final _YuketangReplayInfo replay;
+  final String generatedAt;
+  final String source;
+  final String status;
+  String? get error => null;
 }

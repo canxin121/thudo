@@ -5,7 +5,6 @@ import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
-import '../data/campus_native_bridge.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
 
@@ -383,9 +382,6 @@ class WaterUserLookupController extends AsyncNotifier<water.WaterUser?> {
 /// Maps structured SDK failures from reserves, library_room, and water into
 /// concise Chinese user-facing messages.
 String campusLifeExtraErrorMessage(Object error) {
-  if (error is CampusNativeBridgeException) {
-    return CampusNativeBridgeException.message;
-  }
   final failure = switch (error) {
     ThuKitFailure() => error,
     ThuKitException() => ThuKitFailure.fromSdk(error),
@@ -422,7 +418,5 @@ Future<T> _guardCampusLife<T>(Future<T> Function() operation) async {
     rethrow;
   } on ThuKitException catch (error) {
     throw ThuKitFailure.fromSdk(error);
-  } on CampusNativeBridgeException {
-    rethrow;
   }
 }

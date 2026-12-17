@@ -5,86 +5,95 @@ import 'dart:typed_data';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/data/campus_runtime.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/auth.dart';
 import 'package:thudo/features/auth/usereg_login_page.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 
-UseregCaptcha _image() => UseregCaptcha(
+SelfServiceCaptcha _image() => SelfServiceCaptcha(
   contentType: 'image/png',
   bytes: base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNIM575HwAEZwIymUV1gwAAAABJRU5ErkJggg==',
   ),
 );
 
-const _status = CampusRuntimeStatus(
-  state: 'authenticated',
-  username: 'fixture-primary',
-  secondFactorMethods: [],
-  overviewAvailable: true,
-  automaticRecoveryEnabled: false,
+const _status = SelfServiceLoginResult(
+  status: AuthStatus(
+    identity: AccountStatus(AccountState.authenticated, username: 'fixture-primary'),
+    selfService: AccountStatus(AccountState.authenticated, username: 'fixture-network'),
+  ),
+  requiresInteraction: false,
+  credentialsSaved: false,
 );
 
-class CaptchaGateway
-    implements UseregRuntimeGateway, UseregLoginLifecycleRuntimeGateway {
+class CaptchaGateway implements UseregSelfServiceGateway {
   int starts = 0, refreshes = 0, submits = 0, cancels = 0;
-  UseregLoginPhase phase = UseregLoginPhase.restartRequired;
-  UseregCaptcha image = _image();
+  SelfServiceLoginPhase currentPhase = SelfServiceLoginPhase.restartRequired;
+  SelfServiceCaptcha image = _image();
   Object? refreshError, submitError;
-  UseregLoginPhase errorPhase = UseregLoginPhase.refreshRequired;
-  Completer<UseregCaptcha>? pendingImage;
-  Completer<CampusRuntimeStatus>? pendingSubmit;
+  SelfServiceLoginPhase errorPhase = SelfServiceLoginPhase.refreshRequired;
+  Completer<SelfServiceCaptcha>? pendingImage;
+  Completer<SelfServiceLoginResult>? pendingSubmit;
   Completer<void>? pendingCancel;
 
   @override
-  Future<UseregCaptcha> startUseregLogin({
+  Future<SelfServiceCaptcha> startLogin({
     required String username,
     required String password,
   }) async {
     expect(username, 'fixture-network');
     expect(password, 'fixture-password');
     starts++;
-    phase = UseregLoginPhase.captchaReady;
+    currentPhase = SelfServiceLoginPhase.captchaReady;
     return pendingImage == null ? image : await pendingImage!.future;
   }
 
   @override
-  Future<UseregCaptcha> refreshUseregCaptcha() async {
+  Future<SelfServiceCaptcha> startSavedLogin({required String username}) async {
+    expect(username, 'fixture-network');
+    starts++;
+    currentPhase = SelfServiceLoginPhase.captchaReady;
+    return pendingImage == null ? image : await pendingImage!.future;
+  }
+
+  @override
+  Future<SelfServiceCaptcha> refreshCaptcha() async {
     refreshes++;
     if (refreshError case final error?) {
-      phase = UseregLoginPhase.restartRequired;
+      currentPhase = SelfServiceLoginPhase.restartRequired;
       throw error;
     }
-    phase = UseregLoginPhase.captchaReady;
+    currentPhase = SelfServiceLoginPhase.captchaReady;
     return pendingImage == null ? image : await pendingImage!.future;
   }
 
   @override
-  Future<CampusRuntimeStatus> completeUseregLogin({
-    required String verifyCode,
+  Future<SelfServiceLoginResult> submitCaptcha({
+    required String answer,
     String? smsCode,
   }) async {
-    if (verifyCode != '1234') {
-      throw StateError('Unexpected verifyCode: $verifyCode');
+    if (answer != '1234') {
+      throw StateError('Unexpected verifyCode: $answer');
     }
     if (smsCode != null) {
       throw StateError('Unexpected smsCode: $smsCode');
     }
     submits++;
     if (submitError case final error?) {
-      phase = errorPhase;
+      currentPhase = errorPhase;
       throw error;
     }
     return pendingSubmit == null ? _status : await pendingSubmit!.future;
   }
 
   @override
-  Future<UseregLoginPhase> useregLoginPhase() async => phase;
+  Future<SelfServiceLoginPhase> phase() async => currentPhase;
 
   @override
-  Future<void> cancelUseregLogin() async {
+  Future<void> cancelLogin() async {
     cancels++;
     if (pendingCancel != null) await pendingCancel!.future;
-    phase = UseregLoginPhase.restartRequired;
+    currentPhase = SelfServiceLoginPhase.restartRequired;
   }
 }
 
@@ -98,7 +107,8 @@ Future<void> _mount(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(
+    ProviderScope(
+      child: MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
@@ -108,6 +118,7 @@ Future<void> _mount(
                   builder: (_) => UseregLoginPage(
                     runtime: Future.value(gateway),
                     initialUsername: 'fixture-network',
+                    autoFetchCaptcha: false,
                     onSessionChanged: () {},
                   ),
                 ),
@@ -115,6 +126,7 @@ Future<void> _mount(
           ),
         ),
       ),
+    ),
     ),
   );
   await tester.tap(find.text('open'));
@@ -288,7 +300,7 @@ void main() {
     (tester) async {
       final gateway = CaptchaGateway()
         ..submitError = StateError('网络自助登录页面已过期，请重新输入账号密码获取验证码')
-        ..errorPhase = UseregLoginPhase.restartRequired;
+        ..errorPhase = SelfServiceLoginPhase.restartRequired;
       await _mount(tester, gateway);
       await _start(tester);
       await tester.enterText(find.byType(TextField).last, '1234');
@@ -330,7 +342,7 @@ void main() {
     'captcha UI unreadable image remains an explicit error with submit disabled',
     (tester) async {
       final gateway = CaptchaGateway()
-        ..image = UseregCaptcha(
+        ..image = SelfServiceCaptcha(
           contentType: 'image/png',
           bytes: Uint8List.fromList([1, 2, 3]),
         );

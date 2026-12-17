@@ -1,15 +1,20 @@
 import 'dart:io';
+
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:thukit/learn.dart' as sdk;
-import 'package:thudo/state/thukit_learn_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/registrar_calendar.dart' as calendar_sdk;
+
 import 'package:thudo/app.dart';
 import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/thukit_registrar_read.dart';
 import 'package:thudo/features/learn_calendar/learn_term_calendar_dialog.dart';
-
+import 'package:thudo/state/thukit_learn_controller.dart';
+import 'package:thudo/state/thukit_registrar_controller.dart';
 
 class _FakeLearnActions implements ThuKitLearnActions {
   final List<({String calendarName, List<sdk.LearnIcsEventInput> events})>
@@ -29,61 +34,82 @@ class _FakeLearnActions implements ThuKitLearnActions {
       throw UnimplementedError(invocation.memberName.toString());
 }
 
-
-
-class _CalendarGateway implements LearnCalendarRuntimeGateway {
+class _FakeRegistrarRead implements ThuKitRegistrarRead {
   var reads = 0;
-  var invalid = false;
+  var fail = false;
 
   @override
-  Future<LearnTermCalendar> loadLearnTermCalendar() async {
+  Future<provenance.ReadResult<calendar_sdk.LearnTermCalendar>>
+  learnTerms() async {
     reads++;
-    return LearnTermCalendar(
-      current: const LearnTerm(
-        id: '2026-2027-1',
-        label: '秋季学期',
-        startDate: '2026-09-02',
-        endDate: '2027-01-15',
-        firstDay: '2026-08-31',
-        weekCount: 20,
-      ),
-      upcoming: const [
-        LearnTerm(
-          id: '2026-2027-2',
-          label: '春季学期',
-          startDate: '2027-02-21',
-          endDate: '2027-07-02',
-          firstDay: '2027-02-22',
-          weekCount: 19,
+    if (fail) {
+      throw StateError('simulated learn term calendar failure');
+    }
+    return provenance.ReadResult<calendar_sdk.LearnTermCalendar>(
+      data: calendar_sdk.LearnTermCalendar(
+        current: const calendar_sdk.AcademicTerm(
+          label: '秋季学期',
+          startsOn: '2026-09-02',
+          endsOn: '2027-01-15',
+          teachingWeekOne: '2026-08-31',
+          weekCount: 20,
         ),
-      ],
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: invalid ? 'cache' : 'live',
-      status: 'ready',
+        upcoming: const [
+          calendar_sdk.AcademicTerm(
+            label: '春季学期',
+            startsOn: '2027-02-21',
+            endsOn: '2027-07-02',
+            teachingWeekOne: '2027-02-22',
+            weekCount: 19,
+          ),
+        ],
+      ),
+      metadata: provenance.ReadMetadata(
+        source: provenance.ReadSource.live,
+        freshness: provenance.CacheFreshness.fresh,
+        observedAt: DateTime.utc(2026, 9, 24),
+        coverage: provenance.ReadCoverage.complete,
+      ),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
 }
 
-Widget _host(_CalendarGateway gateway) => MaterialApp(
-  theme: ThudoTheme.light(),
-  home: FTheme(
-    data: FTheme.neutral.light.desktop,
-    platform: .macOS,
-    child: Scaffold(body: LearnTermCalendarDialog(gateway: gateway)),
+Widget _host(
+  _FakeRegistrarRead read, {
+  ThuKitLearnActions? learnActions,
+  Future<String?> Function(String suggestedName)? savePathPicker,
+}) => ProviderScope(
+  overrides: [thuKitRegistrarReadProvider.overrideWith((ref) async => read)],
+  child: MaterialApp(
+    theme: ThudoTheme.light(),
+    home: FTheme(
+      data: FTheme.neutral.light.desktop,
+      platform: .macOS,
+      child: Scaffold(
+        body: LearnTermCalendarDialog(
+          learnActions: learnActions,
+          savePathPicker: savePathPicker,
+        ),
+      ),
+    ),
   ),
 );
 
 void main() {
-  testWidgets('Learn term timeline renders only a verified live response', (
+  testWidgets('Learn term timeline renders verified SDK response and retries', (
     tester,
   ) async {
-    final gateway = _CalendarGateway();
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeRegistrarRead();
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('秋季学期'), findsOneWidget);
     expect(find.text('春季学期'), findsOneWidget);
     expect(find.text('教学周起点：2026-08-31 · 共 20 周'), findsOneWidget);
-    expect(gateway.reads, 1);
+    expect(read.reads, 1);
     expect(
       serviceActionRouteFor('learn', 'read_term_calendar'),
       CampusServiceActionRoute.learnCalendar,
@@ -93,18 +119,18 @@ void main() {
       CampusServiceActionRoute.unsupported,
     );
 
-    gateway.invalid = true;
+    read.fail = true;
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pumpAndSettle();
     expect(find.textContaining('网络学堂学期日历读取失败，请检查会话后重试'), findsOneWidget);
-    expect(gateway.reads, 2);
+    expect(read.reads, 2);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('Learn term timeline exports and copies .ics via buildIcsCalendar', (
     tester,
   ) async {
-    final gateway = _CalendarGateway();
+    final read = _FakeRegistrarRead();
     final actions = _FakeLearnActions();
     final tmpDir = Directory.systemTemp.createTempSync('thudo_ics_test_');
     addTearDown(() => tmpDir.deleteSync(recursive: true));
@@ -127,20 +153,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThudoTheme.light(),
-        home: FTheme(
-          data: FTheme.neutral.light.desktop,
-          platform: .macOS,
-          child: Scaffold(
-            body: LearnTermCalendarDialog(
-              gateway: gateway,
-              learnActions: actions,
-              savePathPicker: (_) async => outPath,
-            ),
-          ),
-        ),
-      ),
+      _host(read, learnActions: actions, savePathPicker: (_) async => outPath),
     );
     await tester.pumpAndSettle();
 

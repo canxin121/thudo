@@ -8,9 +8,152 @@ import 'package:thukit/service_hall.dart' as sdk;
 import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_service_hall_read.dart';
-import '../src/rust/api/thos.dart' as thos_api;
 import 'swr_async_value.dart';
 import 'thukit_thos_controller.dart';
+
+
+/// Pure-Dart view model for a single THOS workflow task item.
+typedef ThosTask = ThosTaskData;
+
+class ThosTaskData {
+  const ThosTaskData({
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.node,
+    required this.date,
+    this.progress,
+  });
+
+  final String id;
+  final String title;
+  final String status;
+  final String node;
+  final String date;
+  final int? progress;
+}
+
+/// Pure-Dart view model for pending THOS tasks.
+class ThosPendingData {
+  const ThosPendingData({
+    required this.items,
+    required this.reportedTodoCount,
+    required this.complete,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final List<ThosTaskData> items;
+  final int reportedTodoCount;
+  final bool complete;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+/// Pure-Dart view model for one THOS task list view (completed, drafts, unread, phases).
+class ThosTaskListData {
+  const ThosTaskListData({
+    required this.kind,
+    required this.items,
+    required this.reportedTotal,
+    required this.complete,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final String kind;
+  final List<ThosTaskData> items;
+  final int reportedTotal;
+  final bool complete;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+/// Pure-Dart view model for one item within a THOS workflow phase step.
+class ThosPhaseStepItemData {
+  const ThosPhaseStepItemData({required this.name, required this.state});
+
+  final String name;
+  final String state;
+}
+
+/// Pure-Dart view model for one step within a THOS phase workflow.
+class ThosPhaseStepData {
+  const ThosPhaseStepData({
+    required this.order,
+    required this.name,
+    required this.state,
+    required this.items,
+  });
+
+  final String order;
+  final String name;
+  final String state;
+  final List<ThosPhaseStepItemData> items;
+}
+
+/// Pure-Dart view model for phase step details of a THOS workflow task.
+class ThosPhaseStepsData {
+  const ThosPhaseStepsData({
+    required this.taskId,
+    required this.steps,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  final String taskId;
+  final List<ThosPhaseStepData> steps;
+  final String generatedAt;
+  final String source;
+  final String status;
+}
+
+/// Pure-Dart view model for a single THOS online service directory entry.
+class ThosServiceData {
+  const ThosServiceData({
+    required this.id,
+    required this.name,
+    required this.department,
+    this.kind,
+    this.inOpenPeriod,
+  });
+
+  final String id;
+  final String name;
+  final String department;
+  final String? kind;
+  final bool? inOpenPeriod;
+}
+
+/// Pure-Dart view model for the THOS online service directory.
+class ThosServicesData {
+  const ThosServicesData({
+    required this.items,
+    required this.reportedTotal,
+    required this.complete,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final List<ThosServiceData> items;
+  final int reportedTotal;
+  final bool complete;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
 
 /// Per-container registry mapping synthetic phase task IDs produced by
 /// [ThosTaskListController] to the SDK's opaque [sdk.ServiceHallPhaseReference].
@@ -20,34 +163,34 @@ final thosPhaseReferencesProvider =
 final thosPendingProvider =
     AsyncNotifierProvider.autoDispose<
       ThosPendingController,
-      thos_api.ThosPendingDto
+      ThosPendingData
     >(ThosPendingController.new, retry: (_, _) => null);
 
 final thosServicesProvider =
     AsyncNotifierProvider.autoDispose<
       ThosServicesController,
-      thos_api.ThosServicesDto
+      ThosServicesData
     >(ThosServicesController.new, retry: (_, _) => null);
 
 final thosCompletedProvider =
     AsyncNotifierProvider.autoDispose<
       ThosTaskListController,
-      thos_api.ThosTaskListDto
+      ThosTaskListData
     >(() => ThosTaskListController('completed'), retry: (_, _) => null);
 final thosDraftsProvider =
     AsyncNotifierProvider.autoDispose<
       ThosTaskListController,
-      thos_api.ThosTaskListDto
+      ThosTaskListData
     >(() => ThosTaskListController('drafts'), retry: (_, _) => null);
 final thosUnreadProvider =
     AsyncNotifierProvider.autoDispose<
       ThosTaskListController,
-      thos_api.ThosTaskListDto
+      ThosTaskListData
     >(() => ThosTaskListController('unread'), retry: (_, _) => null);
 final thosPhasesProvider =
     AsyncNotifierProvider.autoDispose<
       ThosTaskListController,
-      thos_api.ThosTaskListDto
+      ThosTaskListData
     >(() => ThosTaskListController('phases'), retry: (_, _) => null);
 
 String _sourceLabel(provenance.ReadSource source) => switch (source) {
@@ -69,7 +212,7 @@ sdk.ServiceHallTaskView _taskViewForKind(String kind) => switch (kind) {
 
 /// Loads phase step details for [taskId] via [ThuKitServiceHallRead] (backed
 /// by `thuKitClientProvider` / `client.serviceHall.phaseDetails`).
-Future<thos_api.ThosPhaseStepsDto> loadThosPhaseStepsFromServiceHall({
+Future<ThosPhaseStepsData> loadThosPhaseStepsFromServiceHall({
   required ThuKitServiceHallRead read,
   required Map<String, sdk.ServiceHallPhaseReference> phaseRefs,
   required String taskId,
@@ -83,17 +226,17 @@ Future<thos_api.ThosPhaseStepsDto> loadThosPhaseStepsFromServiceHall({
     reference: reference,
     policy: _readPolicy(forceRefresh),
   );
-  final dto = thos_api.ThosPhaseStepsDto(
+  final dto = ThosPhaseStepsData(
     taskId: taskId,
     steps: result.data.steps
         .map(
-          (step) => thos_api.ThosPhaseStepDto(
+          (step) => ThosPhaseStepData(
             order: step.order,
             name: step.name,
             state: step.state,
             items: step.items
                 .map(
-                  (item) => thos_api.ThosPhaseStepItemDto(
+                  (item) => ThosPhaseStepItemData(
                     name: item.name,
                     state: item.state,
                   ),
@@ -109,7 +252,7 @@ Future<thos_api.ThosPhaseStepsDto> loadThosPhaseStepsFromServiceHall({
   return validateThosPhaseSteps(dto, expectedTaskId: taskId);
 }
 
-class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
+class ThosTaskListController extends AsyncNotifier<ThosTaskListData> {
   ThosTaskListController(this.kind);
 
   final String kind;
@@ -117,7 +260,7 @@ class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
   int _generation = 0;
 
   @override
-  Future<thos_api.ThosTaskListDto> build() async {
+  Future<ThosTaskListData> build() async {
     final generation = ++_generation;
     _refresh = null;
     ref.onDispose(() => _generation++);
@@ -132,7 +275,7 @@ class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
     return result;
   }
 
-  Future<thos_api.ThosTaskListDto> _load(
+  Future<ThosTaskListData> _load(
     ThuKitServiceHallRead read,
     bool force,
   ) async {
@@ -144,7 +287,7 @@ class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
         : null;
     phaseRefs?.clear();
 
-    final items = <thos_api.ThosTaskDto>[];
+    final items = <ThosTaskData>[];
     for (var i = 0; i < result.data.tasks.length; i++) {
       final task = result.data.tasks[i];
       final id = '$kind:$i';
@@ -152,7 +295,7 @@ class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
         phaseRefs[id] = task.phaseReference!;
       }
       items.add(
-        thos_api.ThosTaskDto(
+        ThosTaskData(
           id: id,
           title: task.title,
           status: task.status,
@@ -163,7 +306,7 @@ class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
       );
     }
 
-    final dto = thos_api.ThosTaskListDto(
+    final dto = ThosTaskListData(
       kind: kind,
       items: items,
       reportedTotal: result.data.reportedTotal,
@@ -198,8 +341,8 @@ class ThosTaskListController extends AsyncNotifier<thos_api.ThosTaskListDto> {
   }
 }
 
-thos_api.ThosTaskListDto validateThosTaskList(
-  thos_api.ThosTaskListDto value, {
+ThosTaskListData validateThosTaskList(
+  ThosTaskListData value, {
   required String expectedKind,
 }) {
   final generated = DateTime.tryParse(value.generatedAt);
@@ -236,8 +379,8 @@ thos_api.ThosTaskListDto validateThosTaskList(
   return value;
 }
 
-thos_api.ThosPhaseStepsDto validateThosPhaseSteps(
-  thos_api.ThosPhaseStepsDto value, {
+ThosPhaseStepsData validateThosPhaseSteps(
+  ThosPhaseStepsData value, {
   required String expectedTaskId,
 }) {
   bool safe(String text) =>
@@ -265,12 +408,12 @@ thos_api.ThosPhaseStepsDto validateThosPhaseSteps(
   return value;
 }
 
-class ThosServicesController extends AsyncNotifier<thos_api.ThosServicesDto> {
+class ThosServicesController extends AsyncNotifier<ThosServicesData> {
   Future<void>? _refresh;
   int _generation = 0;
 
   @override
-  Future<thos_api.ThosServicesDto> build() async {
+  Future<ThosServicesData> build() async {
     final generation = ++_generation;
     _refresh = null;
     ref.onDispose(() => _generation++);
@@ -285,15 +428,15 @@ class ThosServicesController extends AsyncNotifier<thos_api.ThosServicesDto> {
     return result;
   }
 
-  Future<thos_api.ThosServicesDto> _load(
+  Future<ThosServicesData> _load(
     ThuKitServiceHallRead read,
     bool force,
   ) async {
     final result = await read.services(policy: _readPolicy(force));
     final complete = result.data.coverage == provenance.ReadCoverage.complete;
-    final items = <thos_api.ThosServiceDto>[
+    final items = <ThosServiceData>[
       for (var i = 0; i < result.data.services.length; i++)
-        thos_api.ThosServiceDto(
+        ThosServiceData(
           id: 'service:$i',
           name: result.data.services[i].name,
           department: result.data.services[i].department,
@@ -301,7 +444,7 @@ class ThosServicesController extends AsyncNotifier<thos_api.ThosServicesDto> {
           inOpenPeriod: result.data.services[i].inOpenPeriod,
         ),
     ];
-    final dto = thos_api.ThosServicesDto(
+    final dto = ThosServicesData(
       items: items,
       reportedTotal: result.data.reportedTotal,
       complete: complete,
@@ -335,7 +478,7 @@ class ThosServicesController extends AsyncNotifier<thos_api.ThosServicesDto> {
   }
 }
 
-thos_api.ThosServicesDto validateThosServices(thos_api.ThosServicesDto value) {
+ThosServicesData validateThosServices(ThosServicesData value) {
   final generated = DateTime.tryParse(value.generatedAt);
   bool safe(String s) => !s.contains(RegExp(r'[\u0000-\u001F\u007F]'));
   if (!{'live', 'cache'}.contains(value.source) ||
@@ -361,7 +504,7 @@ thos_api.ThosServicesDto validateThosServices(thos_api.ThosServicesDto value) {
   return value;
 }
 
-class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
+class ThosPendingController extends AsyncNotifier<ThosPendingData> {
   static const _syncServiceId = 'thos';
 
   Future<void>? _refresh;
@@ -370,7 +513,7 @@ class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
   bool _notifyingSync = false;
 
   @override
-  Future<thos_api.ThosPendingDto> build() async {
+  Future<ThosPendingData> build() async {
     final generation = ++_generation;
     _refresh = null;
     _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(_syncServiceId);
@@ -394,7 +537,7 @@ class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
       throw StateError('待办会话已改变');
     }
     _notifyingSync = true;
-    final thos_api.ThosPendingDto result;
+    final ThosPendingData result;
     try {
       result = await _load(read, false);
     } finally {
@@ -409,15 +552,15 @@ class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
     return result;
   }
 
-  Future<thos_api.ThosPendingDto> _load(
+  Future<ThosPendingData> _load(
     ThuKitServiceHallRead read,
     bool force,
   ) async {
     final result = await read.pending(policy: _readPolicy(force));
     final complete = result.data.coverage == provenance.ReadCoverage.complete;
-    final items = <thos_api.ThosTaskDto>[
+    final items = <ThosTaskData>[
       for (var i = 0; i < result.data.tasks.length; i++)
-        thos_api.ThosTaskDto(
+        ThosTaskData(
           id: 'pending:$i',
           title: result.data.tasks[i].title,
           status: result.data.tasks[i].status,
@@ -426,7 +569,7 @@ class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
           progress: result.data.tasks[i].progressPercent,
         ),
     ];
-    final dto = thos_api.ThosPendingDto(
+    final dto = ThosPendingData(
       items: items,
       reportedTodoCount: result.data.reportedPendingCount,
       complete: complete,
@@ -475,7 +618,7 @@ class ThosPendingController extends AsyncNotifier<thos_api.ThosPendingDto> {
 
 /// Bridge shape validation only. Pagination, merging, account proof and
 /// deciding whether the list is complete are all owned by Rust.
-thos_api.ThosPendingDto validateThosPending(thos_api.ThosPendingDto value) {
+ThosPendingData validateThosPending(ThosPendingData value) {
   final generated = DateTime.tryParse(value.generatedAt);
   bool safe(String s) => !s.contains(RegExp(r'[\u0000-\u001F\u007F]'));
   if (!{'live', 'cache'}.contains(value.source) ||

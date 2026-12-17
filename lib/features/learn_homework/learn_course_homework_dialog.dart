@@ -5,7 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
-import '../../data/campus_runtime.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
+
+import '../../data/thukit_failure.dart';
+import '../../data/thukit_learn_read.dart';
+import '../../state/thukit_learn_controller.dart';
 import '../../data/campus_clock.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show formatLearnFileSizeLabel, learnFileVisualStyle;
@@ -14,33 +20,73 @@ import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../overview/widgets/overview_freshness.dart';
 import '../services/widgets/service_feature_frame.dart';
 
+({String id, String title, String? code, sdk.LearnCourseReference? reference})
+_extractHomeworkCourseMeta(Object course) {
+  if (course is sdk.LearnCourse) {
+    return (
+      id: course.code ?? course.title,
+      title: course.title,
+      code: course.code,
+      reference: course.reference,
+    );
+  }
+  final dynamic raw = course;
+  String? tryStr(String? Function() fn) {
+    try {
+      return fn();
+    } on Object {
+      return null;
+    }
+  }
+  final id = tryStr(() => raw.courseId as String?) ?? '';
+  final title = tryStr(() => raw.title as String?) ?? '';
+  final code = tryStr(() => raw.courseCode as String?) ??
+      tryStr(() => raw.code as String?);
+  return (id: id, title: title, code: code, reference: null);
+}
+
+String _homeworkStateKey(sdk.LearnHomeworkState state) => switch (state) {
+  sdk.LearnHomeworkState.pending => 'pending',
+  sdk.LearnHomeworkState.submitted => 'submitted',
+  sdk.LearnHomeworkState.graded => 'graded',
+  sdk.LearnHomeworkState.unknown => 'unknown',
+};
+
+String _homeworkKey(sdk.LearnHomework item) =>
+    '${item.title}::${item.dueAt.toUtc().toIso8601String()}';
+
 /// Read-only course homework. Rust owns assignment IDs, CSRF and both detail
-/// requests; this view receives only temporary selectors and display fields.
-class LearnCourseHomeworkDialog extends StatefulWidget {
+/// requests; this view receives only opaque references and display fields.
+class LearnCourseHomeworkDialog extends ConsumerStatefulWidget {
   const LearnCourseHomeworkDialog({
     super.key,
     required this.course,
-    required this.gateway,
+    this.gateway,
     required this.onSessionExpired,
     this.onRequestError,
     this.embedded = false,
   });
 
-  final LearnCourse course;
-  final LearnHomeworkRuntimeGateway gateway;
+  /// Accepts [sdk.LearnCourse] or legacy LearnCourseDto until Wave 3.
+  final Object course;
+
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? gateway;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
   final bool embedded;
 
   @override
-  State<LearnCourseHomeworkDialog> createState() =>
+  ConsumerState<LearnCourseHomeworkDialog> createState() =>
       _LearnCourseHomeworkDialogState();
 }
 
-class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
-  LearnHomeworkList? _list;
-  LearnHomework? _selected;
-  LearnHomeworkDetail? _detail;
+class _LearnCourseHomeworkDialogState
+    extends ConsumerState<LearnCourseHomeworkDialog> {
+  sdk.LearnHomeworkList? _list;
+  provenance.ReadMetadata? _listMetadata;
+  sdk.LearnHomework? _selected;
+  sdk.LearnHomeworkDetail? _detail;
   String? _listError;
   String? _detailError;
   bool _listLoading = true;
@@ -62,16 +108,46 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     unawaited(Future<void>.microtask(_loadList));
   }
 
+  String get _courseTitle => _extractHomeworkCourseMeta(widget.course).title;
+  String get _courseId => _extractHomeworkCourseMeta(widget.course).id;
+
+  Future<sdk.LearnCourseReference> _resolveCourseReference(
+    ThuKitLearnRead read,
+  ) async {
+    final meta = _extractHomeworkCourseMeta(widget.course);
+    if (meta.reference != null) return meta.reference!;
+    final catalog = (await read.courses()).data;
+    final titleTrim = meta.title.trim();
+    final codeTrim = meta.code?.trim();
+    for (final c in catalog.courses) {
+      if (codeTrim != null &&
+          codeTrim.isNotEmpty &&
+          c.code?.trim() == codeTrim &&
+          c.title.trim() == titleTrim) {
+        return c.reference;
+      }
+    }
+    for (final c in catalog.courses) {
+      if (c.title.trim() == titleTrim) return c.reference;
+    }
+    if (catalog.courses.length == 1) {
+      return catalog.courses.first.reference;
+    }
+    throw StateError('网络学堂课程不在当前真实课程列表中');
+  }
+
   @override
   void didUpdateWidget(covariant LearnCourseHomeworkDialog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.course.courseId != widget.course.courseId ||
-        oldWidget.gateway != widget.gateway) {
-      final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
+    final oldMeta = _extractHomeworkCourseMeta(oldWidget.course);
+    final newMeta = _extractHomeworkCourseMeta(widget.course);
+    if (oldMeta.id != newMeta.id ||
+        oldMeta.title != newMeta.title ||
+        oldMeta.reference != newMeta.reference) {
       _searchCtrl.clear();
       _searchQuery = '';
       _stateFilter = 'all';
-      unawaited(_loadList(switchingCourse: switchedCourse));
+      unawaited(_loadList(switchingCourse: true));
     }
   }
 
@@ -101,20 +177,20 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       }
     });
     try {
-      final result = validateLearnHomeworkList(
-        await widget.gateway.loadLearnHomework(
-          courseId: widget.course.courseId,
-        ),
-        courseId: widget.course.courseId,
-      );
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final courseRef = await _resolveCourseReference(read);
+      final readResult = await read.homework(courseRef);
+      final result = readResult.data;
       if (!mounted || generation != _listGeneration) return;
       setState(() {
         _list = result;
+        _listMetadata = readResult.metadata;
         _listLoading = false;
         _switchingCourse = false;
         if (preserveSelection && _selected != null) {
+          final prevKey = _homeworkKey(_selected!);
           final updated = result.items
-              .where((item) => item.selector == _selected!.selector)
+              .where((item) => _homeworkKey(item) == prevKey)
               .firstOrNull;
           if (updated != null) {
             _selected = updated;
@@ -133,9 +209,12 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     }
   }
 
-  Future<void> _openDetail(LearnHomework item) async {
+  Future<void> _openDetail(sdk.LearnHomework item) async {
     final generation = ++_detailGeneration;
-    final sameDetail = _detail != null && _selected?.selector == item.selector;
+    final sameDetail =
+        _detail != null &&
+        _selected != null &&
+        _homeworkKey(_selected!) == _homeworkKey(item);
     setState(() {
       _selected = item;
       if (!sameDetail) {
@@ -145,10 +224,9 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       _detailLoading = true;
     });
     try {
-      final result = validateLearnHomeworkDetail(
-        await widget.gateway.loadLearnHomeworkDetail(selector: item.selector),
-        selector: item.selector,
-      );
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final readResult = await read.homeworkDetail(item.reference);
+      final result = readResult.data;
       if (!mounted || generation != _detailGeneration) return;
       setState(() {
         _detail = result;
@@ -165,15 +243,24 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     }
   }
 
-  Future<void> _refreshAfterWebView(LearnHomework target) async {
+  Future<void> _refreshAfterWebView(sdk.LearnHomework target) async {
     await _loadList(preserveSelection: true);
     if (!mounted) return;
     final current = _selected;
-    if (current == null || current.selector != target.selector) return;
+    if (current == null || _homeworkKey(current) != _homeworkKey(target)) {
+      return;
+    }
     await _openDetail(current);
   }
 
   void _notifyExpiry(Object error) {
+    if (error is ThuKitFailure &&
+        (error.code == 'session_expired' ||
+            error.code == 'session_not_established' ||
+            error.code == 'unauthenticated')) {
+      widget.onSessionExpired();
+      return;
+    }
     final message = error.toString();
     if (message.contains('会话已过期') || message.contains('会话未建立')) {
       widget.onSessionExpired();
@@ -181,6 +268,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   }
 
   String _message(Object error) {
+    if (error is ThuKitFailure) return learnFailureMessage(error);
     final message = error.toString();
     if (message.contains('课程不在当前真实课程列表中')) {
       return '课程已不在当前列表中，请刷新课程';
@@ -200,23 +288,25 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     ]) {
       if (message.contains(marker)) return marker;
     }
-    return learnRuntimeErrorMessage(error) ?? '网络学堂课程作业加载失败，请稍后重试';
+    if (message.contains('会话已过期')) return '学习平台服务会话已过期，请重新建立';
+    if (message.contains('会话未建立')) return '学习平台服务会话未建立，请重新建立';
+    return '网络学堂课程作业加载失败，请稍后重试';
   }
 
-  OverviewSource get _listSource => switch (_list?.source) {
-    'cache' => OverviewSource.cache,
-    'live' => OverviewSource.live,
+  OverviewSource get _listSource => switch (_listMetadata?.source) {
+    provenance.ReadSource.live => OverviewSource.live,
+    provenance.ReadSource.memoryCache ||
+    provenance.ReadSource.clientCache ||
+    provenance.ReadSource.persistentCache => OverviewSource.cache,
     _ => OverviewSource.unknown,
   };
 
-  OverviewFreshness get _listFreshness => _list?.status == 'stale'
+  OverviewFreshness get _listFreshness =>
+      _listMetadata?.freshness == provenance.CacheFreshness.stale
       ? OverviewFreshness.stale
       : OverviewFreshness.ready;
 
-  DateTime? get _listGeneratedAt {
-    final raw = _list?.generatedAt;
-    return raw == null ? null : parseCampusInstant(raw);
-  }
+  DateTime? get _listGeneratedAt => _listMetadata?.observedAt;
 
   String _stateLabel(String value) => switch (value) {
     'pending' => '待提交',
@@ -227,14 +317,14 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
 
   ({Color accent, ThudoStatusTone tone, IconData icon, int urgency}) _stateStyle(
     BuildContext context,
-    LearnHomework item,
+    sdk.LearnHomework item,
   ) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = ThudoThemeExtension.of(context);
-    switch (item.state) {
+    switch (_homeworkStateKey(item.state)) {
       case 'pending':
-        final due = parseCampusInstant(item.dueAt);
-        if (due != null) {
+        final due = item.dueAt.toLocal();
+        {
           final diff = due.difference(DateTime.now());
           if (diff.isNegative) {
             return (
@@ -283,11 +373,10 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     }
   }
 
-  ({String label, ThudoStatusTone tone})? _countdownBadge(LearnHomework item) {
-    final due = parseCampusInstant(item.dueAt);
-    if (due == null) return null;
+  ({String label, ThudoStatusTone tone})? _countdownBadge(sdk.LearnHomework item) {
+    final due = item.dueAt.toLocal();
     final now = DateTime.now();
-    if (item.state == 'pending') {
+    if (item.state == sdk.LearnHomeworkState.pending) {
       final diff = due.difference(now);
       if (diff.isNegative) {
         final overdue = now.difference(due);
@@ -316,19 +405,16 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     return null;
   }
 
-  String _fileKind(String value) => switch (value) {
-    'assignment' => '作业附件',
-    'answer' => '参考答案附件',
-    'submitted' => '提交附件',
-    'grade' => '批改附件',
-    _ => '附件',
+  String _fileKind(sdk.LearnHomeworkAttachmentKind value) => switch (value) {
+    sdk.LearnHomeworkAttachmentKind.assignment => '作业附件',
+    sdk.LearnHomeworkAttachmentKind.answer => '参考答案附件',
+    sdk.LearnHomeworkAttachmentKind.submitted => '提交附件',
+    sdk.LearnHomeworkAttachmentKind.grade => '批改附件',
+    sdk.LearnHomeworkAttachmentKind.unknown => '附件',
   };
 
-  String _deadline(String value) {
-    final instant = parseCampusInstant(value);
-    return instant == null
-        ? value
-        : campusDeadlineLabel(instant, DateTime.now());
+  String _deadline(DateTime value) {
+    return campusDeadlineLabel(value.toLocal(), DateTime.now());
   }
 
   String _formatNumericGrade(double value) {
@@ -395,7 +481,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     );
   }
 
-  String _buildListSummaryText(List<LearnHomework> items) {
+  String _buildListSummaryText(List<sdk.LearnHomework> items) {
     final numericGrades = items
         .map((e) => e.grade)
         .whereType<double>()
@@ -408,10 +494,10 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     return '课程作业 ${items.length} 项 · 已评分 ${numericGrades.length} 项 · 均分 ${_formatNumericGrade(avg)} · 实时读取';
   }
 
-  List<LearnHomework> _filteredItems(List<LearnHomework> raw) {
+  List<sdk.LearnHomework> _filteredItems(List<sdk.LearnHomework> raw) {
     final q = _searchQuery.trim().toLowerCase();
     return raw.where((item) {
-      if (_stateFilter != 'all' && item.state != _stateFilter) return false;
+      if (_stateFilter != 'all' && _homeworkStateKey(item.state) != _stateFilter) return false;
       if (q.isNotEmpty && !item.title.toLowerCase().contains(q)) return false;
       return true;
     }).toList();
@@ -430,9 +516,9 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         size: FButtonSizeVariant.sm,
         onPress: () => openAuthenticatedWebView(
           context,
-          title: '${widget.course.title} · 作业',
+          title: '$_courseTitle · 作业',
           url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
-            widget.course.courseId,
+            _courseId,
           ),
           subtitle: '网络学堂 · 免登录作业页',
           onClosed: () {
@@ -491,7 +577,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             )
           : KeyedSubtree(
               key: ValueKey<String>(
-                'learn-homework-detail-${_selected!.selector}',
+                'learn-homework-detail-${_homeworkKey(_selected!)}',
               ),
               child: _detailBody(),
             ),
@@ -530,7 +616,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.course.title,
+              _courseTitle,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
@@ -562,11 +648,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       return const SizedBox.shrink();
     }
 
-    final pendingCount = list.items.where((e) => e.state == 'pending').length;
+    final pendingCount = list.items.where((e) => e.state == sdk.LearnHomeworkState.pending).length;
     final submittedCount = list.items
-        .where((e) => e.state == 'submitted')
+        .where((e) => e.state == sdk.LearnHomeworkState.submitted)
         .length;
-    final gradedCount = list.items.where((e) => e.state == 'graded').length;
+    final gradedCount = list.items.where((e) => e.state == sdk.LearnHomeworkState.graded).length;
     final visible = _filteredItems(list.items);
 
     return Column(
@@ -716,15 +802,15 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     );
   }
 
-  Widget _buildHomeworkCard(BuildContext context, LearnHomework item) {
+  Widget _buildHomeworkCard(BuildContext context, sdk.LearnHomework item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final stateStyle = _stateStyle(context, item);
     final countdown = _countdownBadge(item);
-    final gradedHint = item.state == 'graded' && item.gradedAt != null
+    final gradedHint = item.state == sdk.LearnHomeworkState.graded && item.gradedAt != null
         ? '已批改'
-        : _stateLabel(item.state);
+        : _stateLabel(_homeworkStateKey(item.state));
     final gradeLabel = _formatGradeLabel(
       grade: item.grade,
       gradeLevel: item.gradeLevel,
@@ -738,7 +824,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         : scheme.onSurfaceVariant;
 
     final card = ThudoSurface(
-      key: ValueKey(item.selector),
+      key: ValueKey(_homeworkKey(item)),
       onTap: item.detailAvailable ? () => _openDetail(item) : null,
       leadingAccentColor: stateStyle.accent,
       leadingAccentWidth: isHighContrast ? 4.5 : 3.0,
@@ -773,7 +859,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                       icon: stateStyle.icon,
                       compact: true,
                     ),
-                    if (item.isLateSubmission == true)
+                    if (item.isLateSubmission)
                       const ThudoStatusPill(
                         label: '补交',
                         tone: ThudoStatusTone.warning,
@@ -817,7 +903,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           if (gradeLabel != null) ...[
             _buildGradeBadge(
               context,
-              key: ValueKey<String>('learn-homework-grade-${item.selector}'),
+              key: ValueKey<String>('learn-homework-grade-${_homeworkKey(item)}'),
               label: gradeLabel,
               grade: item.grade,
             ),
@@ -884,16 +970,16 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     );
 
     void openHomeworkWebView({String? attachmentName}) {
-      final isGraded = item.state.trim().toLowerCase() == 'graded';
+      final isGraded = item.state == sdk.LearnHomeworkState.graded;
       openAuthenticatedWebView(
         context,
         title: attachmentName == null
             ? item.title
             : '${item.title} · $attachmentName',
         url: CampusWebViewRegistry.learnHomeworkUrl(
-          widget.course.courseId,
-          item.selector,
-          state: item.state,
+          _courseId,
+          _homeworkKey(item),
+          state: _homeworkStateKey(item.state),
         ),
         subtitle: attachmentName == null
             ? (isGraded ? '网络学堂 · 作业批阅与成绩' : '网络学堂 · 作业提交页')
@@ -932,7 +1018,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   ThudoStatusPill(
-                    label: _stateLabel(item.state),
+                    label: _stateLabel(_homeworkStateKey(item.state)),
                     tone: stateStyle.tone,
                     icon: stateStyle.icon,
                     compact: true,
@@ -941,7 +1027,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                     _buildGradeBadge(
                       context,
                       key: ValueKey<String>(
-                        'learn-homework-detail-grade-${item.selector}',
+                        'learn-homework-detail-grade-${_homeworkKey(item)}',
                       ),
                       label: detailGradeLabel,
                       grade: resolvedGrade,
@@ -1061,7 +1147,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     required String? gradeLabel,
     required double? grade,
     required String? graderName,
-    required String? gradedAt,
+    required DateTime? gradedAt,
     required String? gradeContent,
   }) {
     final cleanedComment =

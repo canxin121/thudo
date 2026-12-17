@@ -8,10 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/service_data_sync.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/schedule/semester_schedule_page.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/data/semester_schedule_repository.dart';
 
 ScrollableState _scheduleScrollable(WidgetTester tester) =>
     tester.state<ScrollableState>(
@@ -353,7 +352,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final gateway = _FullCalendarGateway(_pageReport());
+      final gateway = _FakeSemesterScheduleGateway(_pageReport());
       await tester.pumpWidget(
         _toolbarHost(SemesterSchedulePage(gateway: gateway)),
       );
@@ -399,7 +398,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final gateway = _FullCalendarGateway(_pageReport());
+      final gateway = _FakeSemesterScheduleGateway(_pageReport());
       await tester.pumpWidget(
         _toolbarHost(SemesterSchedulePage(gateway: gateway)),
       );
@@ -426,60 +425,88 @@ void main() {
   );
 }
 
-class _FullCalendarGateway extends _FakeSemesterScheduleGateway
-    implements SchoolCalendarRuntimeGateway, LearnCalendarRuntimeGateway {
-  _FullCalendarGateway(super.response);
-
-  @override
-  Future<LearnTermCalendar> loadLearnTermCalendar() =>
-      throw UnimplementedError();
-
-  @override
-  Future<SchoolCalendar> loadSchoolCalendar({
-    int? year,
-    required String semester,
-    required String language,
-  }) => throw UnimplementedError();
-}
-
 /// A second read that stays in flight until the test releases it, so the
 /// "already showing a verified board" path can be observed.
-class _DeferredSecondCallGateway implements SemesterScheduleRuntimeGateway {
+class _DeferredSecondCallGateway implements ScheduleWorkspaceGateway {
   _DeferredSecondCallGateway(this.response);
 
-  final campus_api.CampusSemesterScheduleDto response;
+  final SemesterScheduleModel response;
   int calls = 0;
-  final Completer<campus_api.CampusSemesterScheduleDto> _second = Completer();
+  final Completer<SemesterScheduleModel> _second = Completer();
 
   @override
-  Future<campus_api.CampusSemesterScheduleDto> loadSemesterSchedule() {
+  Future<SemesterScheduleModel> loadSemesterSchedule() {
     calls++;
     if (calls == 1) return Future.value(response);
     return _second.future;
   }
 
+  @override
+  Future<ScheduleWorkspace> loadScheduleWorkspace() =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    bool automatic = false,
+  }) => throw UnimplementedError();
+
   void finishSecond() => _second.complete(response);
 }
 
-class _FakeSemesterScheduleGateway implements SemesterScheduleRuntimeGateway {
+class _FakeSemesterScheduleGateway implements ScheduleWorkspaceGateway {
   _FakeSemesterScheduleGateway(this.response);
 
-  final campus_api.CampusSemesterScheduleDto response;
+  final SemesterScheduleModel response;
   int calls = 0;
 
   @override
-  Future<campus_api.CampusSemesterScheduleDto> loadSemesterSchedule() async {
+  Future<SemesterScheduleModel> loadSemesterSchedule() async {
     calls++;
     return response;
   }
+
+  @override
+  Future<ScheduleWorkspace> loadScheduleWorkspace() =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    bool automatic = false,
+  }) => throw UnimplementedError();
 }
 
-campus_api.CampusSemesterScheduleDto _pageReport({
+SemesterScheduleModel _pageReport({
   String source = 'live',
   String status = 'ready',
   String? error,
 }) {
-  return campus_api.CampusSemesterScheduleDto(
+  return SemesterScheduleModel(
     semester: '2026-2027-1',
     stage: 'graduate',
     firstDay: '2026-09-14',
@@ -509,8 +536,8 @@ campus_api.CampusSemesterScheduleDto _pageReport({
   );
 }
 
-campus_api.CampusSemesterScheduleDto _previewReport() {
-  return campus_api.CampusSemesterScheduleDto(
+SemesterScheduleModel _previewReport() {
+  return SemesterScheduleModel(
     semester: '2026-2027-1',
     stage: 'graduate',
     firstDay: '2026-09-14',
@@ -542,7 +569,7 @@ campus_api.CampusSemesterScheduleDto _previewReport() {
         endsAt: '2026-09-15T10:50:00+08:00',
         location: '三教 204',
       ),
-      campus_api.CampusScheduleDto(
+      ScheduleEventModel(
         id: 'preview-all-day',
         title: '全天通知',
         kind: 'event',
@@ -555,14 +582,14 @@ campus_api.CampusSemesterScheduleDto _previewReport() {
   );
 }
 
-campus_api.CampusScheduleDto _event({
+ScheduleEventModel _event({
   required String id,
   required String title,
   required String startsAt,
   required String endsAt,
   required String location,
 }) {
-  return campus_api.CampusScheduleDto(
+  return ScheduleEventModel(
     id: id,
     title: title,
     kind: 'course',

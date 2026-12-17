@@ -13,14 +13,14 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
 import 'package:thudo/features/schedule/schedule_layout.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
 import 'schedule_editor.dart';
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import '../services/widgets/service_feature_frame.dart';
 
+const _defaultCampusSemester = 'auto';
 const _weekdays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const _desktopAxisWidth = 66.0;
 const _compactAxisWidth = 30.0;
@@ -55,7 +55,7 @@ enum _ScheduleMoreAction { manage, exportIcs }
 class SemesterSchedulePage extends StatefulWidget {
   const SemesterSchedulePage({
     super.key,
-    required this.gateway,
+    this.gateway,
     this.onSessionExpired,
     this.onChanged,
     this.onReportLoaded,
@@ -66,11 +66,14 @@ class SemesterSchedulePage extends StatefulWidget {
     this.onSemesterChanged,
   });
 
-  final SemesterScheduleRuntimeGateway gateway;
+  /// Optional [ScheduleWorkspaceGateway] override (primarily for tests).
+  /// When omitted or when a legacy gateway object is supplied, the page
+  /// resolves [thuKitClientProvider] automatically.
+  final Object? gateway;
   final VoidCallback? onSessionExpired;
   final VoidCallback? onChanged;
   final ValueChanged<SemesterScheduleReport>? onReportLoaded;
-  final void Function(campus_api.CampusScheduleDto event, String section)?
+  final void Function(ScheduleEventModel event, String section)?
   onOpenLearnCourse;
   final VoidCallback? onOpenExams;
   final List<String>? availableSemesters;
@@ -82,54 +85,60 @@ class SemesterSchedulePage extends StatefulWidget {
 }
 
 class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
-  late Future<SemesterScheduleReport> _future;
+  late Future<SemesterScheduleModel> _future;
   int _loadGeneration = 0;
 
-  /// The last verified report this page actually rendered.  A re-read keeps it
+  /// The last verified report this page actually rendered. A re-read keeps it
   /// on screen (with an "updating" note) instead of dropping back to the
-  /// skeleton, so a cache-first Rust response never blanks a board the user
-  /// was already reading.
-  SemesterScheduleReport? _report;
+  /// skeleton, so a cache-first response never blanks a board the user was
+  /// already reading.
+  SemesterScheduleModel? _report;
   int? _selectedWeek;
   ScheduleWorkspace? _workspace;
+  ScheduleWorkspaceGateway? _resolvedGateway;
   late String _selectedSemester;
   bool _switchingSemester = false;
 
-  Future<SemesterScheduleReport> _load({
-    RuntimeReadPolicy policy = RuntimeReadPolicy.preferFreshCache,
-  }) async {
-    final gateway = widget.gateway;
-    final Future<SemesterScheduleReport> request;
-    if (gateway is SwrPolicyRuntimeGateway) {
-      final swr = gateway as SwrPolicyRuntimeGateway;
-      if (gateway is ScheduleEditingRuntimeGateway) {
-        request = swr.loadScheduleWorkspaceWithPolicy(policy).then((workspace) {
-          _workspace = workspace;
-          return validateSemesterSchedule(workspace.schedule);
-        });
-      } else {
-        request = swr
-            .loadSemesterScheduleWithPolicy(policy)
-            .then(validateSemesterSchedule);
-      }
-    } else if (gateway is ScheduleEditingRuntimeGateway) {
-      request = (gateway as ScheduleEditingRuntimeGateway)
-          .loadScheduleWorkspace()
-          .then((workspace) {
-            _workspace = workspace;
-            return validateSemesterSchedule(workspace.schedule);
-          });
-    } else {
-      request = SemesterScheduleRepository(gateway: gateway).load();
+  Future<ScheduleWorkspaceGateway> _resolveGateway() async {
+    final explicit = widget.gateway;
+    if (explicit is ScheduleWorkspaceGateway) {
+      return explicit;
     }
-    final SemesterScheduleReport report;
+    final container = _maybeProviderContainer();
+    if (container == null) {
+      throw const RegistrarRepositoryException(
+        RegistrarRepositoryFailure.unsupported,
+        '学期课表暂时无法使用，请重试',
+      );
+    }
+    final client = await container.read(thuKitClientProvider.future);
+    return ThuKitScheduleWorkspaceGateway(client);
+  }
+
+  Future<SemesterScheduleModel> _load() async {
+    final gateway = await _resolveGateway();
+    _resolvedGateway = gateway;
+    SemesterScheduleModel report;
     try {
-      report = await request;
-    } on Object {
-      if (policy != RuntimeReadPolicy.cacheOnly) {
-        ServiceRefreshCoordinator.instance.recordFailure('schedule');
+      try {
+        final workspace = await gateway.loadScheduleWorkspace();
+        _workspace = workspace;
+        report =
+            validateSemesterSchedule(workspace.schedule)
+                as SemesterScheduleModel;
+      } on UnimplementedError {
+        _workspace = null;
+        report = await SemesterScheduleRepository(gateway: gateway).load();
+      } on UnsupportedError {
+        _workspace = null;
+        report = await SemesterScheduleRepository(gateway: gateway).load();
       }
+    } on RegistrarRepositoryException {
+      ServiceRefreshCoordinator.instance.recordFailure('schedule');
       rethrow;
+    } on Object catch (error) {
+      ServiceRefreshCoordinator.instance.recordFailure('schedule');
+      throw RegistrarRepositoryException.from(error);
     }
     if (report.source == 'live') {
       ServiceRefreshCoordinator.instance.recordSuccess(
@@ -145,67 +154,33 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return report;
   }
 
-  Future<SemesterScheduleReport> _loadInitial(int generation) async {
-    final gateway = widget.gateway;
-    if (gateway is SwrPolicyRuntimeGateway) {
-      try {
-        final cached = await _load(policy: RuntimeReadPolicy.cacheOnly);
-        if (!mounted || generation != _loadGeneration) {
-          return cached;
-        }
-        final needsRefresh = ServiceRefreshCoordinator.instance
-            .shouldRevalidateCached(
-              'schedule',
-              status: cached.status,
-              generatedAt: cached.generatedAt,
-            );
-        if (!needsRefresh) {
-          setState(() {
-            _report = cached;
-            _future = Future<SemesterScheduleReport>.value(cached);
-          });
-          return cached;
-        }
-        final refreshFuture = _load(policy: RuntimeReadPolicy.refresh);
-        setState(() {
-          _report = cached;
-          _future = refreshFuture;
-        });
-        return cached;
-      } on Object {
-        if (!mounted || generation != _loadGeneration) {
-          rethrow;
-        }
-      }
-      return _load(policy: RuntimeReadPolicy.preferFreshCache);
-    }
-    return _load();
-  }
+  Future<SemesterScheduleModel> _loadInitial(int generation) => _load();
 
   void _changed(ScheduleWorkspace value) {
     if (!mounted) return;
-    final report = validateSemesterSchedule(value.schedule);
+    final report =
+        validateSemesterSchedule(value.schedule) as SemesterScheduleModel;
     setState(() {
       _workspace = value;
       _report = report;
-      _future = Future.value(report);
+      _future = Future<SemesterScheduleModel>.value(report);
     });
     ServiceDataSyncBus.instance.notifyUpdated('schedule');
     widget.onReportLoaded?.call(report);
     widget.onChanged?.call();
   }
 
-  void _openEvent(campus_api.CampusScheduleDto event) {
+  void _openEvent(ScheduleEventModel event) {
     final workspace = _workspace;
-    final gateway = widget.gateway;
-    if (workspace != null && gateway is ScheduleEditingRuntimeGateway) {
+    final gateway = _resolvedGateway;
+    if (workspace != null && gateway != null) {
       showEditableScheduleDetails(
         context,
         event: event,
         workspace: workspace,
-        gateway: gateway as ScheduleEditingRuntimeGateway,
-        runtime: gateway,
+        gateway: gateway,
         onChanged: _changed,
+        onOpenLearnCourse: widget.onOpenLearnCourse,
         onLogin: widget.onSessionExpired,
       );
     } else {
@@ -238,13 +213,13 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
           .selectedSemester;
       _selectedSemester = persisted != null && persisted.trim().isNotEmpty
           ? persisted.trim()
-          : defaultCampusSemester;
+          : _defaultCampusSemester;
     }
     _future = _loadInitial(++_loadGeneration);
   }
 
   List<String> _semesterOptions() {
-    final result = <String>[defaultCampusSemester];
+    final result = <String>[_defaultCampusSemester];
     final provided = widget.availableSemesters;
     if (provided != null && provided.isNotEmpty) {
       for (final item in provided) {
@@ -303,11 +278,11 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                         ),
                         selected: options[i] == _selectedSemester,
                         title: Text(
-                          options[i] == defaultCampusSemester
+                          options[i] == _defaultCampusSemester
                               ? '自动当前学期'
                               : _semesterLabel(options[i]),
                         ),
-                        subtitle: options[i] == defaultCampusSemester
+                        subtitle: options[i] == _defaultCampusSemester
                             ? const Text('由系统自动识别当前教学学期')
                             : Text(
                                 options[i],
@@ -351,10 +326,13 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       });
     }
     final container = _maybeProviderContainer();
-    if (widget.gateway is P3CampusRuntimeGateway) {
-      await syncSemesterToGateway(widget.gateway, picked);
-    } else if (container != null) {
-      await syncSemesterToRuntimeWithContainer(container, picked);
+    if (container != null) {
+      try {
+        final client = await container.read(thuKitClientProvider.future);
+        await client.setSemester(picked);
+      } on Object {
+        await syncSemesterToRuntimeWithContainer(container, picked);
+      }
     }
     if (container != null) {
       await container
@@ -395,7 +373,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     ServiceRefreshCoordinator.instance.clearBackoff('schedule');
     setState(() {
       _switchingSemester = switchingSemester;
-      _future = _load(policy: RuntimeReadPolicy.refresh).whenComplete(() {
+      _future = _load().whenComplete(() {
         if (mounted && generation == _loadGeneration && _switchingSemester) {
           setState(() => _switchingSemester = false);
         }
@@ -412,7 +390,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return '${dt.year}${two(dt.month)}${two(dt.day)}T${two(dt.hour)}${two(dt.minute)}${two(dt.second)}';
   }
 
-  String _buildIcsContent(CampusSemesterSchedule schedule) {
+  String _buildIcsContent(SemesterScheduleModel schedule) {
     final buf = StringBuffer()
       ..writeln('BEGIN:VCALENDAR')
       ..writeln('VERSION:2.0')
@@ -441,7 +419,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return buf.toString();
   }
 
-  Future<void> _exportScheduleIcs(CampusSemesterSchedule schedule) async {
+  Future<void> _exportScheduleIcs(SemesterScheduleModel schedule) async {
     final ics = _buildIcsContent(schedule);
     final suggestedName = 'thudo_schedule_${schedule.semester}.ics';
     final uniqueCourses = schedule.events
@@ -663,7 +641,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<SemesterScheduleReport>(
+    return FutureBuilder<SemesterScheduleModel>(
       future: _future,
       builder: (context, snapshot) {
         final waiting = snapshot.connectionState == ConnectionState.waiting;
@@ -714,11 +692,9 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         }
 
         final isCompact = context.thudoWidth < 640;
-        final canEdit =
-            _workspace != null &&
-            widget.gateway is ScheduleEditingRuntimeGateway;
+        final canEdit = _workspace != null && _resolvedGateway != null;
         final hasReport = snapshot.hasData || _report != null;
-        final semesterLabel = _selectedSemester == defaultCampusSemester
+        final semesterLabel = _selectedSemester == _defaultCampusSemester
             ? '切换学期'
             : _semesterLabel(_selectedSemester);
         final compactMoreItems = <ThudoMenuItem<_ScheduleMoreAction>>[
@@ -739,16 +715,16 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         void openManager() => showScheduleManager(
           context,
           workspace: _workspace!,
-          gateway: widget.gateway as ScheduleEditingRuntimeGateway,
-          runtime: widget.gateway,
+          gateway: _resolvedGateway!,
           onChanged: _changed,
+          onOpenLearnCourse: widget.onOpenLearnCourse,
           onLogin: widget.onSessionExpired,
         );
 
         void openAddEvent() => editScheduleEvent(
           context,
           workspace: _workspace!,
-          gateway: widget.gateway as ScheduleEditingRuntimeGateway,
+          gateway: _resolvedGateway!,
           onChanged: _changed,
           selectedWeek: _selectedWeek,
         );
@@ -759,7 +735,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
             if (isCompact) ...[
               ThudoIconButton(
                 key: const ValueKey('schedule-semester-switcher'),
-                tooltip: _selectedSemester == defaultCampusSemester
+                tooltip: _selectedSemester == _defaultCampusSemester
                     ? '切换学期'
                     : '切换学期（$semesterLabel）',
                 icon: const Icon(Icons.calendar_month_outlined, size: 19),
@@ -938,13 +914,13 @@ class _ScheduleReady extends StatefulWidget {
     this.updateError,
   });
 
-  final SemesterScheduleReport report;
+  final SemesterScheduleModel report;
   final String selectedSemester;
   final int? selectedWeek;
   final ValueChanged<int> onWeekChanged;
   final VoidCallback onSwitchSemester;
   final VoidCallback onRetry;
-  final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final ValueChanged<ScheduleEventModel> onEventTap;
 
   /// True while this board is being re-read; the board itself stays visible.
   final bool updating;
@@ -1100,7 +1076,7 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
               if (ServicePageScope.toolbarOf(context) != null)
                 ServiceReadMetadata(
                   label:
-                      '${_semesterLabel(widget.selectedSemester == defaultCampusSemester ? widget.report.semester : widget.selectedSemester)} · '
+                      '${_semesterLabel(widget.selectedSemester == _defaultCampusSemester ? widget.report.semester : widget.selectedSemester)} · '
                       '${widget.report.stage == 'graduate' ? '研究生' : '本科生'} · '
                       '${widget.report.source == 'cache' ? '上次课表' : '在线课表'}'
                       '${widget.updating ? ' · 正在更新' : ''}',
@@ -1225,7 +1201,7 @@ class _ScheduleWeekStrip extends StatefulWidget {
     this.onSwitchSemester,
   });
 
-  final SemesterScheduleReport report;
+  final SemesterScheduleModel report;
   final int week;
   final ValueChanged<int> onSelected;
   final VoidCallback? onSwitchSemester;
@@ -1568,8 +1544,8 @@ class _ScheduleWeekPage extends StatelessWidget {
   final List<DateTime> days;
   final DateTime firstDay;
   final DateTime lastDay;
-  final List<campus_api.CampusScheduleDto> events;
-  final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final List<ScheduleEventModel> events;
+  final ValueChanged<ScheduleEventModel> onEventTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1628,8 +1604,8 @@ class _ScheduleGrid extends StatefulWidget {
   final List<DateTime> days;
   final DateTime firstDay;
   final DateTime lastDay;
-  final List<campus_api.CampusScheduleDto> events;
-  final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final List<ScheduleEventModel> events;
+  final ValueChanged<ScheduleEventModel> onEventTap;
 
   @override
   State<_ScheduleGrid> createState() => _ScheduleGridState();
@@ -1662,13 +1638,13 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
       schedulePeriodHeight,
       scaler.scale(14) * 1.3 + scaler.scale(11) * 2.4 + 12,
     );
-    final grouped = <int, List<campus_api.CampusScheduleDto>>{
+    final grouped = <int, List<ScheduleEventModel>>{
       for (var i = 0; i < widget.days.length; i++)
         i: timedEvents
             .where((event) => scheduleEventOverlapsDay(event, widget.days[i]))
             .toList(),
     };
-    final allDayGrouped = <int, List<campus_api.CampusScheduleDto>>{
+    final allDayGrouped = <int, List<ScheduleEventModel>>{
       for (var i = 0; i < widget.days.length; i++)
         i: allDayEvents
             .where((event) => scheduleEventOverlapsDay(event, widget.days[i]))
@@ -1828,13 +1804,13 @@ class _FrozenScheduleHeader extends StatelessWidget {
   final List<DateTime> days;
   final DateTime firstDay;
   final DateTime lastDay;
-  final Map<int, List<campus_api.CampusScheduleDto>> allDayGrouped;
+  final Map<int, List<ScheduleEventModel>> allDayGrouped;
   final bool hasAllDay;
   final double axisWidth;
   final double dayWidth;
   final double bodyWidth;
   final bool compact;
-  final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final ValueChanged<ScheduleEventModel> onEventTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2062,8 +2038,8 @@ class _AllDayCell extends StatelessWidget {
     required this.compact,
   });
 
-  final List<campus_api.CampusScheduleDto> events;
-  final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final List<ScheduleEventModel> events;
+  final ValueChanged<ScheduleEventModel> onEventTap;
   final bool compact;
 
   @override
@@ -2086,7 +2062,7 @@ class _AllDayCell extends StatelessWidget {
                   onEventTap(events.single);
                   return;
                 }
-                final event = await showThudoDialog<campus_api.CampusScheduleDto>(
+                final event = await showThudoDialog<ScheduleEventModel>(
                   context: context,
                   builder: (dialogContext) => Dialog(
                     insetPadding: const EdgeInsets.all(24),
@@ -2290,7 +2266,7 @@ class _ScheduleGridBody extends StatelessWidget {
   final double dayWidth;
   final List<List<PlacedScheduleEvent>> dayLayouts;
   final double minimumEventHeight;
-  final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final ValueChanged<ScheduleEventModel> onEventTap;
   final bool compact;
 
   @override
@@ -2412,7 +2388,7 @@ class _ScheduleGridBody extends StatelessWidget {
   }
 
   double _completedRatio(
-    campus_api.CampusScheduleDto event, {
+    ScheduleEventModel event, {
     required DateTime now,
   }) {
     final day = campusWallDate(event.startsAt);
@@ -2527,7 +2503,7 @@ class _CourseBlock extends StatelessWidget {
     required this.hasConflict,
   });
 
-  final campus_api.CampusScheduleDto event;
+  final ScheduleEventModel event;
   final VoidCallback onTap;
   final bool compact;
   final double completedRatio;
@@ -2752,8 +2728,8 @@ class _CourseBlock extends StatelessWidget {
 
 Future<void> _showEventDetails(
   BuildContext context,
-  campus_api.CampusScheduleDto event, {
-  void Function(campus_api.CampusScheduleDto event, String section)?
+  ScheduleEventModel event, {
+  void Function(ScheduleEventModel event, String section)?
   onOpenLearnCourse,
   VoidCallback? onOpenExams,
 }) async {
@@ -2946,8 +2922,8 @@ class _DetailLine extends StatelessWidget {
   }
 }
 
-List<campus_api.CampusScheduleDto> _eventsForWeek(
-  List<campus_api.CampusScheduleDto> events,
+List<ScheduleEventModel> _eventsForWeek(
+  List<ScheduleEventModel> events,
   DateTime first,
   DateTime last,
 ) {
@@ -2966,7 +2942,7 @@ List<campus_api.CampusScheduleDto> _eventsForWeek(
       .toList(growable: false);
 }
 
-int _clampWeek(int value, SemesterScheduleReport report) =>
+int _clampWeek(int value, SemesterScheduleModel report) =>
     value.clamp(1, math.max(1, report.weekCount)).toInt();
 
 DateTime _minDate(DateTime left, DateTime right) =>
@@ -2997,7 +2973,7 @@ String _semesterLabel(String semester) {
   return semester;
 }
 
-Color _eventColor(BuildContext context, campus_api.CampusScheduleDto event) {
+Color _eventColor(BuildContext context, ScheduleEventModel event) {
   return scheduleEventAccent(
     context,
     kind: event.kind,
@@ -3006,7 +2982,7 @@ Color _eventColor(BuildContext context, campus_api.CampusScheduleDto event) {
   );
 }
 
-IconData _eventIcon(campus_api.CampusScheduleDto event) {
+IconData _eventIcon(ScheduleEventModel event) {
   if (isExamScheduleEvent(kind: event.kind, title: event.title)) {
     return Icons.edit_calendar_outlined;
   }

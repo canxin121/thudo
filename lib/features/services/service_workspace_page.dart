@@ -7,8 +7,6 @@ import 'service_models.dart';
 import 'widgets/service_action_views.dart';
 import 'widgets/service_feature_frame.dart';
 
-export '../../data/runtime_lifecycle.dart'
-    show RuntimeOperationPriority, RuntimeReadScope;
 
 @immutable
 class ServiceFeature {

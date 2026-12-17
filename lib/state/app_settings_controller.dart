@@ -11,15 +11,15 @@ import '../core/service_data_sync.dart';
 import '../core/webview/campus_webview_registry.dart';
 import '../data/app_data_reset.dart' show rustApplicationDataDirectoryProvider;
 import '../data/app_storage_layout.dart';
-import '../data/campus_runtime.dart';
 import '../data/thudo_settings_store.dart';
-import '../data/thukit_extra_services.dart';
+import '../data/extra_services_repository.dart';
 import '../features/campus_life_extra/campus_life_extra_page.dart'
     show clearCampusLifeExtraPrefsMemoryCache;
 import '../features/widgets/thudo_widget_coordinator.dart'
     show activeWidgetCoordinatorOrNull;
-import '../src/rust/protocol.dart' as protocol_api;
-import 'campus_auth_controller.dart';
+import 'package:thukit/core.dart' show ThuKitClient;
+import 'package:thukit/registrar_calendar.dart' as thukit_registrar
+    show AcademicStage;
 import 'overview_controller.dart';
 import 'student_capabilities_controller.dart';
 import 'thos_controller.dart';
@@ -60,15 +60,17 @@ enum AcademicStage {
   static AcademicStage fromGraduateFlag(bool isGraduate) =>
       isGraduate ? AcademicStage.graduate : AcademicStage.undergraduate;
 
-  protocol_api.AcademicStage toProtocol() => switch (this) {
-    AcademicStage.undergraduate => protocol_api.AcademicStage.undergraduate,
-    AcademicStage.graduate => protocol_api.AcademicStage.graduate,
+  thukit_registrar.AcademicStage toSdk() => switch (this) {
+    AcademicStage.undergraduate => thukit_registrar.AcademicStage.undergraduate,
+    AcademicStage.graduate => thukit_registrar.AcademicStage.graduate,
   };
 
-  static AcademicStage fromProtocol(protocol_api.AcademicStage stage) =>
+  static AcademicStage fromSdk(thukit_registrar.AcademicStage stage) =>
       switch (stage) {
-        protocol_api.AcademicStage.undergraduate => AcademicStage.undergraduate,
-        protocol_api.AcademicStage.graduate => AcademicStage.graduate,
+        thukit_registrar.AcademicStage.undergraduate =>
+          AcademicStage.undergraduate,
+        thukit_registrar.AcademicStage.graduate => AcademicStage.graduate,
+        thukit_registrar.AcademicStage.unknown => AcademicStage.undergraduate,
       };
 
   static AcademicStage? fromStorage(Object? raw) {
@@ -308,99 +310,99 @@ void invalidateSemesterCaches(Ref ref) {
   ref.invalidate(overviewProvider);
 }
 
-/// Syncs [stage] to [gateway] if it implements [P3CampusRuntimeGateway].
+/// Syncs [stage] to [gateway] if it is a [ThuKitClient].
 Future<void> syncAcademicStageToGateway(
   Object? gateway,
   AcademicStage stage,
 ) async {
-  if (gateway is! P3CampusRuntimeGateway) return;
+  if (gateway is! ThuKitClient) return;
   try {
-    await gateway.setAcademicStage(stage: stage.toProtocol());
+    await gateway.setAcademicStage(stage.toSdk());
   } on Object {
     // Keep UI responsive in offline or test environments without Rust bridge.
   }
 }
 
-/// Syncs [semester] to [gateway] if it implements [P3CampusRuntimeGateway].
+/// Syncs [semester] to [gateway] if it is a [ThuKitClient].
 Future<void> syncSemesterToGateway(Object? gateway, String semester) async {
-  if (gateway is! P3CampusRuntimeGateway) return;
+  if (gateway is! ThuKitClient) return;
   final normalized = normalizeSelectedSemester(semester);
   try {
-    await gateway.setSemester(semester: normalized);
+    await gateway.setSemester(normalized);
   } on Object {
     // Keep UI responsive in offline or test environments without Rust bridge.
   }
 }
 
-/// Resolves [campusRuntimeProvider] via [WidgetRef] and syncs [stage] to Rust.
+/// Resolves [thuKitClientProvider] via [WidgetRef] and syncs [stage] to SDK.
 Future<void> syncAcademicStageToRuntime(
   WidgetRef ref,
   AcademicStage stage,
 ) async {
   try {
-    final gateway = await ref.read(campusRuntimeProvider.future);
-    await syncAcademicStageToGateway(gateway, stage);
+    final client = await ref.read(thuKitClientProvider.future);
+    await syncAcademicStageToGateway(client, stage);
   } on Object {
-    // Ignore runtime lookup/sync failures in offline or test environments.
+    // Ignore client lookup/sync failures in offline or test environments.
   }
 }
 
-/// Resolves [campusRuntimeProvider] via [Ref] and syncs [stage] to Rust.
+/// Resolves [thuKitClientProvider] via [Ref] and syncs [stage] to SDK.
 Future<void> syncAcademicStageToRuntimeWithRef(
   Ref ref,
   AcademicStage stage,
 ) async {
   try {
-    final gateway = await ref.read(campusRuntimeProvider.future);
-    await syncAcademicStageToGateway(gateway, stage);
+    final client = await ref.read(thuKitClientProvider.future);
+    await syncAcademicStageToGateway(client, stage);
   } on Object {
-    // Ignore runtime lookup/sync failures in offline or test environments.
+    // Ignore client lookup/sync failures in offline or test environments.
   }
 }
 
-/// Resolves [campusRuntimeProvider] via [ProviderContainer] and syncs [stage].
+/// Resolves [thuKitClientProvider] via [ProviderContainer] and syncs [stage].
 Future<void> syncAcademicStageToRuntimeWithContainer(
   ProviderContainer container,
   AcademicStage stage,
 ) async {
   try {
-    final gateway = await container.read(campusRuntimeProvider.future);
-    await syncAcademicStageToGateway(gateway, stage);
+    final client = await container.read(thuKitClientProvider.future);
+    await syncAcademicStageToGateway(client, stage);
   } on Object {
-    // Ignore runtime lookup/sync failures in offline or test environments.
+    // Ignore client lookup/sync failures in offline or test environments.
   }
 }
 
-/// Resolves [campusRuntimeProvider] via [WidgetRef] and syncs [semester] to Rust.
+/// Resolves [thuKitClientProvider] via [WidgetRef] and syncs [semester] to SDK.
 Future<void> syncSemesterToRuntime(WidgetRef ref, String semester) async {
   try {
-    final gateway = await ref.read(campusRuntimeProvider.future);
-    await syncSemesterToGateway(gateway, semester);
+    final client = await ref.read(thuKitClientProvider.future);
+    await syncSemesterToGateway(client, semester);
   } on Object {
-    // Ignore runtime lookup/sync failures in offline or test environments.
+    // Ignore client lookup/sync failures in offline or test environments.
   }
 }
 
-/// Resolves [campusRuntimeProvider] via [Ref] and syncs [semester] to Rust.
+/// Resolves [thuKitClientProvider] via [Ref] and syncs [semester] to SDK.
 Future<void> syncSemesterToRuntimeWithRef(Ref ref, String semester) async {
   try {
-    final gateway = await ref.read(campusRuntimeProvider.future);
-    await syncSemesterToGateway(gateway, semester);
+    final client = await ref.read(thuKitClientProvider.future);
+    await syncSemesterToGateway(client, semester);
   } on Object {
-    // Ignore runtime lookup/sync failures in offline or test environments.
+    // Ignore client lookup/sync failures in offline or test environments.
   }
 }
 
-/// Resolves [campusRuntimeProvider] via [ProviderContainer] and syncs [semester].
+/// Resolves [thuKitClientProvider] via [ProviderContainer] and syncs [semester].
 Future<void> syncSemesterToRuntimeWithContainer(
   ProviderContainer container,
   String semester,
 ) async {
   try {
-    final gateway = await container.read(campusRuntimeProvider.future);
-    await syncSemesterToGateway(gateway, semester);
+    final client = await container.read(thuKitClientProvider.future);
+    await syncSemesterToGateway(client, semester);
   } on Object {
-    // Ignore runtime lookup/sync failures in offline or test environments.
+    // Ignore client lookup/sync failures in offline or test environments.
   }
 }
 
@@ -560,7 +562,6 @@ Future<void> clearLocalCampusCaches(WidgetRef ref) async {
 
   // f) Invalidate Rust runtime, SDK client, and service Riverpod providers so
   // all in-memory caches are dropped while keeping auth/preferences intact.
-  ref.invalidate(campusRuntimeProvider);
   ref.invalidate(thuKitClientProvider);
   ref.invalidate(overviewProvider);
   ref.invalidate(overviewSemesterScheduleProvider);

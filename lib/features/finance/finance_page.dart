@@ -11,8 +11,6 @@ import 'package:thukit/invoice.dart' as invoice_sdk;
 import 'package:thukit/read.dart' show ReadResult;
 
 import '../../core/core.dart' hide ThudoColors;
-import '../../data/campus_runtime.dart';
-import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_finance_controller.dart';
 import '../../state/student_capabilities_controller.dart';
 import 'invoice_preview_page.dart';
@@ -87,12 +85,11 @@ class InvoicesPage extends ConsumerWidget {
     this.fileOpener,
   });
 
-  /// Optional P3 gateway override for native invoice PDF downloads in tests.
-  final P3CampusRuntimeGateway? p3Gateway;
+  /// Legacy optional parameter kept for call-site compatibility; ignored.
+  final Object? p3Gateway;
 
-  /// Optional [InvoiceRef] resolver override for deterministic widget tests.
-  final Future<InvoiceRef?> Function(invoice_sdk.InvoiceRecord record)?
-  invoiceRefResolver;
+  /// Legacy optional parameter kept for call-site compatibility; ignored.
+  final Object? invoiceRefResolver;
 
   /// Optional save location picker override for deterministic widget tests.
   final Future<String?> Function(String suggestedName)? savePathPicker;
@@ -142,9 +139,8 @@ class FinancePage extends ConsumerStatefulWidget {
   });
 
   final int initialTabIndex;
-  final P3CampusRuntimeGateway? p3Gateway;
-  final Future<InvoiceRef?> Function(invoice_sdk.InvoiceRecord record)?
-  invoiceRefResolver;
+  final Object? p3Gateway;
+  final Object? invoiceRefResolver;
   final Future<String?> Function(String suggestedName)? savePathPicker;
   final Future<bool> Function(String filePath)? fileOpener;
   final FinancePaymentWebViewOpener? onOpenPaymentWebView;
@@ -1100,9 +1096,8 @@ class _InvoiceListTab extends ConsumerStatefulWidget {
     this.fileOpener,
   });
 
-  final P3CampusRuntimeGateway? p3Gateway;
-  final Future<InvoiceRef?> Function(invoice_sdk.InvoiceRecord record)?
-  invoiceRefResolver;
+  final Object? p3Gateway;
+  final Object? invoiceRefResolver;
   final Future<String?> Function(String suggestedName)? savePathPicker;
   final Future<bool> Function(String filePath)? fileOpener;
 
@@ -1114,73 +1109,6 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
   final Set<String> _downloadingKeys = <String>{};
   final Map<String, _SavedInvoicePdf> _savedPdfs = <String, _SavedInvoicePdf>{};
   final Map<String, String> _downloadErrors = <String, String>{};
-
-  Future<P3CampusRuntimeGateway?> _resolveP3Gateway() async {
-    if (widget.p3Gateway != null) {
-      return widget.p3Gateway;
-    }
-    try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      return runtime is P3CampusRuntimeGateway
-          ? runtime as P3CampusRuntimeGateway
-          : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<InvoiceRef?> _resolveInvoiceRef(
-    invoice_sdk.InvoiceRecord record,
-    int currentPage,
-  ) async {
-    if (widget.invoiceRefResolver != null) {
-      return widget.invoiceRefResolver!(record);
-    }
-    try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      if (runtime is! ExtraCampusModulesRuntimeGateway) {
-        return null;
-      }
-      final extraGateway = runtime as ExtraCampusModulesRuntimeGateway;
-      final listDto = await extraGateway.loadInvoiceListResult(
-        page: currentPage,
-      );
-      if (listDto.records.isEmpty) {
-        return null;
-      }
-      final refId = record.referenceId ?? '';
-      final parts = refId.split(':');
-      if (parts.length == 3 && parts[0] == 'invoice') {
-        final idx = int.tryParse(parts[2]);
-        if (idx != null && idx >= 0 && idx < listDto.records.length) {
-          final candidate = listDto.records[idx];
-          if ((record.invoiceNo.isEmpty ||
-                  candidate.invoiceNo == record.invoiceNo) &&
-              (record.businessNo.isEmpty ||
-                  candidate.businessNo == record.businessNo)) {
-            return candidate.reference;
-          }
-        }
-      }
-      for (final item in listDto.records) {
-        if (record.invoiceNo.isNotEmpty && item.invoiceNo == record.invoiceNo) {
-          return item.reference;
-        }
-        if (record.businessNo.isNotEmpty &&
-            item.businessNo == record.businessNo) {
-          return item.reference;
-        }
-      }
-      for (final item in listDto.records) {
-        if (item.title == record.title && item.issuedOn == record.issuedOn) {
-          return item.reference;
-        }
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
 
   Future<void> _downloadInvoicePdf(
     invoice_sdk.InvoiceRecord record,
@@ -1210,12 +1138,15 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
       choosingLocation = false;
       _SavedInvoicePdf? saved;
 
-      if (widget.p3Gateway != null) {
-        final reference = await _resolveInvoiceRef(record, currentPage);
-        if (!mounted) return;
-        if (reference != null) {
-          final result = await widget.p3Gateway!.downloadInvoiceDocument(
-            reference: reference,
+      final refId = record.referenceId?.trim();
+      if (refId != null && refId.isNotEmpty) {
+        Object? primaryError;
+        try {
+          final fetcher = await ref.read(
+            thuKitInvoiceDocumentFetcherProvider.future,
+          );
+          final result = await fetcher.downloadDocument(
+            referenceId: refId,
             savePath: savePath,
           );
           if (!mounted) return;
@@ -1230,94 +1161,43 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
             fileName: resolvedName,
             bytesWritten: result.bytesWritten.toInt(),
           );
-        }
-      }
-
-      final refId = record.referenceId?.trim();
-      if (saved == null && refId != null && refId.isNotEmpty) {
-        ReadResult<invoice_sdk.InvoiceDocument>? docResult;
-        Object? sdkError;
-        try {
-          docResult = await ref
-              .read(invoiceListProvider.notifier)
-              .loadDocument(referenceId: refId);
         } on Object catch (error) {
-          sdkError = error;
-          try {
-            final fetcher = await ref.read(
-              thuKitInvoiceDocumentFetcherProvider.future,
-            );
-            docResult = await fetcher.document(
-              referenceId: refId,
-            );
-            sdkError = null;
-          } on Object {
-            // Fall through to legacy P3 gateway or surface sdkError below.
-          }
+          primaryError = error;
         }
-        if (!mounted) return;
-        if (docResult != null && !docResult.data.isEmpty) {
-          await File(savePath).writeAsBytes(docResult.data.bytes, flush: true);
-          if (!mounted) return;
-          saved = _SavedInvoicePdf(
-            savePath: savePath,
-            fileName: suggestedName,
-            bytesWritten: docResult.data.length,
-          );
-        } else if (sdkError != null) {
-          final p3Gateway = await _resolveP3Gateway();
-          final reference = await _resolveInvoiceRef(record, currentPage);
-          if (!mounted) return;
-          if (p3Gateway != null && reference != null) {
-            final result = await p3Gateway.downloadInvoiceDocument(
-              reference: reference,
-              savePath: savePath,
-            );
+
+        if (saved == null) {
+          try {
+            final docResult = await ref
+                .read(invoiceListProvider.notifier)
+                .loadDocument(referenceId: refId);
             if (!mounted) return;
-            final resolvedPath = result.savePath.trim().isNotEmpty
-                ? result.savePath.trim()
-                : savePath;
-            final resolvedName = result.fileName.trim().isNotEmpty
-                ? result.fileName.trim()
-                : suggestedName;
-            saved = _SavedInvoicePdf(
-              savePath: resolvedPath,
-              fileName: resolvedName,
-              bytesWritten: result.bytesWritten.toInt(),
-            );
-          } else {
-            throw sdkError;
+            if (!docResult.data.isEmpty) {
+              await File(savePath).writeAsBytes(
+                docResult.data.bytes,
+                flush: true,
+              );
+              if (!mounted) return;
+              saved = _SavedInvoicePdf(
+                savePath: savePath,
+                fileName: suggestedName,
+                bytesWritten: docResult.data.length,
+              );
+            }
+          } on Object {
+            if (primaryError != null) {
+              throw primaryError;
+            }
+            rethrow;
           }
         }
       }
 
       if (saved == null) {
-        final p3Gateway = await _resolveP3Gateway();
-        final reference = await _resolveInvoiceRef(record, currentPage);
-        if (!mounted) return;
-        if (p3Gateway == null || reference == null) {
-          setState(() {
-            _downloadingKeys.remove(key);
-            _downloadErrors[key] = '当前运行时未启用电子发票原生 PDF 下载，请点击「在浏览器中查看」';
-          });
-          return;
-        }
-        final result = await p3Gateway.downloadInvoiceDocument(
-          reference: reference,
-          savePath: savePath,
-        );
-        if (!mounted) return;
-        final resolvedPath = result.savePath.trim().isNotEmpty
-            ? result.savePath.trim()
-            : savePath;
-        final resolvedName = result.fileName.trim().isNotEmpty
-            ? result.fileName.trim()
-            : suggestedName;
-        saved = _SavedInvoicePdf(
-          savePath: resolvedPath,
-          fileName: resolvedName,
-          bytesWritten: result.bytesWritten.toInt(),
-        );
+        setState(() {
+          _downloadingKeys.remove(key);
+          _downloadErrors[key] = '当前电子发票缺少文档引用，请点击「在浏览器中查看」';
+        });
+        return;
       }
       final completed = saved;
       setState(() {

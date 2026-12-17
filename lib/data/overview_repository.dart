@@ -1,13 +1,101 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:thudo/core/course_color.dart';
+import 'package:thudo/data/semester_schedule_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart';
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
-import 'package:thudo/src/rust/api/schedule.dart' as schedule_api;
+import 'package:thukit/core.dart' show ThuKitException;
+import 'package:thukit/overview.dart' as sdk_overview;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/thukit.dart' as sdk;
 import 'campus_clock.dart';
 
-typedef CampusOverviewLoader =
-    Future<campus_api.CampusOverviewFacadeDto> Function({required String date});
+/// Pure-Dart overview todo item matching `CampusTodoDto` fields.
+class OverviewTodoModel {
+  const OverviewTodoModel({
+    required this.id,
+    required this.title,
+    this.description,
+    required this.status,
+    required this.priority,
+    this.dueAt,
+    this.courseId,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final String? description;
+  final String status;
+  final String priority;
+  final String? dueAt;
+  final String? courseId;
+  final String createdAt;
+  final String updatedAt;
+}
+
+/// Pure-Dart overview section errors matching `CampusOverviewSectionErrorsDto`.
+class OverviewSectionErrorsModel {
+  const OverviewSectionErrorsModel({
+    this.courses,
+    this.schedule,
+    this.todos,
+    this.services,
+    this.updates,
+  });
+
+  final String? courses;
+  final String? schedule;
+  final String? todos;
+  final String? services;
+  final String? updates;
+}
+
+/// Pure-Dart overview payload matching `CampusOverviewDto`.
+class OverviewPayloadModel {
+  const OverviewPayloadModel({
+    required this.date,
+    required this.generatedAt,
+    this.semester,
+    required this.courseCount,
+    required this.pendingTodoCount,
+    required this.completedTodoCount,
+    required this.todaySchedule,
+    required this.upcomingTodos,
+    this.nextSchedule,
+  });
+
+  final String date;
+  final String generatedAt;
+  final String? semester;
+  final int courseCount;
+  final int pendingTodoCount;
+  final int completedTodoCount;
+  final List<ScheduleEventModel> todaySchedule;
+  final List<OverviewTodoModel> upcomingTodos;
+  final ScheduleEventModel? nextSchedule;
+}
+
+/// Pure-Dart overview facade matching `CampusOverviewFacadeDto`.
+class OverviewFacadeModel {
+  const OverviewFacadeModel({
+    required this.requestedDate,
+    required this.source,
+    required this.status,
+    this.overview,
+    this.error,
+    this.sectionErrors,
+  });
+
+  final String requestedDate;
+  final String source;
+  final String status;
+  final OverviewPayloadModel? overview;
+  final String? error;
+  final OverviewSectionErrorsModel? sectionErrors;
+}
+
+typedef CampusOverviewLoader = Future<dynamic> Function({required String date});
 
 class OverviewRepositoryException implements Exception {
   const OverviewRepositoryException(this.reason);
@@ -97,14 +185,14 @@ class OverviewRepository
   });
 
   final CampusOverviewLoader? loader;
-  final Future<campus_api.CampusOverviewFacadeDto?> Function({
+  final Future<dynamic> Function({
     required String date,
   })?
   peekLoader;
   final CampusOverviewLoader? refreshLoader;
-  final Future<schedule_api.ScheduleWorkspaceDto?> Function()?
+  final Future<dynamic> Function()?
   cachedWorkspaceLoader;
-  final Future<campus_api.CampusSemesterScheduleDto?> Function()?
+  final Future<dynamic> Function()?
   cachedScheduleLoader;
   final DateTime Function()? clock;
 
@@ -121,8 +209,8 @@ class OverviewRepository
     String? overviewDate,
     bool overlayToday = false,
   }) async {
-    schedule_api.ScheduleWorkspaceDto? workspace;
-    campus_api.CampusSemesterScheduleDto? schedule;
+    dynamic workspace;
+    dynamic schedule;
 
     final peekWorkspace = cachedWorkspaceLoader;
     if (peekWorkspace != null) {
@@ -161,7 +249,7 @@ class OverviewRepository
       final hasLocalEdits =
           workspace != null &&
           (workspace.removedEvents.isNotEmpty ||
-              workspace.links.any((link) => link.locallyEdited));
+              (workspace.links as Iterable<dynamic>).any((dynamic link) => link.locallyEdited == true));
       if (todayCourses.isNotEmpty || hasLocalEdits) {
         replaceToday = true;
         nextSchedule = _resolveNextSchedule(todayCourses, null);
@@ -180,7 +268,7 @@ class OverviewRepository
   }
 
   bool _scheduleCoversDate(
-    campus_api.CampusSemesterScheduleDto schedule,
+    SemesterScheduleReport schedule,
     String targetDate,
   ) {
     final target = parseCampusCalendarDate(targetDate);
@@ -193,11 +281,11 @@ class OverviewRepository
   /// Extracts timetabled classes/exams/events for [targetDate] (`YYYY-MM-DD`)
   /// from a Rust semester schedule snapshot in campus wall-clock order.
   List<Course> extractCoursesForDate(
-    campus_api.CampusSemesterScheduleDto schedule,
+    SemesterScheduleReport schedule,
     String targetDate, {
     bool isTomorrow = false,
   }) {
-    final matching = <({DateTime startUtc, campus_api.CampusScheduleDto item})>[];
+    final matching = <({DateTime startUtc, dynamic item})>[];
     for (final item in schedule.events) {
       if (!isOverviewScheduleCourseKind(item.kind)) continue;
       final start = _parseTimestamp(item.startsAt);
@@ -214,7 +302,7 @@ class OverviewRepository
   /// Extracts tomorrow's timetabled classes/exams/events from a Rust semester
   /// schedule snapshot in campus wall-clock order.
   List<Course> extractTomorrowCourses(
-    campus_api.CampusSemesterScheduleDto schedule,
+    SemesterScheduleReport schedule,
   ) {
     final tomorrowDate = campusDate(_now.add(const Duration(days: 1)));
     return extractCoursesForDate(schedule, tomorrowDate, isTomorrow: true);
@@ -251,7 +339,7 @@ class OverviewRepository
   }
 
   OverviewData _mapPayload(
-    campus_api.CampusOverviewFacadeDto payload,
+    dynamic payload,
     String requestedDate,
   ) {
     try {
@@ -269,7 +357,7 @@ class OverviewRepository
   }
 
   OverviewData _fromFacade(
-    campus_api.CampusOverviewFacadeDto payload, {
+    dynamic payload, {
     required String requestedDate,
   }) {
     final source = switch (payload.source) {
@@ -328,7 +416,7 @@ class OverviewRepository
     );
   }
 
-  void _validateOverview(campus_api.CampusOverviewDto payload) {
+  void _validateOverview(dynamic payload) {
     if (!_isIsoDate(payload.date) || payload.generatedAt.trim().isEmpty) {
       throw const OverviewRepositoryException(
         OverviewRepositoryFailure.invalidPayload,
@@ -392,7 +480,7 @@ class OverviewRepository
     }
   }
 
-  void _validateSchedule(campus_api.CampusScheduleDto item) {
+  void _validateSchedule(dynamic item) {
     const kinds = {'course', 'exam', 'event', 'deadline', 'reminder'};
     if (!_isSafeText(item.id) ||
         !_isSafeText(item.title) ||
@@ -430,7 +518,7 @@ class OverviewRepository
     }
   }
 
-  void _validateTodo(campus_api.CampusTodoDto item) {
+  void _validateTodo(dynamic item) {
     const statuses = {'pending', 'in_progress'};
     const priorities = {'low', 'normal', 'high', 'urgent'};
     if (!_isSafeText(item.id) ||
@@ -482,18 +570,20 @@ class OverviewRepository
   DateTime? _parseTimestamp(String value) => parseCampusInstant(value);
 
   OverviewData _fromRust(
-    campus_api.CampusOverviewDto payload, {
+    dynamic payload, {
     required OverviewSource source,
     required OverviewFreshness freshness,
     OverviewSectionErrors sectionErrors = const OverviewSectionErrors(),
   }) {
-    final schedule = payload.todaySchedule
-        .where((item) => isOverviewScheduleCourseKind(item.kind))
-        .map(_courseFromSchedule)
-        .toList(growable: false);
-    final todos = payload.upcomingTodos
-        .map(_todoFromRust)
-        .toList(growable: false);
+    final schedule = <Course>[
+      for (final item in (payload.todaySchedule as Iterable<dynamic>))
+        if (isOverviewScheduleCourseKind(item.kind as String))
+          _courseFromSchedule(item),
+    ];
+    final todos = <TodoItem>[
+      for (final item in (payload.upcomingTodos as Iterable<dynamic>))
+        _todoFromRust(item),
+    ];
     final semester = payload.semester;
     return OverviewData(
       greeting: switch (campusWallTime(_now).hour) {
@@ -532,7 +622,7 @@ class OverviewRepository
   }
 
   OverviewSectionErrors _sectionErrors(
-    campus_api.CampusOverviewSectionErrorsDto? payload,
+    dynamic payload,
   ) {
     if (payload == null) {
       return const OverviewSectionErrors();
@@ -551,7 +641,7 @@ class OverviewRepository
   }
 
   Course _courseFromSchedule(
-    campus_api.CampusScheduleDto item, {
+    dynamic item, {
     bool isTomorrow = false,
   }) {
     final start = campusWallTime(DateTime.parse(item.startsAt));
@@ -577,7 +667,7 @@ class OverviewRepository
     );
   }
 
-  TodoItem _todoFromRust(campus_api.CampusTodoDto item) {
+  TodoItem _todoFromRust(dynamic item) {
     final dueAt = item.dueAt;
     return TodoItem(
       title: item.title,
@@ -609,4 +699,229 @@ class OverviewRepository
   }
 
 
+}
+
+
+/// `thukit` SDK-backed overview repository implementing [OverviewReader],
+/// [OverviewTomorrowCacheReader], and [OverviewCachedScheduleReader] directly
+/// via [sdk.ThuKitClient] (`client.overview.day` + `client.registrar`).
+class ThuKitCompositeOverviewRepository
+    implements
+        OverviewReader,
+        OverviewTomorrowCacheReader,
+        OverviewCachedScheduleReader {
+  const ThuKitCompositeOverviewRepository({
+    required this.clientFuture,
+    this.clock,
+  });
+
+  final Future<sdk.ThuKitClient> clientFuture;
+  final DateTime Function()? clock;
+
+  DateTime get _now => clock?.call() ?? DateTime.now();
+
+  @override
+  Future<OverviewData?> loadCached() async {
+    final client = await clientFuture;
+    final date = campusDate(_now);
+    try {
+      return _mapDailyOverview(
+        await client.overview.day(
+          date,
+          policy: sdk_overview.ReadPolicy.cacheOnly,
+        ),
+        date,
+      );
+    } on ThuKitException catch (error) {
+      if (error.service == 'overview' && error.code == 'cache_miss') {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<OverviewData> load() async {
+    final client = await clientFuture;
+    final date = campusDate(_now);
+    return _mapDailyOverview(
+      await client.overview.day(
+        date,
+        policy: sdk_overview.ReadPolicy.preferFreshCache,
+      ),
+      date,
+    );
+  }
+
+  @override
+  Future<OverviewData> refresh() async {
+    final client = await clientFuture;
+    final date = campusDate(_now);
+    return _mapDailyOverview(
+      await client.overview.day(date, policy: sdk_overview.ReadPolicy.refresh),
+      date,
+    );
+  }
+
+  @override
+  Future<List<Course>> loadCachedTomorrowCourses() async {
+    final snapshot = await loadCachedScheduleSnapshot();
+    return snapshot?.tomorrowCourses ?? const <Course>[];
+  }
+
+  @override
+  Future<OverviewCachedScheduleSnapshot?> loadCachedScheduleSnapshot({
+    String? overviewDate,
+    bool overlayToday = false,
+  }) async {
+    final helper = OverviewRepository(
+      clock: clock,
+      cachedWorkspaceLoader: () async {
+        final client = await clientFuture;
+        final gateway = ThuKitScheduleWorkspaceGateway(client);
+        return gateway.loadScheduleWorkspace();
+      },
+      cachedScheduleLoader: () async {
+        final client = await clientFuture;
+        final gateway = ThuKitScheduleWorkspaceGateway(client);
+        return gateway.loadSemesterSchedule();
+      },
+    );
+    return helper.loadCachedScheduleSnapshot(
+      overviewDate: overviewDate,
+      overlayToday: overlayToday,
+    );
+  }
+
+  OverviewData _mapDailyOverview(
+    sdk_overview.ReadResult<sdk_overview.DailyOverview> result,
+    String requestedDate,
+  ) {
+    final value = result.data;
+    final metadata = result.metadata;
+    if (value.date != requestedDate) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.dateMismatch,
+      );
+    }
+    final source = switch (metadata.source) {
+      provenance.ReadSource.live => OverviewSource.live,
+      provenance.ReadSource.memoryCache ||
+      provenance.ReadSource.clientCache ||
+      provenance.ReadSource.persistentCache => OverviewSource.cache,
+      provenance.ReadSource.unknown => throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidSource,
+      ),
+    };
+    final freshness = switch (metadata.freshness) {
+      provenance.CacheFreshness.stale => OverviewFreshness.stale,
+      provenance.CacheFreshness.fresh ||
+      provenance.CacheFreshness.notApplicable => OverviewFreshness.ready,
+      provenance.CacheFreshness.unknown =>
+        throw const OverviewRepositoryException(
+          OverviewRepositoryFailure.invalidStatus,
+        ),
+    };
+    final failures = value.sectionFailures;
+    const sectionUnavailable = '请稍后再试';
+    final courses = value.todaySchedule
+        .where(
+          (event) =>
+              event.kind == sdk_overview.OverviewScheduleKind.course ||
+              event.kind == sdk_overview.OverviewScheduleKind.exam ||
+              event.kind == sdk_overview.OverviewScheduleKind.event,
+        )
+        .map(_courseFromSdk)
+        .toList(growable: false);
+    final rawNext =
+        value.nextSchedule == null ||
+            (value.nextSchedule!.kind !=
+                    sdk_overview.OverviewScheduleKind.course &&
+                value.nextSchedule!.kind !=
+                    sdk_overview.OverviewScheduleKind.exam &&
+                value.nextSchedule!.kind !=
+                    sdk_overview.OverviewScheduleKind.event)
+        ? null
+        : _courseFromSdk(value.nextSchedule!);
+    final nowWall = campusWallTime(_now);
+    final nextSchedule =
+        rawNext != null &&
+            (rawNext.endsAt == null || rawNext.endsAt!.isAfter(nowWall))
+        ? rawNext
+        : (upcomingCourses(courses, now: _now).firstOrNull);
+    return OverviewData(
+      generatedAt: metadata.observedAt,
+      date: value.date,
+      pendingTodoCount: value.pendingTodoCount,
+      greeting: switch (campusWallTime(_now).hour) {
+        < 6 => '夜深了，同学',
+        < 12 => '早上好，同学',
+        < 18 => '下午好，同学',
+        _ => '晚上好，同学',
+      },
+      semesterLabel: value.semester == null
+          ? '校园生活 · 今日'
+          : _semesterLabel(value.semester!),
+      source: source,
+      freshness: freshness,
+      courses: courses,
+      todos: value.upcomingTodos
+          .map(
+            (item) => TodoItem(
+              title: item.title,
+              dueLabel: item.dueAtUtc == null
+                  ? '未设置截止时间'
+                  : campusDeadlineLabel(item.dueAtUtc!, _now),
+              dueAtUtc: item.dueAtUtc,
+            ),
+          )
+          .toList(growable: false),
+      nextSchedule: nextSchedule,
+      sectionErrors: OverviewSectionErrors(
+        courses: failures.courses ? sectionUnavailable : null,
+        schedule: failures.schedule ? sectionUnavailable : null,
+        todos: failures.todos ? sectionUnavailable : null,
+        services: failures.services ? sectionUnavailable : null,
+        updates: failures.updates ? sectionUnavailable : null,
+      ),
+    );
+  }
+
+  Course _courseFromSdk(sdk_overview.OverviewSchedule event) {
+    final start = campusWallTime(event.startsAtUtc);
+    final end = event.endsAtUtc == null
+        ? null
+        : campusWallTime(event.endsAtUtc!);
+    final now = campusWallTime(_now);
+    final isExam =
+        event.kind == sdk_overview.OverviewScheduleKind.exam ||
+        isExamScheduleEvent(kind: event.kind.name, title: event.title);
+    return Course(
+      startTime: DateFormat('HH:mm').format(start),
+      endTime: end == null
+          ? '待确认'
+          : '${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${DateFormat('HH:mm').format(end)}',
+      title: event.title,
+      location: event.location ?? '待确认地点',
+      accent: isExam
+          ? const Color(0xFFC62828)
+          : courseAccentColor(title: event.title),
+      isCurrent: end != null && !now.isBefore(start) && now.isBefore(end),
+      isExam: isExam,
+      endsAt: end,
+    );
+  }
+
+  String _semesterLabel(String semester) {
+    final parts = semester.split('-');
+    if (parts.length != 2) {
+      return semester;
+    }
+    final season = switch (parts[1]) {
+      'spring' => '春季学期',
+      'fall' => '秋季学期',
+      _ => parts[1],
+    };
+    return '${parts[0]} · $season';
+  }
 }

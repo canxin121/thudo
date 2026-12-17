@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/app_storage_layout.dart';
-import 'package:thudo/data/campus_native_bridge.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/thukit_sports_controller.dart';
@@ -349,10 +348,6 @@ void main() {
     });
 
     test('sportsFailureMessage maps structured sports codes and bridge errors', () {
-      expect(
-        sportsFailureMessage(const CampusNativeBridgeException('bridge error')),
-        CampusNativeBridgeException.message,
-      );
       expect(
         sportsFailureMessage(
           const ThuKitFailure(service: 'sports', code: 'outcome_unconfirmed'),

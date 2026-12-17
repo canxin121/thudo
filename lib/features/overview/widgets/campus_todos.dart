@@ -42,7 +42,6 @@ import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 import '../../../core/service_data_sync.dart';
 import '../../../data/app_storage_layout.dart';
 import '../../../data/campus_clock.dart';
-import '../../../data/campus_runtime.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../../state/overview_controller.dart';
 import '../../../state/service_action_state.dart' show isServiceSessionProblem;
@@ -998,7 +997,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         examsAsync.value?.data.exams ?? const <registrar_sdk.Exam>[];
 
     final homework = data?.todos ?? const <TodoItem>[];
-    final hall = thosData?.items ?? const <ThosTask>[];
+    final hall = thosData?.items ?? const <ThosTaskData>[];
     final upcomingExams = upcomingExamTodos(examsData, now: widget.now);
     final (:upcoming, :overdue) = partitionTodos(homework, now: widget.now);
     final upcomingHomework = upcoming;
@@ -1104,7 +1103,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         : const <TodoItem>[];
     final eligibleHall = showHall && hallError == null
         ? hall
-        : const <ThosTask>[];
+        : const <ThosTaskData>[];
     var remainingPreviewSlots = widget.preview
         ? CampusTodoCard.previewTotalLimit
         : null;
@@ -2285,7 +2284,7 @@ class _HomeworkTodoRow extends StatelessWidget {
 class _HallTodoRow extends StatelessWidget {
   const _HallTodoRow({required this.task, this.onTap});
 
-  final ThosTask task;
+  final ThosTaskData task;
   final VoidCallback? onTap;
 
   @override

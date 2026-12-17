@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
-import '../../data/campus_runtime.dart';
+import '../../data/thukit_failure.dart';
+import '../../data/thukit_learn_read.dart';
 import '../../state/thukit_learn_controller.dart';
 import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../services/widgets/service_feature_frame.dart';
@@ -24,20 +28,51 @@ class _LocalReplyEntry {
   final String sentAt;
 }
 
+({String id, String title, String? code, sdk.LearnCourseReference? reference})
+_extractDiscussionCourseMeta(Object course) {
+  if (course is sdk.LearnCourse) {
+    return (
+      id: course.code ?? course.title,
+      title: course.title,
+      code: course.code,
+      reference: course.reference,
+    );
+  }
+  final dynamic raw = course;
+  String? tryStr(String? Function() fn) {
+    try {
+      return fn();
+    } on Object {
+      return null;
+    }
+  }
+  final id = tryStr(() => raw.courseId as String?) ?? '';
+  final title = tryStr(() => raw.title as String?) ?? '';
+  final code = tryStr(() => raw.courseCode as String?) ??
+      tryStr(() => raw.code as String?);
+  return (id: id, title: title, code: code, reference: null);
+}
+
+String _discussionKey(sdk.LearnCourseDiscussion item) =>
+    '${item.title}::${item.publisher}::${item.publishedAtLabel}';
+
 /// Live topics from one proven Learn course. Topic/board IDs stay in Rust.
-class LearnCourseDiscussionsDialog extends StatefulWidget {
+class LearnCourseDiscussionsDialog extends ConsumerStatefulWidget {
   const LearnCourseDiscussionsDialog({
     super.key,
     required this.course,
-    required this.gateway,
+    this.gateway,
     required this.onSessionExpired,
     this.onRequestError,
     this.learnActions,
     this.embedded = false,
   });
 
-  final LearnCourse course;
-  final LearnDiscussionsRuntimeGateway gateway;
+  /// Accepts [sdk.LearnCourse] or legacy LearnCourseDto until Wave 3.
+  final Object course;
+
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? gateway;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
 
@@ -47,14 +82,14 @@ class LearnCourseDiscussionsDialog extends StatefulWidget {
   final bool embedded;
 
   @override
-  State<LearnCourseDiscussionsDialog> createState() =>
+  ConsumerState<LearnCourseDiscussionsDialog> createState() =>
       _LearnCourseDiscussionsDialogState();
 }
 
 class _LearnCourseDiscussionsDialogState
-    extends State<LearnCourseDiscussionsDialog> {
-  LearnDiscussionList? _result;
-  LearnDiscussion? _selected;
+    extends ConsumerState<LearnCourseDiscussionsDialog> {
+  sdk.LearnCourseDiscussions? _result;
+  sdk.LearnCourseDiscussion? _selected;
   String? _error;
   bool _loading = true;
   bool _switchingCourse = false;
@@ -78,15 +113,44 @@ class _LearnCourseDiscussionsDialogState
     unawaited(Future<void>.microtask(_load));
   }
 
+  String get _courseTitle => _extractDiscussionCourseMeta(widget.course).title;
+
+  Future<sdk.LearnCourseReference> _resolveCourseReference(
+    ThuKitLearnRead read,
+  ) async {
+    final meta = _extractDiscussionCourseMeta(widget.course);
+    if (meta.reference != null) return meta.reference!;
+    final catalog = (await read.courses()).data;
+    final titleTrim = meta.title.trim();
+    final codeTrim = meta.code?.trim();
+    for (final c in catalog.courses) {
+      if (codeTrim != null &&
+          codeTrim.isNotEmpty &&
+          c.code?.trim() == codeTrim &&
+          c.title.trim() == titleTrim) {
+        return c.reference;
+      }
+    }
+    for (final c in catalog.courses) {
+      if (c.title.trim() == titleTrim) return c.reference;
+    }
+    if (catalog.courses.length == 1) {
+      return catalog.courses.first.reference;
+    }
+    throw StateError('网络学堂课程不在当前真实课程列表中');
+  }
+
   @override
   void didUpdateWidget(covariant LearnCourseDiscussionsDialog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.course.courseId != widget.course.courseId ||
-        oldWidget.gateway != widget.gateway) {
-      final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
+    final oldMeta = _extractDiscussionCourseMeta(oldWidget.course);
+    final newMeta = _extractDiscussionCourseMeta(widget.course);
+    if (oldMeta.id != newMeta.id ||
+        oldMeta.title != newMeta.title ||
+        oldMeta.reference != newMeta.reference) {
       _searchCtrl.clear();
       _searchQuery = '';
-      unawaited(_load(switchingCourse: switchedCourse));
+      unawaited(_load(switchingCourse: true));
     }
   }
 
@@ -102,7 +166,9 @@ class _LearnCourseDiscussionsDialogState
     bool switchingCourse = false,
   }) async {
     final generation = ++_generation;
-    final previousSelector = preserveSelection ? _selected?.selector : null;
+    final previousKey = preserveSelection && _selected != null
+        ? _discussionKey(_selected!)
+        : null;
     setState(() {
       _loading = true;
       _switchingCourse = switchingCourse;
@@ -112,17 +178,18 @@ class _LearnCourseDiscussionsDialogState
       _error = null;
     });
     try {
-      final result = validateLearnDiscussionList(
-        await widget.gateway.loadLearnDiscussions(
-          courseId: widget.course.courseId,
-        ),
-        courseId: widget.course.courseId,
-      );
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final courseRef = await _resolveCourseReference(read);
+      final readResult = await read.discussions(courseRef);
+      final result = readResult.data;
+      if (result.coverage != provenance.ReadCoverage.complete) {
+        throw StateError('网络学堂课程讨论数据格式未确认，请稍后重试');
+      }
       if (!mounted || generation != _generation) return;
-      LearnDiscussion? nextSelected;
-      if (previousSelector != null) {
+      sdk.LearnCourseDiscussion? nextSelected;
+      if (previousKey != null) {
         nextSelected = result.items
-            .where((item) => item.selector == previousSelector)
+            .where((item) => _discussionKey(item) == previousKey)
             .firstOrNull;
       }
       setState(() {
@@ -137,7 +204,13 @@ class _LearnCourseDiscussionsDialogState
       if (!mounted || generation != _generation) return;
       widget.onRequestError?.call(error);
       final message = _errorMessage(error);
-      if (message.contains('会话已过期') || message.contains('会话未建立')) {
+      final isSessionFailure = error is ThuKitFailure &&
+          (error.code == 'session_expired' ||
+              error.code == 'session_not_established' ||
+              error.code == 'unauthenticated');
+      if (isSessionFailure ||
+          message.contains('会话已过期') ||
+          message.contains('会话未建立')) {
         widget.onSessionExpired();
         if (!mounted || generation != _generation) return;
       }
@@ -150,6 +223,9 @@ class _LearnCourseDiscussionsDialogState
   }
 
   String _errorMessage(Object error) {
+    if (error is ThuKitFailure) {
+      return learnFailureMessage(error);
+    }
     final message = error.toString();
     for (final known in [
       '网络学堂课程讨论数据格式未确认，请稍后重试',
@@ -161,34 +237,36 @@ class _LearnCourseDiscussionsDialogState
     ]) {
       if (message.contains(known)) return known;
     }
-    return learnRuntimeErrorMessage(error) ?? '网络学堂课程讨论加载失败，请稍后重试';
+    if (message.contains('会话已过期')) return '学习平台服务会话已过期，请重新建立';
+    if (message.contains('会话未建立')) return '学习平台服务会话未建立，请重新建立';
+    return '网络学堂课程讨论加载失败，请稍后重试';
   }
 
   Future<void> _openLearnWebView() async {
     await openAuthenticatedWebView(
       context,
-      title: '${widget.course.title} · 网络学堂',
+      title: '$_courseTitle · 网络学堂',
       url: CampusWebViewRegistry.learnHomeUrl,
     );
   }
 
-  void _openDetail(LearnDiscussion item) {
+  void _openDetail(sdk.LearnCourseDiscussion item) {
     setState(() {
-      _visitedSelectors.add(item.selector);
+      _visitedSelectors.add(_discussionKey(item));
       _selected = item;
     });
   }
 
-  bool _isPinned(LearnDiscussion item) {
+  bool _isPinned(sdk.LearnCourseDiscussion item) {
     final lower = item.title.toLowerCase();
     return item.title.contains('置顶') || lower.contains('[pin]');
   }
 
-  bool _isUnreadRecent(LearnDiscussion item) {
-    if (_visitedSelectors.contains(item.selector)) return false;
-    final raw = (item.lastReplyAt?.trim().isNotEmpty == true)
-        ? item.lastReplyAt!.trim()
-        : item.publishedAt.trim();
+  bool _isUnreadRecent(sdk.LearnCourseDiscussion item) {
+    if (_visitedSelectors.contains(_discussionKey(item))) return false;
+    final raw = (item.lastReplyAtLabel?.trim().isNotEmpty == true)
+        ? item.lastReplyAtLabel!.trim()
+        : item.publishedAtLabel.trim();
     if (raw.isEmpty) return false;
     final parsed = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
     if (parsed == null) return false;
@@ -196,7 +274,7 @@ class _LearnCourseDiscussionsDialogState
     return !diff.isNegative && diff.inHours <= 72;
   }
 
-  Color _leadingAccentFor(BuildContext context, LearnDiscussion item) {
+  Color _leadingAccentFor(BuildContext context, sdk.LearnCourseDiscussion item) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = ThudoThemeExtension.of(context);
     if (_isPinned(item)) return tokens.warning;
@@ -205,31 +283,31 @@ class _LearnCourseDiscussionsDialogState
     return scheme.outlineVariant;
   }
 
-  List<LearnDiscussion> get _visibleItems {
-    final raw = _result?.items ?? const <LearnDiscussion>[];
+  List<sdk.LearnCourseDiscussion> get _visibleItems {
+    final raw = _result?.items ?? const <sdk.LearnCourseDiscussion>[];
     final q = _searchQuery.trim().toLowerCase();
     final filtered = q.isEmpty
-        ? List<LearnDiscussion>.of(raw)
+        ? List<sdk.LearnCourseDiscussion>.of(raw)
         : raw
               .where(
                 (item) =>
                     item.title.toLowerCase().contains(q) ||
-                    item.publisherName.toLowerCase().contains(q),
+                    item.publisher.toLowerCase().contains(q),
               )
               .toList();
     switch (_sortMode) {
       case _DiscussionSortMode.latestReply:
         filtered.sort((a, b) {
-          final bKey = b.lastReplyAt ?? b.publishedAt;
-          final aKey = a.lastReplyAt ?? a.publishedAt;
+          final bKey = b.lastReplyAtLabel ?? b.publishedAtLabel;
+          final aKey = a.lastReplyAtLabel ?? a.publishedAtLabel;
           return bKey.compareTo(aKey);
         });
       case _DiscussionSortMode.latestPublished:
-        filtered.sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+        filtered.sort((a, b) => b.publishedAtLabel.compareTo(a.publishedAtLabel));
       case _DiscussionSortMode.mostReplies:
         filtered.sort((a, b) {
           final cmp = b.replyCount.compareTo(a.replyCount);
-          return cmp != 0 ? cmp : b.publishedAt.compareTo(a.publishedAt);
+          return cmp != 0 ? cmp : b.publishedAtLabel.compareTo(a.publishedAtLabel);
         });
     }
     return filtered;
@@ -279,7 +357,7 @@ class _LearnCourseDiscussionsDialogState
           ],
         ] else ...[
           Text(
-            widget.course.title,
+            _courseTitle,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -334,7 +412,7 @@ class _LearnCourseDiscussionsDialogState
                 child: _selected != null
                     ? KeyedSubtree(
                         key: ValueKey<String>(
-                          'learn-discussion-detail-${_selected!.selector}',
+                          'learn-discussion-detail-${_discussionKey(_selected!)}',
                         ),
                         child: _buildDetailView(context, _selected!),
                       )
@@ -454,16 +532,11 @@ class _LearnCourseDiscussionsDialogState
           const SizedBox(height: 6),
         ],
         Text(
-          _result!.complete
+          _result!.coverage == provenance.ReadCoverage.complete
               ? '课程讨论 ${_result!.items.length} 项 · 实时读取'
               : '已读取 ${_result!.items.length} 项 · 结果可能未完整',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        if (_result!.error != null)
-          Text(
-            _result!.error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
         const SizedBox(height: 8),
         Expanded(
           child: !hasAny
@@ -501,7 +574,7 @@ class _LearnCourseDiscussionsDialogState
     );
   }
 
-  Widget _buildDiscussionCard(BuildContext context, LearnDiscussion item) {
+  Widget _buildDiscussionCard(BuildContext context, sdk.LearnCourseDiscussion item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final pinned = _isPinned(item);
@@ -509,7 +582,7 @@ class _LearnCourseDiscussionsDialogState
     final accent = _leadingAccentFor(context, item);
 
     return ThudoSurface(
-      key: ValueKey(item.selector),
+      key: ValueKey(_discussionKey(item)),
       leadingAccentColor: accent,
       leadingAccentWidth: pinned
           ? 4.0
@@ -521,7 +594,7 @@ class _LearnCourseDiscussionsDialogState
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _AuthorMonogramAvatar(name: item.publisherName, size: 32),
+          _AuthorMonogramAvatar(name: item.publisher, size: 32),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -584,7 +657,7 @@ class _LearnCourseDiscussionsDialogState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${item.publisherName} · ${item.publishedAt} · ${item.replyCount} 条回复',
+                  '${item.publisher} · ${item.publishedAtLabel} · ${item.replyCount} 条回复',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -611,12 +684,12 @@ class _LearnCourseDiscussionsDialogState
     );
   }
 
-  Widget _buildDetailView(BuildContext context, LearnDiscussion item) {
+  Widget _buildDetailView(BuildContext context, sdk.LearnCourseDiscussion item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final localBody = _localPostBodiesByTitle[item.title];
     final localReplies =
-        _localRepliesBySelector[item.selector] ?? const <_LocalReplyEntry>[];
+        _localRepliesBySelector[_discussionKey(item)] ?? const <_LocalReplyEntry>[];
 
     return Column(
       key: const ValueKey<String>('learn-discussion-detail-view'),
@@ -649,7 +722,7 @@ class _LearnCourseDiscussionsDialogState
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         _AuthorMonogramAvatar(
-                          name: item.publisherName,
+                          name: item.publisher,
                           size: 36,
                         ),
                         const SizedBox(width: 10),
@@ -677,21 +750,21 @@ class _LearnCourseDiscussionsDialogState
                           ),
                         ThudoStatusPill(
                           icon: Icons.person_outline,
-                          label: item.publisherName,
+                          label: item.publisher,
                           tone: ThudoStatusTone.neutral,
                           compact: true,
                         ),
                         ThudoStatusPill(
                           icon: Icons.schedule_outlined,
-                          label: '发布于 ${item.publishedAt}',
+                          label: '发布于 ${item.publishedAtLabel}',
                           tone: ThudoStatusTone.neutral,
                           compact: true,
                         ),
-                        if (item.lastReplyAt != null &&
-                            item.lastReplyAt!.trim().isNotEmpty)
+                        if (item.lastReplyAtLabel != null &&
+                            item.lastReplyAtLabel!.trim().isNotEmpty)
                           ThudoStatusPill(
                             icon: Icons.update_outlined,
-                            label: '最新回复 ${item.lastReplyAt}',
+                            label: '最新回复 ${item.lastReplyAtLabel}',
                             tone: ThudoStatusTone.neutral,
                             compact: true,
                           ),
@@ -715,7 +788,7 @@ class _LearnCourseDiscussionsDialogState
                     const SizedBox(height: 6),
                     SelectableText(
                       localBody ??
-                          '主题「${item.title}」由 ${item.publisherName} 于 ${item.publishedAt} 发起。'
+                          '主题「${item.title}」由 ${item.publisher} 于 ${item.publishedAtLabel} 发起。'
                               '当前课程讨论列表返回主题概览信息，下方可查看最新回复动态并直接参与讨论。',
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
                     ),
@@ -771,9 +844,9 @@ class _LearnCourseDiscussionsDialogState
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              item.lastReplyAt != null &&
-                                      item.lastReplyAt!.trim().isNotEmpty
-                                  ? '该讨论已有 ${item.replyCount} 条回复，最近活跃于 ${item.lastReplyAt}'
+                              item.lastReplyAtLabel != null &&
+                                      item.lastReplyAtLabel!.trim().isNotEmpty
+                                  ? '该讨论已有 ${item.replyCount} 条回复，最近活跃于 ${item.lastReplyAtLabel}'
                                   : '该讨论已有 ${item.replyCount} 条历史回复',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,

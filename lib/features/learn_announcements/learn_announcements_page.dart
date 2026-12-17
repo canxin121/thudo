@@ -7,33 +7,34 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
+
 import '../../core/core.dart';
-import '../../core/refresh_policy.dart';
-import '../../data/campus_runtime.dart';
+import '../../data/thukit_failure.dart';
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_learn_controller.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
 import '../overview/widgets/overview_components.dart' as overview;
 import '../services/widgets/service_action_views.dart';
 import '../services/widgets/service_feature_frame.dart';
-import '../widgets/thudo_widget_coordinator.dart';
-import '../widgets/widget_snapshot.dart' show ThudoWidgetDataSource;
 
 /// Converts only the known public Learn failure categories to UI text. Raw FFI
 /// diagnostics are never rendered in the dialog.
 String learnAnnouncementsErrorMessage(Object error) {
-  final message = error.toString();
-  final normalized = message.toLowerCase();
-  final runtimeMessage = learnRuntimeErrorMessage(error);
-  if (runtimeMessage != null) {
-    if (runtimeMessage.contains('服务会话已过期')) {
+  if (error is ThuKitFailure) {
+    if (error.code == 'session_expired') {
       return '网络学堂服务会话已过期，请重新建立';
     }
-    if (runtimeMessage.contains('服务会话未建立')) {
+    if (error.code == 'session_not_established' ||
+        error.code == 'unauthenticated') {
       return '网络学堂服务会话未建立，请重新建立';
     }
-    return runtimeMessage;
+    return learnFailureMessage(error);
   }
+  final message = error.toString();
+  final normalized = message.toLowerCase();
   if (message.contains('没有网络学堂公告能力')) {
     return '网络学堂公告服务暂时不可用，请稍后重试';
   }
@@ -76,10 +77,226 @@ String learnAnnouncementsErrorMessage(Object error) {
   return '网络学堂公告加载失败，请稍后重试';
 }
 
-class LearnAnnouncementsDialog extends StatefulWidget {
+/// SDK-native view model for a Learn announcement item.
+class LearnAnnouncementView {
+  const LearnAnnouncementView({
+    required this.courseId,
+    required this.announcementId,
+    required this.title,
+    required this.publishedAt,
+    required this.expired,
+    this.publisher,
+    this.content,
+    this.expiresAt,
+    this.read,
+    this.important,
+    this.favorited,
+    this.attachmentName,
+  });
+
+  final String courseId;
+  final String announcementId;
+  final String title;
+  final String? publisher;
+  final String? content;
+  final String publishedAt;
+  final String? expiresAt;
+  final bool? read;
+  final bool? important;
+  final bool? favorited;
+  final bool expired;
+  final String? attachmentName;
+}
+
+class LearnAnnouncementSpanView {
+  const LearnAnnouncementSpanView({
+    required this.kind,
+    required this.text,
+    this.url,
+  });
+
+  factory LearnAnnouncementSpanView.fromJson(Map<String, dynamic> json) =>
+      LearnAnnouncementSpanView(
+        kind: (json['kind'] ?? 'text').toString(),
+        text: (json['text'] ?? '').toString(),
+        url: json['url']?.toString(),
+      );
+
+  final String kind;
+  final String text;
+  final String? url;
+}
+
+class LearnAnnouncementBlockView {
+  const LearnAnnouncementBlockView({
+    required this.kind,
+    required this.spans,
+    this.imageSelector,
+    this.imageAlt,
+  });
+
+  factory LearnAnnouncementBlockView.fromJson(Map<String, dynamic> json) {
+    final rawSpans = json['spans'];
+    final spans = rawSpans is List
+        ? rawSpans
+              .whereType<Map>()
+              .map(
+                (m) => LearnAnnouncementSpanView.fromJson(
+                  Map<String, dynamic>.from(m),
+                ),
+              )
+              .toList(growable: false)
+        : const <LearnAnnouncementSpanView>[];
+    return LearnAnnouncementBlockView(
+      kind: (json['kind'] ?? 'paragraph').toString(),
+      spans: spans,
+      imageSelector: (json['image_selector'] ?? json['imageSelector'])
+          ?.toString(),
+      imageAlt: (json['image_alt'] ?? json['imageAlt'])?.toString(),
+    );
+  }
+
+  final String kind;
+  final List<LearnAnnouncementSpanView> spans;
+  final String? imageSelector;
+  final String? imageAlt;
+}
+
+class LearnAnnouncementAttachmentView {
+  const LearnAnnouncementAttachmentView({
+    required this.selector,
+    required this.name,
+    required this.suggestedFilename,
+    this.size,
+  });
+
+  factory LearnAnnouncementAttachmentView.fromJson(Map<String, dynamic> json) =>
+      LearnAnnouncementAttachmentView(
+        selector: (json['selector'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        suggestedFilename:
+            (json['suggested_filename'] ?? json['suggestedFilename'] ?? '')
+                .toString(),
+        size: json['size']?.toString(),
+      );
+
+  final String selector;
+  final String name;
+  final String suggestedFilename;
+  final String? size;
+}
+
+class LearnAnnouncementDetailView {
+  const LearnAnnouncementDetailView({
+    required this.courseId,
+    required this.announcementId,
+    required this.blocks,
+    this.attachment,
+    required this.markedRead,
+  });
+
+  factory LearnAnnouncementDetailView.fromJson(Map<String, dynamic> json) {
+    final rawBlocks = json['blocks'];
+    final blocks = rawBlocks is List
+        ? rawBlocks
+              .whereType<Map>()
+              .map(
+                (m) => LearnAnnouncementBlockView.fromJson(
+                  Map<String, dynamic>.from(m),
+                ),
+              )
+              .toList(growable: false)
+        : const <LearnAnnouncementBlockView>[];
+    final rawAttachment = json['attachment'];
+    final attachment = rawAttachment is Map
+        ? LearnAnnouncementAttachmentView.fromJson(
+            Map<String, dynamic>.from(rawAttachment),
+          )
+        : null;
+    return LearnAnnouncementDetailView(
+      courseId: (json['course_id'] ?? json['courseId'] ?? '').toString(),
+      announcementId:
+          (json['announcement_id'] ?? json['announcementId'] ?? '').toString(),
+      blocks: blocks,
+      attachment: attachment,
+      markedRead: (json['marked_read'] ?? json['markedRead']) == true,
+    );
+  }
+
+  final String courseId;
+  final String announcementId;
+  final List<LearnAnnouncementBlockView> blocks;
+  final LearnAnnouncementAttachmentView? attachment;
+  final bool markedRead;
+}
+
+typedef LearnAnnouncementDetailLoader =
+    Future<Map<String, dynamic>> Function({
+      required String courseId,
+      required String announcementId,
+      String? fallbackBodyHtml,
+      String? fallbackAttachmentName,
+    });
+
+typedef LearnAnnouncementAttachmentDownloader =
+    Future<sdk.LearnAttachmentDownload> Function({
+      required String courseId,
+      required String announcementId,
+      required String savePath,
+    });
+
+LearnAnnouncementView _coerceAnnouncement(Object raw) {
+  if (raw is LearnAnnouncementView) return raw;
+  if (raw is sdk.LearnAnnouncement) {
+    return LearnAnnouncementView(
+      courseId: '',
+      announcementId: '',
+      title: raw.title,
+      publisher: raw.publisher,
+      content: raw.content,
+      publishedAt: raw.publishedAt.toUtc().toIso8601String(),
+      expiresAt: raw.expiresAt?.toUtc().toIso8601String(),
+      read: raw.isRead,
+      important: raw.isImportant,
+      favorited: raw.isFavorited,
+      expired: raw.expired,
+    );
+  }
+  final dynamic d = raw;
+  T? tryGet<T>(T? Function() fn) {
+    try {
+      return fn();
+    } on Object {
+      return null;
+    }
+  }
+
+  return LearnAnnouncementView(
+    courseId: tryGet(() => d.courseId as String?) ?? '',
+    announcementId: tryGet(() => d.announcementId as String?) ?? '',
+    title: tryGet(() => d.title as String?) ?? '',
+    publisher: tryGet(() => d.publisher as String?),
+    content: tryGet(() => d.content as String?),
+    publishedAt: tryGet(() => d.publishedAt as String?) ?? '',
+    expiresAt: tryGet(() => d.expiresAt as String?),
+    read: tryGet(() => d.read as bool?),
+    important: tryGet(() => d.important as bool?),
+    favorited: tryGet(() => d.favorited as bool?),
+    expired: tryGet(() => d.expired as bool?) ?? false,
+    attachmentName: tryGet(() => d.attachmentName as String?),
+  );
+}
+
+String _sdkCourseKey(sdk.LearnCourse course) {
+  final code = course.code?.trim() ?? '';
+  if (code.isNotEmpty) return '$code::${course.title.trim()}';
+  return course.title.trim();
+}
+
+class LearnAnnouncementsDialog extends ConsumerStatefulWidget {
   const LearnAnnouncementsDialog({
     super.key,
-    required this.gatewayFuture,
+    this.gatewayFuture,
     required this.onSessionExpired,
     this.onRequestError,
     this.initialCourseId,
@@ -87,10 +304,13 @@ class LearnAnnouncementsDialog extends StatefulWidget {
     this.fileOpener,
     this.p3Gateway,
     this.learnActions,
+    this.detailLoader,
+    this.attachmentDownloader,
     this.embedded = false,
   });
 
-  final Future<LearnAnnouncementsRuntimeGateway> gatewayFuture;
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? gatewayFuture;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
   final String? initialCourseId;
@@ -101,16 +321,22 @@ class LearnAnnouncementsDialog extends StatefulWidget {
   /// Override only for deterministic widget tests; production opens via host OS.
   final Future<bool> Function(String filePath)? fileOpener;
 
-  /// Optional P3 gateway override for direct announcement attachment download.
-  final P3CampusRuntimeGateway? p3Gateway;
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? p3Gateway;
 
   /// Optional `package:thukit/learn.dart` action surface for mark-read and
   /// favorite mutations (overrides provider lookup in tests).
   final ThuKitLearnActions? learnActions;
+
+  /// Optional override for `client.learn.announcementDetail(...)` in tests.
+  final LearnAnnouncementDetailLoader? detailLoader;
+
+  /// Optional override for `client.learn.downloadAnnouncementAttachment(...)` in tests.
+  final LearnAnnouncementAttachmentDownloader? attachmentDownloader;
   final bool embedded;
 
   @override
-  State<LearnAnnouncementsDialog> createState() =>
+  ConsumerState<LearnAnnouncementsDialog> createState() =>
       _LearnAnnouncementsDialogState();
 }
 
@@ -123,12 +349,12 @@ enum _LearnAnnouncementsPhase {
   error,
 }
 
-class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
-  LearnAnnouncementsRuntimeGateway? _gateway;
-  List<LearnCourse> _courses = const [];
+class _LearnAnnouncementsDialogState
+    extends ConsumerState<LearnAnnouncementsDialog> {
+  List<sdk.LearnCourse> _courses = const [];
   String? _courseSource;
   String? _courseStatus;
-  List<LearnAnnouncement> _announcements = const [];
+  List<LearnAnnouncementView> _announcements = const [];
   String? _announcementSource;
   String? _announcementStatus;
   String? _selectedCourseId;
@@ -161,40 +387,30 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   @override
   void didUpdateWidget(covariant LearnAnnouncementsDialog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.gatewayFuture != widget.gatewayFuture) {
-      _searchCtrl.clear();
-      _searchQuery = '';
-      _filter = 'all';
-      unawaited(_loadCourses());
-      return;
-    }
-    final nextCourseId = widget.initialCourseId?.trim();
-    final prevCourseId = oldWidget.initialCourseId?.trim();
-    if (nextCourseId != prevCourseId &&
-        nextCourseId != null &&
-        nextCourseId.isNotEmpty &&
-        nextCourseId != _selectedCourseId) {
-      _searchCtrl.clear();
-      _searchQuery = '';
-      _filter = 'all';
-      final hasExisting =
-          _phase == _LearnAnnouncementsPhase.ready ||
-          _phase == _LearnAnnouncementsPhase.emptyAnnouncements;
-      setState(() {
-        _selectedCourseId = nextCourseId;
-        _errorMessage = null;
-        _refreshError = null;
-        if (hasExisting) {
-          _switchingCourse = true;
-          _refreshing = true;
-        } else {
-          _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+    if (oldWidget.initialCourseId != widget.initialCourseId) {
+      final requested = widget.initialCourseId?.trim();
+      if (requested != null && requested.isNotEmpty) {
+        final matched = _findCourseForHint(_courses, requested);
+        if (matched != null && _sdkCourseKey(matched) != _selectedCourseId) {
+          final hasContent =
+              _phase == _LearnAnnouncementsPhase.ready ||
+              _phase == _LearnAnnouncementsPhase.emptyAnnouncements;
+          setState(() {
+            _selectedCourseId = _sdkCourseKey(matched);
+            _searchCtrl.clear();
+            _searchQuery = '';
+            _filter = 'all';
+            _errorMessage = null;
+            _refreshError = null;
+            if (hasContent) {
+              _switchingCourse = true;
+            } else {
+              _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+              _announcements = const [];
+            }
+          });
+          unawaited(_loadSelectedAnnouncements(retainList: hasContent));
         }
-      });
-      if (_gateway != null) {
-        unawaited(_loadSelectedAnnouncements(retainList: hasExisting));
-      } else {
-        unawaited(_loadCourses());
       }
     }
   }
@@ -206,132 +422,52 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     super.dispose();
   }
 
-  Future<
-    ({
-      List<LearnCourse> courses,
-      String source,
-      String status,
-      String? generatedAt,
-    })
-  >
-  _fetchCourses(
-    LearnAnnouncementsRuntimeGateway gateway, {
-    RuntimeReadPolicy? policy,
-  }) async {
-    if (policy != null && gateway is SwrPolicyRuntimeGateway) {
-      final payload = validateLearnCourseList(
-        await (gateway as SwrPolicyRuntimeGateway).loadLearnCoursesWithPolicy(
-          policy,
-        ),
-      );
-      return (
-        courses: payload.courses,
-        source: payload.source,
-        status: payload.status,
-        generatedAt: payload.generatedAt,
-      );
-    }
-    if (gateway case final LearnCourseListRuntimeGateway sourceAware) {
-      final payload = validateLearnCourseList(
-        await sourceAware.loadLearnCourseList(),
-      );
-      return (
-        courses: payload.courses,
-        source: payload.source,
-        status: payload.status,
-        generatedAt: payload.generatedAt,
-      );
-    }
-    final courses = _validatedCourses(await gateway.loadLearnCourses());
-    // Older deterministic gateways expose only a live list.  The
-    // production gateway implements the source-aware capability above.
-    return (
-      courses: courses,
-      source: 'live',
-      status: 'ready',
-      generatedAt: null,
-    );
-  }
-
-  String _courseTitleForId(String courseId) {
-    for (final course in _courses) {
-      if (course.courseId == courseId) {
-        return course.title;
+  sdk.LearnCourse? _findCourseForHint(
+    List<sdk.LearnCourse> courses,
+    String? hint,
+  ) {
+    final trimmed = hint?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    for (final course in courses) {
+      if (_sdkCourseKey(course) == trimmed ||
+          course.code?.trim() == trimmed ||
+          course.title.trim() == trimmed) {
+        return course;
       }
     }
-    return '';
+    return null;
   }
 
-  void _recordAnnouncementsToWidget({
-    required String courseId,
-    required List<LearnAnnouncement> announcements,
-    required ThudoWidgetDataSource source,
-  }) {
-    if (!mounted) return;
-    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() ==
-        null) {
-      return;
+  sdk.LearnCourse? get _selectedCourse {
+    final key = _selectedCourseId;
+    if (key == null) return null;
+    for (final course in _courses) {
+      if (_sdkCourseKey(course) == key) return course;
     }
-    final container = ProviderScope.containerOf(context, listen: false);
-    activeWidgetCoordinatorOrNull(container)?.recordLearnAnnouncements(
-      courseName: _courseTitleForId(courseId),
-      announcements: announcements,
-      source: source,
-    );
+    return null;
   }
 
-  Future<
-    ({
-      List<LearnAnnouncement> announcements,
-      String source,
-      String status,
-      String? generatedAt,
-    })
-  >
-  _fetchAnnouncements(
-    LearnAnnouncementsRuntimeGateway gateway,
-    String courseId, {
-    RuntimeReadPolicy? policy,
-  }) async {
-    if (policy != null && gateway is SwrPolicyRuntimeGateway) {
-      final payload = validateLearnAnnouncementList(
-        await (gateway as SwrPolicyRuntimeGateway)
-            .loadLearnAnnouncementListWithPolicy(
-              courseId: courseId,
-              policy: policy,
-            ),
-        courseId: courseId,
-      );
-      return (
-        announcements: payload.announcements,
-        source: payload.source,
-        status: payload.status,
-        generatedAt: payload.generatedAt,
-      );
-    }
-    if (gateway case final LearnAnnouncementListRuntimeGateway sourceAware) {
-      final payload = validateLearnAnnouncementList(
-        await sourceAware.loadLearnAnnouncementList(courseId: courseId),
-        courseId: courseId,
-      );
-      return (
-        announcements: payload.announcements,
-        source: payload.source,
-        status: payload.status,
-        generatedAt: payload.generatedAt,
-      );
-    }
-    final announcements = _validatedAnnouncements(
-      await gateway.loadLearnAnnouncements(courseId: courseId),
-      courseId: courseId,
-    );
-    return (
-      announcements: announcements,
-      source: 'live',
-      status: 'ready',
-      generatedAt: null,
-    );
+  String _pickSelectedCourseKey(
+    List<sdk.LearnCourse> courses,
+    String? previousKey,
+  ) {
+    if (courses.isEmpty) return '';
+    final preferred =
+        _findCourseForHint(courses, previousKey) ??
+        _findCourseForHint(courses, widget.initialCourseId);
+    return _sdkCourseKey(preferred ?? courses.first);
   }
+
+  String _sourceLabel(provenance.ReadSource source) => switch (source) {
+    provenance.ReadSource.live => 'live',
+    provenance.ReadSource.memoryCache ||
+    provenance.ReadSource.clientCache ||
+    provenance.ReadSource.persistentCache => 'cache',
+    provenance.ReadSource.unknown => 'live',
+  };
+
+  String _statusLabel(provenance.CacheFreshness freshness) =>
+      freshness == provenance.CacheFreshness.stale ? 'stale' : 'ready';
 
   Future<void> _loadCourses({bool forceRefresh = false}) async {
     final generation = ++_generation;
@@ -352,88 +488,20 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     }
 
     try {
-      final gateway = await widget.gatewayFuture;
-      if (!mounted || generation != _generation) {
-        return;
-      }
-      _gateway = gateway;
-
-      final embeddedCourseId = widget.initialCourseId?.trim();
-      if (widget.embedded &&
-          embeddedCourseId != null &&
-          embeddedCourseId.isNotEmpty) {
-        _selectedCourseId = embeddedCourseId;
-        setState(() {
-          _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
-          _errorMessage = null;
-        });
-        await _loadSelectedAnnouncements(
-          generation: generation,
-          forceRefresh: forceRefresh,
-        );
-        return;
-      }
-
-      if (!forceRefresh && gateway is SwrPolicyRuntimeGateway) {
-        try {
-          final cachedCourses = await _fetchCourses(
-            gateway,
-            policy: RuntimeReadPolicy.cacheOnly,
-          );
-          if (!mounted || generation != _generation) {
-            return;
-          }
-          _courses = List<LearnCourse>.unmodifiable(cachedCourses.courses);
-          _courseSource = cachedCourses.source;
-          _courseStatus = cachedCourses.status;
-          if (cachedCourses.courses.isNotEmpty) {
-            _selectedCourseId =
-                cachedCourses.courses.any(
-                  (course) => course.courseId == widget.initialCourseId,
-                )
-                ? widget.initialCourseId
-                : cachedCourses.courses.first.courseId;
-            final needsCoursesRefresh = ServiceRefreshCoordinator.instance
-                .shouldRevalidateCached(
-                  'learn',
-                  status: cachedCourses.status,
-                  generatedAt: cachedCourses.generatedAt,
-                );
-            await _loadSelectedAnnouncements(
-              generation: generation,
-              refreshCoursesInBackground: needsCoursesRefresh,
-            );
-            return;
-          }
-        } on Object {
-          // Cache miss: fall through to normal load.
-        }
-      }
-
-      final fetched = await _fetchCourses(
-        gateway,
-        policy: gateway is SwrPolicyRuntimeGateway
-            ? (forceRefresh
-                  ? RuntimeReadPolicy.refresh
-                  : RuntimeReadPolicy.preferFreshCache)
-            : null,
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final coursesResult = await read.courses();
+      if (!mounted || generation != _generation) return;
+      final courses = List<sdk.LearnCourse>.unmodifiable(
+        coursesResult.data.courses,
       );
-      if (!mounted || generation != _generation) {
-        return;
-      }
-      _courses = List<LearnCourse>.unmodifiable(fetched.courses);
-      _courseSource = fetched.source;
-      _courseStatus = fetched.status;
-      if (fetched.courses.isEmpty) {
+      _courses = courses;
+      _courseSource = _sourceLabel(coursesResult.metadata.source);
+      _courseStatus = _statusLabel(coursesResult.metadata.freshness);
+      if (courses.isEmpty) {
         setState(() => _phase = _LearnAnnouncementsPhase.emptyCourses);
         return;
       }
-      _selectedCourseId =
-          fetched.courses.any(
-            (course) => course.courseId == widget.initialCourseId,
-          )
-          ? widget.initialCourseId
-          : fetched.courses.first.courseId;
+      _selectedCourseId = _pickSelectedCourseKey(courses, _selectedCourseId);
       setState(() {
         _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
         _errorMessage = null;
@@ -450,12 +518,10 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   Future<void> _loadSelectedAnnouncements({
     int? generation,
     bool forceRefresh = false,
-    bool refreshCoursesInBackground = false,
     bool retainList = false,
   }) async {
-    final gateway = _gateway;
-    final courseId = _selectedCourseId;
-    if (gateway == null || courseId == null || courseId.trim().isEmpty) {
+    final course = _selectedCourse;
+    if (course == null) {
       await _loadCourses(forceRefresh: forceRefresh);
       return;
     }
@@ -484,103 +550,46 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       }
     }
 
-    if (!forceRefresh && gateway is SwrPolicyRuntimeGateway) {
-      try {
-        final cached = await _fetchAnnouncements(
-          gateway,
-          courseId,
-          policy: RuntimeReadPolicy.cacheOnly,
-        );
-        if (!mounted || requestGeneration != _generation) {
-          return;
-        }
-        final needsAnnouncementsRefresh = ServiceRefreshCoordinator.instance
-            .shouldRevalidateCached(
-              'learn_announcements',
-              status: cached.status,
-              generatedAt: cached.generatedAt,
-            );
-        final shouldRefresh =
-            refreshCoursesInBackground || needsAnnouncementsRefresh;
-        setState(() {
-          _announcements = List<LearnAnnouncement>.unmodifiable(
-            cached.announcements,
-          );
-          _announcementSource = cached.source;
-          _announcementStatus = cached.status;
-          _errorMessage = null;
-          _refreshError = null;
-          _phase = cached.announcements.isEmpty
-              ? _LearnAnnouncementsPhase.emptyAnnouncements
-              : _LearnAnnouncementsPhase.ready;
-          _refreshing = shouldRefresh;
-          _switchingCourse = false;
-        });
-        _recordAnnouncementsToWidget(
-          courseId: courseId,
-          announcements: cached.announcements,
-          source: ThudoWidgetDataSource.cache,
-        );
-        if (shouldRefresh) {
-          await _refreshLiveInBackground(
-            gateway: gateway,
-            courseId: courseId,
-            generation: requestGeneration,
-            refreshCourses: refreshCoursesInBackground,
-            refreshAnnouncements: needsAnnouncementsRefresh,
-          );
-        }
-        return;
-      } on Object {
-        // Cache miss: fall through to preferFreshCache load.
-      }
-    }
-
     try {
-      final fetched = await _fetchAnnouncements(
-        gateway,
-        courseId,
-        policy: gateway is SwrPolicyRuntimeGateway
-            ? (forceRefresh
-                  ? RuntimeReadPolicy.refresh
-                  : RuntimeReadPolicy.preferFreshCache)
-            : null,
-      );
-      if (!mounted || requestGeneration != _generation) {
-        return;
-      }
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final result = await read.announcements(course.reference);
+      if (!mounted || requestGeneration != _generation) return;
+      final courseId = course.code?.trim().isNotEmpty == true
+          ? course.code!.trim()
+          : course.title.trim();
+      final mapped = result.data.items
+          .asMap()
+          .entries
+          .map((entry) {
+            final idx = entry.key;
+            final item = entry.value;
+            return LearnAnnouncementView(
+              courseId: courseId,
+              announcementId: '${courseId}_$idx',
+              title: item.title,
+              publisher: item.publisher,
+              content: item.content,
+              publishedAt: item.publishedAt.toUtc().toIso8601String(),
+              expiresAt: item.expiresAt?.toUtc().toIso8601String(),
+              read: item.isRead,
+              important: item.isImportant,
+              favorited: item.isFavorited,
+              expired: item.expired,
+            );
+          })
+          .toList(growable: false);
       setState(() {
-        _announcements = List<LearnAnnouncement>.unmodifiable(
-          fetched.announcements,
-        );
-        _announcementSource = fetched.source;
-        _announcementStatus = fetched.status;
+        _announcements = List<LearnAnnouncementView>.unmodifiable(mapped);
+        _announcementSource = _sourceLabel(result.metadata.source);
+        _announcementStatus = _statusLabel(result.metadata.freshness);
         _errorMessage = null;
         _refreshError = null;
         _refreshing = false;
         _switchingCourse = false;
-        _phase = fetched.announcements.isEmpty
+        _phase = mapped.isEmpty
             ? _LearnAnnouncementsPhase.emptyAnnouncements
             : _LearnAnnouncementsPhase.ready;
       });
-      _recordAnnouncementsToWidget(
-        courseId: courseId,
-        announcements: fetched.announcements,
-        source: fetched.source == 'cache'
-            ? ThudoWidgetDataSource.cache
-            : ThudoWidgetDataSource.live,
-      );
-      if (refreshCoursesInBackground && gateway is SwrPolicyRuntimeGateway) {
-        unawaited(
-          _refreshLiveInBackground(
-            gateway: gateway,
-            courseId: courseId,
-            generation: requestGeneration,
-            refreshCourses: true,
-            refreshAnnouncements: false,
-          ),
-        );
-      }
     } on Object catch (error) {
       if (retainExisting && !retainList) {
         _reportRefreshError(error, requestGeneration);
@@ -590,123 +599,64 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     }
   }
 
-  Future<void> _refreshLiveInBackground({
-    required LearnAnnouncementsRuntimeGateway gateway,
-    required String courseId,
-    required int generation,
-    bool refreshCourses = false,
-    bool refreshAnnouncements = true,
-  }) async {
-    try {
-      if (refreshCourses) {
-        final liveCourses = await _fetchCourses(
-          gateway,
-          policy: RuntimeReadPolicy.refresh,
-        );
-        if (!mounted || generation != _generation) return;
-        setState(() {
-          _courses = List<LearnCourse>.unmodifiable(liveCourses.courses);
-          _courseSource = liveCourses.source;
-          _courseStatus = liveCourses.status;
-        });
-      }
-      if (refreshAnnouncements) {
-        final liveAnnouncements = await _fetchAnnouncements(
-          gateway,
-          courseId,
-          policy: RuntimeReadPolicy.refresh,
-        );
-        if (!mounted || generation != _generation) return;
-        setState(() {
-          _announcements = List<LearnAnnouncement>.unmodifiable(
-            liveAnnouncements.announcements,
-          );
-          _announcementSource = liveAnnouncements.source;
-          _announcementStatus = liveAnnouncements.status;
-          _refreshError = null;
-          _phase = liveAnnouncements.announcements.isEmpty
-              ? _LearnAnnouncementsPhase.emptyAnnouncements
-              : _LearnAnnouncementsPhase.ready;
-        });
-      }
-    } on Object catch (error) {
-      _reportRefreshError(error, generation);
-    } finally {
-      if (mounted && generation == _generation) {
-        setState(() => _refreshing = false);
-      }
-    }
-  }
-
-  void _reportRefreshError(Object error, int generation) {
-    widget.onRequestError?.call(error);
-    if (!mounted || generation != _generation) {
-      return;
-    }
-    final message = learnAnnouncementsErrorMessage(error);
-    final isSession =
-        message.contains('服务会话已过期') || message.contains('服务会话未建立');
-    setState(() {
-      _refreshing = false;
-      if (isSession) {
-        _phase = _LearnAnnouncementsPhase.error;
-        _errorMessage = message;
-        _refreshError = null;
-      } else {
-        _refreshError = '更新未完成，以下为上次读取的结果。$message';
-      }
-    });
-  }
-
   void _reportError(Object error, int generation) {
-    widget.onRequestError?.call(error);
     if (!mounted || generation != _generation) {
       return;
     }
+    widget.onRequestError?.call(error);
     setState(() {
-      _phase = _LearnAnnouncementsPhase.error;
       _errorMessage = learnAnnouncementsErrorMessage(error);
       _refreshError = null;
       _refreshing = false;
       _switchingCourse = false;
-      _announcements = const [];
-      _announcementSource = null;
-      _announcementStatus = null;
+      _phase = _LearnAnnouncementsPhase.error;
     });
   }
 
-  Future<void> _retry() async {
-    if (_gateway == null ||
-        (_courses.isEmpty &&
-            (_selectedCourseId == null || _selectedCourseId!.trim().isEmpty))) {
-      await _loadCourses(forceRefresh: true);
-    } else {
-      await _loadSelectedAnnouncements(forceRefresh: true);
-    }
-  }
-
-  void _selectCourse(String? courseId) {
-    if (_isBusy || courseId == null || courseId == _selectedCourseId) {
+  void _reportRefreshError(Object error, int generation) {
+    if (!mounted || generation != _generation) {
       return;
     }
-    final hasExisting =
+    widget.onRequestError?.call(error);
+    setState(() {
+      _refreshError = learnAnnouncementsErrorMessage(error);
+      _refreshing = false;
+      _switchingCourse = false;
+    });
+  }
+
+  Future<void> _selectCourse(String? courseId) async {
+    if (_isBusy ||
+        courseId == null ||
+        courseId == _selectedCourseId) {
+      return;
+    }
+    final hasContent =
         _phase == _LearnAnnouncementsPhase.ready ||
         _phase == _LearnAnnouncementsPhase.emptyAnnouncements;
     setState(() {
       _selectedCourseId = courseId;
       _errorMessage = null;
       _refreshError = null;
-      if (hasExisting) {
+      if (hasContent) {
         _switchingCourse = true;
-        _refreshing = true;
       } else {
-        _announcementSource = null;
-        _announcementStatus = null;
-        _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
         _announcements = const [];
+        _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
       }
     });
-    unawaited(_loadSelectedAnnouncements(retainList: hasExisting));
+    await _loadSelectedAnnouncements(retainList: hasContent);
+  }
+
+  Future<void> _retry() async {
+    if (_isBusy) {
+      return;
+    }
+    if (_selectedCourse == null) {
+      await _loadCourses(forceRefresh: true);
+    } else {
+      await _loadSelectedAnnouncements(forceRefresh: true);
+    }
   }
 
   void _applyAnnouncementStateChange(
@@ -729,8 +679,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     if (nextRead == current.read && nextFavorited == current.favorited) {
       return;
     }
-    final updated = List<LearnAnnouncement>.of(_announcements);
-    updated[index] = LearnAnnouncement(
+    final updated = List<LearnAnnouncementView>.of(_announcements);
+    updated[index] = LearnAnnouncementView(
       courseId: current.courseId,
       announcementId: current.announcementId,
       title: current.title,
@@ -745,32 +695,20 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       attachmentName: current.attachmentName,
     );
     setState(() {
-      _announcements = List<LearnAnnouncement>.unmodifiable(updated);
+      _announcements = List<LearnAnnouncementView>.unmodifiable(updated);
     });
   }
 
-  Future<void> _openDetail(LearnAnnouncement announcement) async {
+  Future<void> _openDetail(LearnAnnouncementView announcement) async {
     if (_isBusy) {
       return;
     }
-    final gateway = _gateway;
     await showServicePage<void>(
       context: context,
       builder: (_) => LearnAnnouncementDetailDialog(
         announcement: announcement,
         source: _announcementSource,
         status: _announcementStatus,
-        runtime: gateway is CampusRuntimeGateway
-            ? gateway as CampusRuntimeGateway
-            : null,
-        detailGateway: gateway is LearnAnnouncementDetailRuntimeGateway
-            ? gateway as LearnAnnouncementDetailRuntimeGateway
-            : null,
-        p3Gateway:
-            widget.p3Gateway ??
-            (gateway is P3CampusRuntimeGateway
-                ? gateway as P3CampusRuntimeGateway
-                : null),
         onStateChanged: ({bool? read, bool? favorited}) =>
             _applyAnnouncementStateChange(
               announcement.announcementId,
@@ -782,11 +720,13 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         savePathPicker: widget.savePathPicker,
         fileOpener: widget.fileOpener,
         learnActions: widget.learnActions,
+        detailLoader: widget.detailLoader,
+        attachmentDownloader: widget.attachmentDownloader,
       ),
     );
   }
 
-  List<LearnAnnouncement> get _filteredAnnouncements {
+  List<LearnAnnouncementView> get _filteredAnnouncements {
     final q = _searchQuery.trim().toLowerCase();
     return _announcements.where((item) {
       if (_filter == 'unread' && item.read != false) return false;
@@ -940,7 +880,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
             options: [
               for (final course in _courses)
                 ThudoSelectOption<String>(
-                  value: course.courseId,
+                  value: _sdkCourseKey(course),
                   label: _courseLabel(course),
                 ),
             ],
@@ -1104,8 +1044,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     );
   }
 
-  String _courseLabel(LearnCourse course) {
-    final code = _trimmed(course.courseCode);
+  String _courseLabel(sdk.LearnCourse course) {
+    final code = _trimmed(course.code);
     return code.isEmpty ? course.title : '${course.title} · $code';
   }
 }
@@ -1118,7 +1058,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final LearnAnnouncement announcement;
+  final LearnAnnouncementView announcement;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -1416,7 +1356,7 @@ class _LearnAnnouncementPill extends StatelessWidget {
 typedef LearnAnnouncementStateChanged =
     void Function({bool? read, bool? favorited});
 
-class LearnAnnouncementDetailDialog extends StatefulWidget {
+class LearnAnnouncementDetailDialog extends ConsumerStatefulWidget {
   const LearnAnnouncementDetailDialog({
     super.key,
     required this.announcement,
@@ -1432,14 +1372,23 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
     this.fileOpener,
     this.onBack,
     this.learnActions,
+    this.detailLoader,
+    this.attachmentDownloader,
   });
 
-  final LearnAnnouncement announcement;
+  /// Accepts [LearnAnnouncementView], [sdk.LearnAnnouncement], or legacy DTO.
+  final Object announcement;
   final String? source;
   final String? status;
-  final CampusRuntimeGateway? runtime;
-  final LearnAnnouncementDetailRuntimeGateway? detailGateway;
-  final P3CampusRuntimeGateway? p3Gateway;
+
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? runtime;
+
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? detailGateway;
+
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? p3Gateway;
   final LearnAnnouncementStateChanged? onStateChanged;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onRequestError;
@@ -1458,14 +1407,20 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
   /// favorite mutations.
   final ThuKitLearnActions? learnActions;
 
+  /// Optional override for `client.learn.announcementDetail(...)` in tests.
+  final LearnAnnouncementDetailLoader? detailLoader;
+
+  /// Optional override for `client.learn.downloadAnnouncementAttachment(...)` in tests.
+  final LearnAnnouncementAttachmentDownloader? attachmentDownloader;
+
   @override
-  State<LearnAnnouncementDetailDialog> createState() =>
+  ConsumerState<LearnAnnouncementDetailDialog> createState() =>
       _LearnAnnouncementDetailDialogState();
 }
 
 class _LearnAnnouncementDetailDialogState
-    extends State<LearnAnnouncementDetailDialog> {
-  LearnAnnouncementDetail? _detail;
+    extends ConsumerState<LearnAnnouncementDetailDialog> {
+  LearnAnnouncementDetailView? _detail;
   bool _loadingDetail = false;
   String? _detailError;
   bool _detailSessionProblem = false;
@@ -1483,33 +1438,12 @@ class _LearnAnnouncementDetailDialogState
   String? _lastSavedAttachmentPath;
   int _downloadGeneration = 0;
 
-  LearnAnnouncementDetailRuntimeGateway? get _detailGateway {
-    final direct = widget.detailGateway;
-    if (direct != null) {
-      return direct;
-    }
-    final runtime = widget.runtime;
-    if (runtime case final LearnAnnouncementDetailRuntimeGateway gateway) {
-      return gateway;
-    }
-    return null;
-  }
+  LearnAnnouncementView get _announcement =>
+      _coerceAnnouncement(widget.announcement);
 
-  P3CampusRuntimeGateway? get _p3Gateway {
-    final direct = widget.p3Gateway;
-    if (direct != null) {
-      return direct;
-    }
-    final runtime = widget.runtime;
-    if (runtime case final P3CampusRuntimeGateway gateway) {
-      return gateway;
-    }
-    final detail = widget.detailGateway;
-    if (detail case final P3CampusRuntimeGateway gateway) {
-      return gateway;
-    }
-    return null;
-  }
+  bool get _hasRemoteIds =>
+      _announcement.courseId.trim().isNotEmpty &&
+      _announcement.announcementId.trim().isNotEmpty;
 
   Future<ThuKitLearnActions?> _resolveLearnActions() async {
     if (widget.learnActions != null) {
@@ -1517,8 +1451,7 @@ class _LearnAnnouncementDetailDialogState
     }
     if (!mounted) return null;
     try {
-      final container = ProviderScope.containerOf(context, listen: false);
-      return await container.read(thuKitLearnActionsProvider.future);
+      return await ref.read(thuKitLearnActionsProvider.future);
     } on Object {
       return null;
     }
@@ -1527,61 +1460,43 @@ class _LearnAnnouncementDetailDialogState
   @override
   void initState() {
     super.initState();
-    _read = widget.announcement.read;
-    _favorited = widget.announcement.favorited == true;
-    if (_detailGateway != null) {
+    _read = _announcement.read;
+    _favorited = _announcement.favorited ?? false;
+    if (_hasRemoteIds) {
       _loadingDetail = true;
       unawaited(Future<void>.microtask(_loadDetail));
-    } else if (_read != true && widget.learnActions != null) {
-      unawaited(Future<void>.microtask(_autoMarkRead));
     }
   }
 
   Future<void> _autoMarkRead() async {
-    if (!mounted || _read == true || _markingRead) return;
     final actions = await _resolveLearnActions();
-    if (!mounted || actions == null || _read == true) return;
+    if (actions == null || !mounted || _read == true || !_hasRemoteIds) return;
     try {
       await actions.markAnnouncementRead(
-        courseId: widget.announcement.courseId,
-        announcementId: widget.announcement.announcementId,
+        courseId: _announcement.courseId,
+        announcementId: _announcement.announcementId,
       );
       if (!mounted || _read == true) return;
       setState(() => _read = true);
       widget.onStateChanged?.call(read: true);
     } on Object {
-      // Auto-mark is best-effort; users can retry via the explicit button.
+      // Best-effort auto mark-read on detail open; never block reading.
     }
   }
 
   Future<void> _markAsRead() async {
-    if (_read == true || _markingRead) return;
+    if (_markingRead || _read == true || !_hasRemoteIds) return;
     setState(() => _markingRead = true);
     try {
-      final actions = widget.learnActions;
-      final gateway = _detailGateway;
-      if (actions != null) {
-        await actions.markAnnouncementRead(
-          courseId: widget.announcement.courseId,
-          announcementId: widget.announcement.announcementId,
-        );
-      } else if (gateway is SafeCampusActionsRuntimeGateway) {
-        await (gateway as SafeCampusActionsRuntimeGateway)
-            .markLearnAnnouncementRead(
-              courseId: widget.announcement.courseId,
-              announcementId: widget.announcement.announcementId,
-            );
-      } else {
-        final resolved = await _resolveLearnActions();
-        if (resolved == null) {
-          if (mounted) setState(() => _markingRead = false);
-          return;
-        }
-        await resolved.markAnnouncementRead(
-          courseId: widget.announcement.courseId,
-          announcementId: widget.announcement.announcementId,
-        );
+      final actions = await _resolveLearnActions();
+      if (actions == null) {
+        if (mounted) setState(() => _markingRead = false);
+        return;
       }
+      await actions.markAnnouncementRead(
+        courseId: _announcement.courseId,
+        announcementId: _announcement.announcementId,
+      );
       if (!mounted) return;
       setState(() {
         _read = true;
@@ -1608,10 +1523,7 @@ class _LearnAnnouncementDetailDialogState
   }
 
   Future<void> _loadDetail() async {
-    final gateway = _detailGateway;
-    if (gateway == null) {
-      return;
-    }
+    if (!_hasRemoteIds) return;
     final generation = ++_detailGeneration;
     if (mounted) {
       setState(() {
@@ -1621,62 +1533,55 @@ class _LearnAnnouncementDetailDialogState
       });
     }
     try {
+      final Map<String, dynamic> raw;
+      final customLoader = widget.detailLoader;
+      if (customLoader != null) {
+        raw = await customLoader(
+          courseId: _announcement.courseId,
+          announcementId: _announcement.announcementId,
+          fallbackBodyHtml: _announcement.content,
+          fallbackAttachmentName: _announcement.attachmentName,
+        );
+      } else {
+        final client = await ref.read(thuKitClientProvider.future);
+        raw = await client.learn.announcementDetail(
+          courseId: _announcement.courseId,
+          announcementId: _announcement.announcementId,
+          fallbackBodyHtml: _announcement.content,
+          fallbackAttachmentName: _announcement.attachmentName,
+        );
+      }
       final detail = _validateAnnouncementDetail(
-        await gateway.loadLearnAnnouncementDetail(
-          courseId: widget.announcement.courseId,
-          announcementId: widget.announcement.announcementId,
-          fallbackBodyHtml: widget.announcement.content,
-          fallbackAttachmentName: widget.announcement.attachmentName,
-        ),
-        courseId: widget.announcement.courseId,
-        announcementId: widget.announcement.announcementId,
+        LearnAnnouncementDetailView.fromJson(raw),
+        courseId: _announcement.courseId,
+        announcementId: _announcement.announcementId,
       );
       if (!mounted || generation != _detailGeneration) {
         return;
       }
-      if (_read != true) {
-        if (widget.learnActions != null) {
-          unawaited(_autoMarkRead());
-        } else if (gateway is SafeCampusActionsRuntimeGateway) {
-          unawaited(
-            (gateway as SafeCampusActionsRuntimeGateway)
-                .markLearnAnnouncementRead(
-                  courseId: widget.announcement.courseId,
-                  announcementId: widget.announcement.announcementId,
-                )
-                .then((res) {
-                  if (mounted && res.read && _read != true) {
-                    setState(() => _read = true);
-                    widget.onStateChanged?.call(read: true);
-                  }
-                })
-                .catchError((_) {}),
-          );
-        } else {
-          unawaited(_autoMarkRead());
-        }
+      if (_read != true && !detail.markedRead) {
+        unawaited(_autoMarkRead());
       }
-      final markedRead = detail.markedRead;
       setState(() {
         _detail = detail;
         _loadingDetail = false;
         _detailError = null;
         _detailSessionProblem = false;
-        if (markedRead) {
+        if (detail.markedRead && _read != true) {
           _read = true;
         }
       });
-      if (markedRead) {
+      if (detail.markedRead) {
         widget.onStateChanged?.call(read: true);
       }
     } on Object catch (error) {
-      widget.onRequestError?.call(error);
       if (!mounted || generation != _detailGeneration) {
         return;
       }
+      widget.onRequestError?.call(error);
       final message = _announcementDetailErrorMessage(
         error,
-        fallback: '公告详情加载失败，请重试',
+        fallback: '网络学堂公告详情加载失败，请稍后重试',
       );
       setState(() {
         _loadingDetail = false;
@@ -1687,44 +1592,21 @@ class _LearnAnnouncementDetailDialogState
   }
 
   Future<void> _toggleFavorite() async {
-    if (_togglingFavorite) {
+    if (_togglingFavorite || !_hasRemoteIds) {
       return;
     }
-    final gateway = _detailGateway;
-    final directActions = widget.learnActions;
-    if (directActions == null && gateway == null) {
-      final resolved = await _resolveLearnActions();
-      if (resolved == null) return;
-    }
+    final actions = await _resolveLearnActions();
+    if (actions == null) return;
     final desired = !_favorited;
     setState(() {
       _togglingFavorite = true;
       _favoriteError = null;
     });
     try {
-      final bool confirmed;
-      if (directActions != null) {
-        confirmed = await directActions.setAnnouncementFavorite(
-          announcementId: widget.announcement.announcementId,
-          favorited: desired,
-        );
-      } else if (gateway != null) {
-        confirmed = await gateway.setLearnAnnouncementFavorite(
-          courseId: widget.announcement.courseId,
-          announcementId: widget.announcement.announcementId,
-          favorited: desired,
-        );
-      } else {
-        final resolved = await _resolveLearnActions();
-        if (resolved == null) {
-          if (mounted) setState(() => _togglingFavorite = false);
-          return;
-        }
-        confirmed = await resolved.setAnnouncementFavorite(
-          announcementId: widget.announcement.announcementId,
-          favorited: desired,
-        );
-      }
+      final confirmed = await actions.setAnnouncementFavorite(
+        announcementId: _announcement.announcementId,
+        favorited: desired,
+      );
       if (!mounted) {
         return;
       }
@@ -1753,19 +1635,18 @@ class _LearnAnnouncementDetailDialogState
   }
 
   Future<void> _downloadAttachment({
-    LearnAnnouncementAttachment? attachment,
+    LearnAnnouncementAttachmentView? attachment,
     String? fallbackName,
   }) async {
-    final detailGateway = _detailGateway;
-    final p3Gateway = _p3Gateway;
-    if ((p3Gateway == null && (detailGateway == null || attachment == null)) ||
-        _downloadingAttachment) {
+    if (!_hasRemoteIds || _downloadingAttachment) {
       return;
     }
     final trimmedFallback = _trimmed(fallbackName);
     final suggestedName =
         attachment?.suggestedFilename ??
-        (trimmedFallback.isNotEmpty ? trimmedFallback : 'announcement_attachment');
+        (trimmedFallback.isNotEmpty
+            ? trimmedFallback
+            : 'announcement_attachment');
     final displayName =
         attachment?.name ??
         (trimmedFallback.isNotEmpty ? trimmedFallback : '附件');
@@ -1789,33 +1670,27 @@ class _LearnAnnouncementDetailDialogState
         return;
       }
       choosingLocation = false;
-      final String savedPath;
-      final BigInt bytesWritten;
-      final String resolvedName;
-      if (p3Gateway != null) {
-        final dto = await p3Gateway.downloadLearnAnnouncementAttachmentById(
-          courseId: widget.announcement.courseId,
-          announcementId: widget.announcement.announcementId,
+      final sdk.LearnAttachmentDownload dto;
+      final customDownloader = widget.attachmentDownloader;
+      if (customDownloader != null) {
+        dto = await customDownloader(
+          courseId: _announcement.courseId,
+          announcementId: _announcement.announcementId,
           savePath: path,
         );
-        savedPath = dto.savePath.trim().isNotEmpty ? dto.savePath.trim() : path;
-        bytesWritten = dto.bytesWritten;
-        resolvedName = dto.fileName.trim().isNotEmpty
-            ? dto.fileName.trim()
-            : displayName;
       } else {
-        final result = validateLearnFileDownload(
-          await detailGateway!.downloadLearnAnnouncementAttachment(
-            selector: attachment!.selector,
-            outputPath: path,
-          ),
-          courseId: widget.announcement.courseId,
-          fileId: widget.announcement.announcementId,
+        final client = await ref.read(thuKitClientProvider.future);
+        dto = await client.learn.downloadAnnouncementAttachment(
+          courseId: _announcement.courseId,
+          announcementId: _announcement.announcementId,
+          savePath: path,
         );
-        savedPath = path;
-        bytesWritten = result.bytesWritten;
-        resolvedName = displayName;
       }
+      final savedPath = dto.savePath.trim().isNotEmpty ? dto.savePath.trim() : path;
+      final bytesWritten = dto.bytesWritten;
+      final resolvedName = dto.fileName.trim().isNotEmpty
+          ? dto.fileName.trim()
+          : displayName;
       if (!mounted || generation != _downloadGeneration) {
         return;
       }
@@ -1834,7 +1709,7 @@ class _LearnAnnouncementDetailDialogState
       }
       final message = choosingLocation
           ? '无法选择保存位置，请重试'
-          : _announcementDetailErrorMessage(error, fallback: '附件下载失败，请重试');
+          : _announcementDetailErrorMessage(error, fallback: '附件保存失败，请稍后重试');
       widget.onRequestError?.call(
         choosingLocation ? StateError(message) : error,
       );
@@ -1893,11 +1768,10 @@ class _LearnAnnouncementDetailDialogState
 
   @override
   Widget build(BuildContext context) {
-    final announcement = widget.announcement;
+    final announcement = _announcement;
     final scheme = Theme.of(context).colorScheme;
     final starColor = _favoriteStarColor(context);
-    final hasDetailGateway = _detailGateway != null;
-    final metadata = <String>[
+        final metadata = <String>[
       if (_trimmed(announcement.publisher).isNotEmpty)
         '发布者：${_trimmed(announcement.publisher)}',
       '发布时间：${_formatDate(announcement.publishedAt)}',
@@ -1923,9 +1797,7 @@ class _LearnAnnouncementDetailDialogState
             prefix: const Icon(Icons.arrow_back, size: 16),
             child: const Text('返回列表'),
           ),
-        if (_read == false &&
-            (widget.learnActions != null ||
-                _detailGateway is SafeCampusActionsRuntimeGateway))
+        if (_read == false && _hasRemoteIds)
           ThudoIconButton(
             key: const ValueKey<String>('learn-announcement-mark-read-button'),
             tooltip: '标记已读',
@@ -1934,7 +1806,7 @@ class _LearnAnnouncementDetailDialogState
                 ? const ThudoActivityIndicator(size: 18)
                 : const Icon(Icons.mark_email_read_outlined),
           ),
-        if (hasDetailGateway || widget.learnActions != null)
+        if (_hasRemoteIds)
           ThudoIconButton(
             key: const ValueKey<String>('learn-announcement-favorite-button'),
             tooltip: _favorited ? '取消收藏' : '收藏公告',
@@ -2042,10 +1914,9 @@ class _LearnAnnouncementDetailDialogState
   }
 
   Widget _buildBodySection(BuildContext context) {
-    final gateway = _detailGateway;
-    final fallbackContent = _trimmed(widget.announcement.content);
+    final fallbackContent = _trimmed(_announcement.content);
     final rawFallbackAttachmentName = _trimmed(
-      widget.announcement.attachmentName,
+      _announcement.attachmentName,
     );
     final fallbackAttachmentName =
         _hasValidAttachmentName(rawFallbackAttachmentName)
@@ -2053,7 +1924,7 @@ class _LearnAnnouncementDetailDialogState
         : '';
     final detail = _detail;
 
-    if (gateway == null) {
+    if (!_hasRemoteIds) {
       final missingContentMessage = widget.source == 'cache'
           ? '联网后刷新以查看公告正文。'
           : '网络学堂没有提供这条公告的正文';
@@ -2182,7 +2053,7 @@ class _LearnAnnouncementDetailDialogState
                       liveDetail.blocks[i],
                     ),
                   ),
-                _buildBlock(context, liveDetail.blocks[i], gateway),
+                _buildBlock(context, liveDetail.blocks[i]),
               ],
             ],
           ),
@@ -2195,8 +2066,8 @@ class _LearnAnnouncementDetailDialogState
   }
 
   double _blockGap(
-    LearnAnnouncementBlock previous,
-    LearnAnnouncementBlock current,
+    LearnAnnouncementBlockView previous,
+    LearnAnnouncementBlockView current,
   ) {
     if (previous.kind == 'list_item' && current.kind == 'list_item') {
       return 6;
@@ -2207,7 +2078,7 @@ class _LearnAnnouncementDetailDialogState
     return 12;
   }
 
-  bool _isHeadingParagraph(LearnAnnouncementBlock block) {
+  bool _isHeadingParagraph(LearnAnnouncementBlockView block) {
     if (block.kind != 'paragraph') return false;
     if (block.spans.any((span) => span.kind == 'link')) return false;
     final plain = block.spans.map((span) => span.text).join().trim();
@@ -2221,8 +2092,7 @@ class _LearnAnnouncementDetailDialogState
 
   Widget _buildBlock(
     BuildContext context,
-    LearnAnnouncementBlock block,
-    LearnAnnouncementDetailRuntimeGateway gateway,
+    LearnAnnouncementBlockView block,
   ) {
     final scheme = Theme.of(context).colorScheme;
     switch (block.kind) {
@@ -2259,15 +2129,28 @@ class _LearnAnnouncementDetailDialogState
           ),
         );
       case 'image':
-        final selector = block.imageSelector!;
+        final selector = block.imageSelector ?? '';
+        final alt = _trimmed(block.imageAlt);
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: _AnnouncementInlineImage(
+          child: ThudoSurface(
             key: ValueKey<String>('learn-announcement-image-$selector'),
-            gateway: gateway,
-            selector: selector,
-            alt: block.imageAlt,
-            onRequestError: widget.onRequestError,
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Icon(Icons.image_outlined, size: 18, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    alt.isNotEmpty ? alt : '公告内嵌图片（请在网络学堂网页查看）',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       default:
@@ -2277,7 +2160,7 @@ class _LearnAnnouncementDetailDialogState
 
   Widget _buildAttachmentCard(
     BuildContext context, {
-    required LearnAnnouncementAttachment? attachment,
+    required LearnAnnouncementAttachmentView? attachment,
     String? fallbackName,
     String? statusHint,
     bool loadingMetadata = false,
@@ -2349,7 +2232,7 @@ class _LearnAnnouncementDetailDialogState
               ),
               const SizedBox(width: 12),
               if (attachment != null ||
-                  (_p3Gateway != null && _trimmed(fallbackName).isNotEmpty))
+                  (_hasRemoteIds && _trimmed(fallbackName).isNotEmpty))
                 _foruiButton(
         context,
                   key: const ValueKey<String>(
@@ -2506,7 +2389,7 @@ class _AnnouncementRichTextBlock extends StatefulWidget {
     this.isHeading = false,
   });
 
-  final List<LearnAnnouncementSpan> spans;
+  final List<LearnAnnouncementSpanView> spans;
   final ValueChanged<String> onCopyLink;
   final bool isHeading;
 
@@ -2678,329 +2561,6 @@ class _AnnouncementRichTextBlockState
   }
 }
 
-class _AnnouncementInlineImage extends StatefulWidget {
-  const _AnnouncementInlineImage({
-    super.key,
-    required this.gateway,
-    required this.selector,
-    this.alt,
-    this.onRequestError,
-  });
-
-  final LearnAnnouncementDetailRuntimeGateway gateway;
-  final String selector;
-  final String? alt;
-  final void Function(Object error)? onRequestError;
-
-  @override
-  State<_AnnouncementInlineImage> createState() =>
-      _AnnouncementInlineImageState();
-}
-
-class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
-  LearnAnnouncementImage? _image;
-  bool _loading = true;
-  String? _error;
-  int _generation = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(Future<void>.microtask(_load));
-  }
-
-  @override
-  void didUpdateWidget(covariant _AnnouncementInlineImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.selector != widget.selector ||
-        oldWidget.gateway != widget.gateway) {
-      unawaited(_load());
-    }
-  }
-
-  @override
-  void dispose() {
-    _generation++;
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final generation = ++_generation;
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-    }
-    try {
-      final image = await widget.gateway.loadLearnAnnouncementImage(
-        selector: widget.selector,
-      );
-      if (!mounted || generation != _generation) {
-        return;
-      }
-      if (image.bytes.isEmpty || image.mimeType.trim().isEmpty) {
-        throw StateError('公告内嵌图片内容未确认，无法显示');
-      }
-      setState(() {
-        _image = image;
-        _loading = false;
-        _error = null;
-      });
-    } on Object catch (error) {
-      widget.onRequestError?.call(error);
-      if (!mounted || generation != _generation) {
-        return;
-      }
-      setState(() {
-        _loading = false;
-        _error = _announcementDetailErrorMessage(
-          error,
-          fallback: '图片加载失败，请重试',
-        );
-      });
-    }
-  }
-
-  Future<void> _openZoomDialog(
-    BuildContext context,
-    LearnAnnouncementImage image,
-  ) async {
-    final alt = _trimmed(widget.alt);
-    await showThudoDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        final size = MediaQuery.sizeOf(dialogContext);
-        return Dialog(
-          key: const ValueKey<String>('learn-announcement-image-zoom-dialog'),
-          insetPadding: const EdgeInsets.all(20),
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: (size.width - 40).clamp(320.0, 960.0),
-            height: (size.height - 40).clamp(320.0, 760.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          alt.isEmpty ? '图片预览' : alt,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(dialogContext).textTheme.titleMedium,
-                        ),
-                      ),
-                      ThudoIconButton(
-                        tooltip: '关闭预览',
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-                const ThudoDivider(),
-                Expanded(
-                  child: ColoredBox(
-                    color: Colors.white,
-                    child: InteractiveViewer(
-                      minScale: 0.5,
-                      maxScale: 5.0,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Image.memory(
-                            image.bytes,
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                            frameBuilder: thudoImageFrameBuilder(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final alt = _trimmed(widget.alt);
-
-    final Widget content;
-    if (_loading) {
-      content = Container(
-        key: const ValueKey<String>('inline-image-loading'),
-        height: 140,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-          borderRadius: ThudoRadius.medium,
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ThudoActivityIndicator(size: 24),
-              const SizedBox(height: 10),
-              Text(
-                alt.isEmpty ? '正在加载图片…' : '正在加载图片：$alt',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (_error != null || _image == null) {
-      final error = _error;
-      content = Container(
-        key: const ValueKey<String>('inline-image-error'),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: scheme.errorContainer.withValues(alpha: 0.35),
-          borderRadius: ThudoRadius.medium,
-          border: Border.all(color: scheme.error.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.broken_image_outlined, color: scheme.error, size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                error ?? '图片加载失败，请重试',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.error),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _foruiButton(
-              context,
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              onPress: _load,
-              prefix: const Icon(Icons.refresh, size: 16),
-              child: const Text('重试'),
-            ),
-          ],
-        ),
-      );
-    } else {
-      final image = _image!;
-      content = Material(
-        key: const ValueKey<String>('inline-image-ready'),
-        color: Colors.transparent,
-        child: ThudoTappable(
-          onTap: () => _openZoomDialog(context, image),
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: ThudoRadius.medium,
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Clean white backdrop keeps transparent-background QR codes
-                // crisp and scannable even in dark theme.
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(10),
-                  constraints: const BoxConstraints(maxHeight: 360),
-                  child: Center(
-                    child: Image.memory(
-                      image.bytes,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      frameBuilder: thudoImageFrameBuilder(),
-                      semanticLabel: alt.isEmpty ? '公告图片' : alt,
-                      errorBuilder: (_, _, _) => Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.broken_image_outlined,
-                            color: scheme.error,
-                            size: 24,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '图片无法解码，请重试',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodySmall?.copyWith(color: scheme.error),
-                          ),
-                          const SizedBox(height: 6),
-                          _foruiButton(
-                            context,
-                            variant: FButtonVariant.outline,
-                            size: FButtonSizeVariant.sm,
-                            onPress: _load,
-                            child: const Text('重试'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Container(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          alt.isEmpty ? '公告图片' : alt,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.zoom_in_rounded,
-                        size: 14,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '点击放大',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.labelSmall?.copyWith(color: scheme.primary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return AnimatedSize(
-      duration: ThudoMotion.durationOf(context, ThudoMotion.medium),
-      curve: ThudoMotion.standard,
-      alignment: Alignment.topCenter,
-      child: content,
-    );
-  }
-}
-
 Color _favoriteStarColor(BuildContext context) {
   return Theme.of(context).brightness == Brightness.dark
       ? Colors.amber.shade400
@@ -3075,8 +2635,8 @@ String _announcementDetailErrorMessage(
   return fallback;
 }
 
-LearnAnnouncementDetail _validateAnnouncementDetail(
-  LearnAnnouncementDetail detail, {
+LearnAnnouncementDetailView _validateAnnouncementDetail(
+  LearnAnnouncementDetailView detail, {
   required String courseId,
   required String announcementId,
 }) {
@@ -3194,8 +2754,8 @@ bool _isValidAttachmentSelector(String selector) {
   return true;
 }
 
-LearnAnnouncementAttachment? _resolveValidAnnouncementAttachment(
-  LearnAnnouncementAttachment? attachment,
+LearnAnnouncementAttachmentView? _resolveValidAnnouncementAttachment(
+  LearnAnnouncementAttachmentView? attachment,
 ) {
   if (attachment == null) {
     return null;
@@ -3266,57 +2826,6 @@ String _formatDate(String value) {
   String twoDigits(int number) => number.toString().padLeft(2, '0');
   return '${parsed.year}-${twoDigits(parsed.month)}-${twoDigits(parsed.day)} '
       '${twoDigits(parsed.hour)}:${twoDigits(parsed.minute)}';
-}
-
-List<LearnCourse> _validatedCourses(Iterable<LearnCourse> values) {
-  final courses = <LearnCourse>[];
-  final ids = <String>{};
-  for (final course in values) {
-    final courseId = course.courseId.trim();
-    final title = course.title.trim();
-    if (courseId.isEmpty || title.isEmpty || !_isSafeText(courseId, title)) {
-      throw StateError('网络学堂课程列表响应未确认，请稍后重试');
-    }
-    if (!ids.add(courseId)) {
-      throw StateError('网络学堂课程列表响应未确认，请稍后重试');
-    }
-    courses.add(course);
-  }
-  return List<LearnCourse>.unmodifiable(courses);
-}
-
-List<LearnAnnouncement> _validatedAnnouncements(
-  Iterable<LearnAnnouncement> values, {
-  required String courseId,
-}) {
-  final announcements = <LearnAnnouncement>[];
-  final ids = <String>{};
-  for (final announcement in values) {
-    final announcementId = announcement.announcementId.trim();
-    final title = announcement.title.trim();
-    final publishedAt = announcement.publishedAt.trim();
-    final expiresAt = announcement.expiresAt?.trim();
-    final attachmentName = announcement.attachmentName?.trim();
-    if (announcement.courseId.trim() != courseId ||
-        announcementId.isEmpty ||
-        title.isEmpty ||
-        publishedAt.isEmpty ||
-        DateTime.tryParse(publishedAt) == null ||
-        (expiresAt != null &&
-            expiresAt.isNotEmpty &&
-            DateTime.tryParse(expiresAt) == null) ||
-        !_isSafeText(announcementId, title, publishedAt) ||
-        (attachmentName != null &&
-            attachmentName.isNotEmpty &&
-            !_isSafeText(attachmentName))) {
-      throw StateError('网络学堂公告响应未确认，请稍后重试');
-    }
-    if (!ids.add(announcementId)) {
-      throw StateError('网络学堂公告响应未确认，请稍后重试');
-    }
-    announcements.add(announcement);
-  }
-  return List<LearnAnnouncement>.unmodifiable(announcements);
 }
 
 bool _isSafeText(String first, [String? second, String? third]) {

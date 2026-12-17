@@ -7,7 +7,7 @@ import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_clock.dart';
-import 'package:thudo/data/thukit_extra_services.dart';
+import 'package:thudo/data/extra_services_repository.dart';
 
 import '../extra_campus_services_page.dart';
 

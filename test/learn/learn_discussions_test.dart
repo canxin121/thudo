@@ -1,93 +1,125 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
-import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
 
-class _Gateway implements LearnDiscussionsRuntimeGateway {
-  final calls = <String>[];
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/thukit_learn_read.dart';
+import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
+import 'package:thudo/state/thukit_learn_controller.dart';
+
+class _FakeCourseRef implements sdk.LearnCourseReference {
+  const _FakeCourseRef(this.id);
+  final String id;
+}
+
+provenance.ReadMetadata _meta() => provenance.ReadMetadata(
+  source: provenance.ReadSource.live,
+  freshness: provenance.CacheFreshness.fresh,
+  observedAt: DateTime.utc(2026, 9, 24),
+  coverage: provenance.ReadCoverage.complete,
+);
+
+const _courseRef = _FakeCourseRef('synthetic-course');
+const _course = sdk.LearnCourse(
+  reference: _courseRef,
+  title: '合成课程',
+);
+
+class _FakeLearnRead implements ThuKitLearnRead {
+  final calls = <sdk.LearnCourseReference>[];
   bool empty = false;
   bool fail = false;
   bool expired = false;
+  bool partial = false;
 
   @override
-  Future<LearnDiscussionList> loadLearnDiscussions({
-    required String courseId,
-  }) async {
-    calls.add(courseId);
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async =>
+      provenance.ReadResult(
+        data: sdk.LearnCourseCatalog(
+          semester: '2026-2027-1',
+          courses: const [_course],
+        ),
+        metadata: _meta(),
+      );
+
+  @override
+  Future<provenance.ReadResult<sdk.LearnCourseDiscussions>> discussions(
+    sdk.LearnCourseReference course,
+  ) async {
+    calls.add(course);
     if (expired) throw StateError('学习平台服务会话已过期，请重新建立');
     if (fail) throw StateError('网络学堂课程讨论请求失败，请稍后重试');
-    return LearnDiscussionList(
-      courseId: courseId,
-      items: empty
-          ? const []
-          : const [
-              LearnDiscussion(
-                selector: 'synthetic-selector',
-                title: '本周讨论',
-                publisherName: '合成教师',
-                publishedAt: '2026-09-24 08:00',
-                lastReplyAt: null,
-                replyCount: 2,
-              ),
-            ],
-      complete: true,
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
-      error: null,
+    return provenance.ReadResult(
+      data: sdk.LearnCourseDiscussions(
+        items: empty
+            ? const []
+            : const [
+                sdk.LearnCourseDiscussion(
+                  title: '本周讨论',
+                  publisher: '合成教师',
+                  publishedAtLabel: '2026-09-24 08:00',
+                  lastReplyAtLabel: null,
+                  replyCount: 2,
+                ),
+              ],
+        coverage: partial
+            ? provenance.ReadCoverage.partialReadLimitReached
+            : provenance.ReadCoverage.complete,
+      ),
+      metadata: _meta(),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
 }
 
-const _course = LearnCourse(
-  courseId: 'synthetic-course',
-  courseCode: null,
-  title: '合成课程',
-  instructor: null,
-  semester: null,
-);
-
-Widget _host(_Gateway gateway, {VoidCallback? onSessionExpired}) => MaterialApp(
-  theme: ThudoTheme.light(),
-  home: FTheme(
-    data: FTheme.neutral.light.desktop,
-    platform: .macOS,
-    child: Scaffold(
-      body: LearnCourseDiscussionsDialog(
-        course: _course,
-        gateway: gateway,
-        onSessionExpired: onSessionExpired ?? () {},
+Widget _host(_FakeLearnRead read, {VoidCallback? onSessionExpired}) =>
+    ProviderScope(
+      overrides: [thuKitLearnReadProvider.overrideWith((ref) async => read)],
+      child: MaterialApp(
+        theme: ThudoTheme.light(),
+        home: FTheme(
+          data: FTheme.neutral.light.desktop,
+          platform: .macOS,
+          child: Scaffold(
+            body: LearnCourseDiscussionsDialog(
+              course: _course,
+              onSessionExpired: onSessionExpired ?? () {},
+            ),
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    );
 
 void main() {
   testWidgets('Learn discussion topics show verified live fields and refresh', (
     tester,
   ) async {
-    final gateway = _Gateway();
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead();
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('本周讨论'), findsOneWidget);
     expect(find.text('合成教师 · 2026-09-24 08:00 · 2 条回复'), findsOneWidget);
-    expect(gateway.calls, ['synthetic-course']);
+    expect(read.calls, [_courseRef]);
     await tester.tap(find.text('刷新讨论'));
     await tester.pumpAndSettle();
-    expect(gateway.calls, ['synthetic-course', 'synthetic-course']);
+    expect(read.calls, [_courseRef, _courseRef]);
   });
 
   testWidgets('Learn discussion errors remain visible and retryable', (
     tester,
   ) async {
-    final gateway = _Gateway()..fail = true;
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead()..fail = true;
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('网络学堂课程讨论请求失败，请稍后重试'), findsOneWidget);
     expect(find.text('本课程暂无讨论'), findsNothing);
-    gateway.fail = false;
+    read.fail = false;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(find.text('本周讨论'), findsOneWidget);
@@ -96,80 +128,39 @@ void main() {
   testWidgets('Learn discussion empty state requires a verified list', (
     tester,
   ) async {
-    final gateway = _Gateway()..empty = true;
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead()..empty = true;
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('本课程暂无讨论'), findsOneWidget);
   });
 
-  test(
-    'Learn discussion bridge rejects foreign and unproved partial results',
-    () {
-      final foreign = LearnDiscussionList(
-        courseId: 'foreign-course',
-        items: const [],
-        complete: true,
-        generatedAt: '2026-09-24T00:00:00Z',
-        source: 'live',
-        status: 'ready',
-        error: null,
-      );
-      expect(
-        () =>
-            validateLearnDiscussionList(foreign, courseId: 'synthetic-course'),
-        throwsStateError,
-      );
-      final partial = LearnDiscussionList(
-        courseId: 'synthetic-course',
-        items: const [],
-        complete: false,
-        generatedAt: '2026-09-24T00:00:00Z',
-        source: 'live',
-        status: 'partial',
-        error: '达到上限',
-      );
-      expect(
-        () =>
-            validateLearnDiscussionList(partial, courseId: 'synthetic-course'),
-        throwsStateError,
-      );
-    },
-  );
+  testWidgets('Learn discussion rejects unproved partial coverage', (
+    tester,
+  ) async {
+    final read = _FakeLearnRead()..partial = true;
+    await tester.pumpWidget(_host(read));
+    await tester.pumpAndSettle();
+    expect(find.text('网络学堂课程讨论数据格式未确认，请稍后重试'), findsOneWidget);
+  });
 
   testWidgets('Learn discussion expiry requests session recovery', (
     tester,
   ) async {
-    final gateway = _Gateway()..expired = true;
+    final read = _FakeLearnRead()..expired = true;
     var recoveryCalls = 0;
     await tester.pumpWidget(
-      _host(gateway, onSessionExpired: () => recoveryCalls++),
+      _host(read, onSessionExpired: () => recoveryCalls++),
     );
     await tester.pumpAndSettle();
     expect(recoveryCalls, 1);
     expect(find.text('学习平台服务会话已过期，请重新建立'), findsOneWidget);
   });
 
-
   testWidgets('Learn discussions are read-only and expose WebView shortcut', (
     tester,
   ) async {
-    final gateway = _Gateway();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThudoTheme.light(),
-        home: FTheme(
-          data: FTheme.neutral.light.desktop,
-          platform: .macOS,
-          child: Scaffold(
-            body: LearnCourseDiscussionsDialog(
-              course: _course,
-              gateway: gateway,
-              onSessionExpired: () {},
-            ),
-          ),
-        ),
-      ),
-    );
+    final read = _FakeLearnRead();
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
 
     expect(find.text('发起讨论'), findsNothing);

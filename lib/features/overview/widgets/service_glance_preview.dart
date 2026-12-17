@@ -26,7 +26,6 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
-import '../../../data/runtime_lifecycle.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../services/service_models.dart';
 import '../../services/widgets/service_card.dart'
@@ -103,14 +102,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   bool _tickerEnabled = false;
   bool _routeCurrent = false;
   bool _wasVisible = false;
-  int _visibilityEpoch = 0;
   int _generation = 0;
   int _seenRevision = 0;
   int _seenResetGeneration = 0;
   DateTime? _nextRefresh;
   Timer? _timer;
   Timer? _stagedRefreshTimer;
-  RuntimeReadScope? _readScope;
 
   ServiceRefreshCoordinator get _coordinator =>
       widget.refreshCoordinator ?? ServiceRefreshCoordinator.instance;
@@ -150,7 +147,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.serviceId != widget.serviceId) {
       _generation++;
-      _readScope?.dispose();
       _timer?.cancel();
       _stagedRefreshTimer?.cancel();
       _stagedRefreshTimer = null;
@@ -396,7 +392,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final visible = _visible;
     var repeeked = false;
     if (visible && !_wasVisible) {
-      _visibilityEpoch++;
       _triggerPeek();
       final bus = ServiceDataSyncBus.instance;
       final currentRevision = bus.revisionOf(widget.serviceId);
@@ -437,7 +432,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _timer?.cancel();
       _stagedRefreshTimer?.cancel();
       _stagedRefreshTimer = null;
-      _readScope?.dispose(); // Only queued reads with no other consumer.
       return;
     }
     if (repeeked) return;
@@ -509,11 +503,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   }) async {
     if (!_visible || _loading) return;
     final generation = _generation;
-    final visibilityEpoch = _visibilityEpoch;
-    final scope = RuntimeReadScope(
-      priority: interactive ? RuntimeOperationPriority.foreground : null,
-    );
-    _readScope = scope;
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
@@ -523,7 +512,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     if (forceRefresh || interactive) {
       _liveRefreshAttempted = true;
     }
-    var cancelled = false;
     var scheduleStagedRefresh = false;
     setState(() {
       _loading = true;
@@ -534,7 +522,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         ? (widget.refresh ?? widget.load)
         : widget.load;
     try {
-      final result = await scope.run(() => loader(widget.serviceId));
+      final result = await loader(widget.serviceId);
       if (forceRefresh || interactive || result.source != 'cache') {
         _coordinator.recordSuccess(
           widget.serviceId,
@@ -567,15 +555,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           }
         }
       }
-    } on RuntimeOperationCancelled catch (error) {
-      cancelled = error.mayResumeWhenVisible;
-      if (mounted && generation == _generation) {
-        setState(() {
-          _needsLoad = cancelled;
-          _pendingForceRefresh = cancelled && forceRefresh;
-          _failed = !cancelled;
-        });
-      }
     } on Object catch (error) {
       _coordinator.recordFailure(widget.serviceId);
       if (mounted && generation == _generation) {
@@ -585,16 +564,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         });
       }
     } finally {
-      scope.dispose();
-      if (identical(_readScope, scope)) _readScope = null;
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
         if (scheduleStagedRefresh) {
           _scheduleStagedLiveRefresh(generation);
-        } else if (!cancelled ||
-            (_visible && _visibilityEpoch != visibilityEpoch)) {
-          // Cancellation alone is not a retry trigger. A later visibility
-          // transition can safely resubmit because nothing was dispatched.
+        } else {
           _prepare();
         }
       }
@@ -607,7 +581,6 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
-    _readScope?.dispose();
     ServiceDataSyncBus.instance.removeListener(_onServiceDataSync);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

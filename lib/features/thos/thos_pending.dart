@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/core.dart';
 import '../../data/campus_clock.dart';
-import '../../data/campus_runtime.dart';
 import '../../state/thos_controller.dart';
 import '../../state/service_action_state.dart';
 import '../../state/campus_auth_controller.dart';
@@ -78,7 +77,7 @@ class _ThosContents extends StatelessWidget {
     this.onLogin,
   });
   final VoidCallback? onLogin;
-  final AsyncValue<ThosPending> value;
+  final AsyncValue<ThosPendingData> value;
   final VoidCallback onRefresh;
 
   @override
@@ -239,7 +238,7 @@ class _ThosContents extends StatelessWidget {
 
 class _TaskTile extends StatefulWidget {
   const _TaskTile({required this.task, this.onRefresh});
-  final ThosTask task;
+  final ThosTaskData task;
   final VoidCallback? onRefresh;
 
   @override

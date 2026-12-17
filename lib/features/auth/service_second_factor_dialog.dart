@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/campus_runtime.dart';
+import 'package:thukit/auth.dart';
+
 import '../../state/campus_auth_controller.dart';
+import '../../state/thukit_client_provider.dart';
 
 /// Displays a centered [ThudoDialog] for per-service second-factor verification
 /// (分服务二次验证).
@@ -18,7 +20,7 @@ Future<bool?> showServiceSecondFactorDialog(
   BuildContext context,
   WidgetRef ref, {
   required String serviceTitle,
-  P3CampusRuntimeGateway? gateway,
+  Object? gateway,
 }) {
   return showThudoDialog<bool>(
     context: context,
@@ -40,7 +42,7 @@ class _ServiceSecondFactorDialog extends StatefulWidget {
 
   final WidgetRef ref;
   final String serviceTitle;
-  final P3CampusRuntimeGateway? gateway;
+  final Object? gateway;
 
   @override
   State<_ServiceSecondFactorDialog> createState() =>
@@ -97,17 +99,32 @@ class _ServiceSecondFactorDialogState
     _cooldownSeconds = 0;
   }
 
-  Future<P3CampusRuntimeGateway?> _resolveGateway() async {
-    if (widget.gateway != null) {
-      return widget.gateway;
+  Future<ThuKitClient?> _resolveClient() async {
+    if (widget.gateway case final ThuKitClient client) {
+      return client;
     }
     try {
-      final gw = await widget.ref.read(campusRuntimeProvider.future);
-      return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
-    } catch (_) {
+      return await widget.ref.read(thuKitClientProvider.future);
+    } on Object {
       return null;
     }
   }
+
+  SecondFactorMethod _parseMethod(String raw) => switch (raw.trim().toLowerCase()) {
+    'sms' => SecondFactorMethod.sms,
+    'totp' => SecondFactorMethod.totp,
+    'wechat' => SecondFactorMethod.wechat,
+    'mobile' => SecondFactorMethod.mobile,
+    _ => SecondFactorMethod.wechat,
+  };
+
+  String _methodWireName(SecondFactorMethod method) => switch (method) {
+    SecondFactorMethod.sms => 'sms',
+    SecondFactorMethod.totp => 'totp',
+    SecondFactorMethod.wechat => 'wechat',
+    SecondFactorMethod.mobile => 'mobile',
+    SecondFactorMethod.unknown => 'wechat',
+  };
 
   Future<void> _sendCode() async {
     if (_busy || _isTotp || _cooldownSeconds > 0) return;
@@ -116,9 +133,9 @@ class _ServiceSecondFactorDialogState
       _statusMessage = null;
       _statusIsError = false;
     });
-    final gw = await _resolveGateway();
+    final client = await _resolveClient();
     if (!mounted) return;
-    if (gw == null) {
+    if (client == null) {
       setState(() {
         _sending = false;
         _statusMessage = '当前运行时不支持分服务二次验证';
@@ -127,34 +144,36 @@ class _ServiceSecondFactorDialogState
       return;
     }
     try {
-      final res = await gw.sendServiceSecondFactorCode(method: _selectedMethod);
+      await client.auth.identity.sendServiceSecondFactorCode(
+        _parseMethod(_selectedMethod),
+      );
       if (!mounted) return;
-      final error = _trimOrNull(res.error);
-      if (res.secondFactorMethods.isNotEmpty) {
-        _availableMethods = res.secondFactorMethods;
-        if (!_availableMethods.contains(_selectedMethod)) {
-          _selectedMethod = _availableMethods.first;
+      try {
+        final interaction = await client.auth.identity.interaction();
+        if (interaction != null) {
+          final methods = interaction.methods
+              .where((m) => m != SecondFactorMethod.unknown)
+              .map(_methodWireName)
+              .toList(growable: false);
+          if (methods.isNotEmpty) {
+            _availableMethods = methods;
+            if (!_availableMethods.contains(_selectedMethod)) {
+              _selectedMethod = _availableMethods.first;
+            }
+          }
+          _maskedPhone = _trimOrNull(interaction.maskedPhone) ?? _maskedPhone;
         }
+      } on Object {
+        // Metadata refresh is optional after code delivery succeeds.
       }
-      _maskedPhone = _trimOrNull(res.maskedPhone) ?? _maskedPhone;
-      if (error != null) {
-        setState(() {
-          _sending = false;
-          _statusMessage = _localizeServiceSecondFactorError(
-            error,
-            fallback: '发送验证码失败，请稍后重试',
-          );
-          _statusIsError = true;
-        });
-      } else {
-        final target = _maskedPhone != null ? '（$_maskedPhone）' : '';
-        setState(() {
-          _sending = false;
-          _statusMessage = '验证码已发送$target，请查收并输入';
-          _statusIsError = false;
-        });
-        _startCooldown();
-      }
+      if (!mounted) return;
+      final target = _maskedPhone != null ? '（$_maskedPhone）' : '';
+      setState(() {
+        _sending = false;
+        _statusMessage = '验证码已发送$target，请查收并输入';
+        _statusIsError = false;
+      });
+      _startCooldown();
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
@@ -183,9 +202,9 @@ class _ServiceSecondFactorDialogState
       _statusMessage = null;
       _statusIsError = false;
     });
-    final gw = await _resolveGateway();
+    final client = await _resolveClient();
     if (!mounted) return;
-    if (gw == null) {
+    if (client == null) {
       setState(() {
         _submitting = false;
         _statusMessage = '当前运行时不支持分服务二次验证';
@@ -194,24 +213,19 @@ class _ServiceSecondFactorDialogState
       return;
     }
     try {
-      final res = await gw.completeServiceSecondFactor(verificationCode: code);
+      final status = await client.auth.identity.completeServiceSecondFactor(
+        method: _parseMethod(_selectedMethod),
+        verificationCode: code,
+      );
       if (!mounted) return;
-      final error = _trimOrNull(res.error);
-      final normalizedState = res.state.trim().toLowerCase();
       final failed =
-          error != null ||
-          normalizedState == 'error' ||
-          normalizedState == 'failed' ||
-          normalizedState == 'second_factor_required';
+          status.identity.state == AccountState.needsInteraction ||
+          status.identity.state == AccountState.expired ||
+          status.identity.state == AccountState.signedOut;
       if (failed) {
         setState(() {
           _submitting = false;
-          _statusMessage = error != null
-              ? _localizeServiceSecondFactorError(
-                  error,
-                  fallback: '二次验证未通过，请检查验证码后重试',
-                )
-              : '二次验证未通过，请检查验证码后重试';
+          _statusMessage = '二次验证未通过，请检查验证码后重试';
           _statusIsError = true;
         });
         return;

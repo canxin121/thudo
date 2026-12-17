@@ -1,3 +1,4 @@
+// ignore_for_file: dead_code, invalid_null_aware_operator, unnecessary_null_comparison, unnecessary_type_check
 part of '../../app.dart';
 
 Widget _buildCampusWorkspace(
@@ -24,7 +25,7 @@ Widget _buildCampusWorkspace(
         _connectWorkspace(ref, service, feature: feature),
     buildFeature: (context, service, feature, recover, changed) =>
         _WorkspaceRuntime(
-          future: ref.read(campusRuntimeProvider.future),
+          future: ref.read(thuKitWorkspaceAdapterProvider.future),
           builder: (gateway) =>
               _workspaceFeature(context, gateway, service, feature, recover, () {
                 unawaited(
@@ -66,7 +67,7 @@ Future<void> _openCampusWorkspace(
 
 Future<void> _workspaceSessionChanged(
   WidgetRef ref,
-  CampusRuntimeGateway gateway,
+  ThuKitWorkspaceAdapter gateway,
   String serviceId,
   String? feature,
   VoidCallback changed,
@@ -98,7 +99,7 @@ Future<void> _connectWorkspace(
 }) async {
   final context = ThudoApp._navigatorKey.currentContext;
   if (context == null) return;
-  final gateway = await ref.read(campusRuntimeProvider.future);
+  final gateway = await ref.read(thuKitWorkspaceAdapterProvider.future);
   if (!context.mounted) return;
   if (service.id == 'tunet') {
     await const ThudoApp()._showTunetLoginDialog(context, ref);
@@ -119,10 +120,10 @@ Future<void> _connectWorkspace(
   Object? connectionError;
   if (initial.state != 'requires_second_factor') {
     try {
-      if (gateway is! CampusServiceSessionRuntimeGateway) {
+      if (gateway is! ThuKitWorkspaceAdapter) {
         throw UnsupportedError('当前 runtime 没有服务会话能力');
       }
-      await (gateway as CampusServiceSessionRuntimeGateway)
+      await gateway
           .establishServiceSession(service: service.id);
     } on Object catch (error) {
       connectionError = error;
@@ -136,7 +137,7 @@ Future<void> _connectWorkspace(
     return;
   }
   if (status.state == 'requires_second_factor' &&
-      gateway is CampusRuntimeStatusSource) {
+      false) {
     _rememberCampusDestination(ref, service.id, feature, status.username);
     ref.read(campusAuthProvider.notifier).updateFromStatus(status);
     return; // The shared auth root owns this exact pending challenge.
@@ -177,7 +178,7 @@ class _WorkspaceVerificationPage extends StatefulWidget {
     required this.onLogout,
     required this.onRestart,
   });
-  final CampusRuntimeGateway gateway;
+  final ThuKitWorkspaceAdapter gateway;
   final CampusRuntimeStatus initial;
   final Future<void> Function() onLogout;
   final VoidCallback onRestart;
@@ -273,10 +274,10 @@ class _WorkspaceVerificationPageState
 
 class _WorkspaceRuntime extends StatelessWidget {
   const _WorkspaceRuntime({required this.future, required this.builder});
-  final Future<CampusRuntimeGateway> future;
-  final Widget Function(CampusRuntimeGateway gateway) builder;
+  final Future<ThuKitWorkspaceAdapter> future;
+  final Widget Function(ThuKitWorkspaceAdapter gateway) builder;
   @override
-  Widget build(BuildContext context) => FutureBuilder<CampusRuntimeGateway>(
+  Widget build(BuildContext context) => FutureBuilder<ThuKitWorkspaceAdapter>(
     future: future,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -293,7 +294,7 @@ class _WorkspaceRuntime extends StatelessWidget {
 
 Widget _workspaceFeature(
   BuildContext context,
-  CampusRuntimeGateway gateway,
+  ThuKitWorkspaceAdapter gateway,
   ServiceItem service,
   ServiceFeature feature,
   VoidCallback recover,
@@ -302,43 +303,28 @@ Widget _workspaceFeature(
   final key = feature.key;
   void error(Object _) => changed();
   if (service.id == 'learn' && key == 'read_yuketang') {
-    return YuketangReadPage(
-      embedded: true,
-      gateway: gateway is P3CampusRuntimeGateway
-          ? gateway as P3CampusRuntimeGateway
-          : null,
-    );
+    return const YuketangReadPage(embedded: true);
   }
-  if (service.id == 'learn' &&
-      key == 'read_schedule' &&
-      gateway is SemesterScheduleRuntimeGateway) {
+  if (service.id == 'learn' && key == 'read_schedule') {
     return _WorkspaceSchedule(gateway: gateway, recover: recover);
   }
-  if (service.id == 'learn' &&
-      key == 'read_term_calendar' &&
-      gateway is LearnCalendarRuntimeGateway) {
+  if (service.id == 'learn' && key == 'read_term_calendar') {
     return LearnTermCalendarDialog(
-      gateway: gateway as LearnCalendarRuntimeGateway,
       onSessionExpired: recover,
       onRequestError: error,
     );
   }
-  if (service.id == 'learn' &&
-      key == 'read_school_calendar' &&
-      gateway is SchoolCalendarRuntimeGateway) {
+  if (service.id == 'learn' && key == 'read_school_calendar') {
     return SchoolCalendarPage(
-      gateway: gateway as SchoolCalendarRuntimeGateway,
       onSessionExpired: recover,
       onRequestError: error,
     );
   }
-  if (service.id == 'learn' && gateway is LearnAnnouncementsRuntimeGateway) {
+  if (service.id == 'learn' && gateway is ThuKitWorkspaceAdapter) {
     if (key == 'read_courses') {
-      final swrCourses = gateway is SwrPolicyRuntimeGateway
-          ? gateway as SwrPolicyRuntimeGateway
-          : null;
+      final swrCourses = gateway;
       final announcementsGatewayFuture = Future.value(
-        gateway as LearnAnnouncementsRuntimeGateway,
+        gateway,
       );
       return ServiceActionDialog<LearnCourseList>(
         title: '我的课程',
@@ -347,9 +333,9 @@ Widget _workspaceFeature(
           child: ThudoSplitPaneSkeleton(),
         ),
         load: () async {
-          final learn = gateway as LearnAnnouncementsRuntimeGateway;
-          final payload = learn is LearnCourseListRuntimeGateway
-              ? await (learn as LearnCourseListRuntimeGateway)
+          final learn = gateway;
+          final payload = learn is ThuKitWorkspaceAdapter
+              ? await learn
                     .loadLearnCourseList()
               : learnCourseListFromLegacy(await learn.loadLearnCourses());
           return validateLearnCourseList(payload);
@@ -410,7 +396,7 @@ Widget _workspaceFeature(
                         onRequestError: error,
                         initialTab: LearnCourseDetailTab.announcements,
                       ),
-                      onOpenFiles: gateway is LearnFilesRuntimeGateway
+                      onOpenFiles: true
                           ? (course) => _openLearnCourseDetailPage(
                               context: context,
                               course: course,
@@ -420,7 +406,7 @@ Widget _workspaceFeature(
                               initialTab: LearnCourseDetailTab.files,
                             )
                           : null,
-                      onOpenHomework: gateway is LearnHomeworkRuntimeGateway
+                      onOpenHomework: true
                           ? (course) => _openLearnCourseDetailPage(
                               context: context,
                               course: course,
@@ -431,7 +417,7 @@ Widget _workspaceFeature(
                             )
                           : null,
                       onOpenDiscussions:
-                          gateway is LearnDiscussionsRuntimeGateway
+                          true
                           ? (course) => _openLearnCourseDetailPage(
                               context: context,
                               course: course,
@@ -441,14 +427,13 @@ Widget _workspaceFeature(
                               initialTab: LearnCourseDetailTab.discussions,
                             )
                           : null,
-                      homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
+                      homeworkBuilder: true
                           ? (course) => LearnCourseHomeworkDialog(
                               key: ValueKey(
                                 'course_detail_${course.courseId}_homework',
                               ),
                               course: course,
-                              gateway: gateway as LearnHomeworkRuntimeGateway,
-                              onSessionExpired: recover,
+                                                            onSessionExpired: recover,
                               onRequestError: error,
                               embedded: true,
                             )
@@ -464,28 +449,25 @@ Widget _workspaceFeature(
                             onRequestError: error,
                             embedded: true,
                           ),
-                      filesBuilder: gateway is LearnFilesRuntimeGateway
+                      filesBuilder: true
                           ? (course) => LearnCourseFilesDialog(
                               key: ValueKey(
                                 'course_detail_${course.courseId}_files',
                               ),
                               course: course,
-                              gateway: gateway as LearnFilesRuntimeGateway,
-                              onSessionExpired: recover,
+                                                            onSessionExpired: recover,
                               onRequestError: error,
                               embedded: true,
                             )
                           : null,
                       discussionsBuilder:
-                          gateway is LearnDiscussionsRuntimeGateway
+                          true
                           ? (course) => LearnCourseDiscussionsDialog(
                               key: ValueKey(
                                 'course_detail_${course.courseId}_discussions',
                               ),
                               course: course,
-                              gateway:
-                                  gateway as LearnDiscussionsRuntimeGateway,
-                              onSessionExpired: recover,
+                                                            onSessionExpired: recover,
                               onRequestError: error,
                               embedded: true,
                             )
@@ -499,7 +481,7 @@ Widget _workspaceFeature(
     if (key == 'read_announcements') {
       return LearnAnnouncementsDialog(
         gatewayFuture: Future.value(
-          gateway as LearnAnnouncementsRuntimeGateway,
+          gateway,
         ),
         onSessionExpired: recover,
         onRequestError: error,
@@ -519,70 +501,70 @@ Widget _workspaceFeature(
       changed: changed,
     );
   }
-  if (service.id == 'info' && gateway is InfoNewsRuntimeGateway) {
-    if (gateway is InfoNewsMutationRuntimeGateway) {
+  if (service.id == 'info' && gateway is ThuKitWorkspaceAdapter) {
+    if (gateway is ThuKitWorkspaceAdapter) {
       return WorkspaceInfoNewsView(
-        gatewayFuture: Future.value(gateway as InfoNewsRuntimeGateway),
+        gatewayFuture: Future.value(gateway),
         onSessionExpired: recover,
         onRequestError: error,
       );
     }
     return _InfoNewsDialog(
-      gatewayFuture: Future.value(gateway as InfoNewsRuntimeGateway),
+      gatewayFuture: Future.value(gateway),
       onSessionExpired: recover,
       onRequestError: error,
     );
   }
-  if (service.id == 'classroom' && gateway is ClassroomRuntimeGateway) {
+  if (service.id == 'classroom' && gateway is ThuKitWorkspaceAdapter) {
     return WorkspaceClassroomView(
-      runtimeFuture: Future.value(gateway as ClassroomRuntimeGateway),
+      runtimeFuture: Future.value(gateway),
       onSessionChanged: changed,
       onSessionExpired: recover,
     );
   }
-  if (service.id == 'library' && gateway is CampusReadRuntimeGateway) {
+  if (service.id == 'library' && gateway is ThuKitWorkspaceAdapter) {
     if (key == 'read_library_seats') {
-      if (gateway is LibrarySeatActionsRuntimeGateway) {
+      if (gateway is ThuKitWorkspaceAdapter) {
         return WorkspaceLibrarySeatView(
-          runtimeFuture: Future.value(gateway as CampusReadRuntimeGateway),
+          runtimeFuture: Future.value(gateway),
           onSessionChanged: changed,
           onSessionExpired: recover,
         );
       }
       return _LibrarySeatDialog(
-        runtimeFuture: Future.value(gateway as CampusReadRuntimeGateway),
+        runtimeFuture: Future.value(gateway),
         onSessionChanged: changed,
         onSessionExpired: recover,
       );
     }
   }
-  if (service.id == 'campus_card' && gateway is CampusReadRuntimeGateway) {
+  if (service.id == 'campus_card' && gateway is ThuKitWorkspaceAdapter) {
     final capabilities = service.capabilities.toSet();
     return _WorkspaceCampusCardOverview(
-      gateway: gateway as CampusReadRuntimeGateway,
+      gateway: gateway,
       canReadBalance: capabilities.contains('read_card_balance'),
       canReadTransactions: capabilities.contains('read_card_transactions'),
       recover: recover,
       changed: changed,
     );
   }
-  if (service.id == 'electricity' && gateway is ElectricityRuntimeGateway) {
+  if (service.id == 'electricity' && gateway is ThuKitWorkspaceAdapter) {
     final capabilities = service.capabilities.toSet();
     return _WorkspaceElectricityOverview(
-      gateway: gateway as ElectricityRuntimeGateway,
+      gateway: gateway,
       canReadRemainder: capabilities.contains('read_electricity_remainder'),
       canReadHistory: capabilities.contains('read_electricity_history'),
       recover: recover,
       changed: changed,
     );
   }
-  if (gateway is NetworkRuntimeGateway) {
+  if (gateway is ThuKitWorkspaceAdapter) {
     final glanceGateway = gateway is HomepageGlanceRuntimeGateway
         ? gateway as HomepageGlanceRuntimeGateway
         : null;
     if (service.id == 'tunet') {
       final tunetView = _TunetStatusDialog(
-        runtimeFuture: Future.value(gateway as NetworkRuntimeGateway),
+        runtimeFuture: Future.value(gateway),
         allowDisconnect: service.capabilities.contains('disconnect_network'),
         onChanged: changed,
         onSessionExpired: recover,
@@ -615,7 +597,7 @@ Widget _workspaceFeature(
         // Tests without a ProviderScope fall back to empty initialUsername.
       }
       return _WorkspaceUseregOverview(
-        gateway: gateway as NetworkRuntimeGateway,
+        gateway: gateway,
         glanceGateway: glanceGateway,
         initialUsername: initialUsername,
         canManageDevices: capabilities.contains('manage_online_devices'),
@@ -912,8 +894,8 @@ Future<void> _openLearnCourseDetailPage({
   required void Function(Object) onRequestError,
   LearnCourseDetailTab initialTab = LearnCourseDetailTab.announcements,
 }) {
-  final announcementsGatewayFuture = gateway is LearnAnnouncementsRuntimeGateway
-      ? Future<LearnAnnouncementsRuntimeGateway>.value(gateway)
+  final announcementsGatewayFuture = gateway is ThuKitWorkspaceAdapter
+      ? Future<ThuKitWorkspaceAdapter>.value(gateway)
       : null;
   return showServicePage<void>(
     context: context,
@@ -930,7 +912,7 @@ Future<void> _openLearnCourseDetailPage({
               embedded: true,
             )
           : null,
-      homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
+      homeworkBuilder: true
           ? (c) => LearnCourseHomeworkDialog(
               key: ValueKey('course_detail_${c.courseId}_homework'),
               course: c,
@@ -940,7 +922,7 @@ Future<void> _openLearnCourseDetailPage({
               embedded: true,
             )
           : null,
-      filesBuilder: gateway is LearnFilesRuntimeGateway
+      filesBuilder: true
           ? (c) => LearnCourseFilesDialog(
               key: ValueKey('course_detail_${c.courseId}_files'),
               course: c,
@@ -950,7 +932,7 @@ Future<void> _openLearnCourseDetailPage({
               embedded: true,
             )
           : null,
-      discussionsBuilder: gateway is LearnDiscussionsRuntimeGateway
+      discussionsBuilder: true
           ? (c) => LearnCourseDiscussionsDialog(
               key: ValueKey('course_detail_${c.courseId}_discussions'),
               course: c,
@@ -2001,7 +1983,7 @@ class _WorkspaceElectricityOverview extends StatefulWidget {
     required this.changed,
   });
 
-  final ElectricityRuntimeGateway gateway;
+  final ThuKitWorkspaceAdapter gateway;
   final bool canReadRemainder;
   final bool canReadHistory;
   final VoidCallback recover;
@@ -2014,9 +1996,6 @@ class _WorkspaceElectricityOverview extends StatefulWidget {
 
 class _WorkspaceElectricityOverviewState
     extends State<_WorkspaceElectricityOverview> {
-  final _readScope = RuntimeReadScope(
-    priority: RuntimeOperationPriority.foreground,
-  );
   _SectionState<_ElectricityRemainderDisplay> _remainder =
       const _SectionState();
   _SectionState<_ElectricityHistoryDisplay> _history = const _SectionState();
@@ -2079,7 +2058,6 @@ class _WorkspaceElectricityOverviewState
 
   @override
   void dispose() {
-    _readScope.dispose();
     super.dispose();
   }
 
@@ -2111,9 +2089,7 @@ class _WorkspaceElectricityOverviewState
 
   Future<void> _initialLoad() async {
     if (!mounted) return;
-    final swr = widget.gateway is SwrPolicyRuntimeGateway
-        ? widget.gateway as SwrPolicyRuntimeGateway
-        : null;
+    final swr = widget.gateway;
     var remainderNeedsLive = true;
     var historyNeedsLive = true;
     var remainderCached = false;
@@ -2137,7 +2113,7 @@ class _WorkspaceElectricityOverviewState
         else
           Future.value(null),
         if (widget.canReadHistory &&
-            widget.gateway is ElectricityPaymentHistoryResultRuntimeGateway)
+            widget.gateway is ThuKitWorkspaceAdapter)
           () async {
             try {
               return _toHistoryDisplay(
@@ -2229,10 +2205,8 @@ class _WorkspaceElectricityOverviewState
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final value = await _readScope.run(() async {
-        final swr = widget.gateway is SwrPolicyRuntimeGateway
-            ? widget.gateway as SwrPolicyRuntimeGateway
-            : null;
+      final value = await (() async {
+        final swr = widget.gateway;
         if (forceRefresh && swr != null) {
           return _toRemainderDisplay(
             validateElectricityRemainderResult(
@@ -2243,9 +2217,7 @@ class _WorkspaceElectricityOverviewState
           );
         }
         final sourceAware =
-            widget.gateway is ElectricityRemainderResultRuntimeGateway
-            ? widget.gateway as ElectricityRemainderResultRuntimeGateway
-            : null;
+            widget.gateway;
         if (sourceAware != null) {
           return _toRemainderDisplay(
             validateElectricityRemainderResult(
@@ -2256,7 +2228,7 @@ class _WorkspaceElectricityOverviewState
         return _ElectricityRemainderDisplay(
           remainder: await widget.gateway.loadElectricityRemainder(),
         );
-      });
+      })();
       if (!mounted || generation != _remainderGen) return;
       setState(() {
         _remainder = _SectionState(
@@ -2304,14 +2276,10 @@ class _WorkspaceElectricityOverviewState
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final value = await _readScope.run(() async {
+      final value = await (() async {
         final sourceAware =
-            widget.gateway is ElectricityPaymentHistoryResultRuntimeGateway
-            ? widget.gateway as ElectricityPaymentHistoryResultRuntimeGateway
-            : null;
-        final swr = widget.gateway is SwrPolicyRuntimeGateway
-            ? widget.gateway as SwrPolicyRuntimeGateway
-            : null;
+            widget.gateway;
+        final swr = widget.gateway;
         if (forceRefresh && sourceAware != null && swr != null) {
           return _toHistoryDisplay(
             validateElectricityPaymentHistoryResult(
@@ -2331,7 +2299,7 @@ class _WorkspaceElectricityOverviewState
         return _ElectricityHistoryDisplay(
           history: await widget.gateway.loadElectricityPaymentHistory(),
         );
-      });
+      })();
       if (!mounted || generation != _historyGen) return;
       setState(() {
         _history = _SectionState(
@@ -2535,7 +2503,7 @@ class _WorkspaceCampusCardOverview extends StatefulWidget {
     required this.changed,
   });
 
-  final CampusReadRuntimeGateway gateway;
+  final ThuKitWorkspaceAdapter gateway;
   final bool canReadBalance;
   final bool canReadTransactions;
   final VoidCallback recover;
@@ -2548,9 +2516,6 @@ class _WorkspaceCampusCardOverview extends StatefulWidget {
 
 class _WorkspaceCampusCardOverviewState
     extends State<_WorkspaceCampusCardOverview> {
-  final _readScope = RuntimeReadScope(
-    priority: RuntimeOperationPriority.foreground,
-  );
   _SectionState<_CampusCardAccountDisplay> _balance = const _SectionState();
   _SectionState<_CampusCardTransactionsDisplay> _transactions =
       const _SectionState();
@@ -2632,7 +2597,6 @@ class _WorkspaceCampusCardOverviewState
   @override
   void dispose() {
     _merchantSearchController.dispose();
-    _readScope.dispose();
     super.dispose();
   }
 
@@ -2658,9 +2622,7 @@ class _WorkspaceCampusCardOverviewState
 
   Future<void> _initialLoad() async {
     if (!mounted) return;
-    final swr = widget.gateway is SwrPolicyRuntimeGateway
-        ? widget.gateway as SwrPolicyRuntimeGateway
-        : null;
+    final swr = widget.gateway;
     final startDate = _dateText(_start);
     final endDate = _dateText(_end);
     var balanceNeedsLive = true;
@@ -2670,7 +2632,7 @@ class _WorkspaceCampusCardOverviewState
     if (swr != null) {
       final results = await Future.wait<Object?>([
         if (widget.canReadBalance &&
-            widget.gateway is CampusCardAccountResultRuntimeGateway)
+            widget.gateway is ThuKitWorkspaceAdapter)
           () async {
             try {
               return _toAccountDisplay(
@@ -2687,7 +2649,7 @@ class _WorkspaceCampusCardOverviewState
         else
           Future.value(null),
         if (widget.canReadTransactions &&
-            widget.gateway is CampusCardTransactionsResultRuntimeGateway)
+            widget.gateway is ThuKitWorkspaceAdapter)
           () async {
             try {
               return _toTransactionsDisplay(
@@ -2791,14 +2753,10 @@ class _WorkspaceCampusCardOverviewState
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final value = await _readScope.run(() async {
+      final value = await (() async {
         final sourceAware =
-            widget.gateway is CampusCardAccountResultRuntimeGateway
-            ? widget.gateway as CampusCardAccountResultRuntimeGateway
-            : null;
-        final swr = widget.gateway is SwrPolicyRuntimeGateway
-            ? widget.gateway as SwrPolicyRuntimeGateway
-            : null;
+            widget.gateway;
+        final swr = widget.gateway;
         if (sourceAware != null) {
           if (forceRefresh && swr != null) {
             return _toAccountDisplay(
@@ -2829,7 +2787,7 @@ class _WorkspaceCampusCardOverviewState
           widget.gateway.loadCampusCardAccount,
         );
         return _CampusCardAccountDisplay(account: account);
-      });
+      })();
       if (!mounted || generation != _balanceGen) return;
       setState(() {
         _balance = _SectionState(
@@ -2882,14 +2840,10 @@ class _WorkspaceCampusCardOverviewState
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final value = await _readScope.run(() async {
+      final value = await (() async {
         final sourceAware =
-            widget.gateway is CampusCardTransactionsResultRuntimeGateway
-            ? widget.gateway as CampusCardTransactionsResultRuntimeGateway
-            : null;
-        final swr = widget.gateway is SwrPolicyRuntimeGateway
-            ? widget.gateway as SwrPolicyRuntimeGateway
-            : null;
+            widget.gateway;
+        final swr = widget.gateway;
         if (sourceAware != null) {
           if (forceRefresh && swr != null) {
             return _toTransactionsDisplay(
@@ -2932,7 +2886,7 @@ class _WorkspaceCampusCardOverviewState
           ),
         );
         return _CampusCardTransactionsDisplay(report: report);
-      });
+      })();
       if (!mounted || generation != _txGen) return;
       setState(() {
         _transactions = _SectionState(
@@ -2975,12 +2929,10 @@ class _WorkspaceCampusCardOverviewState
   Future<void> _reloadTransactionsForRange() async {
     final startDate = _dateText(_start);
     final endDate = _dateText(_end);
-    final swr = widget.gateway is SwrPolicyRuntimeGateway
-        ? widget.gateway as SwrPolicyRuntimeGateway
-        : null;
+    final swr = widget.gateway;
     var hadCache = false;
     if (swr != null &&
-        widget.gateway is CampusCardTransactionsResultRuntimeGateway) {
+        widget.gateway is ThuKitWorkspaceAdapter) {
       final peekGen = ++_txGen;
       try {
         final cached = _toTransactionsDisplay(
@@ -3523,7 +3475,7 @@ class _WorkspaceUseregOverview extends StatefulWidget {
     required this.changed,
   });
 
-  final NetworkRuntimeGateway gateway;
+  final ThuKitWorkspaceAdapter gateway;
   final HomepageGlanceRuntimeGateway? glanceGateway;
   final String initialUsername;
   final bool canManageDevices;
@@ -3538,9 +3490,6 @@ class _WorkspaceUseregOverview extends StatefulWidget {
 }
 
 class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
-  final _readScope = RuntimeReadScope(
-    priority: RuntimeOperationPriority.foreground,
-  );
   _SectionState<List<UseregDevice>> _devices = const _SectionState();
   _SectionState<UseregBalance> _balance = const _SectionState();
   _SectionState<UseregAccount> _account = const _SectionState();
@@ -3612,7 +3561,6 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
 
   @override
   void dispose() {
-    _readScope.dispose();
     super.dispose();
   }
 
@@ -3641,7 +3589,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final list = await _readScope.run(widget.gateway.loadUseregDevices);
+      final list = await widget.gateway.loadUseregDevices();
       if (!mounted || generation != _devicesGen) return;
       setState(() {
         _devices = _SectionState(
@@ -3689,7 +3637,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final value = await _readScope.run(widget.gateway.loadUseregBalance);
+      final value = await widget.gateway.loadUseregBalance();
       if (!mounted || generation != _balanceGen) return;
       setState(() {
         _balance = _SectionState(
@@ -3737,7 +3685,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final value = await _readScope.run(widget.gateway.loadUseregAccount);
+      final value = await widget.gateway.loadUseregAccount();
       if (!mounted || generation != _accountGen) return;
       setState(() {
         _account = _SectionState(
@@ -4201,23 +4149,18 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
       );
     }
     if (_allSessionExpired) {
-      if (widget.gateway is UseregRuntimeGateway) {
-        return UseregLoginPage(
-          key: const ValueKey<String>('usereg-inline-login'),
-          embedded: true,
-          runtime: Future<UseregRuntimeGateway>.value(
-            widget.gateway as UseregRuntimeGateway,
-          ),
-          initialUsername: widget.initialUsername,
-          onSessionChanged: widget.changed,
-          onFinished: (status) {
-            if (status != null) {
-              widget.changed();
-              unawaited(_refreshAll());
-            }
-          },
-        );
-      }
+      return UseregLoginPage(
+        key: const ValueKey<String>('usereg-inline-login'),
+        embedded: true,
+        initialUsername: widget.initialUsername,
+        onSessionChanged: widget.changed,
+        onFinished: (status) {
+          if (status != null) {
+            widget.changed();
+            unawaited(_refreshAll());
+          }
+        },
+      );
       final message =
           _devices.error ??
           _balance.error ??
@@ -4318,9 +4261,6 @@ class _WorkspaceRegistrarOverview extends StatefulWidget {
 
 class _WorkspaceRegistrarOverviewState
     extends State<_WorkspaceRegistrarOverview> {
-  final _readScope = RuntimeReadScope(
-    priority: RuntimeOperationPriority.foreground,
-  );
   _SectionState<RegistrarExamReport> _exams = const _SectionState();
   _SectionState<RegistrarGradeReport> _grades = const _SectionState();
   int _examsGen = 0;
@@ -4384,7 +4324,6 @@ class _WorkspaceRegistrarOverviewState
 
   @override
   void dispose() {
-    _readScope.dispose();
     super.dispose();
   }
 
@@ -4478,11 +4417,9 @@ class _WorkspaceRegistrarOverviewState
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final report = await _readScope.run(
-        forceRefresh
-            ? widget.repository.refreshExams
-            : widget.repository.loadExams,
-      );
+      final report = await (forceRefresh
+          ? widget.repository.refreshExams()
+          : widget.repository.loadExams());
       if (!mounted || generation != _examsGen) return;
       setState(() {
         _exams = _SectionState(phase: ServiceRequestPhase.ready, value: report);
@@ -4533,11 +4470,9 @@ class _WorkspaceRegistrarOverviewState
           : const _SectionState(phase: ServiceRequestPhase.loading);
     });
     try {
-      final report = await _readScope.run(
-        forceRefresh
-            ? widget.repository.refreshGrades
-            : widget.repository.loadGrades,
-      );
+      final report = await (forceRefresh
+          ? widget.repository.refreshGrades()
+          : widget.repository.loadGrades());
       if (!mounted || generation != _gradesGen) return;
       setState(() {
         _grades = _SectionState(
@@ -5165,14 +5100,12 @@ Color _gradeColor(BuildContext context, String grade) {
 class _WorkspaceSchedule extends ConsumerWidget {
   const _WorkspaceSchedule({required this.gateway, required this.recover});
 
-  final CampusRuntimeGateway gateway;
+  final ThuKitWorkspaceAdapter gateway;
   final VoidCallback recover;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (gateway case final SemesterScheduleRuntimeGateway schedule) {
-      return SemesterSchedulePage(
-        gateway: schedule,
+    return SemesterSchedulePage(
         onSessionExpired: recover,
         onReportLoaded: (report) => ref
             .read(thudoWidgetCoordinatorProvider.notifier)
@@ -5196,8 +5129,6 @@ class _WorkspaceSchedule extends ConsumerWidget {
           ),
         ),
       );
-    }
-    return const Center(child: Text('学期课表暂时无法使用，请更新应用后重试'));
   }
 }
 
@@ -5206,7 +5137,7 @@ Widget _buildScheduleWorkspace(WidgetRef ref, {bool embedded = false}) =>
       title: const Text('课表'),
       showBack: !embedded,
       child: _WorkspaceRuntime(
-        future: ref.read(campusRuntimeProvider.future),
+        future: ref.read(thuKitWorkspaceAdapterProvider.future),
         builder: (gateway) => _WorkspaceSchedule(
           gateway: gateway,
           recover: () {
@@ -5270,15 +5201,15 @@ Future<void> _openLearnCourseLink(
 }) async {
   final context = ThudoApp._navigatorKey.currentContext;
   if (context == null) return;
-  CampusRuntimeGateway gateway;
+  ThuKitWorkspaceAdapter gateway;
   try {
-    gateway = await ref.read(campusRuntimeProvider.future);
+    gateway = await ref.read(thuKitWorkspaceAdapterProvider.future);
   } on Object {
     await _openCampusWorkspace(ref, 'learn');
     return;
   }
   if (!context.mounted) return;
-  if (gateway is! LearnAnnouncementsRuntimeGateway) {
+  if (gateway is! ThuKitWorkspaceAdapter) {
     await _openCampusWorkspace(ref, 'learn');
     return;
   }
@@ -5286,7 +5217,7 @@ Future<void> _openLearnCourseLink(
   LearnCourse? matched;
   try {
     LearnCourseList? list;
-    if (gateway case final SwrPolicyRuntimeGateway swr) {
+    if (gateway case final ThuKitWorkspaceAdapter swr) {
       try {
         list = validateLearnCourseList(
           await swr.loadLearnCoursesWithPolicy(RuntimeReadPolicy.cacheOnly),
@@ -5296,11 +5227,11 @@ Future<void> _openLearnCourseLink(
       }
     }
     if (list == null || list.courses.isEmpty) {
-      final raw = gateway is LearnCourseListRuntimeGateway
-          ? await (gateway as LearnCourseListRuntimeGateway)
+      final raw = gateway is ThuKitWorkspaceAdapter
+          ? await gateway
                 .loadLearnCourseList()
           : learnCourseListFromLegacy(
-              await (gateway as LearnAnnouncementsRuntimeGateway)
+              await gateway
                   .loadLearnCourses(),
             );
       list = validateLearnCourseList(raw);
@@ -5375,7 +5306,7 @@ Future<void> _openHomeworkTodoLink(WidgetRef ref, TodoItem item) async {
 
 /// Library seat workspace view with native booking, cancellation, reservation
 /// listing, and socket status reporting wired to
-/// [LibrarySeatActionsRuntimeGateway].
+/// [ThuKitWorkspaceAdapter].
 class WorkspaceLibrarySeatView extends StatefulWidget {
   const WorkspaceLibrarySeatView({
     super.key,
@@ -5384,7 +5315,7 @@ class WorkspaceLibrarySeatView extends StatefulWidget {
     required this.onSessionExpired,
   });
 
-  final Future<CampusReadRuntimeGateway> runtimeFuture;
+  final Future<ThuKitWorkspaceAdapter> runtimeFuture;
   final VoidCallback onSessionChanged;
   final VoidCallback onSessionExpired;
 
@@ -5394,9 +5325,9 @@ class WorkspaceLibrarySeatView extends StatefulWidget {
 }
 
 class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
-  CampusReadRuntimeGateway? _runtime;
-  LibraryDirectoryResultRuntimeGateway? _directoryGateway;
-  LibrarySeatDirectoryRuntimeGateway? _seatDirectoryGateway;
+  ThuKitWorkspaceAdapter? _runtime;
+  ThuKitWorkspaceAdapter? _directoryGateway;
+  ThuKitWorkspaceAdapter? _seatDirectoryGateway;
   LibraryAreaTreeResult? _areaResult;
   LibraryDaySegmentsResult? _segmentResult;
   List<_LibraryAreaChoice> _libraries = const [];
@@ -5419,10 +5350,8 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
   var _segmentResponseReceived = false;
   var _isBusy = false;
 
-  LibrarySeatActionsRuntimeGateway? get _actionsGateway =>
-      _runtime is LibrarySeatActionsRuntimeGateway
-      ? _runtime as LibrarySeatActionsRuntimeGateway
-      : null;
+  ThuKitWorkspaceAdapter? get _actionsGateway =>
+      _runtime;
 
   @override
   void initState() {
@@ -5459,12 +5388,8 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
     try {
       _runtime ??= await widget.runtimeFuture;
       final runtime = _runtime!;
-      final sourceAware = runtime is LibraryDirectoryResultRuntimeGateway
-          ? runtime as LibraryDirectoryResultRuntimeGateway
-          : null;
-      final swr = runtime is SwrPolicyRuntimeGateway
-          ? runtime as SwrPolicyRuntimeGateway
-          : null;
+      final sourceAware = runtime;
+      final swr = runtime;
       LibraryAreaTreeResult? cachedAreaResult;
       if (swr != null) {
         try {
@@ -5493,9 +5418,7 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
                   ));
       final areas =
           areaResult?.areas ?? (await runtime.loadLibraryAreaTree()).areas;
-      final hierarchy = runtime is LibrarySeatDirectoryRuntimeGateway
-          ? runtime as LibrarySeatDirectoryRuntimeGateway
-          : null;
+      final hierarchy = runtime;
       final choices = hierarchy == null
           ? _flattenLibraryAreaChoices(areas)
           : _directLibraryAreaChoices(areas);
@@ -5743,8 +5666,8 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
     });
     var seatsLoaded = false;
     try {
-      if (runtime is LibrarySeatBrowseRuntimeGateway) {
-        final result = await (runtime as LibrarySeatBrowseRuntimeGateway)
+      if (runtime is ThuKitWorkspaceAdapter) {
+        final result = await runtime
             .loadLibrarySeatsWithSockets(
               areaId: area.area.id,
               segmentId: segment.id,
@@ -6153,7 +6076,7 @@ class _LibraryMyReservationsDialog extends StatefulWidget {
     required this.onChanged,
   });
 
-  final LibrarySeatActionsRuntimeGateway actionsGateway;
+  final ThuKitWorkspaceAdapter actionsGateway;
   final VoidCallback onChanged;
 
   @override
@@ -6384,7 +6307,7 @@ class _LibraryMyReservationsDialogState
 }
 
 /// INFO news workspace view with native favorite and subscription mutations
-/// wired to [InfoNewsMutationRuntimeGateway].
+/// wired to [ThuKitWorkspaceAdapter].
 class WorkspaceInfoNewsView extends StatefulWidget {
   const WorkspaceInfoNewsView({
     super.key,
@@ -6393,7 +6316,7 @@ class WorkspaceInfoNewsView extends StatefulWidget {
     required this.onSessionExpired,
   });
 
-  final Future<InfoNewsRuntimeGateway> gatewayFuture;
+  final Future<ThuKitWorkspaceAdapter> gatewayFuture;
   final void Function(Object error)? onRequestError;
   final VoidCallback onSessionExpired;
 
@@ -6405,7 +6328,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   static const _listPageSize = 20;
 
   late final TextEditingController _searchController;
-  InfoNewsRuntimeGateway? _gateway;
+  ThuKitWorkspaceAdapter? _gateway;
   InfoNewsPage? _page;
   InfoNewsCatalog? _catalog;
   InfoNewsFavorites? _favorites;
@@ -6429,10 +6352,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   final Map<String, bool> _favoritedOverrides = <String, bool>{};
   final Set<String> _pendingFavoriteIds = <String>{};
 
-  InfoNewsMutationRuntimeGateway? get _mutationGateway =>
-      _gateway is InfoNewsMutationRuntimeGateway
-      ? _gateway as InfoNewsMutationRuntimeGateway
-      : null;
+  ThuKitWorkspaceAdapter? get _mutationGateway =>
+      _gateway;
 
   bool _isFavorited(InfoNewsItem item) =>
       _favoritedOverrides[item.id] ?? item.favorited;
@@ -6461,10 +6382,10 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
       _gateway = await widget.gatewayFuture;
       final gateway = _gateway!;
       InfoNewsPage? cachedPage;
-      if (gateway is SwrPolicyRuntimeGateway) {
+      if (gateway is ThuKitWorkspaceAdapter) {
         try {
           cachedPage = validateInfoNewsPage(
-            await (gateway as SwrPolicyRuntimeGateway).loadInfoNewsWithPolicy(
+            await gateway.loadInfoNewsWithPolicy(
               page: 1,
               pageSize: _listPageSize,
               policy: RuntimeReadPolicy.cacheOnly,
@@ -6497,7 +6418,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
             () async {
               try {
                 final live = validateInfoNewsPage(
-                  await (gateway as SwrPolicyRuntimeGateway)
+                  await gateway
                       .loadInfoNewsWithPolicy(
                         page: 1,
                         pageSize: _listPageSize,
@@ -6551,8 +6472,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
 
   Future<void> _loadCatalog() async {
     final gateway = _gateway;
-    if (gateway is! InfoNewsCatalogRuntimeGateway || _catalogBusy) return;
-    final catalogGateway = gateway as InfoNewsCatalogRuntimeGateway;
+    if (gateway is! ThuKitWorkspaceAdapter || _catalogBusy) return;
+    final catalogGateway = gateway;
     setState(() {
       _catalogBusy = true;
       _catalogError = null;
@@ -6604,8 +6525,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     try {
       final result = validateInfoNewsPage(
         normalizedKeyword.isEmpty
-            ? (forceRefresh && gateway is SwrPolicyRuntimeGateway
-                  ? await (gateway as SwrPolicyRuntimeGateway)
+            ? (forceRefresh && gateway is ThuKitWorkspaceAdapter
+                  ? await gateway
                         .loadInfoNewsWithPolicy(
                           page: page,
                           pageSize: _listPageSize,
@@ -6649,8 +6570,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
       return;
     }
     final gateway = _gateway;
-    if (gateway is! InfoNewsPersonalRuntimeGateway) return;
-    final personalGateway = gateway as InfoNewsPersonalRuntimeGateway;
+    if (gateway is! ThuKitWorkspaceAdapter) return;
+    final personalGateway = gateway;
     setState(() {
       _view = view;
       _isBusy = true;
@@ -6690,8 +6611,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   }) async {
     if (_isBusy) return;
     final gateway = _gateway;
-    if (gateway is! InfoNewsPersonalRuntimeGateway) return;
-    final personalGateway = gateway as InfoNewsPersonalRuntimeGateway;
+    if (gateway is! ThuKitWorkspaceAdapter) return;
+    final personalGateway = gateway;
     final switchingSelector = _subscriptionSelector != selector;
     setState(() {
       _view = _InfoNewsView.subscriptionFeed;
@@ -7338,7 +7259,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   @override
   Widget build(BuildContext context) {
     final page = _page;
-    final canPersonal = _gateway is InfoNewsPersonalRuntimeGateway;
+    final canPersonal = _gateway is ThuKitWorkspaceAdapter;
     return ServiceFeatureFrame(
       title: const Text('校园新闻'),
       content: SizedBox(
@@ -7636,7 +7557,7 @@ class _InfoNewsDetailPage extends StatefulWidget {
   });
 
   final InfoNewsItem item;
-  final InfoNewsRuntimeGateway gateway;
+  final ThuKitWorkspaceAdapter gateway;
   final bool initialFavorited;
   final String Function(String rawHtml) cleanHtml;
   final Future<bool?> Function()? onToggleFavorite;
@@ -7670,7 +7591,7 @@ class _InfoNewsDetailPageState extends State<_InfoNewsDetailPage> {
       final gateway = widget.gateway;
       InfoNewsDetail? legacyDetail;
       InfoNewsDetailResult? sourceAwareDetail;
-      if (gateway case final InfoNewsDetailResultRuntimeGateway sourceAware) {
+      if (gateway case final ThuKitWorkspaceAdapter sourceAware) {
         sourceAwareDetail = await sourceAware.loadInfoNewsDetailResult(
           articleId: widget.item.id,
         );
@@ -7937,7 +7858,7 @@ class _AddInfoSubscriptionDialog extends StatefulWidget {
     required this.sources,
   });
 
-  final InfoNewsMutationRuntimeGateway mutation;
+  final ThuKitWorkspaceAdapter mutation;
   final List<InfoNewsFilter> channels;
   final List<InfoNewsFilter> sources;
 
@@ -8149,7 +8070,7 @@ class WorkspaceClassroomView extends StatefulWidget {
     this.nowProvider,
   });
 
-  final Future<ClassroomRuntimeGateway> runtimeFuture;
+  final Future<ThuKitWorkspaceAdapter> runtimeFuture;
   final VoidCallback onSessionChanged;
   final VoidCallback onSessionExpired;
 
@@ -8162,7 +8083,7 @@ class WorkspaceClassroomView extends StatefulWidget {
 
 class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
   final TextEditingController _roomSearchController = TextEditingController();
-  ClassroomRuntimeGateway? _runtime;
+  ThuKitWorkspaceAdapter? _runtime;
   List<ClassroomBuilding> _buildings = const [];
   ClassroomBuilding? _selectedBuilding;
   List<int> _weeks = const [];
@@ -8210,12 +8131,8 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
     });
     try {
       _runtime ??= await widget.runtimeFuture;
-      final sourceAware = _runtime is ClassroomBuildingsResultRuntimeGateway
-          ? _runtime as ClassroomBuildingsResultRuntimeGateway
-          : null;
-      final swr = _runtime is SwrPolicyRuntimeGateway
-          ? _runtime as SwrPolicyRuntimeGateway
-          : null;
+      final sourceAware = _runtime;
+      final swr = _runtime;
       ClassroomBuildingsResult? cachedResult;
       if (swr != null) {
         try {

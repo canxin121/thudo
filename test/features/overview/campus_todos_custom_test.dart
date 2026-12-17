@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/widgets/campus_todos.dart';
 import 'package:thudo/state/overview_controller.dart';
@@ -35,10 +34,10 @@ class _StaticOverviewController extends OverviewController {
 
 class _StaticThosPendingController extends ThosPendingController {
   _StaticThosPendingController(this._pending);
-  final ThosPending _pending;
+  final ThosPendingData _pending;
 
   @override
-  Future<ThosPending> build() async => _pending;
+  Future<ThosPendingData> build() async => _pending;
 
   @override
   Future<void> refresh() async {}
@@ -111,9 +110,9 @@ void main() {
       ],
     );
 
-    ThosPending sampleThos() => const ThosPending(
+    ThosPendingData sampleThos() => const ThosPendingData(
       items: [
-        ThosTask(
+        ThosTaskData(
           id: 'thos-1',
           title: '在读证明审批',
           status: '待处理',
@@ -248,7 +247,7 @@ void main() {
             ),
             thosPendingProvider.overrideWith(
               () => _StaticThosPendingController(
-                const ThosPending(
+                const ThosPendingData(
                   items: [],
                   reportedTodoCount: 0,
                   source: 'live',
@@ -297,7 +296,7 @@ void main() {
             ),
             thosPendingProvider.overrideWith(
               () => _StaticThosPendingController(
-                const ThosPending(
+                const ThosPendingData(
                   items: [],
                   reportedTodoCount: 0,
                   source: 'live',

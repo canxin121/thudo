@@ -7,7 +7,6 @@ import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/read.dart';
 
-import '../data/campus_native_bridge.dart';
 import '../data/thukit_failure.dart';
 import 'thukit_client_provider.dart';
 
@@ -189,9 +188,6 @@ bool isPhysicalExamPermissionNotice(Object error) {
 
 /// Maps structured SDK failures for Academic Extra features to Chinese copy.
 String academicExtraErrorMessage(Object error) {
-  if (error is CampusNativeBridgeException) {
-    return CampusNativeBridgeException.message;
-  }
   final failure = switch (error) {
     ThuKitFailure() => error,
     ThuKitException() => ThuKitFailure.fromSdk(error),
@@ -221,7 +217,5 @@ Future<T> _guardAcademicExtra<T>(Future<T> Function() operation) async {
     rethrow;
   } on ThuKitException catch (error) {
     throw ThuKitFailure.fromSdk(error);
-  } on CampusNativeBridgeException {
-    rethrow;
   }
 }

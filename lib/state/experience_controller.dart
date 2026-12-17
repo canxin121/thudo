@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/experience.dart';
+
 import '../data/experience_preferences.dart';
 import 'campus_auth_controller.dart';
+import 'thukit_client_provider.dart';
 
 final experiencePreferencesProvider =
     AsyncNotifierProvider<ExperienceController, DashboardPreferences>(
@@ -20,21 +23,45 @@ class ExperienceController extends AsyncNotifier<DashboardPreferences> {
         (state) => (state.value?.username, state.value?.phase),
       ),
     );
-    final gateway = await ref.watch(campusRuntimeProvider.future);
-    if (gateway is ExperienceRuntimeGateway) {
-      return (gateway as ExperienceRuntimeGateway).loadExperiencePreferences();
-    }
-    return const DashboardPreferences();
+    final client = await ref.watch(thuKitClientProvider.future);
+    final loaded = await client.experience.loadPreferences();
+    return _dashboardPreferencesFromSdk(loaded);
   }
 
   Future<void> save(DashboardPreferences preferences) async {
     final generation = _generation;
-    final gateway = await ref.read(campusRuntimeProvider.future);
-    if (gateway is! ExperienceRuntimeGateway) {
-      throw StateError('当前运行时不支持保存首页设置');
+    final client = await ref.read(thuKitClientProvider.future);
+    ExperiencePreferences? existing;
+    try {
+      existing = await client.experience.loadPreferences();
+    } on Object {
+      existing = null;
     }
-    final saved = await (gateway as ExperienceRuntimeGateway)
-        .saveExperiencePreferences(preferences);
-    if (ref.mounted && generation == _generation) state = AsyncData(saved);
+    final saved = await client.experience.savePreferences(
+      ExperiencePreferences(
+        compact: preferences.compact,
+        autoRefresh: preferences.autoRefresh,
+        preload: preferences.preload,
+        sectionOrder: preferences.sectionOrder,
+        hiddenSections: preferences.hiddenSections,
+        pinnedServices: preferences.pinnedServices,
+        dormitory: existing?.dormitory,
+        laundryBuilding: existing?.laundryBuilding,
+      ),
+    );
+    if (ref.mounted && generation == _generation) {
+      state = AsyncData(_dashboardPreferencesFromSdk(saved));
+    }
   }
 }
+
+DashboardPreferences _dashboardPreferencesFromSdk(
+  ExperiencePreferences value,
+) => DashboardPreferences(
+  compact: value.compact,
+  autoRefresh: value.autoRefresh,
+  preload: value.preload,
+  sectionOrder: value.sectionOrder,
+  hiddenSections: value.hiddenSections,
+  pinnedServices: value.pinnedServices,
+);

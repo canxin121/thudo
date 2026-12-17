@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
-import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 
 void main() {
   test('accepts a complete live semester schedule', () async {
@@ -58,26 +56,48 @@ void main() {
   });
 }
 
-class _FakeSemesterScheduleGateway implements SemesterScheduleRuntimeGateway {
+class _FakeSemesterScheduleGateway implements ScheduleWorkspaceGateway {
   _FakeSemesterScheduleGateway(this.response);
 
-  final campus_api.CampusSemesterScheduleDto response;
+  final SemesterScheduleModel response;
   int calls = 0;
 
   @override
-  Future<campus_api.CampusSemesterScheduleDto> loadSemesterSchedule() async {
+  Future<SemesterScheduleModel> loadSemesterSchedule() async {
     calls++;
     return response;
   }
+
+  @override
+  Future<ScheduleWorkspace> loadScheduleWorkspace() =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    bool automatic = false,
+  }) => throw UnimplementedError();
 }
 
-campus_api.CampusSemesterScheduleDto _report({
-  List<campus_api.CampusScheduleDto>? events,
+SemesterScheduleModel _report({
+  List<ScheduleEventModel>? events,
   String source = 'live',
   String status = 'ready',
   int weekCount = 2,
 }) {
-  return campus_api.CampusSemesterScheduleDto(
+  return SemesterScheduleModel(
     semester: '2026-2027-1',
     stage: 'graduate',
     firstDay: '2026-09-14',
@@ -92,11 +112,11 @@ campus_api.CampusSemesterScheduleDto _report({
   );
 }
 
-campus_api.CampusScheduleDto _event({
+ScheduleEventModel _event({
   String id = 'course-1',
   String startsAt = '2026-09-14T08:00:00+08:00',
 }) {
-  return campus_api.CampusScheduleDto(
+  return ScheduleEventModel(
     id: id,
     title: '数据库原理',
     kind: 'course',

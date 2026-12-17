@@ -1,24 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thudo/data/campus_runtime.dart';
-import 'package:thudo/data/campus_native_bridge.dart';
+import 'package:thukit/auth.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
 import 'package:thudo/state/session_error_messages.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
-
-final campusRuntimeProvider = FutureProvider<CampusRuntimeGateway>(
-  (ref) async {
-    final runtime = await createDefaultCampusRuntime();
-    if (runtime is CampusRuntimeStatusSource) {
-      ref.onDispose((runtime as CampusRuntimeStatusSource).disposeLifecycle);
-    }
-    return runtime;
-  },
-  // A component/storage failure needs an explicit retry, not repeated runtime
-  // creation in the background. Session recovery has its own Rust policy.
-  retry: (_, _) => null,
-);
 
 enum CampusAuthPhase {
   signedOut,
@@ -26,6 +12,22 @@ enum CampusAuthPhase {
   requiresSecondFactor,
   authenticated,
   expired,
+}
+
+/// Optional post-login continuation state (e.g. non-blocking login issues or
+/// an optional network self-service captcha handoff).
+class CampusAuthContinuation {
+  const CampusAuthContinuation({
+    this.issues = const <String>[],
+    this.useregUsername,
+    this.useregCaptcha,
+  });
+
+  final List<String> issues;
+  final String? useregUsername;
+  final SelfServiceCaptcha? useregCaptcha;
+
+  bool get needsNetworkLogin => useregCaptcha != null;
 }
 
 class CampusAuthState {
@@ -57,22 +59,81 @@ class CampusAuthState {
          isBusy: isBusy,
        );
 
-  factory CampusAuthState.fromStatus(CampusRuntimeStatus status) {
-    final phase = switch (status.state) {
+  factory CampusAuthState.fromAuthStatus(
+    AuthStatus status, {
+    List<String> secondFactorMethods = const <String>[],
+    String? maskedPhone,
+    String? error,
+  }) {
+    final identity = status.identity;
+    final phase = switch (identity.state) {
+      AccountState.authenticating => CampusAuthPhase.authenticating,
+      AccountState.needsInteraction => CampusAuthPhase.requiresSecondFactor,
+      AccountState.authenticated => CampusAuthPhase.authenticated,
+      AccountState.expired => CampusAuthPhase.expired,
+      AccountState.restoredUnverified =>
+        identity.username != null
+            ? CampusAuthPhase.expired
+            : CampusAuthPhase.signedOut,
+      AccountState.signedOut || AccountState.unknown =>
+        CampusAuthPhase.signedOut,
+    };
+    return CampusAuthState(
+      phase: phase,
+      username: identity.username,
+      secondFactorMethods: List.unmodifiable(secondFactorMethods),
+      maskedPhone: maskedPhone,
+      error: _safeRuntimeStatusError(error),
+    );
+  }
+
+  factory CampusAuthState.fromIdentityResult(IdentityLoginResult result) {
+    final methods = result.methods
+        .map(_secondFactorMethodWireName)
+        .where((m) => m.isNotEmpty)
+        .toList(growable: false);
+    final base = CampusAuthState.fromAuthStatus(
+      result.status,
+      secondFactorMethods: methods,
+      maskedPhone: result.maskedPhone,
+    );
+    if (result.requiresInteraction &&
+        base.phase != CampusAuthPhase.requiresSecondFactor) {
+      return base.copyWith(phase: CampusAuthPhase.requiresSecondFactor);
+    }
+    return base;
+  }
+
+  /// Accepts [AuthStatus], [IdentityLoginResult], or a legacy status object
+  /// from unmigrated callers.
+  factory CampusAuthState.fromStatus(dynamic status) {
+    if (status is AuthStatus) {
+      return CampusAuthState.fromAuthStatus(status);
+    }
+    if (status is IdentityLoginResult) {
+      return CampusAuthState.fromIdentityResult(status);
+    }
+    final stateStr = status.state as String?;
+    final phase = switch (stateStr) {
       'authenticating' => CampusAuthPhase.authenticating,
       'requires_second_factor' => CampusAuthPhase.requiresSecondFactor,
       'authenticated' => CampusAuthPhase.authenticated,
       'expired' => CampusAuthPhase.expired,
       _ => CampusAuthPhase.signedOut,
     };
+    final methods = (status.secondFactorMethods as List?)
+            ?.map((e) => e.toString())
+            .toList(growable: false) ??
+        const <String>[];
     return CampusAuthState(
       phase: phase,
-      username: status.username,
-      secondFactorMethods: List.unmodifiable(status.secondFactorMethods),
-      maskedPhone: status.maskedPhone,
-      trustedDeviceStatus: status.trustedDeviceStatus,
-      automaticRecoveryEnabled: status.automaticRecoveryEnabled,
-      error: _safeRuntimeStatusError(status.error),
+      username: status.username as String?,
+      secondFactorMethods: List.unmodifiable(methods),
+      maskedPhone: status.maskedPhone as String?,
+      trustedDeviceStatus: status.trustedDeviceStatus as String?,
+      automaticRecoveryEnabled:
+          (status.automaticRecoveryEnabled as bool?) ?? false,
+      error: _safeRuntimeStatusError(status.error as String?),
     );
   }
 
@@ -82,15 +143,14 @@ class CampusAuthState {
   final String? maskedPhone;
   final String? trustedDeviceStatus;
 
-  /// Non-sensitive opt-in state from Rust. It says that a matching THUdo
-  /// private-vault credential was explicitly saved; it never contains the
-  /// credential.
+  /// Non-sensitive opt-in state. It says that a matching THUdo private-vault
+  /// credential was explicitly saved; it never contains the credential.
   final bool automaticRecoveryEnabled;
   final String? error;
   final bool isBusy;
   final bool isRecoveringSession;
   final bool sessionRecoveryScheduled;
-  final CampusLoginContinuation? loginContinuation;
+  final CampusAuthContinuation? loginContinuation;
   final bool needsDormitorySetup;
   bool get needsNetworkLogin => loginContinuation?.needsNetworkLogin == true;
 
@@ -113,7 +173,7 @@ class CampusAuthState {
     bool? isBusy,
     bool? isRecoveringSession,
     bool? sessionRecoveryScheduled,
-    CampusLoginContinuation? loginContinuation,
+    CampusAuthContinuation? loginContinuation,
     bool clearLoginContinuation = false,
     bool? needsDormitorySetup,
   }) {
@@ -169,33 +229,24 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   Future<void> resumeSessionRecovery() async {
     _foreground = true;
     await reconcileSession();
-    if (ref.mounted && _currentState().isAuthenticated) {
-      await ensureThuKitClientIdentityVerified(ref);
-    }
   }
 
-  void _scheduleRecovery(Duration? delay, CampusAuthState next) {
-    _cancelRecoveryTimer();
-    if (delay == null ||
-        !_foreground ||
-        _presentationLoginRequested ||
-        next.phase == CampusAuthPhase.signedOut ||
-        next.requiresSecondFactor ||
-        next.needsDormitorySetup ||
-        next.isBusy) {
-      return;
-    }
-    final seconds = delay.inSeconds.clamp(1, 300);
-    final generation = _generation;
-    _recoveryTimer = Timer(Duration(seconds: seconds), () {
-      if (ref.mounted && generation == _generation && _foreground) {
-        unawaited(reconcileSession());
+  Future<CampusAuthState> _readClientAuthState(ThuKitClient client) async {
+    final status = await client.auth.status();
+    if (status.identity.state == AccountState.needsInteraction) {
+      try {
+        final interaction = await client.auth.identity.interaction();
+        if (interaction != null) {
+          return CampusAuthState.fromIdentityResult(interaction);
+        }
+      } on Object {
+        // Fall back to base status if interaction metadata is unavailable.
       }
-    });
+    }
+    return CampusAuthState.fromAuthStatus(status);
   }
 
-  /// One high-level Rust reconciliation. It may reuse Cookies or recover a
-  /// saved login; Flutter never reads a password or decides auth retry safety.
+  /// Revalidates a restored Identity session on [thuKitClientProvider].
   Future<void> reconcileSession() {
     if (_recoveryRefresh case final pending?) return pending;
     if (!ref.mounted ||
@@ -222,51 +273,28 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     }
     final task = () async {
       try {
-        final runtime = await ref.read(campusRuntimeProvider.future);
+        final client = await ref.read(thuKitClientProvider.future);
         if (!ref.mounted ||
             generation != _generation ||
             !_foreground ||
             _presentationLoginRequested) {
           return;
         }
-        if (runtime is! SessionRecoveryRuntimeGateway) {
-          await synchronizeFromRuntime();
-          if (ref.mounted &&
-              generation == _generation &&
-              _currentState().isAuthenticated) {
-            await ensureThuKitClientIdentityVerified(ref);
-          }
-          return;
-        }
-        final result = await (runtime as SessionRecoveryRuntimeGateway)
-            .reconcileSession();
+        final updated = await client.auth.identity.revalidateRestoredSession();
         if (!ref.mounted ||
             generation != _generation ||
             _presentationLoginRequested) {
           return;
         }
-        final next = CampusAuthState.fromStatus(
-          result.status,
-        ).copyWith(sessionRecoveryScheduled: result.retryAfter != null);
-        if (next.isAuthenticated) {
-          if (previous.isAuthenticated) {
-            final verified = await ensureThuKitClientIdentityVerified(ref);
-            if (!verified) {
-              _invalidateThuKitClient();
-            }
-          } else {
-            _invalidateThuKitClient();
-          }
+        final next = updated.identity.state == AccountState.needsInteraction
+            ? await _readClientAuthState(client)
+            : CampusAuthState.fromAuthStatus(updated);
+        if (!ref.mounted ||
+            generation != _generation ||
+            _presentationLoginRequested) {
+          return;
         }
         state = AsyncData(next);
-        _scheduleRecovery(result.retryAfter, next);
-        if (next.phase == CampusAuthPhase.expired &&
-            result.requiresLogin &&
-            _foreground) {
-          // Rust explicitly requires new credentials. A missing deadline
-          // alone can also mean an unconfirmed handoff or parser failure.
-          requestLogin(preserveError: true);
-        }
       } on Object catch (error) {
         if (ref.mounted &&
             generation == _generation &&
@@ -294,7 +322,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     return task;
   }
 
-  void _acceptAutomaticStatus(CampusRuntimeStatus status) {
+  void _acceptAutomaticState(CampusAuthState incoming) {
     if (!ref.mounted ||
         state.isLoading ||
         _presentationLoginRequested ||
@@ -303,11 +331,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     }
     final old = _currentState();
     final sameAuthenticated =
-        status.username == old.username && status.state == 'authenticated';
-    final next = CampusAuthState.fromStatus(status).copyWith(
+        incoming.username == old.username && incoming.isAuthenticated;
+    final next = incoming.copyWith(
       isRecoveringSession: old.isRecoveringSession,
       sessionRecoveryScheduled: old.sessionRecoveryScheduled,
       loginContinuation: sameAuthenticated ? old.loginContinuation : null,
+      clearLoginContinuation: !sameAuthenticated,
       needsDormitorySetup: sameAuthenticated ? old.needsDormitorySetup : false,
     );
     if (old.phase == next.phase &&
@@ -319,19 +348,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         old.error == next.error &&
         old.trustedDeviceStatus == next.trustedDeviceStatus &&
         old.needsDormitorySetup == next.needsDormitorySetup) {
-      if (next.isAuthenticated) {
-        unawaited(ensureThuKitClientIdentityVerified(ref));
-      }
       return;
     }
     if (next.phase == CampusAuthPhase.signedOut ||
         next.requiresSecondFactor ||
         (next.isAuthenticated && !old.isAuthenticated)) {
       _cancelRecoveryTimer();
-      if (next.phase == CampusAuthPhase.signedOut ||
-          (next.isAuthenticated && !old.isAuthenticated)) {
-        _invalidateThuKitClient();
-      }
       state = AsyncData(
         next.copyWith(
           isRecoveringSession: false,
@@ -351,17 +373,17 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     }
   }
 
-  /// Local Rust status read only, also used by legacy/testing gateways and
-  /// foreground events. Several view errors coalesce into one snapshot.
+  /// Local SDK auth status read only. Several view errors coalesce into one
+  /// snapshot.
   Future<void> synchronizeFromRuntime() {
     if (_statusRefresh case final pending?) return pending;
     final generation = _generation;
     final task = () async {
       try {
-        final runtime = await ref.read(campusRuntimeProvider.future);
-        final status = await runtime.status();
+        final client = await ref.read(thuKitClientProvider.future);
+        final next = await _readClientAuthState(client);
         if (ref.mounted && generation == _generation) {
-          _acceptAutomaticStatus(status);
+          _acceptAutomaticState(next);
         }
       } on Object {
         // A status transport failure cannot invent signed-out or logged-in
@@ -376,55 +398,13 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
 
   @override
   Future<CampusAuthState> build() async {
-    final generation = ++_generation;
+    ++_generation;
     ref.onDispose(() {
       _generation++;
       _cancelRecoveryTimer();
     });
-    final runtime = await ref.watch(campusRuntimeProvider.future);
-    if (runtime is CampusRuntimeStatusSource) {
-      final subscription = (runtime as CampusRuntimeStatusSource).statusChanges
-          .listen(_acceptAutomaticStatus);
-      ref.onDispose(() {
-        unawaited(subscription.cancel());
-      });
-    }
-    if (runtime is LocalSessionHydrationRuntimeGateway) {
-      final local = CampusAuthState.fromStatus(
-        await (runtime as LocalSessionHydrationRuntimeGateway)
-            .hydrateLocalSession(),
-      );
-      final shouldRecover =
-          runtime is SessionRecoveryRuntimeGateway &&
-          local.username != null &&
-          local.phase != CampusAuthPhase.signedOut &&
-          !local.requiresSecondFactor;
-      if (shouldRecover && ref.mounted && generation == _generation) {
-        // Give local overview/preferences reads their first frame before an
-        // online operation occupies the shared Rust runtime. Not an HTTP gap.
-        _recoveryTimer = Timer(const Duration(milliseconds: 150), () {
-          if (ref.mounted &&
-              generation == _generation &&
-              _foreground &&
-              !_presentationLoginRequested) {
-            unawaited(reconcileSession());
-          }
-        });
-      }
-      return local.copyWith(isRecoveringSession: shouldRecover);
-    }
-    if (runtime is SessionRecoveryRuntimeGateway) {
-      final result = await (runtime as SessionRecoveryRuntimeGateway)
-          .reconcileSession();
-      final next = CampusAuthState.fromStatus(
-        result.status,
-      ).copyWith(sessionRecoveryScheduled: result.retryAfter != null);
-      if (ref.mounted && generation == _generation) {
-        _scheduleRecovery(result.retryAfter, next);
-      }
-      return next;
-    }
-    return CampusAuthState.fromStatus(await runtime.status());
+    final client = await ref.watch(thuKitClientProvider.future);
+    return _readClientAuthState(client);
   }
 
   Future<void> login({
@@ -447,21 +427,24 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       ),
     );
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      final status = await runtime.login(
+      final client = await ref.read(thuKitClientProvider.future);
+      final stage = switch (graduate) {
+        true => LoginStage.graduate,
+        false => LoginStage.undergraduate,
+        null => LoginStage.auto,
+      };
+      final result = await client.auth.identity.login(
         username: normalizedUsername,
         password: password,
-        graduate: graduate,
-        stageSelectionExplicit: stageSelectionExplicit,
+        stage: stage,
         trustDevice: trustDevice,
-        rememberCredentials: true,
+        rememberCredentials: rememberCredentials,
       );
       if (!ref.mounted || generation != _generation) return;
-      final next = await _explicitLoginResult(runtime, status);
+      final next = await _explicitLoginResult(
+        CampusAuthState.fromIdentityResult(result),
+      );
       if (!ref.mounted || generation != _generation) return;
-      if (next.isAuthenticated) {
-        _invalidateThuKitClient();
-      }
       state = AsyncData(next);
     } on Object catch (error) {
       final recovered = await _stateAfterError(error);
@@ -470,19 +453,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     }
   }
 
-  Future<CampusAuthState> _explicitLoginResult(
-    CampusRuntimeGateway runtime,
-    CampusRuntimeStatus status,
-  ) async {
-    var next = CampusAuthState.fromStatus(status);
+  Future<CampusAuthState> _explicitLoginResult(CampusAuthState next) async {
     if (!next.isAuthenticated) {
       return next;
-    }
-    if (runtime is LoginContinuationRuntimeGateway) {
-      next = next.copyWith(
-        loginContinuation: await (runtime as LoginContinuationRuntimeGateway)
-            .takeLoginContinuation(),
-      );
     }
     var needsDormitorySetup = false;
     try {
@@ -503,7 +476,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     state = AsyncData(current.copyWith(needsDormitorySetup: false));
   }
 
-  void finishNetworkLoginFlow(CampusRuntimeStatus? status) {
+  void finishNetworkLoginFlow(dynamic status) {
     final current = _currentState();
     final issues = current.loginContinuation?.issues ?? const <String>[];
     final next = status == null ? current : CampusAuthState.fromStatus(status);
@@ -511,22 +484,19 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         next.isAuthenticated &&
         next.username == current.username &&
         current.needsDormitorySetup;
-    if (status != null || next.isAuthenticated) {
-      _invalidateThuKitClient();
-    }
     state = AsyncData(
       next.copyWith(
         clearLoginContinuation: issues.isEmpty,
         loginContinuation: issues.isEmpty
             ? null
-            : CampusLoginContinuation(issues: issues),
+            : CampusAuthContinuation(issues: issues),
         needsDormitorySetup: preserveDormitorySetup,
       ),
     );
   }
 
-  /// Switches only the Flutter presentation to the explicit login flow.  It
-  /// does not call Rust logout, so account-bound caches remain available until
+  /// Switches only the Flutter presentation to the explicit login flow. It
+  /// does not call SDK logout, so account-bound caches remain available until
   /// the user actually submits a new login or chooses the logout action.
   void requestLogin({bool preserveError = false}) {
     ++_generation;
@@ -543,26 +513,17 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }
 
   /// A reader reporting expiry is not an explicit request to replace the
-  /// saved-session recovery with a password form. Join the native recovery
-  /// already in flight, or retain its backoff timer, before asking for input.
-  Future<void> recoverSessionForService(CampusRuntimeStatus status) async {
+  /// saved-session recovery with a password form. Join the recovery in flight
+  /// before asking for input.
+  Future<void> recoverSessionForService(dynamic status) async {
     if (!ref.mounted || _presentationLoginRequested || _currentState().isBusy) {
       return;
     }
     final generation = _generation;
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (!ref.mounted ||
-        generation != _generation ||
-        _presentationLoginRequested) {
-      return;
-    }
-    if (status.state == 'expired' &&
-        status.username != null &&
-        runtime is SessionRecoveryRuntimeGateway) {
+    final parsed = CampusAuthState.fromStatus(status);
+    if (parsed.phase == CampusAuthPhase.expired && parsed.username != null) {
       if (_currentState().sessionRecoveryScheduled) return;
-      // Do not invalidate the generation of a recovery started by the
-      // Runtime status stream just before the reader's error callback.
-      if (_recoveryRefresh == null) _acceptAutomaticStatus(status);
+      if (_recoveryRefresh == null) _acceptAutomaticState(parsed);
       await reconcileSession();
       if (!ref.mounted ||
           generation != _generation ||
@@ -577,44 +538,30 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
           !_foreground) {
         return;
       }
-      // Reconciliation owns the decision to show a password form. Preserve
-      // an unconfirmed native recovery so later status/foreground events can
-      // still finish it; never convert "no retry" into an explicit logout.
       return;
-    } else {
-      _acceptAutomaticStatus(status);
-      if (status.state == 'authenticated' ||
-          status.state == 'requires_second_factor' ||
-          status.state == 'authenticating') {
-        return;
-      }
+    }
+    _acceptAutomaticState(parsed);
+    if (parsed.isAuthenticated ||
+        parsed.requiresSecondFactor ||
+        parsed.phase == CampusAuthPhase.authenticating) {
+      return;
     }
     requestLogin(preserveError: true);
   }
 
-  /// Synchronizes a status that was already obtained from Rust without
-  /// issuing another status request. Service readers use this when a live
-  /// session expires during a page operation so the app can return to the
-  /// account-bound cache shell instead of losing the account context.
-  void updateFromStatus(CampusRuntimeStatus status) {
+  /// Synchronizes a status that was already obtained without issuing another
+  /// status request.
+  void updateFromStatus(dynamic status) {
     ++_generation;
     _presentationLoginRequested = false;
     final next = CampusAuthState.fromStatus(status);
-    if (next.isAuthenticated || next.phase == CampusAuthPhase.signedOut) {
-      _invalidateThuKitClient();
-    }
     state = AsyncData(next);
   }
 
-  /// Uses the Rust-owned Reference student-id rule without duplicating it in
-  /// Flutter. A null result is deliberate: the username is not a safely
-  /// classifiable numeric student id, so the login page must ask the user.
+  /// Infers academic stage using the canonical 10-digit Tsinghua student-id
+  /// rule (`00..=09` -> undergraduate, `20..=39` -> graduate, otherwise null).
   Future<bool?> inferAcademicStage(String username) async {
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (runtime case final AcademicStageInferenceRuntimeGateway inference) {
-      return inference.inferAcademicStage(username: username.trim());
-    }
-    return null;
+    return _inferAcademicStageFromStudentId(username);
   }
 
   Future<void> sendSecondFactorCode(String method) async {
@@ -622,10 +569,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     final current = _currentState();
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      final status = await runtime.sendSecondFactorCode(method: method);
+      final client = await ref.read(thuKitClientProvider.future);
+      final result = await client.auth.identity.sendCode(
+        _parseSecondFactorMethod(method),
+      );
       if (!ref.mounted || generation != _generation) return;
-      state = AsyncData(CampusAuthState.fromStatus(status));
+      state = AsyncData(CampusAuthState.fromIdentityResult(result));
     } on Object catch (error) {
       final recovered = await _stateAfterError(error, fallback: current);
       if (!ref.mounted || generation != _generation) return;
@@ -641,17 +590,16 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     final current = _currentState();
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      final status = await runtime.completeSecondFactor(
-        method: method,
-        verificationCode: verificationCode,
+      final client = await ref.read(thuKitClientProvider.future);
+      final result = await client.auth.identity.submitCode(
+        method: _parseSecondFactorMethod(method),
+        code: verificationCode,
       );
       if (!ref.mounted || generation != _generation) return;
-      final next = await _explicitLoginResult(runtime, status);
+      final next = await _explicitLoginResult(
+        CampusAuthState.fromIdentityResult(result),
+      );
       if (!ref.mounted || generation != _generation) return;
-      if (next.isAuthenticated) {
-        _invalidateThuKitClient();
-      }
       state = AsyncData(next);
     } on Object catch (error) {
       final recovered = await _stateAfterError(error, fallback: current);
@@ -661,57 +609,48 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }
 
   /// Starts the independent network self-service login without changing the
-  /// primary identity state. The Rust runtime retains the page CSRF, RSA key,
-  /// credentials, and Cookie session; Flutter receives only the captcha image.
-  Future<UseregCaptcha> startUseregLogin({
+  /// primary identity state.
+  Future<SelfServiceCaptcha> startUseregLogin({
     required String username,
     required String password,
   }) async {
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    final usereg = _useregRuntime(runtime);
-    return usereg.startUseregLogin(
-      username: username.trim(),
+    final client = await ref.read(thuKitClientProvider.future);
+    final trimmed = username.trim();
+    if (password.isEmpty) {
+      return client.auth.selfService.startSavedLogin(username: trimmed);
+    }
+    return client.auth.selfService.startLogin(
+      username: trimmed,
       password: password,
     );
   }
 
   /// Refreshes the captcha for the pending network self-service login.
-  Future<UseregCaptcha> refreshUseregCaptcha() async {
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    return _useregRuntime(runtime).refreshUseregCaptcha();
+  Future<SelfServiceCaptcha> refreshUseregCaptcha() async {
+    final client = await ref.read(thuKitClientProvider.future);
+    return client.auth.selfService.refreshCaptcha();
   }
 
-  /// Completes the pending network self-service login. The primary identity
-  /// state remains owned by the existing runtime status; callers use the
-  /// returned status only to confirm the operation completed.
-  Future<CampusRuntimeStatus> completeUseregLogin({
+  /// Completes the pending network self-service login.
+  Future<AuthStatus> completeUseregLogin({
     required String verifyCode,
     String? smsCode,
   }) async {
-    final runtime = await ref.read(campusRuntimeProvider.future);
+    final client = await ref.read(thuKitClientProvider.future);
     final normalizedSms = smsCode?.trim();
-    final status = await _useregRuntime(runtime).completeUseregLogin(
-      verifyCode: verifyCode.trim(),
+    final result = await client.auth.selfService.submitCaptcha(
+      answer: verifyCode.trim(),
       smsCode: normalizedSms == null || normalizedSms.isEmpty
           ? null
           : normalizedSms,
     );
-    _invalidateThuKitClient();
-    return status;
-  }
-
-  UseregRuntimeGateway _useregRuntime(CampusRuntimeGateway runtime) {
-    if (runtime case final UseregRuntimeGateway usereg) {
-      return usereg;
-    }
-    throw UnsupportedError('当前 runtime 没有网络自助登录能力');
+    return result.status;
   }
 
   Future<void> logout() async {
     final generation = ++_generation;
     _cancelRecoveryTimer();
-    // Explicit logout owns presentation until a new explicit login. A late
-    // local status read from a disposed feature cannot resurrect the session.
+    // Explicit logout owns presentation until a new explicit login.
     _presentationLoginRequested = true;
     final current = _currentState();
     state = AsyncData(
@@ -722,14 +661,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       ),
     );
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      final status = runtime is CampusAccountManagementRuntimeGateway
-          ? await (runtime as CampusAccountManagementRuntimeGateway)
-                .logoutIdentity()
-          : await runtime.logout();
+      final client = await ref.read(thuKitClientProvider.future);
+      final status = await client.auth.identity.logout();
       if (!ref.mounted || generation != _generation) return;
-      _invalidateThuKitClient();
-      state = AsyncData(CampusAuthState.fromStatus(status));
+      state = AsyncData(CampusAuthState.fromAuthStatus(status));
     } on Object catch (error) {
       final recovered = await _stateAfterError(
         error,
@@ -737,12 +672,6 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(recovered);
-    }
-  }
-
-  void _invalidateThuKitClient() {
-    if (ref.mounted) {
-      ref.invalidate(thuKitClientProvider);
     }
   }
 
@@ -756,22 +685,49 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }) async {
     CampusAuthState refreshed = fallback ?? const CampusAuthState.signedOut();
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      refreshed = CampusAuthState.fromStatus(await runtime.status());
+      final client = await ref.read(thuKitClientProvider.future);
+      refreshed = await _readClientAuthState(client);
     } on Object {
-      // The stable local message below is still useful when runtime creation
+      // The stable local message below is still useful when client creation
       // or status retrieval fails before Rust can return a status snapshot.
     }
     final statusError = _safeRuntimeStatusError(refreshed.error);
     return refreshed.copyWith(
-      // Rust has already classified this status error for the user when it
-      // matches the allowlist below. Preserve that category instead of
-      // replacing it with the less specific FFI exception fallback.
       error: statusError ?? runtimeErrorMessage(error),
       isBusy: false,
     );
   }
 }
+
+bool? _inferAcademicStageFromStudentId(String username) {
+  final trimmed = username.trim();
+  if (trimmed.length != 10 || !RegExp(r'^\d{10}$').hasMatch(trimmed)) {
+    return null;
+  }
+  final code = int.tryParse(trimmed.substring(4, 6));
+  if (code == null) return null;
+  if (code >= 0 && code <= 9) return false;
+  if (code >= 20 && code <= 39) return true;
+  return null;
+}
+
+SecondFactorMethod _parseSecondFactorMethod(String method) =>
+    switch (method.trim().toLowerCase()) {
+      'sms' => SecondFactorMethod.sms,
+      'wechat' => SecondFactorMethod.wechat,
+      'mobile' => SecondFactorMethod.mobile,
+      'totp' => SecondFactorMethod.totp,
+      _ => SecondFactorMethod.unknown,
+    };
+
+String _secondFactorMethodWireName(SecondFactorMethod method) =>
+    switch (method) {
+      SecondFactorMethod.sms => 'sms',
+      SecondFactorMethod.wechat => 'wechat',
+      SecondFactorMethod.mobile => 'mobile',
+      SecondFactorMethod.totp => 'totp',
+      SecondFactorMethod.unknown => 'unknown',
+    };
 
 String? _safeRuntimeStatusError(String? error) {
   final recoveryMessage = sessionErrorMessage(error);
@@ -884,9 +840,6 @@ String? _safeRuntimeStatusError(String? error) {
 }
 
 String runtimeErrorMessage(Object error) {
-  if (error is CampusNativeBridgeException) {
-    return CampusNativeBridgeException.message;
-  }
   final message = error.toString();
   final recoveryMessage = sessionErrorMessage(message);
   if (recoveryMessage != null) return recoveryMessage;

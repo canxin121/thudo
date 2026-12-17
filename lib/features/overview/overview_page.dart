@@ -31,7 +31,6 @@ import '../../data/experience_preferences.dart';
 import '../../data/overview_repository.dart';
 import '../../data/residence_preferences.dart';
 import '../../data/campus_clock.dart';
-import '../../data/runtime_lifecycle.dart';
 import 'widgets/overview_customization_dialog.dart';
 import 'widgets/overview_glance_strip.dart';
 import '../../state/overview_controller.dart';
@@ -408,16 +407,6 @@ class _OverviewPageState extends State<OverviewPage>
         await widget.onPrefetch!();
         if (mounted && widget.accountLabel == account) {
           setState(() => _preparationStatus = '常用课程已准备');
-        }
-      } on RuntimeOperationCancelled catch (error) {
-        if (mounted &&
-            widget.accountLabel == account &&
-            error.mayResumeWhenVisible) {
-          setState(() {
-            _prefetchAttempted = false;
-            _preparationStatus = null;
-          });
-          _schedulePreparation();
         }
       } on Object {
         if (mounted && widget.accountLabel == account) {

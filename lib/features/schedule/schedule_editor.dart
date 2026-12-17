@@ -1,22 +1,16 @@
-import 'dart:typed_data';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart';
-import 'schedule_layout.dart';
-import '../../data/campus_runtime.dart';
-import '../../src/rust/api/campus.dart';
+import '../../data/semester_schedule_repository.dart';
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
-import '../learn_announcements/learn_announcements_page.dart';
-import '../learn_files/learn_course_files_dialog.dart';
-import '../learn_homework/learn_course_homework_dialog.dart';
-import '../services/widgets/service_feature_frame.dart';
+import 'schedule_layout.dart';
 
 const _days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 String _time(DateTime value) =>
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
-String scheduleEventWhen(CampusScheduleDto event) {
+String scheduleEventWhen(ScheduleEventModel event) {
   final start = campusWallDateTime(event.startsAt)!;
   final end = campusWallDateTime(event.endsAt!)!;
   return '${start.month}/${start.day} ${_days[start.weekday - 1]} ${_time(start)}–${_time(end)}';
@@ -24,7 +18,7 @@ String scheduleEventWhen(CampusScheduleDto event) {
 
 ScheduleCourseLink? _link(ScheduleWorkspace value, String id) =>
     value.links.where((item) => item.eventId == id).firstOrNull;
-LearnCourse? _course(ScheduleWorkspace value, String id) {
+ScheduleLearnCourse? _course(ScheduleWorkspace value, String id) {
   final linked = _link(value, id)?.courseId;
   return value.courses.where((course) => course.courseId == linked).firstOrNull;
 }
@@ -88,9 +82,9 @@ String _error(Object error) {
 Future<void> editScheduleEvent(
   BuildContext context, {
   required ScheduleWorkspace workspace,
-  required ScheduleEditingRuntimeGateway gateway,
+  required ScheduleWorkspaceGateway gateway,
   required ValueChanged<ScheduleWorkspace> onChanged,
-  CampusScheduleDto? event,
+  ScheduleEventModel? event,
   int? selectedWeek,
 }) async {
   final value = await showThudoDialog<ScheduleWorkspace>(
@@ -113,8 +107,8 @@ class _ScheduleEditor extends StatefulWidget {
     this.selectedWeek,
   });
   final ScheduleWorkspace workspace;
-  final ScheduleEditingRuntimeGateway gateway;
-  final CampusScheduleDto? event;
+  final ScheduleWorkspaceGateway gateway;
+  final ScheduleEventModel? event;
   final int? selectedWeek;
   @override
   State<_ScheduleEditor> createState() => _ScheduleEditorState();
@@ -284,7 +278,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
           endsAt: _timestamp(_end),
           location: _location.text,
           description: _notes.text,
-          repeatWeeks: Uint32List.fromList(
+          repeatWeeks: List<int>.from(
             _repeat ? (_weeks.toList()..sort()) : [],
           ),
           courseId: _courseId,
@@ -811,8 +805,8 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
 Future<ScheduleWorkspace?> _chooseCourse(
   BuildContext context,
   ScheduleWorkspace workspace,
-  ScheduleEditingRuntimeGateway gateway,
-  CampusScheduleDto event,
+  ScheduleWorkspaceGateway gateway,
+  ScheduleEventModel event,
 ) => showThudoDialog<ScheduleWorkspace>(
   context: context,
   builder: (_) =>
@@ -826,8 +820,8 @@ class _CourseMatcher extends StatefulWidget {
     required this.event,
   });
   final ScheduleWorkspace workspace;
-  final ScheduleEditingRuntimeGateway gateway;
-  final CampusScheduleDto event;
+  final ScheduleWorkspaceGateway gateway;
+  final ScheduleEventModel event;
   @override
   State<_CourseMatcher> createState() => _CourseMatcherState();
 }
@@ -961,11 +955,11 @@ class _CourseMatcherState extends State<_CourseMatcher> {
 
 Future<void> showEditableScheduleDetails(
   BuildContext context, {
-  required CampusScheduleDto event,
+  required ScheduleEventModel event,
   required ScheduleWorkspace workspace,
-  required ScheduleEditingRuntimeGateway gateway,
-  required Object runtime,
+  required ScheduleWorkspaceGateway gateway,
   required ValueChanged<ScheduleWorkspace> onChanged,
+  void Function(ScheduleEventModel event, String section)? onOpenLearnCourse,
   VoidCallback? onLogin,
 }) => showThudoDialog<void>(
   context: context,
@@ -981,8 +975,8 @@ Future<void> showEditableScheduleDetails(
           event: event,
           workspace: workspace,
           gateway: gateway,
-          runtime: runtime,
           onChanged: onChanged,
+          onOpenLearnCourse: onOpenLearnCourse,
           onLogin: onLogin,
         ),
       ),
@@ -995,15 +989,16 @@ class _ScheduleDetails extends StatefulWidget {
     required this.event,
     required this.workspace,
     required this.gateway,
-    required this.runtime,
     required this.onChanged,
+    this.onOpenLearnCourse,
     this.onLogin,
   });
-  final CampusScheduleDto event;
+  final ScheduleEventModel event;
   final ScheduleWorkspace workspace;
-  final ScheduleEditingRuntimeGateway gateway;
-  final Object runtime;
+  final ScheduleWorkspaceGateway gateway;
   final ValueChanged<ScheduleWorkspace> onChanged;
+  final void Function(ScheduleEventModel event, String section)?
+  onOpenLearnCourse;
   final VoidCallback? onLogin;
   @override
   State<_ScheduleDetails> createState() => _ScheduleDetailsState();
@@ -1022,7 +1017,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
   }
 
   Future<void> _confirmAndDelete(
-    CampusScheduleDto event,
+    ScheduleEventModel event,
     ScheduleCourseLink? link,
     String scope,
   ) async {
@@ -1264,67 +1259,49 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                   child: Text(course == null ? '关联' : '更换'),
                 ),
               ),
-              if (course != null) ...[
+              if (course != null && widget.onOpenLearnCourse != null) ...[
                 const SizedBox(height: 8),
                 ThudoEqualRow(
                   spacing: 8,
                   runSpacing: 8,
                   minItemWidth: 120,
                   children: [
-                    if (widget.runtime
-                        case final LearnAnnouncementsRuntimeGateway gateway)
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        expand: true,
-                        prefix: const Icon(Icons.campaign_outlined, size: 16),
-                        onPress: () => showServicePage(
-                          context: context,
-                          builder: (_) => LearnAnnouncementsDialog(
-                            gatewayFuture: Future.value(gateway),
-                            initialCourseId: course.courseId,
-                            onSessionExpired: widget.onLogin ?? () {},
-                          ),
-                        ),
-                        child: const Text('课程公告'),
-                      ),
-                    if (widget.runtime
-                        case final LearnHomeworkRuntimeGateway gateway)
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        expand: true,
-                        prefix: const Icon(Icons.assignment_outlined, size: 16),
-                        onPress: () => showServicePage(
-                          context: context,
-                          builder: (_) => LearnCourseHomeworkDialog(
-                            course: course,
-                            gateway: gateway,
-                            onSessionExpired: widget.onLogin ?? () {},
-                          ),
-                        ),
-                        child: const Text('课程作业'),
-                      ),
-                    if (widget.runtime
-                        case final LearnFilesRuntimeGateway gateway)
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        expand: true,
-                        prefix: const Icon(Icons.folder_outlined, size: 16),
-                        onPress: () => showServicePage(
-                          context: context,
-                          builder: (_) => LearnCourseFilesDialog(
-                            course: course,
-                            gateway: gateway,
-                            onSessionExpired: widget.onLogin ?? () {},
-                          ),
-                        ),
-                        child: const Text('课程文件'),
-                      ),
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      expand: true,
+                      prefix: const Icon(Icons.campaign_outlined, size: 16),
+                      onPress: () {
+                        Navigator.of(context).pop();
+                        widget.onOpenLearnCourse!(event, 'announcements');
+                      },
+                      child: const Text('课程公告'),
+                    ),
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      expand: true,
+                      prefix: const Icon(Icons.assignment_outlined, size: 16),
+                      onPress: () {
+                        Navigator.of(context).pop();
+                        widget.onOpenLearnCourse!(event, 'homework');
+                      },
+                      child: const Text('课程作业'),
+                    ),
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      expand: true,
+                      prefix: const Icon(Icons.folder_outlined, size: 16),
+                      onPress: () {
+                        Navigator.of(context).pop();
+                        widget.onOpenLearnCourse!(event, 'files');
+                      },
+                      child: const Text('课程文件'),
+                    ),
                   ],
                 ),
               ],
@@ -1480,17 +1457,17 @@ class _DetailPill extends StatelessWidget {
 Future<void> showScheduleManager(
   BuildContext context, {
   required ScheduleWorkspace workspace,
-  required ScheduleEditingRuntimeGateway gateway,
-  required Object runtime,
+  required ScheduleWorkspaceGateway gateway,
   required ValueChanged<ScheduleWorkspace> onChanged,
+  void Function(ScheduleEventModel event, String section)? onOpenLearnCourse,
   VoidCallback? onLogin,
 }) => showThudoDialog<void>(
   context: context,
   builder: (_) => _ScheduleManager(
     workspace: workspace,
     gateway: gateway,
-    runtime: runtime,
     onChanged: onChanged,
+    onOpenLearnCourse: onOpenLearnCourse,
     onLogin: onLogin,
   ),
 );
@@ -1499,14 +1476,15 @@ class _ScheduleManager extends StatefulWidget {
   const _ScheduleManager({
     required this.workspace,
     required this.gateway,
-    required this.runtime,
     required this.onChanged,
+    this.onOpenLearnCourse,
     this.onLogin,
   });
   final ScheduleWorkspace workspace;
-  final ScheduleEditingRuntimeGateway gateway;
-  final Object runtime;
+  final ScheduleWorkspaceGateway gateway;
   final ValueChanged<ScheduleWorkspace> onChanged;
+  final void Function(ScheduleEventModel event, String section)?
+  onOpenLearnCourse;
   final VoidCallback? onLogin;
   @override
   State<_ScheduleManager> createState() => _ScheduleManagerState();
@@ -1527,7 +1505,7 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
     widget.onChanged(value);
   }
 
-  Future<void> _restoreEvent(CampusScheduleDto event) async {
+  Future<void> _restoreEvent(ScheduleEventModel event) async {
     if (_busy) return;
     setState(() {
       _restoringEventId = event.id;
@@ -1552,7 +1530,7 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
     }
   }
 
-  String _weekRangeSummary(List<CampusScheduleDto> groupEvents) {
+  String _weekRangeSummary(List<ScheduleEventModel> groupEvents) {
     final firstDay = campusWallDate(_workspace.schedule.firstDay);
     if (firstDay == null) return '${groupEvents.length} 次安排';
     final weeks = <int>{};
@@ -1584,10 +1562,10 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
             )
             .toList();
 
-    final grouped = <String, List<CampusScheduleDto>>{};
+    final grouped = <String, List<ScheduleEventModel>>{};
     for (final event in events) {
       final key = event.title.trim().isEmpty ? '未命名课程' : event.title.trim();
-      (grouped[key] ??= <CampusScheduleDto>[]).add(event);
+      (grouped[key] ??= <ScheduleEventModel>[]).add(event);
     }
     final groupKeys = grouped.keys.toList();
 
@@ -1789,7 +1767,7 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
                                                 event: event,
                                                 workspace: _workspace,
                                                 gateway: widget.gateway,
-                                                runtime: widget.runtime,
+                                                onOpenLearnCourse: widget.onOpenLearnCourse,
                                                 onChanged: _changed,
                                                 onLogin: widget.onLogin,
                                               ),

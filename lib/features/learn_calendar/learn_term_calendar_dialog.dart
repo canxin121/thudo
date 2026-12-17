@@ -6,28 +6,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/registrar_calendar.dart' as calendar_sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/state/thukit_learn_controller.dart';
+import 'package:thudo/state/thukit_registrar_controller.dart';
 
 /// The date range and teaching-week calculation are supplied by Rust's
 /// authenticated Learn read. This page only presents the verified result.
-class LearnTermCalendarDialog extends StatelessWidget {
+class LearnTermCalendarDialog extends ConsumerWidget {
   const LearnTermCalendarDialog({
     super.key,
-    required this.gateway,
+    this.gateway,
     this.onSessionExpired,
     this.onRequestError,
     this.learnActions,
     this.savePathPicker,
   });
 
-  final LearnCalendarRuntimeGateway gateway;
+  /// Deprecated: retained only for call-site compatibility until Wave 3.
+  final Object? gateway;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onRequestError;
 
@@ -38,17 +40,20 @@ class LearnTermCalendarDialog extends StatelessWidget {
   final Future<String?> Function(String suggestedName)? savePathPicker;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final screen = MediaQuery.sizeOf(context);
     final width = (screen.width * 0.88).clamp(320.0, 860.0);
     final height = (screen.height * 0.82).clamp(380.0, 620.0);
 
-    return ServiceActionDialog<LearnTermCalendar>(
+    return ServiceActionDialog<calendar_sdk.LearnTermCalendar>(
       title: '网络学堂 · 学期时间线',
       width: width,
       height: height,
-      load: () async =>
-          validateLearnTermCalendar(await gateway.loadLearnTermCalendar()),
+      load: () async {
+        final read = await ref.read(thuKitRegistrarReadProvider.future);
+        final result = await read.learnTerms();
+        return result.data;
+      },
       errorMessage: (_) => '网络学堂学期日历读取失败，请检查会话后重试',
       onError: onRequestError,
       onSessionExpired: onSessionExpired,
@@ -162,7 +167,7 @@ class LearnTermCalendarDialog extends StatelessWidget {
 class _CurrentTermProgressCard extends StatelessWidget {
   const _CurrentTermProgressCard({required this.term});
 
-  final LearnTerm term;
+  final calendar_sdk.AcademicTerm term;
 
   @override
   Widget build(BuildContext context) {
@@ -170,9 +175,9 @@ class _CurrentTermProgressCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final start = DateTime.tryParse(term.startDate);
-    final end = DateTime.tryParse(term.endDate);
-    final firstDay = DateTime.tryParse(term.firstDay) ?? start;
+    final start = DateTime.tryParse(term.startsOn);
+    final end = DateTime.tryParse(term.endsOn);
+    final firstDay = DateTime.tryParse(term.teachingWeekOne) ?? start;
 
     double progress = 0;
     int percent = 0;
@@ -303,7 +308,7 @@ class _TermCard extends StatelessWidget {
     this.highlight = false,
   });
 
-  final LearnTerm term;
+  final calendar_sdk.AcademicTerm term;
   final String heading;
   final bool highlight;
 
@@ -314,7 +319,7 @@ class _TermCard extends StatelessWidget {
     final tokens = ThudoThemeExtension.of(context);
     final accentColor = highlight ? scheme.primary : tokens.info;
     final start =
-        DateTime.tryParse(term.startDate) ?? DateTime.tryParse(term.firstDay);
+        DateTime.tryParse(term.startsOn) ?? DateTime.tryParse(term.teachingWeekOne);
     final topLabel = start != null ? '${start.month}月' : '学期';
     final dayText = start != null ? '${start.day}' : '--';
     final bottomLabel = start != null ? '${start.year}' : null;
@@ -374,7 +379,7 @@ class _TermCard extends StatelessWidget {
                         compact: true,
                       ),
                     ThudoStatusPill(
-                      label: term.id,
+                      label: '${term.startsOn} ~ ${term.endsOn}',
                       tone: ThudoStatusTone.neutral,
                       compact: true,
                     ),
@@ -382,7 +387,7 @@ class _TermCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '学期日期：${term.startDate} 至 ${term.endDate}',
+                  '学期日期：${term.startsOn} 至 ${term.endsOn}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurface,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -390,7 +395,7 @@ class _TermCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '教学周起点：${term.firstDay} · 共 ${term.weekCount} 周',
+                  '教学周起点：${term.teachingWeekOne} · 共 ${term.weekCount} 周',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -412,7 +417,7 @@ class _TermIcsExportBar extends StatefulWidget {
     this.savePathPicker,
   });
 
-  final LearnTermCalendar calendar;
+  final calendar_sdk.LearnTermCalendar calendar;
   final ThuKitLearnActions? learnActions;
   final Future<String?> Function(String suggestedName)? savePathPicker;
 
@@ -441,27 +446,27 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
   }
 
   List<sdk.LearnIcsEventInput> _buildEvents() {
-    final terms = <LearnTerm>[
+    final terms = <calendar_sdk.AcademicTerm>[
       widget.calendar.current,
       ...widget.calendar.upcoming,
     ];
     return terms
         .map((term) {
-          final startIso = term.startDate.contains('T')
-              ? term.startDate
-              : '${term.startDate}T00:00:00+08:00';
-          final endIso = term.endDate.isEmpty
+          final startIso = term.startsOn.contains('T')
+              ? term.startsOn
+              : '${term.startsOn}T00:00:00+08:00';
+          final endIso = term.endsOn.isEmpty
               ? null
-              : (term.endDate.contains('T')
-                    ? term.endDate
-                    : '${term.endDate}T23:59:59+08:00');
+              : (term.endsOn.contains('T')
+                    ? term.endsOn
+                    : '${term.endsOn}T23:59:59+08:00');
           return sdk.LearnIcsEventInput(
-            uid: 'thudo-learn-term-${term.id}',
+            uid: 'thudo-learn-term-${term.startsOn}-${term.endsOn}',
             summary: '${term.label}（共 ${term.weekCount} 周）',
             startIso: startIso,
             endIso: endIso,
             description:
-                '学期编号：${term.id}；教学周起点：${term.firstDay}；共 ${term.weekCount} 周',
+                '学期：${term.label}；教学周起点：${term.teachingWeekOne}；共 ${term.weekCount} 周',
           );
         })
         .toList(growable: false);
@@ -494,8 +499,9 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
     try {
       final ics = await _generateIcs();
       if (!mounted || ics == null) return;
-      final suggestedName =
-          'learn_term_calendar_${widget.calendar.current.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}.ics';
+      final termTag = widget.calendar.current.startsOn
+          .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final suggestedName = 'learn_term_calendar_$termTag.ics';
       final savePath = widget.savePathPicker != null
           ? await widget.savePathPicker!(suggestedName)
           : (await getSaveLocation(suggestedName: suggestedName))?.path;

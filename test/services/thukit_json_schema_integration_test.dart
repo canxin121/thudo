@@ -4,7 +4,6 @@ import 'package:thudo/features/info_portal/info_events_page.dart';
 import 'package:thudo/features/info_portal/info_news_page.dart';
 import 'package:thudo/features/services/extra_campus_services_page.dart';
 import 'package:thudo/features/services/p2_campus_read_views.dart';
-import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/thukit_sports_controller.dart';
 
@@ -366,9 +365,6 @@ void main() {
     test('10. thuKitSportsV2GatewayProvider propagates real ThuKitClient initialization errors instead of returning null', () async {
       final container = ProviderContainer(
         overrides: [
-          campusRuntimeProvider.overrideWith(
-            (_) async => throw StateError('legacy runtime unavailable'),
-          ),
           thuKitClientProvider.overrideWith(
             (_) async => throw StateError('native bridge init failed'),
           ),

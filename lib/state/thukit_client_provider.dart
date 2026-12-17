@@ -6,7 +6,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:thukit/auth.dart' show AccountState;
 import 'package:thukit/core.dart';
 
+import '../core/webview/campus_webview_models.dart';
 import '../data/app_storage_layout.dart';
+import '../data/extra_services_repository.dart';
+import '../data/webview_bridge.dart';
 
 typedef ThuKitClientCreator =
     Future<ThuKitClient> Function({
@@ -188,5 +191,12 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
     created.dispose();
     throw StateError('ThuKit client owner was released');
   }
+  AppWebViewBridge.instance.registerSessionLoader(
+    (targetUrl) =>
+        prepareWebviewSessionWithClient(created, targetUrl: targetUrl),
+  );
+  ThukitExtraServicesRepository.registerDefaultClientLoader(
+    () async => created,
+  );
   return created;
 });

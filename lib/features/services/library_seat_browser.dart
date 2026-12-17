@@ -3,7 +3,21 @@ import 'dart:math' as math;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
-import '../../data/campus_runtime.dart';
+
+enum _SeatSocketState { available, unavailable, unknown }
+
+_SeatSocketState _parseSeatSocketState(Object? value) {
+  if (value == null) return _SeatSocketState.unknown;
+  final name = value is Enum ? value.name : value.toString();
+  return switch (name.toLowerCase()) {
+    'available' => _SeatSocketState.available,
+    'unavailable' => _SeatSocketState.unavailable,
+    _ => _SeatSocketState.unknown,
+  };
+}
+
+BigInt _toSeatId(Object? value) =>
+    value is BigInt ? value : BigInt.from(value as int);
 
 /// The filters and seats share one viewport, so a short window never traps
 /// the results below a fixed form. Only human-facing seat names are shown.
@@ -24,8 +38,8 @@ class LibrarySeatBrowser extends StatefulWidget {
   });
   final String summary;
   final List<Widget> filters;
-  final LibrarySeatAvailability? availability;
-  final LibrarySeatBrowseResult? result;
+  final Object? availability;
+  final Object? result;
   final bool loading;
   final String? message;
   final VoidCallback? onRetry;
@@ -71,7 +85,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
     required BigInt seatId,
     required String seatName,
     required bool isValid,
-    required LibrarySocketState socket,
+    required _SeatSocketState socket,
   }) async {
     final canBook = isValid && widget.onBookSeat != null;
     final canReportSocket = widget.onReportSocket != null;
@@ -79,9 +93,9 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
       return;
     }
     final socketText = switch (socket) {
-      LibrarySocketState.available => '当前插座状态：可用',
-      LibrarySocketState.unavailable => '当前插座状态：不可用',
-      LibrarySocketState.unknown => '当前插座状态：未知',
+      _SeatSocketState.available => '当前插座状态：可用',
+      _SeatSocketState.unavailable => '当前插座状态：不可用',
+      _SeatSocketState.unknown => '当前插座状态：未知',
     };
     await showThudoDialog<void>(
       context: context,
@@ -249,27 +263,28 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
     final scheme = Theme.of(context).colorScheme;
     // Rust has already joined the socket annotations to the actual seats.
     // The legacy shape remains usable by smaller display-only gateways.
-    final all = [
-      if (widget.result case final result?)
-        for (final seat in result.seats)
-          (
-            id: seat.id,
-            name: seat.name,
-            isValid: seat.isValid,
-            socket: seat.socketStatus,
-          )
-      else
-        for (final seat in widget.availability?.seats ?? const [])
-          (
-            id: seat.id,
-            name: seat.name,
-            isValid: seat.isValid,
-            socket: LibrarySocketState.unknown,
-          ),
-    ];
+    final all =
+        <({BigInt id, String name, bool isValid, _SeatSocketState socket})>[
+          if (widget.result case final dynamic result?)
+            for (final dynamic seat in result.seats as Iterable)
+              (
+                id: _toSeatId(seat.id),
+                name: seat.name as String,
+                isValid: seat.isValid as bool,
+                socket: _parseSeatSocketState(seat.socketStatus),
+              )
+          else if (widget.availability case final dynamic availability?)
+            for (final dynamic seat in availability.seats as Iterable)
+              (
+                id: _toSeatId(seat.id),
+                name: seat.name as String,
+                isValid: seat.isValid as bool,
+                socket: _SeatSocketState.unknown,
+              ),
+        ];
     final hasResult = widget.result != null || widget.availability != null;
     final hasSocketReports = all.any(
-      (seat) => seat.socket != LibrarySocketState.unknown,
+      (seat) => seat.socket != _SeatSocketState.unknown,
     );
     final filtersOpen = _filtersOpen ?? (!hasResult && !widget.loading);
     final filteredSeats = all
@@ -277,17 +292,17 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
           (seat) =>
               (!_onlyAvailable || seat.isValid) &&
               (!_onlyWithSocket ||
-                  seat.socket == LibrarySocketState.available) &&
+                  seat.socket == _SeatSocketState.available) &&
               seat.name.toLowerCase().contains(_query.toLowerCase()),
         )
         .toList();
     final seats = _smartSort
         ? [
             for (final seat in filteredSeats)
-              if (seat.isValid && seat.socket == LibrarySocketState.available)
+              if (seat.isValid && seat.socket == _SeatSocketState.available)
                 seat,
             for (final seat in filteredSeats)
-              if (seat.isValid && seat.socket != LibrarySocketState.available)
+              if (seat.isValid && seat.socket != _SeatSocketState.available)
                 seat,
             for (final seat in filteredSeats)
               if (!seat.isValid) seat,
@@ -431,11 +446,11 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       socketAvailableCount: all
                           .where(
                             (seat) =>
-                                seat.socket == LibrarySocketState.available,
+                                seat.socket == _SeatSocketState.available,
                           )
                           .length,
                       hasSocketReports: hasSocketReports,
-                      hasSocketError: widget.result?.socketError != null,
+                      hasSocketError: ((widget.result as dynamic)?.socketError as String?) != null,
                     ),
                     const SizedBox(height: 8),
                     LayoutBuilder(
@@ -456,7 +471,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                           socketAvailableCount: all
                               .where(
                                 (seat) =>
-                                    seat.socket == LibrarySocketState.available,
+                                    seat.socket == _SeatSocketState.available,
                               )
                               .length,
                           hasSocketReports: hasSocketReports,
@@ -558,9 +573,9 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                 ? tokens.success
                 : scheme.onSurfaceVariant;
             final socketLabel = switch (seat.socket) {
-              LibrarySocketState.available => '插座可用',
-              LibrarySocketState.unavailable => '插座不可用',
-              LibrarySocketState.unknown => null,
+              _SeatSocketState.available => '插座可用',
+              _SeatSocketState.unavailable => '插座不可用',
+              _SeatSocketState.unknown => null,
             };
             final canInteract =
                 (seat.isValid && widget.onBookSeat != null) ||
@@ -648,12 +663,12 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                seat.socket == LibrarySocketState.available
+                                seat.socket == _SeatSocketState.available
                                     ? Icons.power_outlined
                                     : Icons.power_off_outlined,
                                 size: 13,
                                 color:
-                                    seat.socket == LibrarySocketState.available
+                                    seat.socket == _SeatSocketState.available
                                     ? tokens.warning
                                     : scheme.onSurfaceVariant,
                               ),
@@ -667,7 +682,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                                       ?.copyWith(
                                         color:
                                             seat.socket ==
-                                                LibrarySocketState.available
+                                                _SeatSocketState.available
                                             ? tokens.warning
                                             : scheme.onSurfaceVariant,
                                       ),

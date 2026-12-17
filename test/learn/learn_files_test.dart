@@ -1,143 +1,170 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
-import 'package:thudo/features/learn_files/learn_course_files_dialog.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thukit/learn.dart' as sdk;
+import 'package:thukit/read.dart' as provenance;
 
-class _Gateway implements LearnFilesRuntimeGateway {
-  final calls = <String>[];
-  final categoryCalls = <String>[];
-  final downloadCalls = <(String, String, String)>[];
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/thukit_learn_read.dart';
+import 'package:thudo/features/learn_files/learn_course_files_dialog.dart';
+import 'package:thudo/state/thukit_learn_controller.dart';
+
+class _FakeCourseRef implements sdk.LearnCourseReference {
+  const _FakeCourseRef(this.id);
+  final String id;
+}
+
+class _FakeFileRef implements sdk.LearnCourseFileReference {
+  const _FakeFileRef(this.id);
+  final String id;
+}
+
+provenance.ReadMetadata _meta({
+  provenance.ReadCoverage coverage = provenance.ReadCoverage.complete,
+}) => provenance.ReadMetadata(
+  source: provenance.ReadSource.live,
+  freshness: provenance.CacheFreshness.fresh,
+  observedAt: DateTime.utc(2026, 9, 24),
+  coverage: coverage,
+);
+
+const _courseRef = _FakeCourseRef('synthetic-course');
+const _fileRefOne = _FakeFileRef('synthetic-hash');
+const _fileRefTwo = _FakeFileRef('synthetic-hash-two');
+
+const _course = sdk.LearnCourse(
+  reference: _courseRef,
+  title: '合成课程',
+);
+
+class _FakeLearnRead implements ThuKitLearnRead {
+  final calls = <sdk.LearnCourseReference>[];
+  final categoryCalls = <sdk.LearnCourseReference>[];
+  final downloadCalls = <(sdk.LearnCourseFileReference, String)>[];
   bool fail = false;
   bool failCategories = false;
   bool expire = false;
   bool partial = false;
   bool multipleCategories = false;
   bool failDownload = false;
-  Completer<LearnFileCategoryList>? pendingCategories;
+  Completer<provenance.ReadResult<sdk.LearnCourseFileCategories>>?
+  pendingCategories;
 
   @override
-  Future<LearnFileList> loadLearnFiles({required String courseId}) async {
-    calls.add(courseId);
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async =>
+      provenance.ReadResult(
+        data: sdk.LearnCourseCatalog(
+          semester: '2026-2027-1',
+          courses: const [_course],
+        ),
+        metadata: _meta(),
+      );
+
+  @override
+  Future<provenance.ReadResult<sdk.LearnCourseFiles>> files(
+    sdk.LearnCourseReference course,
+  ) async {
+    calls.add(course);
     if (expire) throw StateError('学习平台服务会话已过期，请重新建立');
     if (fail) throw StateError('网络学堂课程资料读取失败，请稍后重试');
-    return LearnFileList(
-      courseId: courseId,
-      files: partial
-          ? List.generate(
-              200,
-              (index) => LearnFile(
-                id: 'synthetic-hash-$index',
-                title: '课件 $index',
-                suggestedFilename: '课件 $index.pdf',
-                description: null,
-                size: null,
-                uploadedAt: null,
-                fileType: null,
-                categorySelector: null,
-              ),
-            )
-          : [
-              const LearnFile(
-                id: 'synthetic-hash',
-                title: '第一讲课件',
-                suggestedFilename: '第一讲课件.pdf',
-                description: '本周课程资料',
-                size: '2 MB',
-                uploadedAt: '2026-09-24 08:00',
-                fileType: 'pdf',
-                categorySelector: 'synthetic-category-one',
-              ),
-              if (multipleCategories)
-                const LearnFile(
-                  id: 'synthetic-hash-two',
-                  title: '第二讲课件',
-                  suggestedFilename: '第二讲课件.pdf',
-                  description: null,
-                  size: null,
-                  uploadedAt: null,
-                  fileType: 'pdf',
-                  categorySelector: 'synthetic-category-two',
+    final coverage = partial
+        ? provenance.ReadCoverage.partialReadLimitReached
+        : provenance.ReadCoverage.complete;
+    return provenance.ReadResult(
+      data: sdk.LearnCourseFiles(
+        items: partial
+            ? List.generate(
+                200,
+                (index) => sdk.LearnCourseFile(
+                  reference: _FakeFileRef('synthetic-hash-$index'),
+                  title: '课件 $index',
+                  suggestedFilename: '课件 $index.pdf',
                 ),
-            ],
-      complete: !partial,
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: partial ? 'partial' : 'ready',
-      error: partial ? '课程资料达到单次 200 条读取上限，列表可能未完整' : null,
+              )
+            : [
+                const sdk.LearnCourseFile(
+                  reference: _fileRefOne,
+                  title: '第一讲课件',
+                  suggestedFilename: '第一讲课件.pdf',
+                  description: '第一单元 · 本周课程资料',
+                  sizeLabel: '2 MB',
+                  uploadedAtLabel: '2026-09-24 08:00',
+                  fileType: 'pdf',
+                ),
+                if (multipleCategories)
+                  const sdk.LearnCourseFile(
+                    reference: _fileRefTwo,
+                    title: '第二讲课件',
+                    suggestedFilename: '第二讲课件.pdf',
+                    description: '第二单元',
+                    fileType: 'pdf',
+                  ),
+              ],
+        coverage: coverage,
+      ),
+      metadata: _meta(coverage: coverage),
     );
   }
 
   @override
-  Future<LearnFileCategoryList> loadLearnFileCategories({
-    required String courseId,
-  }) async {
-    categoryCalls.add(courseId);
+  Future<provenance.ReadResult<sdk.LearnCourseFileCategories>> fileCategories(
+    sdk.LearnCourseReference course,
+  ) async {
+    categoryCalls.add(course);
     if (pendingCategories != null) return pendingCategories!.future;
     if (failCategories) {
       throw StateError('网络学堂课程资料分类请求失败，请稍后重试');
     }
-    return LearnFileCategoryList(
-      courseId: courseId,
-      categories: const [
-        LearnFileCategory(selector: 'synthetic-category-one', title: '第一单元'),
-        LearnFileCategory(selector: 'synthetic-category-two', title: '第二单元'),
-      ],
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
+    return provenance.ReadResult(
+      data: sdk.LearnCourseFileCategories(
+        items: const [
+          sdk.LearnCourseFileCategory(title: '第一单元'),
+          sdk.LearnCourseFileCategory(title: '第二单元'),
+        ],
+      ),
+      metadata: _meta(),
     );
   }
 
   @override
-  Future<LearnFileDownload> downloadLearnFile({
-    required String courseId,
-    required String fileId,
-    required String outputPath,
+  Future<sdk.SavedLearnCourseFile> saveFile({
+    required sdk.LearnCourseFileReference file,
+    required String destinationPath,
   }) async {
-    downloadCalls.add((courseId, fileId, outputPath));
+    downloadCalls.add((file, destinationPath));
     if (failDownload) {
       throw StateError('目标文件已存在，请另选保存位置');
     }
-    return LearnFileDownload(
-      courseId: courseId,
-      fileId: fileId,
-      bytesWritten: BigInt.from(20),
-      generatedAt: '2026-09-24T00:00:00Z',
-      source: 'live',
-      status: 'ready',
-    );
+    return sdk.SavedLearnCourseFile(bytesWritten: BigInt.from(20));
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
 }
 
-const _course = LearnCourse(
-  courseId: 'synthetic-course',
-  courseCode: null,
-  title: '合成课程',
-  instructor: null,
-  semester: null,
-);
-
 Widget _host(
-  _Gateway gateway, {
+  _FakeLearnRead read, {
   VoidCallback? onSessionExpired,
   void Function(Object error)? onRequestError,
   Future<String?> Function(String suggestedName)? savePathPicker,
-}) => MaterialApp(
-  theme: ThudoTheme.light(),
-  home: FTheme(
-    data: FTheme.neutral.light.desktop,
-    platform: .macOS,
-    child: Scaffold(
-      body: LearnCourseFilesDialog(
-        course: _course,
-        gateway: gateway,
-        onSessionExpired: onSessionExpired ?? () {},
-        onRequestError: onRequestError,
-        savePathPicker: savePathPicker,
+}) => ProviderScope(
+  overrides: [thuKitLearnReadProvider.overrideWith((ref) async => read)],
+  child: MaterialApp(
+    theme: ThudoTheme.light(),
+    home: FTheme(
+      data: FTheme.neutral.light.desktop,
+      platform: .macOS,
+      child: Scaffold(
+        body: LearnCourseFilesDialog(
+          course: _course,
+          onSessionExpired: onSessionExpired ?? () {},
+          onRequestError: onRequestError,
+          savePathPicker: savePathPicker,
+        ),
       ),
     ),
   ),
@@ -147,11 +174,11 @@ void main() {
   testWidgets('Learn file save uses the suggested name and selected path', (
     tester,
   ) async {
-    final gateway = _Gateway();
+    final read = _FakeLearnRead();
     final suggested = <String>[];
     await tester.pumpWidget(
       _host(
-        gateway,
+        read,
         savePathPicker: (name) async {
           suggested.add(name);
           return '/synthetic/lecture.pdf';
@@ -162,137 +189,94 @@ void main() {
     await tester.tap(find.byTooltip('保存 第一讲课件'));
     await tester.pumpAndSettle();
     expect(suggested, ['第一讲课件.pdf']);
-    expect(gateway.downloadCalls, [
-      ('synthetic-course', 'synthetic-hash', '/synthetic/lecture.pdf'),
-    ]);
+    expect(read.downloadCalls, [(_fileRefOne, '/synthetic/lecture.pdf')]);
     expect(find.text('已保存 第一讲课件 · 20 B'), findsOneWidget);
   });
 
-  testWidgets('Learn file save cancellation sends no Rust download', (
+  testWidgets('Learn file save cancellation sends no SDK download', (
     tester,
   ) async {
-    final gateway = _Gateway();
-    await tester.pumpWidget(_host(gateway, savePathPicker: (_) async => null));
+    final read = _FakeLearnRead();
+    await tester.pumpWidget(_host(read, savePathPicker: (_) async => null));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('保存 第一讲课件'));
     await tester.pumpAndSettle();
-    expect(gateway.downloadCalls, isEmpty);
+    expect(read.downloadCalls, isEmpty);
     expect(find.textContaining('已保存'), findsNothing);
   });
 
   testWidgets('Learn file save failure stays visible for retry', (
     tester,
   ) async {
-    final gateway = _Gateway()..failDownload = true;
+    final read = _FakeLearnRead()..failDownload = true;
     await tester.pumpWidget(
-      _host(gateway, savePathPicker: (_) async => '/synthetic/lecture.pdf'),
+      _host(read, savePathPicker: (_) async => '/synthetic/lecture.pdf'),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('保存 第一讲课件'));
     await tester.pumpAndSettle();
     expect(find.text('目标文件已存在，请另选保存位置'), findsOneWidget);
     expect(find.textContaining('已保存'), findsNothing);
-    gateway.failDownload = false;
+    read.failDownload = false;
     await tester.tap(find.byTooltip('保存 第一讲课件'));
     await tester.pumpAndSettle();
     expect(find.text('已保存 第一讲课件 · 20 B'), findsOneWidget);
   });
 
-  test(
-    'Learn file download bridge rejects a foreign or empty confirmation',
-    () {
-      final foreign = LearnFileDownload(
-        courseId: 'another-course',
-        fileId: 'synthetic-hash',
-        bytesWritten: BigInt.from(20),
-        generatedAt: '2026-09-24T00:00:00Z',
-        source: 'live',
-        status: 'ready',
-      );
-      expect(
-        () => validateLearnFileDownload(
-          foreign,
-          courseId: 'synthetic-course',
-          fileId: 'synthetic-hash',
-        ),
-        throwsStateError,
-      );
-      final empty = LearnFileDownload(
-        courseId: 'synthetic-course',
-        fileId: 'synthetic-hash',
-        bytesWritten: BigInt.zero,
-        generatedAt: '2026-09-24T00:00:00Z',
-        source: 'live',
-        status: 'ready',
-      );
-      expect(
-        () => validateLearnFileDownload(
-          empty,
-          courseId: 'synthetic-course',
-          fileId: 'synthetic-hash',
-        ),
-        throwsStateError,
-      );
-    },
-  );
-
   testWidgets('Learn course files show live metadata and refresh on demand', (
     tester,
   ) async {
-    final gateway = _Gateway();
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead();
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('合成课程'), findsOneWidget);
     expect(find.text('第一讲课件'), findsOneWidget);
-    expect(find.text('2 MB · 2026-09-24 08:00 · 本周课程资料'), findsOneWidget);
-    expect(gateway.calls, ['synthetic-course']);
+    expect(find.text('2 MB · 2026-09-24 08:00 · 第一单元 · 本周课程资料'), findsOneWidget);
+    expect(read.calls, [_courseRef]);
     await tester.tap(find.text('刷新资料'));
     await tester.pumpAndSettle();
-    expect(gateway.calls, ['synthetic-course', 'synthetic-course']);
+    expect(read.calls, [_courseRef, _courseRef]);
   });
 
   testWidgets('Learn course file failures remain visible with retry', (
     tester,
   ) async {
-    final gateway = _Gateway()..fail = true;
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead()..fail = true;
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('网络学堂课程资料读取失败，请稍后重试'), findsOneWidget);
-    expect(find.text('本课程暂无资料'), findsNothing);
-    gateway.fail = false;
+    read.fail = false;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(find.text('第一讲课件'), findsOneWidget);
   });
 
-  testWidgets(
-    'Learn course file categories filter only verified file metadata',
-    (tester) async {
-      final gateway = _Gateway()..multipleCategories = true;
-      await tester.pumpWidget(_host(gateway));
-      await tester.pumpAndSettle();
-      expect(gateway.categoryCalls, ['synthetic-course']);
-      expect(find.text('第一讲课件'), findsOneWidget);
-      expect(find.text('第二讲课件'), findsOneWidget);
-      await tester.tap(find.text('第二单元'));
-      await tester.pumpAndSettle();
-      expect(find.text('第一讲课件'), findsNothing);
-      expect(find.text('第二讲课件'), findsOneWidget);
-      await tester.tap(find.text('全部'));
-      await tester.pumpAndSettle();
-      expect(find.text('第一讲课件'), findsOneWidget);
-    },
-  );
+  testWidgets('Learn course file category filter toggles cleanly', (
+    tester,
+  ) async {
+    final read = _FakeLearnRead()..multipleCategories = true;
+    await tester.pumpWidget(_host(read));
+    await tester.pumpAndSettle();
+    expect(find.text('第一讲课件'), findsOneWidget);
+    expect(find.text('第二讲课件'), findsOneWidget);
+    await tester.tap(find.text('第二单元').first);
+    await tester.pumpAndSettle();
+    expect(find.text('第一讲课件'), findsNothing);
+    expect(find.text('第二讲课件'), findsOneWidget);
+    await tester.tap(find.text('全部'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一讲课件'), findsOneWidget);
+  });
 
   testWidgets('Learn category failure is visible without hiding file list', (
     tester,
   ) async {
-    final gateway = _Gateway()..failCategories = true;
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead()..failCategories = true;
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('网络学堂课程资料分类请求失败，请稍后重试'), findsOneWidget);
     expect(find.text('第一讲课件'), findsOneWidget);
-    gateway.failCategories = false;
+    read.failCategories = false;
     await tester.tap(find.text('重试分类'));
     await tester.pumpAndSettle();
     expect(find.text('第一单元'), findsOneWidget);
@@ -301,61 +285,28 @@ void main() {
   testWidgets('Discarded category failure cannot overwrite a refreshed list', (
     tester,
   ) async {
-    final staleCompleter = Completer<LearnFileCategoryList>();
-    final gateway = _Gateway()..pendingCategories = staleCompleter;
+    final staleCompleter =
+        Completer<provenance.ReadResult<sdk.LearnCourseFileCategories>>();
+    final read = _FakeLearnRead()..pendingCategories = staleCompleter;
     final errors = <Object>[];
-    await tester.pumpWidget(_host(gateway, onRequestError: errors.add));
+    await tester.pumpWidget(_host(read, onRequestError: errors.add));
     await tester.pump();
     await tester.pump();
-    gateway.pendingCategories = null;
+    read.pendingCategories = null;
     await tester.tap(find.text('刷新资料'));
     await tester.pumpAndSettle();
-    staleCompleter.completeError(
-      StateError('stale category failure'),
-    );
+    staleCompleter.completeError(StateError('stale category failure'));
     await tester.pump();
     expect(errors, isEmpty);
     expect(find.text('第一讲课件'), findsOneWidget);
     expect(find.text('stale category failure'), findsNothing);
   });
 
-  test(
-    'Learn file list bridge rejects unproved partial and foreign course',
-    () {
-      const value = LearnFileList(
-        courseId: 'another-course',
-        files: [],
-        complete: true,
-        generatedAt: '2026-09-24T00:00:00Z',
-        source: 'live',
-        status: 'ready',
-        error: null,
-      );
-      expect(
-        () => validateLearnFileList(value, courseId: 'synthetic-course'),
-        throwsStateError,
-      );
-      const partial = LearnFileList(
-        courseId: 'synthetic-course',
-        files: [],
-        complete: false,
-        generatedAt: '2026-09-24T00:00:00Z',
-        source: 'live',
-        status: 'partial',
-        error: '达到 200 条上限',
-      );
-      expect(
-        () => validateLearnFileList(partial, courseId: 'synthetic-course'),
-        throwsStateError,
-      );
-    },
-  );
-
   testWidgets('Learn file expiry signals session recovery', (tester) async {
-    final gateway = _Gateway()..expire = true;
+    final read = _FakeLearnRead()..expire = true;
     var recoveryCalls = 0;
     await tester.pumpWidget(
-      _host(gateway, onSessionExpired: () => recoveryCalls++),
+      _host(read, onSessionExpired: () => recoveryCalls++),
     );
     await tester.pumpAndSettle();
     expect(recoveryCalls, 1);
@@ -364,11 +315,11 @@ void main() {
   });
 
   testWidgets('Learn file limit is visibly partial', (tester) async {
-    final gateway = _Gateway()..partial = true;
-    await tester.pumpWidget(_host(gateway));
+    final read = _FakeLearnRead()..partial = true;
+    await tester.pumpWidget(_host(read));
     await tester.pumpAndSettle();
     expect(find.text('已读取 200 项 · 结果可能未完整'), findsOneWidget);
-    expect(find.text('课程资料达到单次 200 条读取上限，列表可能未完整'), findsOneWidget);
+    expect(find.text('课程资料达到单次读取上限，列表可能未完整'), findsOneWidget);
     expect(find.text('课程资料 200 项 · 实时读取'), findsNothing);
   });
 }

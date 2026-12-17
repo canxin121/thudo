@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/auth.dart'
@@ -11,7 +10,9 @@ import 'package:thukit/auth.dart'
         AccountStatus,
         AuthClient,
         AuthStatus,
+        SelfServiceLoginResult,
         IdentityAuthClient,
+        SelfServiceAuthClient,
         IdentitySessionPersistence,
         SharedDirectoryIdentitySessionPersistence;
 import 'package:thukit/core.dart'
@@ -39,13 +40,41 @@ class _FakeIdentityAuthClient implements IdentityAuthClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeSelfServiceAuthClient implements SelfServiceAuthClient {
+  _FakeSelfServiceAuthClient(this._owner);
+
+  final _FakeThuKitClient _owner;
+  int submitCaptchaCalls = 0;
+
+  @override
+  Future<SelfServiceLoginResult> submitCaptcha({
+    required String answer,
+    String? smsCode,
+  }) async {
+    submitCaptchaCalls++;
+    return SelfServiceLoginResult(
+      status: _owner.buildStatus(),
+      requiresInteraction: false,
+      credentialsSaved: false,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeAuthClient implements AuthClient {
-  _FakeAuthClient(this._owner) : identity = _FakeIdentityAuthClient(_owner);
+  _FakeAuthClient(this._owner)
+      : identity = _FakeIdentityAuthClient(_owner),
+        selfService = _FakeSelfServiceAuthClient(_owner);
 
   final _FakeThuKitClient _owner;
 
   @override
   final _FakeIdentityAuthClient identity;
+
+  @override
+  final _FakeSelfServiceAuthClient selfService;
 
   @override
   Future<AuthStatus> status() async => _owner.buildStatus();
@@ -141,47 +170,11 @@ class _FakeThuKitClient implements ThuKitClient {
 }
 
 
-class _FakeRecoveryAndUseregRuntime
-    implements
-        CampusRuntimeGateway,
-        SessionRecoveryRuntimeGateway,
-        UseregRuntimeGateway {
-  _FakeRecoveryAndUseregRuntime({required this.currentStatus});
-
-  CampusRuntimeStatus currentStatus;
-  int reconcileCalls = 0;
-  int completeUseregCalls = 0;
-
-  @override
-  Future<CampusRuntimeStatus> status() async => currentStatus;
-
-  @override
-  Future<SessionRecoveryResult> reconcileSession() async {
-    reconcileCalls++;
-    return SessionRecoveryResult(
-      status: currentStatus,
-      requiresLogin: false,
-      retryAfter: null,
-    );
-  }
-
-  @override
-  Future<CampusRuntimeStatus> completeUseregLogin({
-    required String verifyCode,
-    String? smsCode,
-  }) async {
-    completeUseregCalls++;
-    return currentStatus;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 void main() {
   group('thuKitClientProvider shared Identity session', () {
     test(
-      'shares CampusRuntime Rust session directory and auto-revalidates restoredUnverified into authenticated',
+      'shares ThuKit Rust session directory and auto-revalidates restoredUnverified into authenticated',
       () async {
         final tempSupport = await Directory.systemTemp.createTemp(
           'thudo_support_',
@@ -365,19 +358,8 @@ void main() {
           identityState: AccountState.restoredUnverified,
           revalidateError: StateError('offline'),
         );
-        final runtime = _FakeRecoveryAndUseregRuntime(
-          currentStatus: const CampusRuntimeStatus(
-            state: 'authenticated',
-            username: '2024000001',
-            automaticRecoveryEnabled: true,
-            overviewAvailable: true,
-            secondFactorMethods: <String>[],
-          ),
-        );
-
         final container = ProviderContainer(
           overrides: [
-            campusRuntimeProvider.overrideWith((_) async => runtime),
             thuKitSupportDirectoryProvider.overrideWithValue(
               () async => tempSupport,
             ),
@@ -394,10 +376,11 @@ void main() {
         );
         addTearDown(container.dispose);
 
-        // 1. Offline launch: auth builds as authenticated, client init fails
-        //    revalidation transiently and remains restoredUnverified.
+        // 1. Offline launch: client init fails revalidation transiently and
+        //    remains restoredUnverified, so auth builds as expired until
+        //    network returns and session recovery succeeds.
         final authState = await container.read(campusAuthProvider.future);
-        expect(authState.isAuthenticated, isTrue);
+        expect(authState.phase, CampusAuthPhase.expired);
 
         final client = await container.read(thuKitClientProvider.future);
         expect(identical(client, fakeClient), isTrue);
@@ -415,13 +398,17 @@ void main() {
 
         expect(fakeClient.revalidateCalls, greaterThanOrEqualTo(2));
         expect(fakeClient.identityState, AccountState.authenticated);
+        expect(
+          container.read(campusAuthProvider).requireValue.isAuthenticated,
+          isTrue,
+        );
         final credit = await client.sports.readVenueUserCredit();
         expect(credit, hasLength(1));
       },
     );
 
     test(
-      'completeUseregLogin and finishNetworkLoginFlow invalidate thuKitClientProvider',
+      'completeUseregLogin and finishNetworkLoginFlow reuse unified thuKitClientProvider',
       () async {
         final tempSupport = await Directory.systemTemp.createTemp(
           'thudo_support_usereg_',
@@ -435,19 +422,8 @@ void main() {
         });
 
         final createdClients = <_FakeThuKitClient>[];
-        final runtime = _FakeRecoveryAndUseregRuntime(
-          currentStatus: const CampusRuntimeStatus(
-            state: 'authenticated',
-            username: '2024000001',
-            automaticRecoveryEnabled: true,
-            overviewAvailable: true,
-            secondFactorMethods: <String>[],
-          ),
-        );
-
         final container = ProviderContainer(
           overrides: [
-            campusRuntimeProvider.overrideWith((_) async => runtime),
             thuKitSupportDirectoryProvider.overrideWithValue(
               () async => tempSupport,
             ),
@@ -477,16 +453,19 @@ void main() {
         await container
             .read(campusAuthProvider.notifier)
             .completeUseregLogin(verifyCode: '1234');
-        await container.read(thuKitClientProvider.future);
-        expect(createdClients, hasLength(2));
-        expect(createdClients.first.disposed, isTrue);
+        expect(createdClients.first.auth.selfService.submitCaptchaCalls, 1);
 
         container
             .read(campusAuthProvider.notifier)
-            .finishNetworkLoginFlow(runtime.currentStatus);
-        await container.read(thuKitClientProvider.future);
-        expect(createdClients, hasLength(3));
-        expect(createdClients[1].disposed, isTrue);
+            .finishNetworkLoginFlow(createdClients.first.buildStatus());
+        final activeClient = await container.read(thuKitClientProvider.future);
+        expect(identical(activeClient, createdClients.first), isTrue);
+        expect(createdClients, hasLength(1));
+        expect(createdClients.first.disposed, isFalse);
+        expect(
+          container.read(campusAuthProvider).requireValue.isAuthenticated,
+          isTrue,
+        );
       },
     );
   });

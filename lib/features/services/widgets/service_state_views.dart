@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import 'package:thudo/core/core.dart';
-import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/service_second_factor_dialog.dart';
 
 import 'service_card.dart';
@@ -88,7 +87,7 @@ class ServiceErrorState extends StatelessWidget {
   final VoidCallback? onRetry;
   final String? serviceTitle;
   final VoidCallback? onSecondFactorVerified;
-  final P3CampusRuntimeGateway? gateway;
+  final Object? gateway;
 
   @override
   Widget build(BuildContext context) {

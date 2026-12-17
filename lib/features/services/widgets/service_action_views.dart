@@ -2,7 +2,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
-import '../../../data/runtime_lifecycle.dart';
 
 import '../../../state/service_action_state.dart';
 import 'service_feature_frame.dart';
@@ -69,9 +68,6 @@ class ServiceActionDialog<T> extends StatefulWidget {
 }
 
 class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
-  final _readScope = RuntimeReadScope(
-    priority: RuntimeOperationPriority.foreground,
-  );
   ServiceRequestState<T> _state = const ServiceRequestState.loading();
   var _requestGeneration = 0;
   bool _inFlight = false;
@@ -98,7 +94,6 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
 
   @override
   void dispose() {
-    _readScope.dispose();
     super.dispose();
   }
 
@@ -170,7 +165,7 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
 
     final loader = forceRefresh ? (widget.refresh ?? widget.load) : widget.load;
     try {
-      final value = await _readScope.run(loader);
+      final value = await loader();
       if (!mounted || generation != _requestGeneration) {
         return;
       }

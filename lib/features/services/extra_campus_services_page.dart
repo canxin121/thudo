@@ -9,10 +9,7 @@ import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/data/campus_clock.dart';
-import 'package:thudo/data/campus_runtime.dart';
-import 'package:thudo/data/thukit_extra_services.dart';
-import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/data/extra_services_repository.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/state/student_capabilities_controller.dart';
@@ -114,7 +111,7 @@ class _PublicCampusServicePageState
   bool _discoverSearched = false;
   String _busStopQuery = '';
 
-  runtime_api.DiscoverLibLoansResultDto? _myLoansResult;
+  _DiscoverLibLoansResult? _myLoansResult;
   bool _myLoansLoading = false;
   String? _myLoansError;
   final Set<String> _renewingLoanIds = <String>{};
@@ -356,20 +353,9 @@ class _PublicCampusServicePageState
     await Future.wait<void>(futures);
   }
 
-  Future<SafeCampusActionsRuntimeGateway?> _resolveSafeActionsGateway() async {
-    final gateway = await ref.read(campusRuntimeProvider.future);
-    if (gateway is FrbCampusRuntimeGateway) {
-      final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitDiscoverLibAdapter(
-        client.discoverLib,
-        fallbackSafe: gateway,
-        fallbackP3: gateway,
-      );
-    }
-    if (gateway is SafeCampusActionsRuntimeGateway) {
-      return gateway as SafeCampusActionsRuntimeGateway;
-    }
-    return null;
+  Future<_DiscoverLibGateway?> _resolveSafeActionsGateway() async {
+    final client = await ref.read(thuKitClientProvider.future);
+    return _ThuKitDiscoverLibAdapter(client.discoverLib);
   }
 
   Future<void> _loadMyLoans() async {
@@ -448,7 +434,7 @@ class _PublicCampusServicePageState
     }
   }
 
-  String _formatRenewResultMessage(runtime_api.DiscoverLibRenewResultDto result) {
+  String _formatRenewResultMessage(_DiscoverLibRenewResult result) {
     final err = result.error?.trim();
     if (err != null && err.isNotEmpty) {
       return '续借失败：$err';
@@ -1034,7 +1020,7 @@ class _PublicCampusServicePageState
   Widget _buildMyLibraryLoansCard(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final loans = _myLoansResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
+    final loans = _myLoansResult?.loans ?? const <_DiscoverLibLoanRecord>[];
     final renewableLoanIds = [
       for (final loan in loans)
         if (loan.renewable) loan.loanId,
@@ -1189,7 +1175,7 @@ class _PublicCampusServicePageState
 
   Widget _buildLoanRow(
     BuildContext context,
-    runtime_api.DiscoverLibLoanRecordDto loan,
+    _DiscoverLibLoanRecord loan,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -2215,8 +2201,8 @@ class _ExtraCompactError extends StatelessWidget {
 /// Opens the centered read-only course selection, catalog search, and wish list dialog.
 Future<void> showCourseSelectionReadDialog(
   BuildContext context, {
-  SafeCampusActionsRuntimeGateway? gateway,
-  P3CampusRuntimeGateway? p3Gateway,
+  Object? gateway,
+  Object? p3Gateway,
   String? initialTerm,
 }) {
   return showThudoDialog<void>(
@@ -2240,8 +2226,8 @@ class CourseSelectionReadDialog extends ConsumerStatefulWidget {
     this.initialTerm,
   });
 
-  final SafeCampusActionsRuntimeGateway? gateway;
-  final P3CampusRuntimeGateway? p3Gateway;
+  final Object? gateway;
+  final Object? p3Gateway;
   final String? initialTerm;
 
   @override
@@ -2254,18 +2240,18 @@ class _CourseSelectionReadDialogState
   int _activeTabIndex = 0;
   final TextEditingController _catalogQueryController = TextEditingController();
 
-  runtime_api.CourseSelectionSelectedResultDto? _selectedResult;
+  _CourseSelectionSelectedResult? _selectedResult;
   bool _selectedLoading = true;
   String? _selectedError;
   int _selectedGeneration = 0;
 
-  runtime_api.CourseCatalogSearchResultDto? _catalogResult;
+  _CourseCatalogSearchResult? _catalogResult;
   bool _catalogLoading = false;
   bool _catalogSearched = false;
   String? _catalogError;
   int _catalogGeneration = 0;
 
-  runtime_api.CourseSelectionSelectedResultDto? _wishListResult;
+  _CourseSelectionSelectedResult? _wishListResult;
   bool _wishListLoading = false;
   bool _wishListLoaded = false;
   String? _wishListError;
@@ -2316,45 +2302,32 @@ class _CourseSelectionReadDialogState
         .available;
   }
 
-  Future<SafeCampusActionsRuntimeGateway?> _resolveGateway() async {
+  Future<_CourseSelectionGateway?> _resolveGateway() async {
     final injected = widget.gateway;
-    if (injected != null) return injected;
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (runtime is FrbCampusRuntimeGateway) {
-      final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitCourseSelectionAdapter(
-        client.courseSelection,
-        stage: _resolveCourseSelectionStage(),
-      );
-    }
-    if (runtime is SafeCampusActionsRuntimeGateway) {
-      return runtime as SafeCampusActionsRuntimeGateway;
-    }
-    return null;
+    if (injected is _CourseSelectionGateway) return injected;
+    if (injected != null) return _DynamicCourseSelectionGateway(injected);
+    final client = await ref.read(thuKitClientProvider.future);
+    return _ThuKitCourseSelectionAdapter(
+      client.courseSelection,
+      stage: _resolveCourseSelectionStage(),
+    );
   }
 
-  Future<P3CampusRuntimeGateway?> _resolveP3Gateway() async {
+  Future<_CourseSelectionGateway?> _resolveP3Gateway() async {
     final injectedP3 = widget.p3Gateway;
-    if (injectedP3 != null) return injectedP3;
+    if (injectedP3 is _CourseSelectionGateway) return injectedP3;
+    if (injectedP3 != null) return _DynamicCourseSelectionGateway(injectedP3);
     final injected = widget.gateway;
-    if (injected is P3CampusRuntimeGateway) {
-      return injected as P3CampusRuntimeGateway;
-    }
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (runtime is FrbCampusRuntimeGateway) {
-      final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitCourseSelectionAdapter(
-        client.courseSelection,
-        stage: _resolveCourseSelectionStage(),
-      );
-    }
-    if (runtime is P3CampusRuntimeGateway) {
-      return runtime as P3CampusRuntimeGateway;
-    }
-    return null;
+    if (injected is _CourseSelectionGateway) return injected;
+    if (injected != null) return _DynamicCourseSelectionGateway(injected);
+    final client = await ref.read(thuKitClientProvider.future);
+    return _ThuKitCourseSelectionAdapter(
+      client.courseSelection,
+      stage: _resolveCourseSelectionStage(),
+    );
   }
 
-  bool _isWishListUnsupported(runtime_api.CourseSelectionSelectedResultDto res) {
+  bool _isWishListUnsupported(_CourseSelectionSelectedResult res) {
     final status = res.status.toLowerCase();
     final err = (res.error ?? '').toLowerCase();
     return status.contains('unsupported') ||
@@ -2501,11 +2474,11 @@ class _CourseSelectionReadDialogState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final selectedCourses =
-        _selectedResult?.courses ?? const <runtime_api.SelectedCourseRecordDto>[];
+        _selectedResult?.courses ?? const <_SelectedCourseRecord>[];
     final catalogEntries =
-        _catalogResult?.entries ?? const <runtime_api.CourseCatalogEntryDto>[];
+        _catalogResult?.entries ?? const <_CourseCatalogEntry>[];
     final wishCourses =
-        _wishListResult?.courses ?? const <runtime_api.SelectedCourseRecordDto>[];
+        _wishListResult?.courses ?? const <_SelectedCourseRecord>[];
     final anyBusy = _selectedLoading || _catalogLoading || _wishListLoading;
 
     final viewport = MediaQuery.sizeOf(context);
@@ -2799,7 +2772,7 @@ class _CourseSelectionReadDialogState
 
   List<Widget> _buildSelectedSectionWidgets(
     BuildContext context,
-    List<runtime_api.SelectedCourseRecordDto> selectedCourses, {
+    List<_SelectedCourseRecord> selectedCourses, {
     required bool showQuickSearch,
   }) {
     return [
@@ -2850,7 +2823,7 @@ class _CourseSelectionReadDialogState
 
   Widget _buildSelectedTab(
     BuildContext context,
-    List<runtime_api.SelectedCourseRecordDto> selectedCourses,
+    List<_SelectedCourseRecord> selectedCourses,
   ) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(4, 6, 4, 16),
@@ -2864,7 +2837,7 @@ class _CourseSelectionReadDialogState
 
   Widget _buildCatalogTab(
     BuildContext context,
-    List<runtime_api.CourseCatalogEntryDto> catalogEntries, {
+    List<_CourseCatalogEntry> catalogEntries, {
     EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(4, 6, 4, 16),
   }) {
     return ListView(
@@ -2920,7 +2893,7 @@ class _CourseSelectionReadDialogState
 
   List<Widget> _buildWishListSectionWidgets(
     BuildContext context,
-    List<runtime_api.SelectedCourseRecordDto> wishCourses,
+    List<_SelectedCourseRecord> wishCourses,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -2999,7 +2972,7 @@ class _CourseSelectionReadDialogState
 
   Widget _buildWishListTab(
     BuildContext context,
-    List<runtime_api.SelectedCourseRecordDto> wishCourses,
+    List<_SelectedCourseRecord> wishCourses,
   ) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(4, 6, 4, 16),
@@ -3009,7 +2982,7 @@ class _CourseSelectionReadDialogState
 
   Widget _buildSelectedCourseCard(
     BuildContext context,
-    runtime_api.SelectedCourseRecordDto course,
+    _SelectedCourseRecord course,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -3119,7 +3092,7 @@ class _CourseSelectionReadDialogState
 
   Widget _buildCatalogEntryCard(
     BuildContext context,
-    runtime_api.CourseCatalogEntryDto entry,
+    _CourseCatalogEntry entry,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -3222,8 +3195,8 @@ class _CourseSelectionReadDialogState
 /// catalog dialog (Current Loans, Loan History, Holds, Fines, Catalog Search).
 Future<void> showDiscoverLibraryAccountDialog(
   BuildContext context, {
-  SafeCampusActionsRuntimeGateway? safeGateway,
-  P3CampusRuntimeGateway? p3Gateway,
+  Object? safeGateway,
+  Object? p3Gateway,
 }) {
   return showThudoDialog<void>(
     context: context,
@@ -3241,8 +3214,8 @@ class DiscoverLibraryAccountDialog extends ConsumerStatefulWidget {
     this.p3Gateway,
   });
 
-  final SafeCampusActionsRuntimeGateway? safeGateway;
-  final P3CampusRuntimeGateway? p3Gateway;
+  final Object? safeGateway;
+  final Object? p3Gateway;
 
   @override
   ConsumerState<DiscoverLibraryAccountDialog> createState() =>
@@ -3253,24 +3226,24 @@ class _DiscoverLibraryAccountDialogState
     extends ConsumerState<DiscoverLibraryAccountDialog> {
   bool _historyExpanded = true;
 
-  runtime_api.DiscoverAccountCountersResultDto? _counters;
+  _DiscoverAccountCountersResult? _counters;
 
-  runtime_api.DiscoverLibLoansResultDto? _loansResult;
+  _DiscoverLibLoansResult? _loansResult;
   bool _loansLoading = true;
   String? _loansError;
   final Set<String> _renewingLoanIds = <String>{};
   bool _renewingAllLoans = false;
 
-  runtime_api.DiscoverLibLoansResultDto? _historyResult;
+  _DiscoverLibLoansResult? _historyResult;
   bool _historyLoading = true;
   String? _historyError;
 
-  runtime_api.DiscoverHoldsResultDto? _holdsResult;
+  _DiscoverHoldsResult? _holdsResult;
   bool _holdsLoading = true;
   String? _holdsError;
   final Set<String> _cancellingHoldIds = <String>{};
 
-  runtime_api.DiscoverFinesResultDto? _finesResult;
+  _DiscoverFinesResult? _finesResult;
   bool _finesLoading = true;
   String? _finesError;
 
@@ -3290,39 +3263,23 @@ class _DiscoverLibraryAccountDialogState
     );
   }
 
-  Future<SafeCampusActionsRuntimeGateway?> _resolveSafeGateway() async {
-    if (widget.safeGateway != null) return widget.safeGateway;
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (runtime is FrbCampusRuntimeGateway) {
-      final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitDiscoverLibAdapter(
-        client.discoverLib,
-        fallbackSafe: runtime,
-        fallbackP3: runtime,
-      );
-    }
-    return runtime is SafeCampusActionsRuntimeGateway
-        ? runtime as SafeCampusActionsRuntimeGateway
-        : null;
+  Future<_DiscoverLibGateway?> _resolveSafeGateway() async {
+    final injected = widget.safeGateway;
+    if (injected is _DiscoverLibGateway) return injected;
+    if (injected != null) return _DynamicDiscoverLibGateway(injected);
+    final client = await ref.read(thuKitClientProvider.future);
+    return _ThuKitDiscoverLibAdapter(client.discoverLib);
   }
 
-  Future<P3CampusRuntimeGateway?> _resolveP3Gateway() async {
-    if (widget.p3Gateway != null) return widget.p3Gateway;
-    if (widget.safeGateway is P3CampusRuntimeGateway) {
-      return widget.safeGateway as P3CampusRuntimeGateway;
-    }
-    final runtime = await ref.read(campusRuntimeProvider.future);
-    if (runtime is FrbCampusRuntimeGateway) {
-      final client = await ref.read(thuKitClientProvider.future);
-      return _ThuKitDiscoverLibAdapter(
-        client.discoverLib,
-        fallbackSafe: runtime,
-        fallbackP3: runtime,
-      );
-    }
-    return runtime is P3CampusRuntimeGateway
-        ? runtime as P3CampusRuntimeGateway
-        : null;
+  Future<_DiscoverLibGateway?> _resolveP3Gateway() async {
+    final injectedP3 = widget.p3Gateway;
+    if (injectedP3 is _DiscoverLibGateway) return injectedP3;
+    if (injectedP3 != null) return _DynamicDiscoverLibGateway(injectedP3);
+    final injected = widget.safeGateway;
+    if (injected is _DiscoverLibGateway) return injected;
+    if (injected != null) return _DynamicDiscoverLibGateway(injected);
+    final client = await ref.read(thuKitClientProvider.future);
+    return _ThuKitDiscoverLibAdapter(client.discoverLib);
   }
 
   Future<void> _loadCounters() async {
@@ -3485,7 +3442,7 @@ class _DiscoverLibraryAccountDialogState
     }
   }
 
-  Future<void> _confirmAndCancelHold(runtime_api.DiscoverHoldRecordDto hold) async {
+  Future<void> _confirmAndCancelHold(_DiscoverHoldRecord hold) async {
     if (_cancellingHoldIds.contains(hold.requestId)) return;
     final confirmed = await showThudoDialog<bool>(
       context: context,
@@ -3582,7 +3539,7 @@ class _DiscoverLibraryAccountDialogState
   }
 
   double _computeUnpaidFinesTotal(
-    List<runtime_api.DiscoverFineRecordDto> fines,
+    List<_DiscoverFineRecord> fines,
   ) {
     var total = 0.0;
     for (final fine in fines) {
@@ -3610,13 +3567,13 @@ class _DiscoverLibraryAccountDialogState
     final tokens = ThudoThemeExtension.of(context);
     final counters = _counters;
     final loans =
-        _loansResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
+        _loansResult?.loans ?? const <_DiscoverLibLoanRecord>[];
     final holds =
-        _holdsResult?.holds ?? const <runtime_api.DiscoverHoldRecordDto>[];
+        _holdsResult?.holds ?? const <_DiscoverHoldRecord>[];
     final fines =
-        _finesResult?.fines ?? const <runtime_api.DiscoverFineRecordDto>[];
+        _finesResult?.fines ?? const <_DiscoverFineRecord>[];
     final history =
-        _historyResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
+        _historyResult?.loans ?? const <_DiscoverLibLoanRecord>[];
 
     final loansCount = _loansResult != null
         ? loans.length
@@ -3872,7 +3829,7 @@ class _DiscoverLibraryAccountDialogState
 
   List<Widget> _buildCurrentLoansSection(
     BuildContext context,
-    List<runtime_api.DiscoverLibLoanRecordDto> loans,
+    List<_DiscoverLibLoanRecord> loans,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -4039,7 +3996,7 @@ class _DiscoverLibraryAccountDialogState
 
   List<Widget> _buildHistorySection(
     BuildContext context,
-    List<runtime_api.DiscoverLibLoanRecordDto> items,
+    List<_DiscoverLibLoanRecord> items,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -4176,7 +4133,7 @@ class _DiscoverLibraryAccountDialogState
 
   List<Widget> _buildHoldsSection(
     BuildContext context,
-    List<runtime_api.DiscoverHoldRecordDto> holds,
+    List<_DiscoverHoldRecord> holds,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -4297,7 +4254,7 @@ class _DiscoverLibraryAccountDialogState
 
   List<Widget> _buildFinesSection(
     BuildContext context,
-    List<runtime_api.DiscoverFineRecordDto> fines,
+    List<_DiscoverFineRecord> fines,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -4743,8 +4700,7 @@ String resolveDefaultDiscoverScope(List<Map<String, dynamic>> scopes) {
 
 /// Adapts [extra_sdk.CourseSelectionClient] (`package:thukit/extra_services.dart`)
 /// to the course-selection read surfaces.
-class _ThuKitCourseSelectionAdapter
-    implements SafeCampusActionsRuntimeGateway, P3CampusRuntimeGateway {
+class _ThuKitCourseSelectionAdapter implements _CourseSelectionGateway {
   const _ThuKitCourseSelectionAdapter(this._client, {required this.stage});
 
   final extra_sdk.CourseSelectionClient _client;
@@ -4761,11 +4717,11 @@ class _ThuKitCourseSelectionAdapter
     return '${now.year - 1}-${now.year}-1';
   }
 
-  List<runtime_api.SelectedCourseRecordDto> _parseSelectedCourses(
+  List<_SelectedCourseRecord> _parseSelectedCourses(
     List<Map<String, dynamic>> list,
   ) => list
       .map(
-        (m) => runtime_api.SelectedCourseRecordDto(
+        (m) => _SelectedCourseRecord(
           stage: (m['stage'] ?? stage).toString(),
           courseCode: (m['course_code'] ?? m['courseCode'] ?? '').toString(),
           courseSequence: (m['course_sequence'] ?? m['courseSequence'] ?? '').toString(),
@@ -4784,11 +4740,11 @@ class _ThuKitCourseSelectionAdapter
       .toList(growable: false);
 
   @override
-  Future<runtime_api.CourseSelectionSelectedResultDto>
+  Future<_CourseSelectionSelectedResult>
   loadCourseSelectionSelected({String? term}) async {
     final t = _resolvedTerm(term);
     final raw = await _client.selectedCourses(term: t);
-    return runtime_api.CourseSelectionSelectedResultDto(
+    return _CourseSelectionSelectedResult(
       term: t,
       stage: stage,
       courses: _parseSelectedCourses(raw),
@@ -4799,11 +4755,11 @@ class _ThuKitCourseSelectionAdapter
   }
 
   @override
-  Future<runtime_api.CourseSelectionSelectedResultDto>
+  Future<_CourseSelectionSelectedResult>
   loadCourseSelectionWishList({String? term}) async {
     final t = _resolvedTerm(term);
     final raw = await _client.wishList(term: t);
-    return runtime_api.CourseSelectionSelectedResultDto(
+    return _CourseSelectionSelectedResult(
       term: t,
       stage: stage,
       courses: _parseSelectedCourses(raw),
@@ -4814,7 +4770,7 @@ class _ThuKitCourseSelectionAdapter
   }
 
   @override
-  Future<runtime_api.CourseCatalogSearchResultDto> searchCourseCatalog({
+  Future<_CourseCatalogSearchResult> searchCourseCatalog({
     required String query,
     String? term,
   }) async {
@@ -4822,7 +4778,7 @@ class _ThuKitCourseSelectionAdapter
     final raw = await _client.searchCatalog(term: t, courseName: query);
     final entries = raw
         .map(
-          (m) => runtime_api.CourseCatalogEntryDto(
+          (m) => _CourseCatalogEntry(
             stage: (m['stage'] ?? stage).toString(),
             courseCode: (m['course_code'] ?? m['courseCode'] ?? '').toString(),
             courseSequence: (m['course_sequence'] ?? m['courseSequence'] ?? '').toString(),
@@ -4843,7 +4799,7 @@ class _ThuKitCourseSelectionAdapter
           ),
         )
         .toList(growable: false);
-    return runtime_api.CourseCatalogSearchResultDto(
+    return _CourseCatalogSearchResult(
       term: t,
       stage: stage,
       query: query,
@@ -4854,38 +4810,28 @@ class _ThuKitCourseSelectionAdapter
     );
   }
 
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Adapts [extra_sdk.DiscoverLibClient] (`package:thukit/extra_services.dart`)
-/// to Discover Library read surfaces, delegating mutating actions (renew/cancel)
-/// to the underlying runtime fallback when needed.
-class _ThuKitDiscoverLibAdapter
-    implements SafeCampusActionsRuntimeGateway, P3CampusRuntimeGateway {
-  const _ThuKitDiscoverLibAdapter(
-    this._client, {
-    required this.fallbackSafe,
-    required this.fallbackP3,
-  });
+/// to Discover Library read and safe-action surfaces (renew loans, cancel hold).
+class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
+  const _ThuKitDiscoverLibAdapter(this._client);
 
   final extra_sdk.DiscoverLibClient _client;
-  final SafeCampusActionsRuntimeGateway fallbackSafe;
-  final P3CampusRuntimeGateway fallbackP3;
 
   String get _now => DateTime.now().toUtc().toIso8601String();
 
-  runtime_api.DiscoverLibLoansResultDto _parseLoansResult(
+  _DiscoverLibLoansResult _parseLoansResult(
     Map<String, dynamic> map, {
     int defaultOffset = 0,
     int defaultBulk = 20,
   }) {
     final rawLoans = map['loans'] ?? map['items'] ?? const [];
-    final loans = <runtime_api.DiscoverLibLoanRecordDto>[];
+    final loans = <_DiscoverLibLoanRecord>[];
     if (rawLoans is List<dynamic>) {
       for (final m in rawLoans.whereType<Map<String, dynamic>>()) {
         loans.add(
-          runtime_api.DiscoverLibLoanRecordDto(
+          _DiscoverLibLoanRecord(
             loanId: (m['loan_id'] ?? m['loanId'] ?? m['id'] ?? '').toString(),
             title: (m['title'] ?? '').toString(),
             author: _exOptStr(m['author']),
@@ -4904,7 +4850,7 @@ class _ThuKitDiscoverLibAdapter
         );
       }
     }
-    return runtime_api.DiscoverLibLoansResultDto(
+    return _DiscoverLibLoansResult(
       loans: loans,
       hasMore: map['has_more'] == true || map['hasMore'] == true,
       offset: _exInt(map['offset'], defaultOffset),
@@ -4916,13 +4862,13 @@ class _ThuKitDiscoverLibAdapter
   }
 
   @override
-  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLibMyLoans() async {
+  Future<_DiscoverLibLoansResult> loadDiscoverLibMyLoans() async {
     final map = await _client.loans();
     return _parseLoansResult(map);
   }
 
   @override
-  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLoanHistory({
+  Future<_DiscoverLibLoansResult> loadDiscoverLoanHistory({
     required int offset,
     required int bulk,
   }) async {
@@ -4931,10 +4877,10 @@ class _ThuKitDiscoverLibAdapter
   }
 
   @override
-  Future<runtime_api.DiscoverAccountCountersResultDto>
+  Future<_DiscoverAccountCountersResult>
   loadDiscoverAccountCounters() async {
     final map = await _client.counters();
-    return runtime_api.DiscoverAccountCountersResultDto(
+    return _DiscoverAccountCountersResult(
       loans: _exBigInt(map['loans']),
       requests: _exBigInt(map['requests']),
       fines: _exBigInt(map['fines']),
@@ -4945,11 +4891,11 @@ class _ThuKitDiscoverLibAdapter
   }
 
   @override
-  Future<runtime_api.DiscoverHoldsResultDto> loadDiscoverHolds() async {
+  Future<_DiscoverHoldsResult> loadDiscoverHolds() async {
     final list = await _client.requests();
     final holds = list
         .map(
-          (m) => runtime_api.DiscoverHoldRecordDto(
+          (m) => _DiscoverHoldRecord(
             requestId: (m['request_id'] ?? m['requestId'] ?? m['id'] ?? '').toString(),
             title: (m['title'] ?? '').toString(),
             author: _exOptStr(m['author']),
@@ -4960,7 +4906,7 @@ class _ThuKitDiscoverLibAdapter
           ),
         )
         .toList(growable: false);
-    return runtime_api.DiscoverHoldsResultDto(
+    return _DiscoverHoldsResult(
       holds: holds,
       generatedAt: _now,
       source: 'live',
@@ -4969,11 +4915,11 @@ class _ThuKitDiscoverLibAdapter
   }
 
   @override
-  Future<runtime_api.DiscoverFinesResultDto> loadDiscoverFines() async {
+  Future<_DiscoverFinesResult> loadDiscoverFines() async {
     final list = await _client.fines();
     final fines = list
         .map(
-          (m) => runtime_api.DiscoverFineRecordDto(
+          (m) => _DiscoverFineRecord(
             fineId: (m['fine_id'] ?? m['fineId'] ?? m['id'] ?? '').toString(),
             title: _exOptStr(m['title']),
             description: _exOptStr(m['description']),
@@ -4984,7 +4930,7 @@ class _ThuKitDiscoverLibAdapter
           ),
         )
         .toList(growable: false);
-    return runtime_api.DiscoverFinesResultDto(
+    return _DiscoverFinesResult(
       fines: fines,
       generatedAt: _now,
       source: 'live',
@@ -4993,17 +4939,53 @@ class _ThuKitDiscoverLibAdapter
   }
 
   @override
-  Future<runtime_api.DiscoverLibRenewResultDto> renewDiscoverLibLoans({
+  Future<_DiscoverLibRenewResult> renewDiscoverLibLoans({
     required List<String> loanIds,
-  }) => fallbackSafe.renewDiscoverLibLoans(loanIds: loanIds);
+  }) async {
+    final map = await _client.renewLoans(loanIds);
+    final rawItems = map['items'] ?? const [];
+    final items = <_DiscoverLibRenewItem>[];
+    if (rawItems is List<dynamic>) {
+      for (final m in rawItems.whereType<Map<String, dynamic>>()) {
+        items.add(
+          _DiscoverLibRenewItem(
+            loanId: (m['loan_id'] ?? m['loanId'] ?? '').toString(),
+            renewed: m['renewed'] == true,
+            newDueDate: _exOptStr(m['new_due_date'] ?? m['newDueDate']),
+            loanStatus: _exOptStr(m['loan_status'] ?? m['loanStatus']),
+            message: _exOptStr(m['message']),
+          ),
+        );
+      }
+    }
+    return _DiscoverLibRenewResult(
+      renewedCount: _exBigInt(map['renewed_count'] ?? map['renewedCount']),
+      failedCount: _exBigInt(map['failed_count'] ?? map['failedCount']),
+      items: items,
+      generatedAt: (map['generated_at'] ?? map['generatedAt'] ?? _now)
+          .toString(),
+      source: (map['source'] ?? 'live').toString(),
+      status: (map['status'] ?? 'ready').toString(),
+      error: _exOptStr(map['error']),
+    );
+  }
 
   @override
-  Future<runtime_api.DiscoverCancelHoldResultDto> cancelDiscoverHold({
+  Future<_DiscoverCancelHoldResult> cancelDiscoverHold({
     required String requestId,
-  }) => fallbackP3.cancelDiscoverHold(requestId: requestId);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  }) async {
+    final map = await _client.cancelHold(requestId);
+    return _DiscoverCancelHoldResult(
+      requestId: (map['request_id'] ?? map['requestId'] ?? requestId)
+          .toString(),
+      cancelled: map['cancelled'] == true,
+      generatedAt: (map['generated_at'] ?? map['generatedAt'] ?? _now)
+          .toString(),
+      source: (map['source'] ?? 'live').toString(),
+      status: (map['status'] ?? 'ready').toString(),
+      error: _exOptStr(map['error']),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -6151,4 +6133,583 @@ String _stripHtmlTags(String html) {
       .replaceAll(RegExp(r'<[^>]*>'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
+}
+
+
+abstract interface class _CourseSelectionGateway {
+  Future<_CourseSelectionSelectedResult> loadCourseSelectionSelected({
+    String? term,
+  });
+
+  Future<_CourseSelectionSelectedResult> loadCourseSelectionWishList({
+    String? term,
+  });
+
+  Future<_CourseCatalogSearchResult> searchCourseCatalog({
+    required String query,
+    String? term,
+  });
+}
+
+abstract interface class _DiscoverLibGateway {
+  Future<_DiscoverLibLoansResult> loadDiscoverLibMyLoans();
+
+  Future<_DiscoverLibLoansResult> loadDiscoverLoanHistory({
+    required int offset,
+    required int bulk,
+  });
+
+  Future<_DiscoverAccountCountersResult> loadDiscoverAccountCounters();
+
+  Future<_DiscoverHoldsResult> loadDiscoverHolds();
+
+  Future<_DiscoverFinesResult> loadDiscoverFines();
+
+  Future<_DiscoverLibRenewResult> renewDiscoverLibLoans({
+    required List<String> loanIds,
+  });
+
+  Future<_DiscoverCancelHoldResult> cancelDiscoverHold({
+    required String requestId,
+  });
+}
+
+class _SelectedCourseRecord {
+  const _SelectedCourseRecord({
+    required this.stage,
+    required this.courseCode,
+    required this.courseSequence,
+    required this.courseName,
+    this.credits,
+    this.instructor,
+    this.scheduleText,
+    this.location,
+    this.department,
+    this.courseCategory,
+    this.priorityTier,
+    required this.status,
+    this.remark,
+  });
+
+  final String stage;
+  final String courseCode;
+  final String courseSequence;
+  final String courseName;
+  final double? credits;
+  final String? instructor;
+  final String? scheduleText;
+  final String? location;
+  final String? department;
+  final String? courseCategory;
+  final String? priorityTier;
+  final String status;
+  final String? remark;
+}
+
+class _CourseSelectionSelectedResult {
+  const _CourseSelectionSelectedResult({
+    required this.term,
+    required this.stage,
+    required this.courses,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final String term;
+  final String stage;
+  final List<_SelectedCourseRecord> courses;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _CourseCatalogEntry {
+  const _CourseCatalogEntry({
+    required this.stage,
+    required this.courseCode,
+    required this.courseSequence,
+    required this.courseName,
+    this.credits,
+    this.department,
+    this.instructor,
+    this.capacity,
+    this.enrolledCount,
+    this.remainingSeats,
+    this.scheduleText,
+    this.courseCategory,
+    this.remark,
+  });
+
+  final String stage;
+  final String courseCode;
+  final String courseSequence;
+  final String courseName;
+  final double? credits;
+  final String? department;
+  final String? instructor;
+  final int? capacity;
+  final int? enrolledCount;
+  final int? remainingSeats;
+  final String? scheduleText;
+  final String? courseCategory;
+  final String? remark;
+}
+
+class _CourseCatalogSearchResult {
+  const _CourseCatalogSearchResult({
+    required this.term,
+    required this.stage,
+    required this.query,
+    required this.entries,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final String term;
+  final String stage;
+  final String query;
+  final List<_CourseCatalogEntry> entries;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _DiscoverAccountCountersResult {
+  const _DiscoverAccountCountersResult({
+    required this.loans,
+    required this.requests,
+    required this.fines,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final BigInt loans;
+  final BigInt requests;
+  final BigInt fines;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _DiscoverLibLoanRecord {
+  const _DiscoverLibLoanRecord({
+    required this.loanId,
+    required this.title,
+    this.author,
+    this.loanDate,
+    this.dueDate,
+    this.dueHour,
+    this.returnTime,
+    this.location,
+    this.callNumber,
+    required this.renewable,
+    this.renewed,
+    this.loanStatus,
+    this.barcode,
+    this.mmsId,
+  });
+
+  final String loanId;
+  final String title;
+  final String? author;
+  final String? loanDate;
+  final String? dueDate;
+  final String? dueHour;
+  final String? returnTime;
+  final String? location;
+  final String? callNumber;
+  final bool renewable;
+  final bool? renewed;
+  final String? loanStatus;
+  final String? barcode;
+  final String? mmsId;
+}
+
+class _DiscoverLibLoansResult {
+  const _DiscoverLibLoansResult({
+    required this.loans,
+    required this.hasMore,
+    required this.offset,
+    required this.bulk,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final List<_DiscoverLibLoanRecord> loans;
+  final bool hasMore;
+  final int offset;
+  final int bulk;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _DiscoverHoldRecord {
+  const _DiscoverHoldRecord({
+    required this.requestId,
+    required this.title,
+    this.author,
+    this.requestDate,
+    this.holdStatus,
+    this.pickupLocation,
+    this.institutionName,
+  });
+
+  final String requestId;
+  final String title;
+  final String? author;
+  final String? requestDate;
+  final String? holdStatus;
+  final String? pickupLocation;
+  final String? institutionName;
+}
+
+class _DiscoverHoldsResult {
+  const _DiscoverHoldsResult({
+    required this.holds,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final List<_DiscoverHoldRecord> holds;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _DiscoverFineRecord {
+  const _DiscoverFineRecord({
+    required this.fineId,
+    this.title,
+    this.description,
+    this.fineDate,
+    this.fineStatus,
+    required this.amount,
+    this.institutionName,
+  });
+
+  final String fineId;
+  final String? title;
+  final String? description;
+  final String? fineDate;
+  final String? fineStatus;
+  final String amount;
+  final String? institutionName;
+}
+
+class _DiscoverFinesResult {
+  const _DiscoverFinesResult({
+    required this.fines,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final List<_DiscoverFineRecord> fines;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _DiscoverLibRenewItem {
+  const _DiscoverLibRenewItem({
+    required this.loanId,
+    required this.renewed,
+    this.newDueDate,
+    this.loanStatus,
+    this.message,
+  });
+
+  final String loanId;
+  final bool renewed;
+  final String? newDueDate;
+  final String? loanStatus;
+  final String? message;
+}
+
+class _DiscoverLibRenewResult {
+  const _DiscoverLibRenewResult({
+    required this.renewedCount,
+    required this.failedCount,
+    required this.items,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final BigInt renewedCount;
+  final BigInt failedCount;
+  final List<_DiscoverLibRenewItem> items;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _DiscoverCancelHoldResult {
+  const _DiscoverCancelHoldResult({
+    required this.requestId,
+    required this.cancelled,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final String requestId;
+  final bool cancelled;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+/// Duck-typed adapter for legacy injected test doubles on [CourseSelectionReadDialog].
+class _DynamicCourseSelectionGateway implements _CourseSelectionGateway {
+  const _DynamicCourseSelectionGateway(this._raw);
+
+  final dynamic _raw;
+
+  _CourseSelectionSelectedResult _mapSelected(dynamic res) =>
+      _CourseSelectionSelectedResult(
+        term: res.term as String,
+        stage: res.stage as String,
+        courses: [
+          for (final dynamic c in res.courses as Iterable)
+            _SelectedCourseRecord(
+              stage: c.stage as String,
+              courseCode: c.courseCode as String,
+              courseSequence: c.courseSequence as String,
+              courseName: c.courseName as String,
+              credits: c.credits as double?,
+              instructor: c.instructor as String?,
+              scheduleText: c.scheduleText as String?,
+              location: c.location as String?,
+              department: c.department as String?,
+              courseCategory: c.courseCategory as String?,
+              priorityTier: c.priorityTier as String?,
+              status: c.status as String,
+              remark: c.remark as String?,
+            ),
+        ],
+        generatedAt: res.generatedAt as String,
+        source: res.source as String,
+        status: res.status as String,
+        error: res.error as String?,
+      );
+
+  @override
+  Future<_CourseSelectionSelectedResult> loadCourseSelectionSelected({
+    String? term,
+  }) async =>
+      _mapSelected(await _raw.loadCourseSelectionSelected(term: term));
+
+  @override
+  Future<_CourseSelectionSelectedResult> loadCourseSelectionWishList({
+    String? term,
+  }) async =>
+      _mapSelected(await _raw.loadCourseSelectionWishList(term: term));
+
+  @override
+  Future<_CourseCatalogSearchResult> searchCourseCatalog({
+    required String query,
+    String? term,
+  }) async {
+    final dynamic res = await _raw.searchCourseCatalog(
+      query: query,
+      term: term,
+    );
+    return _CourseCatalogSearchResult(
+      term: res.term as String,
+      stage: res.stage as String,
+      query: res.query as String,
+      entries: [
+        for (final dynamic e in res.entries as Iterable)
+          _CourseCatalogEntry(
+            stage: e.stage as String,
+            courseCode: e.courseCode as String,
+            courseSequence: e.courseSequence as String,
+            courseName: e.courseName as String,
+            credits: e.credits as double?,
+            department: e.department as String?,
+            instructor: e.instructor as String?,
+            capacity: e.capacity as int?,
+            enrolledCount: e.enrolledCount as int?,
+            remainingSeats: e.remainingSeats as int?,
+            scheduleText: e.scheduleText as String?,
+            courseCategory: e.courseCategory as String?,
+            remark: e.remark as String?,
+          ),
+      ],
+      generatedAt: res.generatedAt as String,
+      source: res.source as String,
+      status: res.status as String,
+      error: res.error as String?,
+    );
+  }
+}
+
+/// Duck-typed adapter for legacy injected test doubles on [DiscoverLibraryAccountDialog].
+class _DynamicDiscoverLibGateway implements _DiscoverLibGateway {
+  const _DynamicDiscoverLibGateway(this._raw);
+
+  final dynamic _raw;
+
+  _DiscoverLibLoansResult _mapLoans(dynamic res) => _DiscoverLibLoansResult(
+    loans: [
+      for (final dynamic l in res.loans as Iterable)
+        _DiscoverLibLoanRecord(
+          loanId: l.loanId as String,
+          title: l.title as String,
+          author: l.author as String?,
+          loanDate: l.loanDate as String?,
+          dueDate: l.dueDate as String?,
+          dueHour: l.dueHour as String?,
+          returnTime: l.returnTime as String?,
+          location: l.location as String?,
+          callNumber: l.callNumber as String?,
+          renewable: l.renewable as bool,
+          renewed: l.renewed as bool?,
+          loanStatus: l.loanStatus as String?,
+          barcode: l.barcode as String?,
+          mmsId: l.mmsId as String?,
+        ),
+    ],
+    hasMore: res.hasMore as bool,
+    offset: res.offset as int,
+    bulk: res.bulk as int,
+    generatedAt: res.generatedAt as String,
+    source: res.source as String,
+    status: res.status as String,
+    error: res.error as String?,
+  );
+
+  @override
+  Future<_DiscoverLibLoansResult> loadDiscoverLibMyLoans() async =>
+      _mapLoans(await _raw.loadDiscoverLibMyLoans());
+
+  @override
+  Future<_DiscoverLibLoansResult> loadDiscoverLoanHistory({
+    required int offset,
+    required int bulk,
+  }) async =>
+      _mapLoans(await _raw.loadDiscoverLoanHistory(offset: offset, bulk: bulk));
+
+  @override
+  Future<_DiscoverAccountCountersResult> loadDiscoverAccountCounters() async {
+    final dynamic res = await _raw.loadDiscoverAccountCounters();
+    return _DiscoverAccountCountersResult(
+      loans: _exBigInt(res.loans),
+      requests: _exBigInt(res.requests),
+      fines: _exBigInt(res.fines),
+      generatedAt: res.generatedAt as String,
+      source: res.source as String,
+      status: res.status as String,
+      error: res.error as String?,
+    );
+  }
+
+  @override
+  Future<_DiscoverHoldsResult> loadDiscoverHolds() async {
+    final dynamic res = await _raw.loadDiscoverHolds();
+    return _DiscoverHoldsResult(
+      holds: [
+        for (final dynamic h in res.holds as Iterable)
+          _DiscoverHoldRecord(
+            requestId: h.requestId as String,
+            title: h.title as String,
+            author: h.author as String?,
+            requestDate: h.requestDate as String?,
+            holdStatus: h.holdStatus as String?,
+            pickupLocation: h.pickupLocation as String?,
+            institutionName: h.institutionName as String?,
+          ),
+      ],
+      generatedAt: res.generatedAt as String,
+      source: res.source as String,
+      status: res.status as String,
+      error: res.error as String?,
+    );
+  }
+
+  @override
+  Future<_DiscoverFinesResult> loadDiscoverFines() async {
+    final dynamic res = await _raw.loadDiscoverFines();
+    return _DiscoverFinesResult(
+      fines: [
+        for (final dynamic f in res.fines as Iterable)
+          _DiscoverFineRecord(
+            fineId: f.fineId as String,
+            title: f.title as String?,
+            description: f.description as String?,
+            fineDate: f.fineDate as String?,
+            fineStatus: f.fineStatus as String?,
+            amount: f.amount as String,
+            institutionName: f.institutionName as String?,
+          ),
+      ],
+      generatedAt: res.generatedAt as String,
+      source: res.source as String,
+      status: res.status as String,
+      error: res.error as String?,
+    );
+  }
+
+  @override
+  Future<_DiscoverLibRenewResult> renewDiscoverLibLoans({
+    required List<String> loanIds,
+  }) async {
+    final dynamic res = await _raw.renewDiscoverLibLoans(loanIds: loanIds);
+    return _DiscoverLibRenewResult(
+      renewedCount: _exBigInt(res.renewedCount),
+      failedCount: _exBigInt(res.failedCount),
+      items: [
+        for (final dynamic i in res.items as Iterable)
+          _DiscoverLibRenewItem(
+            loanId: i.loanId as String,
+            renewed: i.renewed as bool,
+            newDueDate: i.newDueDate as String?,
+            loanStatus: i.loanStatus as String?,
+            message: i.message as String?,
+          ),
+      ],
+      generatedAt: res.generatedAt as String,
+      source: res.source as String,
+      status: res.status as String,
+      error: res.error as String?,
+    );
+  }
+
+  @override
+  Future<_DiscoverCancelHoldResult> cancelDiscoverHold({
+    required String requestId,
+  }) async {
+    final dynamic res = await _raw.cancelDiscoverHold(requestId: requestId);
+    return _DiscoverCancelHoldResult(
+      requestId: res.requestId as String,
+      cancelled: res.cancelled as bool,
+      generatedAt: res.generatedAt as String,
+      source: res.source as String,
+      status: res.status as String,
+      error: res.error as String?,
+    );
+  }
 }

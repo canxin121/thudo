@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import '../../data/app_storage_layout.dart';
 import '../../state/thukit_client_provider.dart';
-import '../../src/rust/api/runtime.dart' as runtime_api;
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/overview_controller.dart';
@@ -260,7 +259,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   bool _pulling = false;
   String? _error;
   String? _resolvedSyncDir;
-  runtime_api.CloudSyncDiffResultDto? _diff;
+  _CloudSyncDiffResult? _diff;
   final Set<String> _selectedPaths = <String>{};
   final Set<String> _expandedPaths = <String>{};
   bool _onlyDiffFilter = false;
@@ -334,7 +333,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   }
 
   List<String> _selectedLocalPaths() {
-    final files = _diff?.files ?? const <runtime_api.CloudSyncFileDiffDto>[];
+    final files = _diff?.files ?? const <_CloudSyncFileDiff>[];
     return [
       for (final file in files)
         if (_selectedPaths.contains(file.relativePath) &&
@@ -344,7 +343,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   }
 
   List<String> _selectedRemotePaths() {
-    final files = _diff?.files ?? const <runtime_api.CloudSyncFileDiffDto>[];
+    final files = _diff?.files ?? const <_CloudSyncFileDiff>[];
     return [
       for (final file in files)
         if (_selectedPaths.contains(file.relativePath) &&
@@ -354,7 +353,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   }
 
   String? _summarizeTransferError(
-    runtime_api.CloudSyncTransferResultDto result,
+    _CloudSyncTransferResult result,
   ) {
     final top = result.error?.trim();
     if (top != null && top.isNotEmpty) {
@@ -500,7 +499,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   }
 
   void _selectDiffOnly() {
-    final files = _diff?.files ?? const <runtime_api.CloudSyncFileDiffDto>[];
+    final files = _diff?.files ?? const <_CloudSyncFileDiff>[];
     setState(() {
       _selectedPaths
         ..clear()
@@ -511,7 +510,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   }
 
   void _selectAll() {
-    final files = _diff?.files ?? const <runtime_api.CloudSyncFileDiffDto>[];
+    final files = _diff?.files ?? const <_CloudSyncFileDiff>[];
     setState(() {
       _selectedPaths
         ..clear()
@@ -528,7 +527,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
-    final files = _diff?.files ?? const <runtime_api.CloudSyncFileDiffDto>[];
+    final files = _diff?.files ?? const <_CloudSyncFileDiff>[];
     final pushablePaths = _selectedLocalPaths();
     final pullablePaths = _selectedRemotePaths();
 
@@ -940,7 +939,7 @@ class _CloudSyncFileCard extends StatelessWidget {
     required this.onToggleExpanded,
   });
 
-  final runtime_api.CloudSyncFileDiffDto file;
+  final _CloudSyncFileDiff file;
   final bool selected;
   final bool expanded;
   final bool enabled;
@@ -1233,11 +1232,11 @@ String? _parseOptionalString(Object? value) {
   return text.isEmpty ? null : text;
 }
 
-runtime_api.CloudSyncDiffResultDto _parseCloudSyncDiffResult(
+_CloudSyncDiffResult _parseCloudSyncDiffResult(
   Map<String, dynamic> map,
 ) {
   final rawFiles = map['files'];
-  final files = <runtime_api.CloudSyncFileDiffDto>[];
+  final files = <_CloudSyncFileDiff>[];
   if (rawFiles is List<dynamic>) {
     for (final entry in rawFiles) {
       if (entry is! Map) continue;
@@ -1247,7 +1246,7 @@ runtime_api.CloudSyncDiffResultDto _parseCloudSyncDiffResult(
           ? rawLines.map((e) => e.toString()).toList(growable: false)
           : const <String>[];
       files.add(
-        runtime_api.CloudSyncFileDiffDto(
+        _CloudSyncFileDiff(
           relativePath: (item['relative_path'] ?? '').toString(),
           status: _normalizeCloudSyncStatus(item['status']),
           localSize: _parseOptionalBigInt(item['local_size']),
@@ -1261,7 +1260,7 @@ runtime_api.CloudSyncDiffResultDto _parseCloudSyncDiffResult(
       );
     }
   }
-  return runtime_api.CloudSyncDiffResultDto(
+  return _CloudSyncDiffResult(
     repoId: (map['repo_id'] ?? '').toString(),
     repoName: (map['repo_name'] ?? '').toString(),
     remoteRoot: (map['remote_root'] ?? '/THUdo/sync').toString(),
@@ -1274,17 +1273,17 @@ runtime_api.CloudSyncDiffResultDto _parseCloudSyncDiffResult(
   );
 }
 
-runtime_api.CloudSyncTransferResultDto _parseCloudSyncTransferResult(
+_CloudSyncTransferResult _parseCloudSyncTransferResult(
   Map<String, dynamic> map,
 ) {
   final rawItems = map['items'];
-  final items = <runtime_api.CloudSyncTransferItemDto>[];
+  final items = <_CloudSyncTransferItem>[];
   if (rawItems is List<dynamic>) {
     for (final entry in rawItems) {
       if (entry is! Map) continue;
       final item = Map<String, dynamic>.from(entry);
       items.add(
-        runtime_api.CloudSyncTransferItemDto(
+        _CloudSyncTransferItem(
           relativePath: (item['relative_path'] ?? '').toString(),
           direction: (item['direction'] ?? '').toString(),
           bytes: _parseOptionalBigInt(item['bytes']) ?? BigInt.zero,
@@ -1294,7 +1293,7 @@ runtime_api.CloudSyncTransferResultDto _parseCloudSyncTransferResult(
       );
     }
   }
-  return runtime_api.CloudSyncTransferResultDto(
+  return _CloudSyncTransferResult(
     repoId: (map['repo_id'] ?? '').toString(),
     repoName: (map['repo_name'] ?? '').toString(),
     remoteRoot: (map['remote_root'] ?? '/THUdo/sync').toString(),
@@ -1305,4 +1304,89 @@ runtime_api.CloudSyncTransferResultDto _parseCloudSyncTransferResult(
     status: (map['status'] ?? 'ok').toString(),
     error: _parseOptionalString(map['error']),
   );
+}
+
+
+class _CloudSyncFileDiff {
+  const _CloudSyncFileDiff({
+    required this.relativePath,
+    required this.status,
+    this.localSize,
+    this.remoteSize,
+    this.localSha256,
+    this.remoteSha256,
+    this.localMtime,
+    this.remoteMtime,
+    required this.diffLines,
+  });
+
+  final String relativePath;
+  final String status;
+  final BigInt? localSize;
+  final BigInt? remoteSize;
+  final String? localSha256;
+  final String? remoteSha256;
+  final String? localMtime;
+  final String? remoteMtime;
+  final List<String> diffLines;
+}
+
+class _CloudSyncDiffResult {
+  const _CloudSyncDiffResult({
+    required this.repoId,
+    required this.repoName,
+    required this.remoteRoot,
+    required this.files,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final String repoId;
+  final String repoName;
+  final String remoteRoot;
+  final List<_CloudSyncFileDiff> files;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+}
+
+class _CloudSyncTransferItem {
+  const _CloudSyncTransferItem({
+    required this.relativePath,
+    required this.direction,
+    required this.bytes,
+    required this.ok,
+    this.error,
+  });
+
+  final String relativePath;
+  final String direction;
+  final BigInt bytes;
+  final bool ok;
+  final String? error;
+}
+
+class _CloudSyncTransferResult {
+  const _CloudSyncTransferResult({
+    required this.repoId,
+    required this.repoName,
+    required this.remoteRoot,
+    required this.items,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  final String repoId;
+  final String repoName;
+  final String remoteRoot;
+  final List<_CloudSyncTransferItem> items;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
 }

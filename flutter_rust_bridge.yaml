@@ -1,6 +1,0 @@
-rust_input: crate::api
-rust_root: ../thukit/rust/crates/thukit-app-bridge
-dart_root: .
-dart_output: lib/src/rust
-add_mod_to_lib: false
-build_runner: false
