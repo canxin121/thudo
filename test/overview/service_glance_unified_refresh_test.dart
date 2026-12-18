@@ -186,7 +186,6 @@ void main() {
         'finance_invoices',
         'campus_mail',
         'campus_reserves',
-        'campus_library_rooms',
         'campus_water',
         'academic_program',
         'academic_physical_exam',

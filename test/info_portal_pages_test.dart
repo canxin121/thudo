@@ -464,8 +464,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Flattened aggregator cards replaced by direct entries.
         expect(
           find.byKey(const ValueKey<String>('info-portal-enhanced-workbench')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('info-portal-enhanced-directory')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(
+            const ValueKey<String>('public-campus-campus-webview-hub'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byKey(
+            const ValueKey<String>('info-portal-enhanced-portal-messages'),
+          ),
           findsOneWidget,
         );
         expect(
@@ -473,20 +490,32 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byKey(const ValueKey<String>('info-portal-enhanced-directory')),
+          find.byKey(
+            const ValueKey<String>('info-portal-enhanced-department-guide'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const ValueKey<String>('info-portal-enhanced-portal-search'),
+          ),
           findsOneWidget,
         );
 
         await tester.ensureVisible(
-          find.byKey(const ValueKey<String>('info-portal-enhanced-workbench')),
+          find.byKey(
+            const ValueKey<String>('info-portal-enhanced-portal-messages'),
+          ),
         );
         await tester.tap(
-          find.byKey(const ValueKey<String>('info-portal-enhanced-workbench')),
+          find.byKey(
+            const ValueKey<String>('info-portal-enhanced-portal-messages'),
+          ),
         );
         await tester.pumpAndSettle();
 
         expect(find.text('信息门户工作台'), findsOneWidget);
-        expect(find.text('教务审批'), findsOneWidget);
+        expect(find.text('门户站内消息'), findsOneWidget);
       },
     );
   });

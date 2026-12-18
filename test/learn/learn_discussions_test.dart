@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thukit/learn.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/thukit.dart'
+    show LearnDiscussionDetail, LearnDiscussionReply;
 
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/thukit_learn_read.dart';
@@ -35,6 +39,10 @@ class _FakeLearnRead implements ThuKitLearnRead {
   bool expired = false;
   bool partial = false;
   bool unknownCoverage = false;
+  bool detailFail = false;
+  bool emptyReplies = false;
+  Completer<LearnDiscussionDetail>? detailCompleter;
+  final List<({String courseId, String selector})> detailCalls = [];
 
   @override
   Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async =>
@@ -59,6 +67,7 @@ class _FakeLearnRead implements ThuKitLearnRead {
             ? const []
             : const [
                 sdk.LearnCourseDiscussion(
+                  selector: 'topic-1',
                   title: '本周讨论',
                   publisher: '合成教师',
                   publishedAtLabel: '2026-09-24 08:00',
@@ -73,6 +82,49 @@ class _FakeLearnRead implements ThuKitLearnRead {
             : provenance.ReadCoverage.complete,
       ),
       metadata: _meta(),
+    );
+  }
+
+  @override
+  Future<LearnDiscussionDetail> discussionDetail({
+    required String courseId,
+    required String discussionSelector,
+  }) async {
+    detailCalls.add((courseId: courseId, selector: discussionSelector));
+    if (detailCompleter != null) {
+      return detailCompleter!.future;
+    }
+    if (detailFail) {
+      throw StateError('网络学堂课程讨论请求失败，请稍后重试');
+    }
+    return LearnDiscussionDetail(
+      courseId: courseId,
+      selector: discussionSelector,
+      title: '本周讨论',
+      boardName: '课程答疑区',
+      authorName: '合成教师',
+      publishedAt: '2026-09-24 08:00',
+      content: '请各位同学在周五前提交数字几何处理第一次实验思路。',
+      replyCount: emptyReplies ? 0 : 2,
+      viewCount: 42,
+      replies: emptyReplies
+          ? const []
+          : const [
+              LearnDiscussionReply(
+                selector: 'reply-1',
+                floor: 1,
+                authorName: '张三',
+                publishedAt: '2026-09-24 09:15',
+                content: '请问半边数据结构需要自己实现还是可以用库？',
+              ),
+              LearnDiscussionReply(
+                selector: 'reply-2',
+                floor: 2,
+                authorName: '合成教师',
+                publishedAt: '2026-09-24 10:00',
+                content: '建议自己实现半边数据结构，便于后续网格简化实验。',
+              ),
+            ],
     );
   }
 
@@ -178,5 +230,135 @@ void main() {
 
     expect(find.text('发起讨论'), findsNothing);
     expect(find.text('前往网络学堂'), findsOneWidget);
+  });
+
+  testWidgets('Tapping a discussion loads native detail, metadata, and replies', (
+    tester,
+  ) async {
+    final completer = Completer<LearnDiscussionDetail>();
+    final read = _FakeLearnRead()..detailCompleter = completer;
+    await tester.pumpWidget(_host(read));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('本周讨论'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(
+      find.byKey(const ValueKey<String>('learn-discussion-detail-view')),
+      findsOneWidget,
+    );
+    expect(find.text('正在加载讨论详情与回复…'), findsOneWidget);
+    expect(read.detailCalls, hasLength(1));
+    expect(read.detailCalls.single.selector, 'topic-1');
+
+    completer.complete(
+      LearnDiscussionDetail(
+        courseId: read.detailCalls.single.courseId,
+        selector: 'topic-1',
+        title: '本周讨论',
+        boardName: '课程答疑区',
+        authorName: '合成教师',
+        publishedAt: '2026-09-24 08:00',
+        content: '请各位同学在周五前提交数字几何处理第一次实验思路。',
+        replyCount: 2,
+        viewCount: 42,
+        replies: const [
+          LearnDiscussionReply(
+            selector: 'reply-1',
+            floor: 1,
+            authorName: '张三',
+            publishedAt: '2026-09-24 09:15',
+            content: '请问半边数据结构需要自己实现还是可以用库？',
+          ),
+          LearnDiscussionReply(
+            selector: 'reply-2',
+            floor: 2,
+            authorName: '合成教师',
+            publishedAt: '2026-09-24 10:00',
+            content: '建议自己实现半边数据结构，便于后续网格简化实验。',
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('课程答疑区'), findsOneWidget);
+    expect(find.text('42 次浏览'), findsOneWidget);
+    expect(find.text('2 条回复'), findsOneWidget);
+    expect(
+      find.text('请各位同学在周五前提交数字几何处理第一次实验思路。'),
+      findsOneWidget,
+    );
+    expect(find.text('回复列表（共 2 条）'), findsOneWidget);
+    expect(find.text('1楼'), findsOneWidget);
+    expect(find.text('张三'), findsOneWidget);
+    expect(find.text('2026-09-24 09:15'), findsOneWidget);
+    expect(find.text('请问半边数据结构需要自己实现还是可以用库？'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('建议自己实现半边数据结构，便于后续网格简化实验。'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2楼'), findsOneWidget);
+    expect(find.text('建议自己实现半边数据结构，便于后续网格简化实验。'), findsOneWidget);
+
+    await tester.tap(find.text('返回讨论列表'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('learn-discussion-detail-view')),
+      findsNothing,
+    );
+    expect(find.text('本周讨论'), findsOneWidget);
+  });
+
+  testWidgets('Discussion detail handles empty replies cleanly', (
+    tester,
+  ) async {
+    final read = _FakeLearnRead()..emptyReplies = true;
+    await tester.pumpWidget(_host(read));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('本周讨论'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('回复列表（共 0 条）'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('learn-discussion-empty-replies')),
+      findsOneWidget,
+    );
+    expect(find.text('暂无回复'), findsOneWidget);
+  });
+
+  testWidgets('Discussion detail error shows retry and recovers on retry', (
+    tester,
+  ) async {
+    final read = _FakeLearnRead()..detailFail = true;
+    await tester.pumpWidget(_host(read));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('本周讨论'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('网络学堂课程讨论请求失败，请稍后重试'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('learn-discussion-detail-retry')),
+      findsOneWidget,
+    );
+    expect(read.detailCalls, hasLength(1));
+
+    read.detailFail = false;
+    await tester.tap(
+      find.byKey(const ValueKey<String>('learn-discussion-detail-retry')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(read.detailCalls, hasLength(2));
+    expect(
+      find.text('请各位同学在周五前提交数字几何处理第一次实验思路。'),
+      findsOneWidget,
+    );
+    expect(find.text('请问半边数据结构需要自己实现还是可以用库？'), findsOneWidget);
   });
 }

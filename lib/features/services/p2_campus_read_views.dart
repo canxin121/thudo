@@ -11,6 +11,7 @@ import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
 import '../../state/campus_auth_controller.dart';
+import '../../core/service_data_sync.dart';
 import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../learn_files/learn_course_files_dialog.dart'
@@ -2953,6 +2954,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         () => client.mail.markRead(mids: [msg.id], read: markAsRead),
       );
       if (!mounted) return;
+      ServiceDataSyncBus.instance.notifyUpdated('campus_mail');
       setState(() {
         _messages = [
           for (final item in _messages)

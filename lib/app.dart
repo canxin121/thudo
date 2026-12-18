@@ -143,6 +143,12 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
     );
   }
 
+  final workbenchState = ref.read(infoWorkbenchSummaryProvider);
+  final workbenchDeadlines = workbenchState.value?.deadlines;
+  if (forceRefresh && (workbenchState.hasValue || workbenchState.hasError)) {
+    ref.invalidate(infoWorkbenchSummaryProvider);
+  }
+
   final customTodos = ref.read(customTodosProvider);
   if (thosGlanceError != null &&
       thosGlance == null &&
@@ -179,6 +185,7 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
     firstThosTitle: firstThosTitle,
     customTodos: customTodos,
     exams: exams ?? const [],
+    deadlines: workbenchDeadlines ?? const [],
     source: thosGlance?.source ?? (peekOnly || thosGlanceError != null ? 'cache' : 'live'),
     status: thosGlance?.status ?? (thosGlanceError != null ? 'partial' : 'complete'),
     generatedAt: thosGlance?.generatedAt ?? overviewData?.generatedAt?.toIso8601String() ?? '',

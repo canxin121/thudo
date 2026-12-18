@@ -43,7 +43,7 @@ String serviceQuickActionLabel(ServiceItem service) {
     'academic_physical_exam' => '查询体测记录',
     'academic_course_selection' => '查看选课目录',
     'finance_graduate_income' => '查看发放明细',
-    'finance_bank_ledger' => '核对银行流水',
+    'finance_bank_ledger' => '查看代发记录',
     'finance_invoices' => '查看电子票据',
     'campus_reserves' => '检索电子教参',
     'campus_library_rooms' => '预约研讨间',

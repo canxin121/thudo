@@ -56,9 +56,9 @@ const _sampleCoreServices = [
 void main() {
   group('peer_service_registry', () {
     test('registers all 23 peer services and all 28 dashboard labels', () {
-      expect(allPeerServices, hasLength(23));
-      expect(peerServiceById.length, 23);
-      expect(allDashboardServiceLabels.length, 28);
+      expect(allPeerServices, hasLength(22));
+      expect(peerServiceById.length, 22);
+      expect(allDashboardServiceLabels.length, 27);
 
       const expectedPeerIds = {
         'laundry',
@@ -75,7 +75,6 @@ void main() {
         'academic_yuketang',
         'campus_mail',
         'campus_reserves',
-        'campus_library_rooms',
         'campus_water',
         'extra_library_traffic',
         'extra_cloud',
@@ -88,7 +87,7 @@ void main() {
       expect(peerServiceById.keys.toSet(), expectedPeerIds);
 
       final items = buildPeerServiceItems();
-      expect(items, hasLength(23));
+      expect(items, hasLength(22));
       for (final item in items) {
         expect(item.canRead, isTrue);
         expect(item.summary?.trim(), isNotEmpty);
@@ -137,8 +136,8 @@ void main() {
         expect(find.text('点开读取最新概况'), findsNothing);
         // 2 core + 24 peer - 3 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`, `extra_library_traffic` covered by
-        // core `library`) = 23 ServiceCards.
-        expect(find.byType(ServiceCard), findsNWidgets(21));
+        // core `library`) = 20 ServiceCards.
+        expect(find.byType(ServiceCard), findsNWidgets(20));
         expect(find.text('网络学堂'), findsOneWidget);
         expect(find.text('体育场馆'), findsOneWidget);
         expect(find.text('我的体育预约'), findsNothing);
@@ -190,10 +189,10 @@ void main() {
         // `campus_library_rooms`, `extra_discover`); `extra_library_traffic` is
         // deduplicated because core `library` is present, and
         // `extra_discover_library_account` is merged into `extra_discover`.
-        expect(find.byType(ServiceCard), findsNWidgets(4));
+        expect(find.byType(ServiceCard), findsNWidgets(3));
         expect(find.text('图书馆'), findsWidgets);
         expect(find.text('教参检索'), findsOneWidget);
-        expect(find.text('图书馆研讨间'), findsOneWidget);
+        expect(find.text('图书馆研讨间'), findsNothing);
         expect(find.text('水木搜索'), findsOneWidget);
         expect(find.text('水木图书馆'), findsNothing);
         expect(find.text('图书馆馆情'), findsNothing);
@@ -240,7 +239,7 @@ void main() {
         // 24 peer - 2 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`); `extra_library_traffic` remains
         // available when core `library` failed to load.
-        expect(find.byType(ServiceCard), findsNWidgets(20));
+        expect(find.byType(ServiceCard), findsNWidgets(19));
         expect(find.text('我的体育预约'), findsNothing);
         expect(find.text('水木图书馆'), findsNothing);
         expect(find.text('图书馆馆情'), findsOneWidget);
@@ -262,8 +261,8 @@ void main() {
       );
 
       expect(find.text('扩展直达'), findsOneWidget);
-      expect(find.text('12'), findsOneWidget);
-      expect(allExtraServiceEntries, hasLength(12));
+      expect(find.text('11'), findsOneWidget);
+      expect(allExtraServiceEntries, hasLength(11));
 
       for (final entry in allExtraServiceEntries) {
         expect(find.text(entry.title), findsOneWidget);
@@ -279,8 +278,8 @@ void main() {
         _host(UnifiedExtraServicesSection(onOpen: opened.add)),
       );
 
-      await tester.ensureVisible(find.text('图书馆研讨间'));
-      await tester.tap(find.text('图书馆研讨间'));
+      await tester.ensureVisible(find.text('银行与基金会代发'));
+      await tester.tap(find.text('银行与基金会代发'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('宿舍订水'));
@@ -288,7 +287,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(opened, [
-        ExtraServiceDestination.campusLibraryRooms,
+        ExtraServiceDestination.financeBankLedger,
         ExtraServiceDestination.campusWater,
       ]);
     });

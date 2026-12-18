@@ -147,20 +147,20 @@ void main() {
 
   group('Info Portal registry integrity', () {
     test('registers all 56 high-frequency portal shortcuts backed by exact CampusWebViewRegistry URLs', () {
-      expect(allInfoPortalServices, hasLength(60));
-      expect(infoPortalServiceById, hasLength(60));
+      expect(allInfoPortalServices, hasLength(69));
+      expect(infoPortalServiceById, hasLength(69));
 
       expect(
         infoPortalServicesForGroup(InfoPortalGroup.academics),
-        hasLength(18),
+        hasLength(24),
       );
       expect(
         infoPortalServicesForGroup(InfoPortalGroup.finance),
-        hasLength(10),
+        hasLength(11),
       );
       expect(
         infoPortalServicesForGroup(InfoPortalGroup.campusLife),
-        hasLength(17),
+        hasLength(19),
       );
       expect(
         infoPortalServicesForGroup(InfoPortalGroup.digitalAndResearch),
@@ -186,8 +186,8 @@ void main() {
 
       // Existing native peer contracts remain intact, and dashboard-pinnable
       // options match Rust's 29-service ExperiencePreferencesDto allowlist.
-      expect(allPeerServices, hasLength(24));
-      expect(allDashboardServiceLabels, hasLength(29));
+      expect(allPeerServices, hasLength(22));
+      expect(allDashboardServiceLabels, hasLength(27));
       expect(allDashboardServiceLabels.containsKey('academic_course_selection'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_yuketang'), isFalse);
       expect(allDashboardServiceLabels.containsKey('campus_mail'), isFalse);
@@ -259,7 +259,7 @@ void main() {
           find.byKey(const ValueKey<String>('portal-service-online_payment')),
           findsNothing,
         );
-        expect(find.text('展开其余 37 项'), findsOneWidget);
+        expect(find.text('展开其余 46 项'), findsOneWidget);
 
         // Filter by top-level 教学教务 (academics)
         await tester.tap(
@@ -366,8 +366,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('展开其余 37 项'));
-        await tester.tap(find.text('展开其余 37 项'));
+        await tester.ensureVisible(find.text('展开其余 46 项'));
+        await tester.tap(find.text('展开其余 46 项'));
         await tester.pumpAndSettle();
 
         expect(find.text('收起部分入口'), findsOneWidget);

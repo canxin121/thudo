@@ -1,6 +1,7 @@
 import 'package:thukit/core.dart' show ThuKitClient;
 import 'package:thukit/learn.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/thukit.dart' show LearnDiscussionDetail;
 
 import 'thukit_failure.dart';
 
@@ -44,6 +45,14 @@ abstract interface class ThuKitLearnRead {
   Future<provenance.ReadResult<sdk.LearnCourseDiscussions>> discussions(
     sdk.LearnCourseReference course,
   );
+
+  /// Reads one course discussion topic and its replies.
+  ///
+  /// [discussionSelector] matches [sdk.LearnCourseDiscussion.selector].
+  Future<LearnDiscussionDetail> discussionDetail({
+    required String courseId,
+    required String discussionSelector,
+  });
 
   /// Saves one file from this Client's current file list to the user-selected
   /// destination. Rust validates the path and refuses to overwrite.
@@ -99,6 +108,17 @@ final class ClientLearnRead implements ThuKitLearnRead {
   Future<provenance.ReadResult<sdk.LearnCourseDiscussions>> discussions(
     sdk.LearnCourseReference course,
   ) => ThuKitFailure.guard(() => _client.learn.discussions(course));
+
+  @override
+  Future<LearnDiscussionDetail> discussionDetail({
+    required String courseId,
+    required String discussionSelector,
+  }) => ThuKitFailure.guard(
+    () => _client.learn.discussionDetail(
+      courseId: courseId,
+      discussionSelector: discussionSelector,
+    ),
+  );
 
   @override
   Future<sdk.SavedLearnCourseFile> saveFile({

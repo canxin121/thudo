@@ -6,6 +6,7 @@ import 'package:thudo/data/thukit_read.dart';
 import 'package:thudo/state/thukit_learn_controller.dart';
 import 'package:thukit/learn.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/thukit.dart' show LearnDiscussionDetail;
 
 provenance.ReadMetadata _metadata() => provenance.ReadMetadata(
   source: provenance.ReadSource.live,
@@ -70,6 +71,13 @@ class _FakeLearnRead implements ThuKitLearnRead {
     sdk.LearnCourseReference course,
   ) =>
       throw UnimplementedError('course references come from a real read');
+
+  @override
+  Future<LearnDiscussionDetail> discussionDetail({
+    required String courseId,
+    required String discussionSelector,
+  }) =>
+      throw UnimplementedError('discussion detail comes from a real read');
 
   @override
   Future<sdk.SavedLearnCourseFile> saveFile({

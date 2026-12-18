@@ -484,7 +484,7 @@ void main() {
       // Tab 2 empty.
       await tester.tap(find.text('银行缴费'));
       await tester.pumpAndSettle();
-      expect(find.text('暂无银行缴费流水'), findsOneWidget);
+      expect(find.text('暂无代发记录'), findsOneWidget);
 
       // Tab 3 empty.
       await tester.tap(find.text('电子发票'));

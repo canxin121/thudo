@@ -36,6 +36,7 @@ dependencies:
   flutter_app_installer: ^2.0.0
   flutter_udid: ^4.2.0
   xue_hua_navite_auto_update: ^1.1.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

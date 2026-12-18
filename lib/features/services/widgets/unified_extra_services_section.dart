@@ -78,11 +78,11 @@ const List<ExtraServiceEntry> allExtraServiceEntries = [
   ),
   ExtraServiceEntry(
     destination: ExtraServiceDestination.financeBankLedger,
-    title: '银行缴费流水',
-    subtitle: '核对学费、住宿费与银行入账记录',
+    title: '银行与基金会代发',
+    subtitle: '查看银行代发与基金会代发入账明细',
     icon: Icons.account_balance_wallet_outlined,
     category: ServiceCategory.administration,
-    keywords: ['财务', '银行', '流水', '缴费', '学费', '住宿费', 'ledger', 'finance'],
+    keywords: ['财务', '银行', '基金会', '代发', '流水', '入账', 'ledger', 'finance'],
   ),
   ExtraServiceEntry(
     destination: ExtraServiceDestination.financeInvoices,
@@ -131,14 +131,6 @@ const List<ExtraServiceEntry> allExtraServiceEntries = [
     icon: Icons.menu_book_outlined,
     category: ServiceCategory.library,
     keywords: ['教参', '教材', '参考书', '馆藏', '图书馆', 'reserves', 'textbook'],
-  ),
-  ExtraServiceEntry(
-    destination: ExtraServiceDestination.campusLibraryRooms,
-    title: '图书馆研讨间',
-    subtitle: '查询并预约小组研讨间与讨论室',
-    icon: Icons.meeting_room_outlined,
-    category: ServiceCategory.library,
-    keywords: ['图书馆', '研讨间', '讨论室', '预约', '自习', 'library', 'room'],
   ),
   ExtraServiceEntry(
     destination: ExtraServiceDestination.campusWater,

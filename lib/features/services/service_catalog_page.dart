@@ -10,7 +10,6 @@ import '../info_portal/info_events_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
 import '../info_portal/info_service_hall_page.dart';
 import '../info_portal/info_workbench_page.dart';
-import '../public_campus/campus_webview_hub_page.dart';
 import '../public_campus/ecollection_page.dart';
 import '../public_campus/hospital_medicine_page.dart';
 import '../public_campus/phonebook_page.dart';
@@ -1207,13 +1206,13 @@ class _InfoPortalEnhancedEntry {
 
 final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
   _InfoPortalEnhancedEntry(
-    id: 'workbench',
-    title: '工作台与消息',
-    subtitle: '信息门户工作台、跨系统待办与站内消息',
-    icon: Icons.dashboard_customize_outlined,
+    id: 'portal-messages',
+    title: '门户站内消息',
+    subtitle: '查看信息门户未读与历史站内通知消息',
+    icon: Icons.mark_email_unread_outlined,
     categories: const {ServiceCategory.administration, ServiceCategory.campus},
-    keywords: const ['工作台', '消息', '站内消息', '待办', '倒计时', '信息门户', 'workbench'],
-    pageBuilder: (_) => const InfoWorkbenchPage(),
+    keywords: const ['消息', '站内消息', '通知', '工作台', '信息门户', 'messages'],
+    pageBuilder: (_) => const InfoWorkbenchPage(initialTabIndex: 1),
   ),
   _InfoPortalEnhancedEntry(
     id: 'events',
@@ -1225,25 +1224,29 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     pageBuilder: (_) => const InfoEventsPage(),
   ),
   _InfoPortalEnhancedEntry(
-    id: 'directory',
-    title: '应用导航与通讯录',
-    subtitle: '全量 308 项应用导航与全站检索',
-    icon: Icons.apps_outage_outlined,
+    id: 'department-guide',
+    title: '院系服务与电话',
+    subtitle: '按院系与部门查询办事窗口及办公电话',
+    icon: Icons.apartment_outlined,
+    categories: const {
+      ServiceCategory.campus,
+      ServiceCategory.administration,
+    },
+    keywords: const ['院系', '通讯录', '服务导引', '办公电话', '部门', 'directory'],
+    pageBuilder: (_) => const InfoPortalDirectoryPage(initialTabIndex: 1),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'portal-search',
+    title: '信息门户全站检索',
+    subtitle: '跨新闻、活动、应用与个人事项一站式检索',
+    icon: Icons.manage_search_rounded,
     categories: const {
       ServiceCategory.campus,
       ServiceCategory.administration,
       ServiceCategory.connectivity,
     },
-    keywords: const [
-      '应用导航',
-      '应用目录',
-      '全站检索',
-      '通讯录',
-      '院系',
-      '308',
-      'directory',
-    ],
-    pageBuilder: (_) => const InfoPortalDirectoryPage(),
+    keywords: const ['全站检索', '全站搜索', '搜索', '信息门户', 'search'],
+    pageBuilder: (_) => const InfoPortalDirectoryPage(initialTabIndex: 2),
   ),
   _InfoPortalEnhancedEntry(
     id: 'service-hall',
@@ -1331,26 +1334,6 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
       'library',
     ],
     pageBuilder: (_) => const EcollectionPage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'campus-webview-hub',
-    keyPrefix: 'public-campus-',
-    title: '校内办事直达中心',
-    subtitle: '校内常用办事与高危业务官方直达入口',
-    icon: Icons.open_in_browser_outlined,
-    categories: const {
-      ServiceCategory.campus,
-      ServiceCategory.administration,
-      ServiceCategory.life,
-    },
-    keywords: const [
-      '办事',
-      '校内办事',
-      '直达',
-      '财务',
-      'hub',
-    ],
-    pageBuilder: (_) => const CampusWebViewHubPage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'campus-extras',
@@ -1503,14 +1486,11 @@ Color _domainAccentForEntry(
     // Life emerald
     'hospital-medicine' =>
       isDark ? const Color(0xFF4ADE80) : const Color(0xFF0E9F6E),
-    // Finance amber
-    'campus-webview-hub' =>
-      isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
     // Research/library info blue
-    'ecollection' || 'directory' || 'info-news' =>
+    'ecollection' || 'portal-search' || 'info-news' =>
       isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
     // Administration slate/teal
-    'workbench' || 'service-hall' || 'phonebook' =>
+    'portal-messages' || 'department-guide' || 'service-hall' || 'phonebook' =>
       isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488),
     _ => _domainAccentForCategory(
       context,

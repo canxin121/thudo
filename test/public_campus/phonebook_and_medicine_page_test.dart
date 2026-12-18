@@ -130,10 +130,17 @@ void main() {
         await tester.tap(find.text('教务处'));
         await tester.pumpAndSettle();
 
-        expect(find.text('注册中心'), findsOneWidget);
+        // 全部下属单位 immediately loads and groups all sub-unit phone entries.
+        expect(
+          find.byKey(const ValueKey<String>('phonebook-group-注册中心')),
+          findsOneWidget,
+        );
+        expect(find.text('本科生注册中心'), findsOneWidget);
+        expect(find.text('010-62781111'), findsOneWidget);
         expect(find.text('教务科'), findsOneWidget);
 
-        await tester.tap(find.text('注册中心'));
+        // Tapping the sub-unit pill filters down to that specific sub-unit.
+        await tester.tap(find.text('注册中心').first);
         await tester.pumpAndSettle();
 
         expect(find.text('本科生注册中心'), findsOneWidget);

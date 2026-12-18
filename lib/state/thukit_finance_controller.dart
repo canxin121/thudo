@@ -5,7 +5,7 @@ import 'swr_async_value.dart';
 import 'package:thukit/bank.dart' as bank_sdk;
 import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/invoice.dart' as invoice_sdk;
-import 'package:thukit/read.dart' show ReadResult;
+import 'package:thukit/read.dart' show ReadMetadata, ReadResult;
 
 import '../core/service_data_sync.dart';
 import '../data/campus_clock.dart' show campusWallTime;
@@ -205,7 +205,7 @@ class GraduateIncomeController
   }
 }
 
-/// Bank payroll / payment ledger (银行缴费流水 / 银行代发).
+/// Bank payroll / payment ledger (银行与基金会代发).
 final bankPaymentLedgerProvider =
     AsyncNotifierProvider.autoDispose<
       BankPaymentLedgerController,
@@ -284,6 +284,183 @@ class BankPaymentLedgerController
     }();
     _activeRequest = future;
     return future;
+  }
+}
+
+/// Combined snapshot across both `银行代发` (`BankLedger.main`) and
+/// `基金会代发` (`BankLedger.foundation`) so the glance card and detail view
+/// reflect the complete disbursement dataset.
+class BankCombinedLedgerSnapshot {
+  const BankCombinedLedgerSnapshot({
+    this.main,
+    this.foundation,
+  });
+
+  final ReadResult<bank_sdk.BankPaymentLedger>? main;
+  final ReadResult<bank_sdk.BankPaymentLedger>? foundation;
+
+  int get mainCount => main?.data.receiptCount.toInt() ?? 0;
+
+  int get foundationCount => foundation?.data.receiptCount.toInt() ?? 0;
+
+  int get totalReceiptCount => mainCount + foundationCount;
+
+  int get totalMonthCount {
+    final months = <String>{
+      if (main != null) ...main!.data.months.map((m) => m.month),
+      if (foundation != null) ...foundation!.data.months.map((m) => m.month),
+    };
+    return months.length;
+  }
+
+  BigInt? get totalActualCents {
+    var sum = BigInt.zero;
+    var hasAmount = false;
+    for (final result in [?main, ?foundation]) {
+      for (final month in result.data.months) {
+        for (final receipt in month.receipts) {
+          final cents = receipt.actualCents ?? receipt.totalCents;
+          if (cents != null) {
+            sum += cents;
+            hasAmount = true;
+          }
+        }
+      }
+    }
+    return hasAmount ? sum : null;
+  }
+
+  ({String ledgerLabel, String month, bank_sdk.BankReceipt receipt})?
+  get latestDisbursement {
+    ({String ledgerLabel, String month, bank_sdk.BankReceipt receipt})? best;
+    String bestSortKey = '';
+
+    void scan(
+      ReadResult<bank_sdk.BankPaymentLedger>? result,
+      String ledgerLabel,
+    ) {
+      if (result == null) return;
+      for (final section in result.data.months) {
+        for (final receipt in section.receipts) {
+          final timeKey = receipt.time.trim();
+          final monthKey = section.month.trim();
+          final sortKey = timeKey.isNotEmpty ? timeKey : monthKey;
+          if (best == null || sortKey.compareTo(bestSortKey) > 0) {
+            best = (
+              ledgerLabel: ledgerLabel,
+              month: monthKey,
+              receipt: receipt,
+            );
+            bestSortKey = sortKey;
+          }
+        }
+      }
+    }
+
+    scan(main, '银行代发');
+    scan(foundation, '基金会代发');
+    return best;
+  }
+
+  ReadMetadata? get metadata => main?.metadata ?? foundation?.metadata;
+}
+
+/// Shared Riverpod provider loading both `银行代发` and `基金会代发` ledgers
+/// through [thuKitFinanceGatewayProvider].
+final bankCombinedLedgerProvider =
+    AsyncNotifierProvider.autoDispose<
+      BankCombinedLedgerController,
+      BankCombinedLedgerSnapshot
+    >(BankCombinedLedgerController.new, retry: (_, _) => null);
+
+class BankCombinedLedgerController
+    extends AsyncNotifier<BankCombinedLedgerSnapshot> {
+  Future<void>? _activeRequest;
+  int _generation = 0;
+
+  @override
+  Future<BankCombinedLedgerSnapshot> build() async {
+    final generation = ++_generation;
+    _activeRequest = null;
+    var lastResetGen = ServiceDataSyncBus.instance.resetGeneration;
+    void handleSync() {
+      if (!ref.mounted || generation != _generation) return;
+      final nextResetGen = ServiceDataSyncBus.instance.resetGeneration;
+      if (nextResetGen == lastResetGen) return;
+      lastResetGen = nextResetGen;
+      ref.invalidateSelf();
+    }
+
+    ServiceDataSyncBus.instance.addListener(handleSync);
+    ref.onDispose(() {
+      _generation++;
+      ServiceDataSyncBus.instance.removeListener(handleSync);
+    });
+
+    final gateway = await ref.watch(thuKitFinanceGatewayProvider.future);
+    final snapshot = await _fetchBoth(gateway);
+    if (!ref.mounted || generation != _generation) {
+      throw StateError('银行与基金会代发读取状态已变化');
+    }
+    return snapshot;
+  }
+
+  Future<void> refresh() {
+    if (_activeRequest != null) return _activeRequest!;
+    if (state.isLoading) return Future<void>.value();
+    final generation = ++_generation;
+    state = state.toSwrLoading();
+    final future = () async {
+      try {
+        final gateway = await ref.read(thuKitFinanceGatewayProvider.future);
+        if (!ref.mounted || generation != _generation) return;
+        final snapshot = await _fetchBoth(gateway);
+        if (ref.mounted && generation == _generation) {
+          state = AsyncData(snapshot);
+        }
+      } on Object catch (error, stack) {
+        if (ref.mounted && generation == _generation) {
+          state = AsyncError(error, stack);
+        }
+      } finally {
+        if (generation == _generation) {
+          _activeRequest = null;
+        }
+      }
+    }();
+    _activeRequest = future;
+    return future;
+  }
+
+  Future<BankCombinedLedgerSnapshot> _fetchBoth(FinanceGateway gateway) async {
+    Object? mainError;
+    Object? foundationError;
+    final results = await Future.wait<ReadResult<bank_sdk.BankPaymentLedger>?>([
+      gateway
+          .bankPaymentLedger(ledger: bank_sdk.BankLedger.main)
+          .then<ReadResult<bank_sdk.BankPaymentLedger>?>(
+            (value) => value,
+            onError: (Object error) {
+              mainError = error;
+              return null;
+            },
+          ),
+      gateway
+          .bankPaymentLedger(ledger: bank_sdk.BankLedger.foundation)
+          .then<ReadResult<bank_sdk.BankPaymentLedger>?>(
+            (value) => value,
+            onError: (Object error) {
+              foundationError = error;
+              return null;
+            },
+          ),
+    ]);
+    final main = results[0];
+    final foundation = results[1];
+    if (main == null && foundation == null) {
+      throw mainError ?? foundationError ?? StateError('无法加载代发记录');
+    }
+    return BankCombinedLedgerSnapshot(main: main, foundation: foundation);
   }
 }
 

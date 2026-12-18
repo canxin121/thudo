@@ -58,7 +58,13 @@ import '../../../state/thukit_client_provider.dart' show thuKitClientProvider;
 import '../../../state/thukit_electricity_controller.dart'
     show thuKitElectricityRemainderProvider;
 import '../../../state/thukit_finance_controller.dart'
-    show bankPaymentLedgerProvider, graduateIncomeProvider, invoiceListProvider;
+    show
+        BankCombinedLedgerSnapshot,
+        bankCombinedLedgerProvider,
+        graduateIncomeProvider,
+        invoiceListProvider;
+import '../../../state/thukit_mail_controller.dart'
+    show MailInboxSummary, thuKitMailInboxProvider;
 import '../../../state/thukit_laundry_controller.dart'
     show notifyLaundrySyncFromProvider, preferredLaundryRoomsProvider;
 import '../../../state/thukit_learn_controller.dart'
@@ -121,7 +127,6 @@ const Set<String> _nativePeerGlanceServiceIds = <String>{
   'finance_invoices',
   'campus_mail',
   'campus_reserves',
-  'campus_library_rooms',
   'campus_water',
   'academic_program',
   'academic_physical_exam',
@@ -167,8 +172,8 @@ ServiceGlanceData? _passiveNativePeerGlance(String serviceId) => switch (service
     generatedAt: '',
   ),
   'finance_bank_ledger' => const ServiceGlanceData(
-    headline: '银行缴费流水',
-    detail: '点击刷新核对学费、住宿费入账记录',
+    headline: '银行与基金会代发',
+    detail: '点击刷新查看银行与基金会代发记录',
     source: 'passive',
     status: 'ok',
     generatedAt: '',
@@ -459,6 +464,7 @@ bool _hasSharedRiverpodProvider(String serviceId) => switch (serviceId) {
   'academic_program' ||
   'academic_physical_exam' ||
   'academic_assessment' ||
+  'campus_mail' ||
   'campus_library_rooms' ||
   'campus_water' ||
   'campus_reserves' => true,
@@ -670,10 +676,44 @@ ServiceGlanceData? _projectSharedProviderData(
     case 'finance_graduate_income':
       if (raw is provenance.ReadResult<bank_sdk.GraduateIncomePage>) {
         final page = raw.data;
-        final count = page.total?.toInt() ?? page.records.length;
+        final reportedTotal = page.total?.toInt() ?? 0;
+        final count = reportedTotal > page.records.length
+            ? reportedTotal
+            : page.records.length;
+        var totalCents = BigInt.zero;
+        var hasAmount = false;
+        for (final record in page.records) {
+          final cents = record.afterTaxCents ?? record.beforeTaxCents;
+          if (cents != null) {
+            totalCents += cents;
+            hasAmount = true;
+          }
+        }
+        final headline = count == 0
+            ? '暂无发放记录'
+            : hasAmount
+            ? '$count 笔 · ${formatCents(totalCents.toInt())}'
+            : '$count 笔发放记录';
+        String detail = '近一年研究生奖助与津贴明细';
+        if (page.records.isNotEmpty) {
+          final latest = page.records.first;
+          final dateLabel = latest.date.trim().isNotEmpty
+              ? latest.date.trim()
+              : latest.yearMonth.trim();
+          final nameLabel = latest.name.trim();
+          final latestCents = latest.afterTaxCents ?? latest.beforeTaxCents;
+          final parts = <String>[
+            if (dateLabel.isNotEmpty) dateLabel,
+            if (nameLabel.isNotEmpty) nameLabel,
+            if (latestCents != null) formatCents(latestCents.toInt()),
+          ];
+          if (parts.isNotEmpty) {
+            detail = '最近 ${parts.join(' · ')}';
+          }
+        }
         return ServiceGlanceData(
-          headline: count > 0 ? '$count 笔发放记录' : '暂无发放记录',
-          detail: '近一年研究生奖助与津贴明细',
+          headline: headline,
+          detail: detail,
           source: _sourceFromMetadata(raw.metadata),
           status: 'ok',
           generatedAt: _isoFromMetadata(raw.metadata),
@@ -681,14 +721,83 @@ ServiceGlanceData? _projectSharedProviderData(
       }
       return null;
     case 'finance_bank_ledger':
+      if (raw is BankCombinedLedgerSnapshot) {
+        final totalCount = raw.totalReceiptCount;
+        final totalCents = raw.totalActualCents;
+        final headline = totalCount == 0
+            ? '暂无代发记录'
+            : totalCents != null
+            ? '$totalCount 笔 · ${formatCents(totalCents.toInt())}'
+            : '$totalCount 笔代发记录';
+        final latest = raw.latestDisbursement;
+        String detail;
+        if (latest != null) {
+          final receipt = latest.receipt;
+          final datePart = receipt.time.trim().isNotEmpty
+              ? receipt.time.trim()
+              : latest.month;
+          final labelPart = receipt.project.trim().isNotEmpty
+              ? receipt.project.trim()
+              : (receipt.usage.trim().isNotEmpty
+                    ? receipt.usage.trim()
+                    : latest.ledgerLabel);
+          final latestCents = receipt.actualCents ?? receipt.totalCents;
+          final parts = <String>[
+            if (datePart.isNotEmpty) datePart,
+            labelPart,
+            if (latestCents != null) formatCents(latestCents.toInt()),
+          ];
+          detail = '最近 ${parts.join(' · ')}';
+        } else {
+          detail = '银行代发与基金会代发均暂无记录';
+        }
+        final meta = raw.metadata;
+        return ServiceGlanceData(
+          headline: headline,
+          detail: detail,
+          source: meta != null ? _sourceFromMetadata(meta) : 'live',
+          status: 'ok',
+          generatedAt: meta != null ? _isoFromMetadata(meta) : fallbackIso,
+        );
+      }
       if (raw is provenance.ReadResult<bank_sdk.BankPaymentLedger>) {
         final ledger = raw.data;
+        final count = ledger.receiptCount.toInt();
         return ServiceGlanceData(
-          headline: '${ledger.receiptCount} 笔入账记录',
-          detail: '覆盖 ${ledger.monthCount} 个月银行流水',
+          headline: count > 0 ? '$count 笔代发记录' : '暂无代发记录',
+          detail: '覆盖 ${ledger.monthCount} 个月代发流水',
           source: _sourceFromMetadata(raw.metadata),
           status: 'ok',
           generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'campus_mail':
+      if (raw is MailInboxSummary) {
+        final headline = raw.unreadCount > 0
+            ? (raw.totalCount > 0
+                  ? '${raw.unreadCount} 封未读 · 共 ${raw.totalCount} 封'
+                  : '${raw.unreadCount} 封未读')
+            : raw.totalCount > 0
+            ? '收件箱 ${raw.totalCount} 封 · 全部已读'
+            : '收件箱为空';
+        final detailParts = <String>[
+          if (raw.latestSubject != null && raw.latestSubject!.isNotEmpty)
+            raw.latestSubject!,
+          if (raw.latestFrom != null && raw.latestFrom!.isNotEmpty)
+            raw.latestFrom!,
+          if (raw.latestTime != null && raw.latestTime!.isNotEmpty)
+            raw.latestTime!,
+        ];
+        final detail = detailParts.isNotEmpty
+            ? detailParts.join(' · ')
+            : '暂无新邮件';
+        return ServiceGlanceData(
+          headline: headline,
+          detail: detail,
+          source: 'live',
+          status: 'ok',
+          generatedAt: raw.fetchedAt.toUtc().toIso8601String(),
         );
       }
       return null;
@@ -905,11 +1014,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         sportsResourcesProvider(_defaultSportsAvailabilityQuery()),
       ),
       'finance_graduate_income' => _providerExists(container, graduateIncomeProvider),
-      'finance_bank_ledger' => _providerExists(container, bankPaymentLedgerProvider),
+      'finance_bank_ledger' => _providerExists(container, bankCombinedLedgerProvider),
       'finance_invoices' => _providerExists(container, invoiceListProvider),
       'academic_program' => _providerExists(container, programCompletionProvider),
       'academic_physical_exam' => _providerExists(container, physicalExamProvider),
       'academic_assessment' => _providerExists(container, assessmentListProvider),
+      'campus_mail' => _providerExists(container, thuKitMailInboxProvider),
       'campus_library_rooms' => _providerExists(container, libraryRoomRecordsProvider),
       'campus_water' => _providerExists(container, waterBrandsProvider),
       'campus_reserves' => _providerExists(container, reservesSearchProvider),
@@ -1022,7 +1132,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         );
       case 'finance_bank_ledger':
         _sharedSubscription = container.listen(
-          bankPaymentLedgerProvider,
+          bankCombinedLedgerProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'campus_mail':
+        _sharedSubscription = container.listen(
+          thuKitMailInboxProvider,
           (_, next) => onValue(next),
           fireImmediately: true,
         );
@@ -1263,9 +1379,15 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           }
         case 'finance_bank_ledger':
           if (alreadyExisted) {
-            await container.read(bankPaymentLedgerProvider.notifier).refresh();
+            await container.read(bankCombinedLedgerProvider.notifier).refresh();
           } else {
-            await container.read(bankPaymentLedgerProvider.future);
+            await container.read(bankCombinedLedgerProvider.future);
+          }
+        case 'campus_mail':
+          if (alreadyExisted) {
+            await container.read(thuKitMailInboxProvider.notifier).refresh();
+          } else {
+            await container.read(thuKitMailInboxProvider.future);
           }
         case 'finance_invoices':
           if (alreadyExisted) {
@@ -2388,7 +2510,7 @@ class _GlanceVisualBody extends StatelessWidget {
       'academic_program',
       'academic_physical_exam',
       'academic_assessment',
-      'campus_library_rooms',
+      'campus_mail',
       'campus_water',
     }.contains(serviceId);
     if (isBalanceService) {

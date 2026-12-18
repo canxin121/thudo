@@ -127,6 +127,10 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
   List<PhonebookTopUnit> _topUnits = const <PhonebookTopUnit>[];
   List<PhonebookSubUnit> _subUnits = const <PhonebookSubUnit>[];
   List<PhonebookEntry> _entries = const <PhonebookEntry>[];
+  List<({String subUnitName, List<PhonebookEntry> entries})>
+  _groupedAllSubUnitEntries = const [];
+  final Map<String, List<PhonebookEntry>> _subUnitEntriesCache =
+      <String, List<PhonebookEntry>>{};
 
   PhonebookTopUnit? _selectedTopUnit;
   String? _selectedSubUnitName;
@@ -345,6 +349,100 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     });
   }
 
+  String _subUnitCacheKey(String topUnitName, String subUnitName) =>
+      '$topUnitName::$subUnitName';
+
+  String _entryDedupeKey(PhonebookEntry entry) =>
+      '${entry.oneCompanyName ?? ''}|${entry.twoCompanyName ?? ''}|'
+      '${entry.companyAlias ?? ''}|${entry.phone1 ?? ''}|${entry.phone2 ?? ''}|${entry.address ?? ''}';
+
+  Future<
+    ({
+      List<({String subUnitName, List<PhonebookEntry> entries})> groups,
+      List<PhonebookEntry> flat,
+    })
+  >
+  _loadAllSubUnitGroups(
+    String topUnitName,
+    List<PhonebookSubUnit> subUnits, {
+    List<PhonebookEntry> directEntries = const <PhonebookEntry>[],
+    bool bypassCache = false,
+    required int generation,
+  }) async {
+    if (subUnits.isEmpty) {
+      return (
+        groups: const <({String subUnitName, List<PhonebookEntry> entries})>[],
+        flat: directEntries,
+      );
+    }
+
+    final fetchedBySubUnit = <String, List<PhonebookEntry>>{};
+    const batchSize = 4;
+    for (var i = 0; i < subUnits.length; i += batchSize) {
+      if (!mounted || generation != _detailRequestGeneration) {
+        return (
+          groups:
+              const <({String subUnitName, List<PhonebookEntry> entries})>[],
+          flat: const <PhonebookEntry>[],
+        );
+      }
+      final end = (i + batchSize) > subUnits.length
+          ? subUnits.length
+          : i + batchSize;
+      final batch = subUnits.sublist(i, end);
+      await Future.wait<void>(
+        batch.map((sub) async {
+          final cacheKey = _subUnitCacheKey(topUnitName, sub.name);
+          if (!bypassCache && _subUnitEntriesCache.containsKey(cacheKey)) {
+            fetchedBySubUnit[sub.name] = _subUnitEntriesCache[cacheKey]!;
+            return;
+          }
+          try {
+            final list = await _callListByUnit(
+              topUnitName,
+              twoCompanyName: sub.name,
+            );
+            _subUnitEntriesCache[cacheKey] = list;
+            fetchedBySubUnit[sub.name] = list;
+          } on Object {
+            fetchedBySubUnit[sub.name] = const <PhonebookEntry>[];
+          }
+        }),
+      );
+    }
+
+    final seenKeys = <String>{};
+    final groups = <({String subUnitName, List<PhonebookEntry> entries})>[];
+    final flat = <PhonebookEntry>[];
+
+    for (final sub in subUnits) {
+      final raw = fetchedBySubUnit[sub.name] ?? const <PhonebookEntry>[];
+      final unique = <PhonebookEntry>[];
+      for (final entry in raw) {
+        if (seenKeys.add(_entryDedupeKey(entry))) {
+          unique.add(entry);
+          flat.add(entry);
+        }
+      }
+      if (unique.isNotEmpty) {
+        groups.add((subUnitName: sub.name, entries: unique));
+      }
+    }
+
+    final extraDirect = <PhonebookEntry>[];
+    for (final entry in directEntries) {
+      if (seenKeys.add(_entryDedupeKey(entry))) {
+        extraDirect.add(entry);
+        flat.add(entry);
+      }
+    }
+    if (extraDirect.isNotEmpty) {
+      groups.insert(0, (subUnitName: topUnitName, entries: extraDirect));
+    }
+
+    return (groups: groups, flat: flat);
+  }
+
   Future<void> _selectTopUnit(
     PhonebookTopUnit unit, {
     bool preserveExisting = false,
@@ -364,6 +462,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       if (!keepExisting) {
         _subUnits = const <PhonebookSubUnit>[];
         _entries = const <PhonebookEntry>[];
+        _groupedAllSubUnitEntries = const [];
       }
       _loadingDetail = true;
       _detailError = null;
@@ -395,10 +494,37 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
         throw entriesError!;
       }
       final subUnits = results[0] as List<PhonebookSubUnit>;
-      final entries = results[1] as List<PhonebookEntry>;
+      final directEntries = results[1] as List<PhonebookEntry>;
+      if (subUnits.isNotEmpty) {
+        setState(() {
+          _subUnits = subUnits;
+          if (directEntries.isNotEmpty) {
+            _entries = directEntries;
+          }
+          _showingAllEntriesForTopUnit = true;
+        });
+        final aggregated = await _loadAllSubUnitGroups(
+          unit.name,
+          subUnits,
+          directEntries: directEntries,
+          bypassCache: preserveExisting,
+          generation: generation,
+        );
+        if (!mounted || generation != _detailRequestGeneration) return;
+        setState(() {
+          _subUnits = subUnits;
+          _groupedAllSubUnitEntries = aggregated.groups;
+          _entries = aggregated.flat;
+          _showingAllEntriesForTopUnit = true;
+          _loadingDetail = false;
+          _detailError = null;
+        });
+        return;
+      }
       setState(() {
         _subUnits = subUnits;
-        _entries = entries;
+        _groupedAllSubUnitEntries = const [];
+        _entries = directEntries;
         _showingAllEntriesForTopUnit = true;
         _loadingDetail = false;
         _detailError = null;
@@ -429,18 +555,49 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       _showingAllEntriesForTopUnit = subUnitName == null;
       if (!keepExisting) {
         _entries = const <PhonebookEntry>[];
+        if (subUnitName != null) {
+          _groupedAllSubUnitEntries = const [];
+        }
       }
       _loadingDetail = true;
       _detailError = null;
     });
 
     try {
-      final entries = await _callListByUnit(
-        topUnit.name,
-        twoCompanyName: subUnitName,
-      );
+      if (subUnitName == null && _subUnits.isNotEmpty) {
+        final aggregated = await _loadAllSubUnitGroups(
+          topUnit.name,
+          _subUnits,
+          bypassCache: preserveExisting,
+          generation: generation,
+        );
+        if (!mounted || generation != _detailRequestGeneration) return;
+        setState(() {
+          _groupedAllSubUnitEntries = aggregated.groups;
+          _entries = aggregated.flat;
+          _loadingDetail = false;
+          _detailError = null;
+        });
+        return;
+      }
+      List<PhonebookEntry> entries;
+      if (subUnitName != null) {
+        final cacheKey = _subUnitCacheKey(topUnit.name, subUnitName);
+        if (!preserveExisting && _subUnitEntriesCache.containsKey(cacheKey)) {
+          entries = _subUnitEntriesCache[cacheKey]!;
+        } else {
+          entries = await _callListByUnit(
+            topUnit.name,
+            twoCompanyName: subUnitName,
+          );
+          _subUnitEntriesCache[cacheKey] = entries;
+        }
+      } else {
+        entries = await _callListByUnit(topUnit.name);
+      }
       if (!mounted || generation != _detailRequestGeneration) return;
       setState(() {
+        _groupedAllSubUnitEntries = const [];
         _entries = entries;
         _loadingDetail = false;
         _detailError = null;
@@ -462,6 +619,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       _showingAllEntriesForTopUnit = false;
       _subUnits = const <PhonebookSubUnit>[];
       _entries = const <PhonebookEntry>[];
+      _groupedAllSubUnitEntries = const [];
       _loadingDetail = false;
       _detailError = null;
     });
@@ -1905,12 +2063,61 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
               icon: Icons.phone_disabled_rounded,
               title: _selectedSubUnitName != null
                   ? '「$_selectedSubUnitName」暂无公开电话'
-                  : '请点击上方下属单位查看电话',
+                  : '「${unit.name}」暂无公开电话',
               subtitle: _subUnits.isNotEmpty
-                  ? '可在上方切换下属科室直接查看对应电话'
+                  ? '当前所有下属科室均未查询到公开电话，也可在顶部输入关键词全局检索'
                   : '也可在顶部输入关键词全局检索',
             )
-          else ...[
+          else if (_selectedSubUnitName == null &&
+              _groupedAllSubUnitEntries.isNotEmpty) ...[
+            for (var g = 0; g < _groupedAllSubUnitEntries.length; g++) ...[
+              if (g > 0) const SizedBox(height: 12),
+              Padding(
+                key: ValueKey<String>(
+                  'phonebook-group-${_groupedAllSubUnitEntries[g].subUnitName}',
+                ),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.subdirectory_arrow_right_rounded,
+                      size: 15,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        _groupedAllSubUnitEntries[g].subUnitName,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ThudoStatusPill(
+                      label: '${_groupedAllSubUnitEntries[g].entries.length} 条',
+                      tone: ThudoStatusTone.neutral,
+                    ),
+                  ],
+                ),
+              ),
+              for (
+                var i = 0;
+                i < _groupedAllSubUnitEntries[g].entries.length;
+                i++
+              ) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _PhonebookEntryCard(
+                  entry: _groupedAllSubUnitEntries[g].entries[i],
+                  colors: colors,
+                  onCopyPhone: _copyPhone,
+                  onDialPhone: _dialPhone,
+                ),
+              ],
+            ],
+          ] else ...[
             for (var i = 0; i < _entries.length; i++) ...[
               if (i > 0) const SizedBox(height: 8),
               _PhonebookEntryCard(

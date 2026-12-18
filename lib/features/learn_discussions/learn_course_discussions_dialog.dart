@@ -5,6 +5,8 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thukit/learn.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/thukit.dart'
+    show LearnDiscussionDetail, LearnDiscussionReply;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
@@ -41,8 +43,11 @@ _extractDiscussionCourseMeta(Object course) {
   return (id: id, title: title, code: code, reference: null);
 }
 
-String _discussionKey(sdk.LearnCourseDiscussion item) =>
-    '${item.title}::${item.publisher}::${item.publishedAtLabel}';
+String _discussionKey(sdk.LearnCourseDiscussion item) {
+  final selector = item.selector.trim();
+  if (selector.isNotEmpty) return selector;
+  return '${item.title}::${item.publisher}::${item.publishedAtLabel}';
+}
 
 /// Live topics from one proven Learn course. Topic/board IDs stay in Rust.
 class LearnCourseDiscussionsDialog extends ConsumerStatefulWidget {
@@ -78,6 +83,10 @@ class _LearnCourseDiscussionsDialogState
     extends ConsumerState<LearnCourseDiscussionsDialog> {
   sdk.LearnCourseDiscussions? _result;
   sdk.LearnCourseDiscussion? _selected;
+  LearnDiscussionDetail? _detail;
+  String? _detailError;
+  bool _detailLoading = false;
+  int _detailGeneration = 0;
   String? _error;
   bool _loading = true;
   bool _switchingCourse = false;
@@ -95,6 +104,7 @@ class _LearnCourseDiscussionsDialogState
     unawaited(Future<void>.microtask(_load));
   }
 
+  String get _courseId => _extractDiscussionCourseMeta(widget.course).id;
   String get _courseTitle => _extractDiscussionCourseMeta(widget.course).title;
 
   Future<sdk.LearnCourseReference> _resolveCourseReference(
@@ -132,6 +142,10 @@ class _LearnCourseDiscussionsDialogState
         oldMeta.reference != newMeta.reference) {
       _searchCtrl.clear();
       _searchQuery = '';
+      _detailGeneration++;
+      _detail = null;
+      _detailError = null;
+      _detailLoading = false;
       unawaited(_load(switchingCourse: true));
     }
   }
@@ -139,6 +153,7 @@ class _LearnCourseDiscussionsDialogState
   @override
   void dispose() {
     _generation++;
+    _detailGeneration++;
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -155,7 +170,11 @@ class _LearnCourseDiscussionsDialogState
       _loading = true;
       _switchingCourse = switchingCourse;
       if (!preserveSelection) {
+        _detailGeneration++;
         _selected = null;
+        _detail = null;
+        _detailError = null;
+        _detailLoading = false;
       }
       _error = null;
     });
@@ -174,14 +193,18 @@ class _LearnCourseDiscussionsDialogState
             .where((item) => _discussionKey(item) == previousKey)
             .firstOrNull;
       }
+      final activeSelected = preserveSelection ? (nextSelected ?? _selected) : null;
       setState(() {
         _result = result;
         if (preserveSelection) {
-          _selected = nextSelected ?? _selected;
+          _selected = activeSelected;
         }
         _loading = false;
         _switchingCourse = false;
       });
+      if (preserveSelection && activeSelected != null) {
+        unawaited(_loadDetail(activeSelected));
+      }
     } on Object catch (error) {
       if (!mounted || generation != _generation) return;
       widget.onRequestError?.call(error);
@@ -215,6 +238,9 @@ class _LearnCourseDiscussionsDialogState
       '网络学堂课程讨论网络连接失败，请稍后重试',
       '网络学堂课程讨论请求失败，请稍后重试',
       '网络学堂课程不在当前真实课程列表中',
+      '网络学堂讨论主题不在当前课程讨论列表中',
+      '网络学堂讨论主题标识无效',
+      '网络学堂课程 ID 无效',
       '网络学堂账号会话未确认，请重新登录',
     ]) {
       if (message.contains(known)) return known;
@@ -236,7 +262,70 @@ class _LearnCourseDiscussionsDialogState
     setState(() {
       _visitedSelectors.add(_discussionKey(item));
       _selected = item;
+      _detail = null;
+      _detailError = null;
+      _detailLoading = true;
     });
+    unawaited(_loadDetail(item));
+  }
+
+  void _closeDetail() {
+    _detailGeneration++;
+    setState(() {
+      _selected = null;
+      _detail = null;
+      _detailError = null;
+      _detailLoading = false;
+    });
+  }
+
+  Future<void> _loadDetail(sdk.LearnCourseDiscussion item) async {
+    final generation = ++_detailGeneration;
+    setState(() {
+      _detailLoading = true;
+      _detailError = null;
+    });
+    final courseId = _courseId.trim();
+    final selector = item.selector.trim();
+    if (courseId.isEmpty || selector.isEmpty) {
+      if (!mounted || generation != _detailGeneration) return;
+      setState(() {
+        _detailLoading = false;
+        _detailError = '该讨论缺少有效的主题标识，无法加载详情';
+      });
+      return;
+    }
+    try {
+      final read = await ref.read(thuKitLearnReadProvider.future);
+      final detail = await read.discussionDetail(
+        courseId: courseId,
+        discussionSelector: selector,
+      );
+      if (!mounted || generation != _detailGeneration) return;
+      setState(() {
+        _detail = detail;
+        _detailLoading = false;
+        _detailError = null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _detailGeneration) return;
+      widget.onRequestError?.call(error);
+      final message = _errorMessage(error);
+      final isSessionFailure = error is ThuKitFailure &&
+          (error.code == 'session_expired' ||
+              error.code == 'session_not_established' ||
+              error.code == 'unauthenticated');
+      if (isSessionFailure ||
+          message.contains('会话已过期') ||
+          message.contains('会话未建立')) {
+        widget.onSessionExpired();
+        if (!mounted || generation != _detailGeneration) return;
+      }
+      setState(() {
+        _detailError = message;
+        _detailLoading = false;
+      });
+    }
   }
 
   bool _isPinned(sdk.LearnCourseDiscussion item) {
@@ -639,7 +728,12 @@ class _LearnCourseDiscussionsDialogState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${item.publisher} · ${item.publishedAtLabel} · ${item.replyCount} 条回复',
+                  item.lastReplyAtLabel != null &&
+                          item.lastReplyAtLabel!.trim().isNotEmpty &&
+                          item.lastReplyAtLabel!.trim() !=
+                              item.publishedAtLabel.trim()
+                      ? '${item.publisher} · ${item.publishedAtLabel} · 最新回复 ${item.lastReplyAtLabel} · ${item.replyCount} 条回复'
+                      : '${item.publisher} · ${item.publishedAtLabel} · ${item.replyCount} 条回复',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -669,24 +763,49 @@ class _LearnCourseDiscussionsDialogState
   Widget _buildDetailView(BuildContext context, sdk.LearnCourseDiscussion item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final detail = _detail;
+    final displayTitle =
+        (detail != null && detail.title.trim().isNotEmpty)
+            ? detail.title
+            : item.title;
+    final displayAuthor =
+        (detail != null && detail.authorName.trim().isNotEmpty)
+            ? detail.authorName
+            : item.publisher;
+    final displayPublishedAt =
+        (detail != null && detail.publishedAt.trim().isNotEmpty)
+            ? detail.publishedAt
+            : item.publishedAtLabel;
+    final displayReplyCount = detail?.replyCount ?? item.replyCount;
+    final boardName = detail?.boardName?.trim();
 
     return Column(
       key: const ValueKey<String>('learn-discussion-detail-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => setState(() {
-              _selected = null;
-                            }),
-            prefix: const Icon(Icons.arrow_back, size: 16),
-            child: const Text('返回讨论列表'),
-          ),
+        Row(
+          children: [
+            _foruiButton(
+              context,
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: _closeDetail,
+              prefix: const Icon(Icons.arrow_back, size: 16),
+              child: const Text('返回讨论列表'),
+            ),
+            const Spacer(),
+            _foruiButton(
+              context,
+              key: const ValueKey<String>('learn-discussion-detail-refresh'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: _detailLoading ? null : () => _loadDetail(item),
+              prefix: const Icon(Icons.refresh, size: 15),
+              child: const Text('刷新详情'),
+            ),
+          ],
         ),
+        ThudoFixedProgressSlot(active: _detailLoading && detail != null),
         const SizedBox(height: 8),
         Expanded(
           child: ListView(
@@ -701,13 +820,13 @@ class _LearnCourseDiscussionsDialogState
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         _AuthorMonogramAvatar(
-                          name: item.publisher,
+                          name: displayAuthor,
                           size: 36,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            item.title,
+                            displayTitle,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
@@ -727,15 +846,22 @@ class _LearnCourseDiscussionsDialogState
                             tone: ThudoStatusTone.warning,
                             compact: true,
                           ),
+                        if (boardName != null && boardName.isNotEmpty)
+                          ThudoStatusPill(
+                            icon: Icons.folder_outlined,
+                            label: boardName,
+                            tone: ThudoStatusTone.info,
+                            compact: true,
+                          ),
                         ThudoStatusPill(
                           icon: Icons.person_outline,
-                          label: item.publisher,
+                          label: displayAuthor,
                           tone: ThudoStatusTone.neutral,
                           compact: true,
                         ),
                         ThudoStatusPill(
                           icon: Icons.schedule_outlined,
-                          label: '发布于 ${item.publishedAtLabel}',
+                          label: '发布于 $displayPublishedAt',
                           tone: ThudoStatusTone.neutral,
                           compact: true,
                         ),
@@ -747,9 +873,16 @@ class _LearnCourseDiscussionsDialogState
                             tone: ThudoStatusTone.neutral,
                             compact: true,
                           ),
+                        if (detail != null)
+                          ThudoStatusPill(
+                            icon: Icons.visibility_outlined,
+                            label: '${detail.viewCount} 次浏览',
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
+                          ),
                         ThudoStatusPill(
                           icon: Icons.chat_bubble_outline,
-                          label: '${item.replyCount} 条回复',
+                          label: '$displayReplyCount 条回复',
                           tone: ThudoStatusTone.primary,
                           compact: true,
                         ),
@@ -764,83 +897,200 @@ class _LearnCourseDiscussionsDialogState
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    SelectableText(
-                      '主题「${item.title}」由 ${item.publisher} 于 ${item.publishedAtLabel} 发起。'
-                      '当前仅展示主题概览信息，如需查看完整内容或参与回复，请前往网络学堂网页端。',
-                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Icon(
-                    Icons.forum_outlined,
-                    size: 16,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '回复流（共 ${item.replyCount} 条）',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (item.replyCount == 0)
-                ThudoSurface(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    '暂无回复，如需参与讨论请前往网络学堂网页端。',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ThudoSurface(
-                    leadingAccentColor: scheme.outlineVariant,
-                    leadingAccentWidth: 3.0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.history_rounded,
-                          size: 16,
-                          color: scheme.onSurfaceVariant,
+                    const SizedBox(height: 8),
+                    if (_detailLoading && detail == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              '正在加载讨论详情与回复…',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
+                      )
+                    else if (_detailError != null && detail == null)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _detailError!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.error,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _foruiButton(
+                            context,
+                            key: const ValueKey<String>(
+                              'learn-discussion-detail-retry',
+                            ),
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => _loadDetail(item),
+                            prefix: const Icon(Icons.refresh, size: 15),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      )
+                    else if (detail != null) ...[
+                      if (_detailError != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Text(
-                            item.lastReplyAtLabel != null &&
-                                    item.lastReplyAtLabel!.trim().isNotEmpty
-                                ? '该讨论已有 ${item.replyCount} 条回复，最近活跃于 ${item.lastReplyAtLabel}，完整回复请前往网络学堂查看'
-                                : '该讨论已有 ${item.replyCount} 条历史回复，完整回复请前往网络学堂查看',
+                            '详情刷新失败，正在显示上次读取的内容：$_detailError',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                              color: scheme.error,
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ),
+                      SelectableText(
+                        detail.content.trim().isNotEmpty
+                            ? detail.content.trim()
+                            : '（无正文内容）',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          height: 1.65,
+                          color: detail.content.trim().isNotEmpty
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
+              ),
+              if (detail != null) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.forum_outlined,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      detail.replyCount > detail.replies.length
+                          ? '回复列表（已加载 ${detail.replies.length} / ${detail.replyCount} 条）'
+                          : '回复列表（共 ${detail.replies.length} 条）',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (detail.replies.isEmpty)
+                  ThudoSurface(
+                    key: const ValueKey<String>(
+                      'learn-discussion-empty-replies',
+                    ),
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      '暂无回复',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  ...List<Widget>.generate(detail.replies.length, (index) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _buildReplyCard(
+                        context,
+                        detail.replies[index],
+                        index,
+                      ),
+                    );
+                  }),
+              ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildReplyCard(
+    BuildContext context,
+    LearnDiscussionReply reply,
+    int index,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final floorNumber = reply.floor ?? (index + 1);
+    final replyContent = reply.content.trim();
+
+    return ThudoSurface(
+      key: ValueKey<String>(
+        'learn-discussion-reply-${reply.selector.isNotEmpty ? reply.selector : index}',
+      ),
+      leadingAccentColor: scheme.outlineVariant,
+      leadingAccentWidth: 2.5,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _AuthorMonogramAvatar(name: reply.authorName, size: 28),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      reply.authorName.trim().isNotEmpty
+                          ? reply.authorName
+                          : '匿名用户',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    ThudoStatusPill(
+                      label: '$floorNumber楼',
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ),
+              if (reply.publishedAt.trim().isNotEmpty)
+                Text(
+                  reply.publishedAt,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            replyContent.isNotEmpty ? replyContent : '（无回复内容）',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              height: 1.6,
+              color: replyContent.isNotEmpty
+                  ? scheme.onSurface
+                  : scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

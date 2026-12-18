@@ -52,7 +52,7 @@ class GraduateIncomePage extends ConsumerWidget {
   }
 }
 
-/// Standalone page for bank payroll and payment ledgers (`银行缴费流水`) with no
+/// Standalone page for bank & foundation payroll ledgers (`银行与基金会代发`) with no
 /// bundled category wrapper or [TabBar].
 class BankLedgerPage extends ConsumerWidget {
   const BankLedgerPage({super.key});
@@ -60,11 +60,11 @@ class BankLedgerPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ThudoPageScaffold(
-      title: const Text('银行缴费流水'),
+      title: const Text('银行与基金会代发'),
       actions: [
         const _FinanceQuickActionsMenuButton(),
         ThudoIconButton(
-          tooltip: '刷新银行缴费流水',
+          tooltip: '刷新银行与基金会代发',
           onPressed: () =>
               ref.read(bankPaymentLedgerProvider.notifier).refresh(),
           icon: const Icon(Icons.refresh_rounded),
@@ -424,7 +424,11 @@ class _GraduateIncomeBody extends StatelessWidget {
         hasTax = true;
       }
     }
-    final countLabel = (page.total ?? BigInt.from(page.length)).toString();
+    final reportedTotal = page.total?.toInt() ?? 0;
+    final realCount = reportedTotal > page.records.length
+        ? reportedTotal
+        : page.records.length;
+    final countLabel = realCount.toString();
     final monthlyPoints = _aggregateGraduateIncomeByMonth(page.records);
 
     return _FinanceScrollFrame(
@@ -755,7 +759,7 @@ class _BankLedgerBody extends StatelessWidget {
           const SizedBox(height: 14),
           _FinanceEmptyCard(
             icon: Icons.account_balance_wallet_outlined,
-            title: '暂无银行缴费流水',
+            title: '暂无代发记录',
             subtitle: selectedLedger == bank_sdk.BankLedger.main
                 ? '当前账户在“银行代发”下暂无记录。'
                 : '当前账户在“基金会代发”下暂无记录。',

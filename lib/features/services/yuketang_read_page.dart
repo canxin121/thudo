@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
@@ -8,7 +10,7 @@ import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:thukit/extra_services.dart' as extra_sdk;
+import 'package:thukit/thukit.dart' as extra_sdk;
 
 import '../../core/service_data_sync.dart';
 import '../../data/thukit_failure.dart';
@@ -19,8 +21,26 @@ import '../../state/thukit_client_provider.dart';
 /// Displays enrolled courses, classroom activities (replays, presentations,
 /// cards/homework/quizzes), and centered [ThudoDialog] details. Interactive
 /// actions stay in the authenticated WebView.
+/// Abstraction over [extra_sdk.YuketangClient]'s QR code login endpoints.
+abstract class YuketangQrLoginService {
+  Future<extra_sdk.YuketangQrLoginSession> startQrLogin();
+
+  Future<extra_sdk.YuketangQrLoginPoll> pollQrLogin({
+    required String token,
+    int timeoutSecs = 10,
+  });
+
+  Future<extra_sdk.YuketangLoginStatus> checkLoginStatus();
+}
+
 class YuketangReadPage extends ConsumerStatefulWidget {
-  const YuketangReadPage({super.key, this.gateway, this.embedded = false});
+  const YuketangReadPage({
+    super.key,
+    this.gateway,
+    this.embedded = false,
+    this.qrLoginService,
+    this.qrPollInterval = const Duration(milliseconds: 500),
+  });
 
   /// Deprecated: retained only for call-site compatibility; Yuketang reads
   /// directly from [thuKitClientProvider].
@@ -29,6 +49,12 @@ class YuketangReadPage extends ConsumerStatefulWidget {
   /// When true, renders without an outer [ThudoPageScaffold] so it can be
   /// embedded directly inside the main 课程 (learn) workspace.
   final bool embedded;
+
+  /// Optional override for QR code login and session status checks (e.g. tests).
+  final YuketangQrLoginService? qrLoginService;
+
+  /// Delay between consecutive QR login polls while pending.
+  final Duration qrPollInterval;
 
   @override
   ConsumerState<YuketangReadPage> createState() => _YuketangReadPageState();
@@ -39,6 +65,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
 
   _YuketangUserInfo? _userInfo;
   String? _userInfoError;
+  extra_sdk.YuketangLoginStatus? _loginStatus;
   bool _loadingCourses = false;
   String? _coursesError;
   List<_YuketangCourse> _courses = const [];
@@ -65,6 +92,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     super.initState();
     _lastResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
     ServiceDataSyncBus.instance.addListener(_handleSyncReset);
+    unawaited(_checkLoginStatus());
     unawaited(_loadUserInfo());
     unawaited(_loadCourses());
   }
@@ -86,6 +114,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     setState(() {
       _userInfo = null;
       _userInfoError = null;
+      _loginStatus = null;
       _loadingCourses = false;
       _coursesError = null;
       _courses = const [];
@@ -101,6 +130,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       _activityKindFilter = 'all';
       _onlyActiveOrUnfinished = false;
     });
+    unawaited(_checkLoginStatus());
     unawaited(_loadUserInfo());
     unawaited(_loadCourses());
   }
@@ -177,6 +207,64 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   Future<_YuketangSdkAdapter> _resolveGateway() async {
     final client = await ref.read(thuKitClientProvider.future);
     return _YuketangSdkAdapter(client.yuketang);
+  }
+
+  Future<YuketangQrLoginService> _resolveQrLoginService() async {
+    final injected = widget.qrLoginService;
+    if (injected != null) return injected;
+    return _resolveGateway();
+  }
+
+  Future<void> _checkLoginStatus() async {
+    final generation = _sessionGeneration;
+    try {
+      final service = await _resolveQrLoginService();
+      if (!mounted || generation != _sessionGeneration) return;
+      final status = await service.checkLoginStatus();
+      if (!mounted || generation != _sessionGeneration) return;
+      setState(() {
+          _loginStatus = status;
+        final user = status.user;
+        if (status.authenticated &&
+            user != null &&
+            user.name.trim().isNotEmpty) {
+          _userInfo = _YuketangUserInfo(
+            userId: user.userId,
+            name: user.name,
+            schoolNumber: user.schoolNumber,
+            schoolName: user.schoolName,
+            avatarUrl: user.avatarUrl,
+            email: user.email,
+          );
+          _userInfoError = null;
+        }
+      });
+    } on Object {
+      // Login status check is best-effort; course/user requests surface errors.
+    }
+  }
+
+  Future<void> _openQrLoginDialog() async {
+    YuketangQrLoginService? service;
+    String? initError;
+    try {
+      service = await _resolveQrLoginService();
+    } on Object catch (error) {
+      initError = '初始化雨课堂登录服务失败：${thuKitErrorMessage(error)}';
+    }
+    if (!mounted) return;
+    final authenticated = await showThudoDialog<bool>(
+      context: context,
+      builder: (_) => YuketangQrLoginDialog(
+        service: service,
+        initialError: initError,
+        pollInterval: widget.qrPollInterval,
+        onOpenWebView: () => _openInWebView(),
+      ),
+    );
+    if (!mounted || authenticated != true) return;
+    showThudoToast(context, '荷塘雨课堂扫码登录成功，正在刷新课程数据…');
+    await _refreshAll();
   }
 
   Future<void> _loadUserInfo() async {
@@ -316,6 +404,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   }
 
   Future<void> _refreshAll() async {
+    unawaited(_checkLoginStatus());
     unawaited(_loadUserInfo());
     await _loadCourses();
     final selected = _selectedCourse;
@@ -382,12 +471,37 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (_loginStatus != null) ...[
+                  const SizedBox(width: 8),
+                  ThudoStatusPill(
+                    key: const ValueKey<String>('yuketang-login-status-pill'),
+                    label: _loginStatus!.authenticated ? '已登录' : '未登录',
+                    tone: _loginStatus!.authenticated
+                        ? ThudoStatusTone.success
+                        : ThudoStatusTone.warning,
+                    compact: true,
+                  ),
+                ],
                 const Spacer(),
                 ThudoIconButton(
                   tooltip: '刷新',
                   onPressed:
                       _loadingCourses ? null : () => unawaited(_refreshAll()),
                   icon: const Icon(Icons.refresh_outlined, size: 18),
+                ),
+                const SizedBox(width: 6),
+                _foruiButton(
+                  context,
+                  key: const ValueKey<String>('yuketang-qr-login-button'),
+                  variant:
+                      (_loginStatus != null && !_loginStatus!.authenticated) ||
+                          _coursesError != null
+                      ? FButtonVariant.primary
+                      : FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => unawaited(_openQrLoginDialog()),
+                  prefix: const Icon(Icons.qr_code_2_rounded, size: 15),
+                  child: const Text('扫码登录'),
                 ),
                 const SizedBox(width: 6),
                 _foruiButton(
@@ -414,7 +528,48 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         child: _buildUserInfoBanner(theme, _userInfo!),
                       ),
               ),
-              if (_userInfo == null && _userInfoError != null)
+              if (_loginStatus != null && !_loginStatus!.authenticated)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ThudoSurface(
+                    key: const ValueKey<String>('yuketang-unauthenticated-banner'),
+                    tone: ThudoSurfaceTone.subtle,
+                    radius: 12,
+                    leadingAccentColor: theme.colorScheme.primary,
+                    padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 18,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '当前未登录荷塘雨课堂或登录已过期，请使用微信或雨课堂 App 扫码登录。',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _foruiButton(
+                          context,
+                          key: const ValueKey<String>(
+                            'yuketang-banner-qr-login-button',
+                          ),
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => unawaited(_openQrLoginDialog()),
+                          prefix: const Icon(Icons.qr_code_2_rounded, size: 15),
+                          child: const Text('微信 / 雨课堂扫码登录'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_userInfo == null &&
+                  _userInfoError != null &&
+                  (_loginStatus == null || _loginStatus!.authenticated))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: ThudoSurface(
@@ -438,6 +593,15 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                             ),
                           ),
                         ),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.secondary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => unawaited(_openQrLoginDialog()),
+                          prefix: const Icon(Icons.qr_code_2_rounded, size: 15),
+                          child: const Text('扫码登录'),
+                        ),
+                        const SizedBox(width: 6),
                         _foruiButton(
                           context,
                           variant: FButtonVariant.ghost,
@@ -518,6 +682,19 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
         ),
         _foruiButton(
           context,
+          key: const ValueKey<String>('yuketang-qr-login-button'),
+          variant:
+              (_loginStatus != null && !_loginStatus!.authenticated) ||
+                  _coursesError != null
+              ? FButtonVariant.primary
+              : FButtonVariant.secondary,
+          size: FButtonSizeVariant.sm,
+          onPress: () => unawaited(_openQrLoginDialog()),
+          prefix: const Icon(Icons.qr_code_2_rounded, size: 16),
+          child: const Text('微信 / 雨课堂扫码登录'),
+        ),
+        _foruiButton(
+          context,
           variant: FButtonVariant.secondary,
           size: FButtonSizeVariant.sm,
           onPress: () => _openInWebView(),
@@ -575,6 +752,12 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (_loginStatus?.authenticated == true)
+                  const ThudoStatusPill(
+                    label: '已登录',
+                    tone: ThudoStatusTone.success,
+                    compact: true,
+                  ),
                 for (final tag in tags)
                   Text(
                     tag,
@@ -623,13 +806,34 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                       children: [
                         Text(_coursesError!, textAlign: TextAlign.center),
                         const SizedBox(height: 12),
-                        _foruiButton(
-                          context,
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          onPress: () => unawaited(_loadCourses()),
-                          prefix: const Icon(Icons.refresh_outlined, size: 16),
-                          child: const Text('重试'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.primary,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => unawaited(_openQrLoginDialog()),
+                              prefix: const Icon(
+                                Icons.qr_code_2_rounded,
+                                size: 16,
+                              ),
+                              child: const Text('扫码登录'),
+                            ),
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.outline,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => unawaited(_loadCourses()),
+                              prefix: const Icon(
+                                Icons.refresh_outlined,
+                                size: 16,
+                              ),
+                              child: const Text('重试'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1967,12 +2171,532 @@ List<_YuketangSlide> _parseYkSlides(dynamic rawSlides) {
 
 /// Adapts [extra_sdk.YuketangClient] (`package:thukit/extra_services.dart`)
 /// into typed Yuketang DTOs for [YuketangReadPage].
-class _YuketangSdkAdapter {
+/// Dialog for WeChat / Yuketang app QR code login (`pro.yuketang.cn`).
+class YuketangQrLoginDialog extends StatefulWidget {
+  const YuketangQrLoginDialog({
+    super.key,
+    required this.service,
+    this.initialError,
+    this.pollTimeoutSecs = 10,
+    this.pollInterval = const Duration(milliseconds: 500),
+    this.onOpenWebView,
+  });
+
+  final YuketangQrLoginService? service;
+  final String? initialError;
+  final int pollTimeoutSecs;
+  final Duration pollInterval;
+  final VoidCallback? onOpenWebView;
+
+  @override
+  State<YuketangQrLoginDialog> createState() => _YuketangQrLoginDialogState();
+}
+
+class _YuketangQrLoginDialogState extends State<YuketangQrLoginDialog> {
+  extra_sdk.YuketangQrLoginSession? _session;
+  extra_sdk.YuketangQrLoginPoll? _poll;
+  bool _loadingSession = false;
+  bool _polling = false;
+  String? _error;
+
+  int _generation = 0;
+  bool _disposed = false;
+  Timer? _retryTimer;
+  Completer<void>? _retryCompleter;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialError != null) {
+      _error = widget.initialError;
+    } else if (widget.service == null) {
+      _error = '雨课堂登录服务不可用';
+    } else {
+      unawaited(_startSession());
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    _cancelRetryDelay();
+    super.dispose();
+  }
+
+  void _cancelRetryDelay() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    final completer = _retryCompleter;
+    _retryCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
+  Future<void> _cancellableDelay(Duration duration, int generation) {
+    _cancelRetryDelay();
+    if (_disposed || generation != _generation || duration <= Duration.zero) {
+      return Future<void>.value();
+    }
+    final completer = Completer<void>();
+    _retryCompleter = completer;
+    _retryTimer = Timer(duration, () {
+      _retryTimer = null;
+      if (_retryCompleter == completer) {
+        _retryCompleter = null;
+      }
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    return completer.future;
+  }
+
+  Future<void> _startSession() async {
+    final service = widget.service;
+    if (service == null) return;
+    final generation = ++_generation;
+    _cancelRetryDelay();
+    setState(() {
+      _loadingSession = true;
+      _polling = false;
+      _error = null;
+      _poll = null;
+    });
+    try {
+      final session = await service.startQrLogin();
+      if (_disposed || !mounted || generation != _generation) return;
+      setState(() {
+        _session = session;
+        _loadingSession = false;
+        _polling = true;
+        _error = null;
+      });
+      unawaited(
+        _pollLoop(
+          service: service,
+          session: session,
+          generation: generation,
+        ),
+      );
+    } on Object catch (error) {
+      if (_disposed || !mounted || generation != _generation) return;
+      setState(() {
+        _loadingSession = false;
+        _polling = false;
+        _error = '获取登录二维码失败：${thuKitErrorMessage(error)}';
+      });
+    }
+  }
+
+  Future<void> _pollLoop({
+    required YuketangQrLoginService service,
+    required extra_sdk.YuketangQrLoginSession session,
+    required int generation,
+  }) async {
+    while (!_disposed && mounted && generation == _generation) {
+      try {
+        final poll = await service.pollQrLogin(
+          token: session.token,
+          timeoutSecs: widget.pollTimeoutSecs,
+        );
+        if (_disposed || !mounted || generation != _generation) return;
+        if (poll.isAuthenticated) {
+          setState(() {
+            _poll = poll;
+            _polling = false;
+            _error = null;
+          });
+          Navigator.of(context).pop(true);
+          return;
+        }
+        if (poll.isExpired || poll.isTotpRequired) {
+          setState(() {
+            _poll = poll;
+            _polling = false;
+            _error = null;
+          });
+          return;
+        }
+        setState(() {
+          _poll = poll;
+          _error = null;
+        });
+        await _cancellableDelay(widget.pollInterval, generation);
+      } on Object catch (error) {
+        if (_disposed || !mounted || generation != _generation) return;
+        setState(() {
+          _polling = false;
+          _error = '轮询扫码状态失败：${thuKitErrorMessage(error)}';
+        });
+        return;
+      }
+    }
+  }
+
+  Uint8List? _decodeDataUriImage(String uri) {
+    final commaIdx = uri.indexOf(',');
+    if (commaIdx < 0 || commaIdx + 1 >= uri.length) return null;
+    try {
+      return base64Decode(uri.substring(commaIdx + 1).trim());
+    } on Object {
+      return null;
+    }
+  }
+
+  Widget _buildQrPainter(String content) {
+    return QrImageView(
+      key: const ValueKey<String>('yuketang-qr-image-view'),
+      data: content,
+      version: QrVersions.auto,
+      size: 200,
+      backgroundColor: Colors.white,
+      eyeStyle: const QrEyeStyle(
+        eyeShape: QrEyeShape.square,
+        color: Colors.black,
+      ),
+      dataModuleStyle: const QrDataModuleStyle(
+        dataModuleShape: QrDataModuleShape.square,
+        color: Colors.black,
+      ),
+    );
+  }
+
+  Widget _buildQrVisual(
+    ThemeData theme,
+    extra_sdk.YuketangQrLoginSession session,
+  ) {
+    final qrImage = (session.qrImage ?? '').trim();
+    Widget qrChild;
+    if (qrImage.startsWith('data:image/')) {
+      final bytes = _decodeDataUriImage(qrImage);
+      qrChild = bytes != null
+          ? Image.memory(
+              bytes,
+              key: const ValueKey<String>('yuketang-qr-memory-image'),
+              width: 200,
+              height: 200,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => _buildQrPainter(session.qrContent),
+            )
+          : _buildQrPainter(session.qrContent);
+    } else if (qrImage.startsWith('https://') ||
+        qrImage.startsWith('http://')) {
+      qrChild = Image.network(
+        qrImage,
+        key: const ValueKey<String>('yuketang-qr-network-image'),
+        width: 200,
+        height: 200,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => _buildQrPainter(session.qrContent),
+      );
+    } else {
+      qrChild = _buildQrPainter(session.qrContent);
+    }
+
+    final expired = _poll?.isExpired == true;
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        child: SizedBox(
+          width: 200,
+          height: 200,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              qrChild,
+              if (expired)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.90),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.timer_off_outlined,
+                          size: 30,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '二维码已过期',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: Colors.black87,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _loadingSession
+                              ? null
+                              : () => unawaited(_startSession()),
+                          prefix: const Icon(Icons.refresh_outlined, size: 15),
+                          child: const Text('刷新二维码'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatExpiry(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final ss = local.second.toString().padLeft(2, '0');
+    return '$hh:$mm:$ss';
+  }
+
+  Widget _buildStatusLine(ThemeData theme) {
+    final poll = _poll;
+    if (poll != null && poll.isExpired) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const ThudoStatusPill(
+            key: ValueKey<String>('yuketang-qr-status-pill'),
+            icon: Icons.timer_off_outlined,
+            label: '二维码已过期，请刷新二维码',
+            tone: ThudoStatusTone.warning,
+            compact: true,
+          ),
+        ],
+      );
+    }
+    if (poll != null && poll.isTotpRequired) {
+      final msg = (poll.message ?? '').trim();
+      return Column(
+        children: [
+          const ThudoStatusPill(
+            key: ValueKey<String>('yuketang-qr-status-pill'),
+            icon: Icons.verified_user_outlined,
+            label: '需要二次验证（TOTP）',
+            tone: ThudoStatusTone.warning,
+            compact: true,
+          ),
+          if (msg.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              msg,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+    if (_polling) {
+      final expiryText = _session?.expiresAt != null
+          ? ' · 有效期至 ${_formatExpiry(_session!.expiresAt!)}'
+          : '';
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              '等待微信 / 雨课堂扫码确认…$expiryText',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 440.0);
+    final session = _session;
+    final needsRefreshPrimary =
+        _poll?.isExpired == true || _error != null;
+
+    return ThudoDialog(
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
+      title: const Text('微信 / 雨课堂扫码登录'),
+      body: SizedBox(
+        width: dialogWidth,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '请使用微信或雨课堂 App 扫描下方二维码，登录清华大学荷塘雨课堂（pro.yuketang.cn）。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_loadingSession && session == null)
+                const SizedBox(
+                  height: 228,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 12),
+                        Text('正在获取登录二维码…'),
+                      ],
+                    ),
+                  ),
+                )
+              else if (session != null) ...[
+                _buildQrVisual(theme, session),
+                const SizedBox(height: 12),
+                _buildStatusLine(theme),
+                if (session.qrContent.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    radius: 10,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            session.qrContent.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _foruiButton(
+                          context,
+                          key: const ValueKey<String>(
+                            'yuketang-qr-copy-link-button',
+                          ),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: session.qrContent.trim()),
+                            );
+                            if (!context.mounted) return;
+                            showThudoToast(context, '已复制扫码登录链接');
+                          },
+                          prefix: const Icon(Icons.copy_rounded, size: 14),
+                          child: const Text('复制链接'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  radius: 10,
+                  leadingAccentColor: theme.colorScheme.error,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Text(
+                    _error!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        _foruiButton(
+          context,
+          key: const ValueKey<String>('yuketang-qr-close-button'),
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(false),
+          child: const Text('关闭'),
+        ),
+        if (_poll?.isTotpRequired == true && widget.onOpenWebView != null)
+          _foruiButton(
+            context,
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () {
+              Navigator.of(context).pop(false);
+              widget.onOpenWebView?.call();
+            },
+            prefix: const Icon(Icons.open_in_browser_outlined, size: 15),
+            child: const Text('浏览器验证'),
+          ),
+        if (widget.service != null)
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('yuketang-qr-refresh-button'),
+            variant: needsRefreshPrimary
+                ? FButtonVariant.primary
+                : FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: _loadingSession ? null : () => unawaited(_startSession()),
+            prefix: const Icon(Icons.refresh_outlined, size: 15),
+            child: const Text('刷新二维码'),
+          ),
+      ],
+    );
+  }
+}
+
+class _YuketangSdkAdapter implements YuketangQrLoginService {
   const _YuketangSdkAdapter(this._client);
 
   final extra_sdk.YuketangClient _client;
 
   String get _now => DateTime.now().toUtc().toIso8601String();
+
+  @override
+  Future<extra_sdk.YuketangQrLoginSession> startQrLogin() =>
+      ThuKitFailure.guard(_client.startQrLogin);
+
+  @override
+  Future<extra_sdk.YuketangQrLoginPoll> pollQrLogin({
+    required String token,
+    int timeoutSecs = 10,
+  }) => ThuKitFailure.guard(
+    () => _client.pollQrLogin(token: token, timeoutSecs: timeoutSecs),
+  );
+
+  @override
+  Future<extra_sdk.YuketangLoginStatus> checkLoginStatus() =>
+      ThuKitFailure.guard(_client.checkLoginStatus);
 
   Future<_YuketangUserInfoResult> loadYuketangUserInfo() async {
     final map = await ThuKitFailure.guard(_client.userInfo);

@@ -37,6 +37,7 @@ import '../../../core/course_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:thukit/info_portal.dart' show InfoWorkbenchDeadline;
 import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 
 import '../../../core/service_data_sync.dart';
@@ -46,6 +47,10 @@ import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../../state/overview_controller.dart';
 import '../../../state/service_action_state.dart' show isServiceSessionError;
 import '../../../state/thos_controller.dart';
+import '../../../core/webview/campus_webview_models.dart'
+    show openAuthenticatedWebView;
+import '../../../state/thukit_info_portal_controller.dart'
+    show infoPortalFailureMessage, infoWorkbenchSummaryProvider;
 import '../../../state/thukit_registrar_controller.dart';
 import '../../../data/experience_preferences.dart';
 import '../../thos/thos_pending.dart';
@@ -60,6 +65,7 @@ enum CampusTodoSourceFilter {
   all,
   homework,
   exam,
+  countdown,
   thos,
   custom;
 
@@ -67,6 +73,7 @@ enum CampusTodoSourceFilter {
     CampusTodoSourceFilter.all => '全部',
     CampusTodoSourceFilter.homework => '学堂作业',
     CampusTodoSourceFilter.exam => '考试',
+    CampusTodoSourceFilter.countdown => '倒计时',
     CampusTodoSourceFilter.thos => 'THOS',
     CampusTodoSourceFilter.custom => '自定义',
   };
@@ -209,6 +216,7 @@ ServiceGlanceData buildAggregatedTodosGlance({
   String? firstThosTitle,
   List<CustomTodoItem> customTodos = const <CustomTodoItem>[],
   List<registrar_sdk.Exam> exams = const <registrar_sdk.Exam>[],
+  List<InfoWorkbenchDeadline> deadlines = const <InfoWorkbenchDeadline>[],
   String source = 'live',
   String status = 'complete',
   String generatedAt = '',
@@ -223,12 +231,15 @@ ServiceGlanceData buildAggregatedTodosGlance({
   }();
   final upcomingExams = upcomingExamTodos(exams, now: now);
   final examCount = upcomingExams.length;
+  final countdownCount = deadlines.length;
   final customCount = customTodos.where((item) => !item.completed).length;
-  final totalCount = homeworkCount + examCount + thosCount + customCount;
+  final totalCount =
+      homeworkCount + examCount + countdownCount + thosCount + customCount;
 
   final parts = <String>[
     if (homeworkCount > 0) '作业 $homeworkCount',
     if (examCount > 0) '考试 $examCount',
+    if (countdownCount > 0) '倒计时 $countdownCount',
     if (thosCount > 0) '办事 $thosCount',
     if (customCount > 0) '自定义 $customCount',
   ];
@@ -991,10 +1002,16 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final thos = ref.watch(thosPendingProvider);
     final customTodos = ref.watch(customTodosProvider);
     final examsAsync = ref.watch(thuKitExamsProvider);
+    final workbenchAsync = ref.watch(infoWorkbenchSummaryProvider);
     final data = overview.value;
     final thosData = thos.value;
     final examsData =
         examsAsync.value?.data.exams ?? const <registrar_sdk.Exam>[];
+    final workbenchDeadlines =
+        [
+          ...(workbenchAsync.value?.deadlines ??
+              const <InfoWorkbenchDeadline>[]),
+        ]..sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
 
     final homework = data?.todos ?? const <TodoItem>[];
     final hall = thosData?.items ?? const <ThosTaskData>[];
@@ -1009,6 +1026,9 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final showExam =
         _filter == CampusTodoSourceFilter.all ||
         _filter == CampusTodoSourceFilter.exam;
+    final showCountdown =
+        _filter == CampusTodoSourceFilter.all ||
+        _filter == CampusTodoSourceFilter.countdown;
     final showHall =
         _filter == CampusTodoSourceFilter.all ||
         _filter == CampusTodoSourceFilter.thos;
@@ -1022,6 +1042,16 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         examsAsync.isLoading &&
         !examsAsync.hasValue;
     final hallLoading = showHall && thos.isLoading && thosData == null;
+    final countdownLoading =
+        _filter == CampusTodoSourceFilter.countdown &&
+        workbenchAsync.isLoading &&
+        !workbenchAsync.hasValue;
+    final String? countdownError =
+        _filter == CampusTodoSourceFilter.countdown &&
+            workbenchAsync.hasError &&
+            !workbenchAsync.hasValue
+        ? infoPortalFailureMessage(workbenchAsync.error!)
+        : null;
     final String? examError =
         _filter == CampusTodoSourceFilter.exam &&
             examsAsync.hasError &&
@@ -1070,6 +1100,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             upcomingHomework.isEmpty &&
             overdueHomework.isEmpty &&
             upcomingExams.isEmpty &&
+            workbenchDeadlines.isEmpty &&
             !hallLoading &&
             hallError == null &&
             thosData != null &&
@@ -1085,6 +1116,10 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             overdueHomework.isEmpty,
       CampusTodoSourceFilter.exam =>
         !examLoading && examError == null && upcomingExams.isEmpty,
+      CampusTodoSourceFilter.countdown =>
+        !countdownLoading &&
+            countdownError == null &&
+            workbenchDeadlines.isEmpty,
       CampusTodoSourceFilter.thos =>
         !hallLoading &&
             hallError == null &&
@@ -1098,6 +1133,9 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final eligibleExams = showExam && examError == null
         ? upcomingExams
         : const <ExamTodoItem>[];
+    final eligibleCountdowns = showCountdown && countdownError == null
+        ? workbenchDeadlines
+        : const <InfoWorkbenchDeadline>[];
     final eligibleHomework = showHomework && homeworkError == null
         ? upcomingHomework
         : const <TodoItem>[];
@@ -1118,6 +1156,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
 
     final customRows = slicePreview(eligibleCustom);
     final examRows = slicePreview(eligibleExams);
+    final countdownRows = slicePreview(eligibleCountdowns);
     final homeworkRows = slicePreview(eligibleHomework);
     final hallRows = slicePreview(eligibleHall);
     final visibleOverdueHomework = showHomework && homeworkError == null
@@ -1139,6 +1178,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         upcomingHomework.isEmpty &&
         visibleOverdueHomework.isNotEmpty &&
         (!showExam || upcomingExams.isEmpty) &&
+        (!showCountdown || workbenchDeadlines.isEmpty) &&
         (!showHall || (!hallLoading && hallError == null && hall.isEmpty)) &&
         (!showCustom || customTodos.isEmpty);
 
@@ -1149,6 +1189,9 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       }
       if (examsAsync.hasValue || examsAsync.hasError) {
         unawaited(ref.read(thuKitExamsProvider.notifier).refresh());
+      }
+      if (workbenchAsync.hasValue || workbenchAsync.hasError) {
+        ref.invalidate(infoWorkbenchSummaryProvider);
       }
     }
 
@@ -1190,6 +1233,18 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         ),
       if (!verifiedEmpty &&
           !allHomeworkOverdueOnly &&
+          showCountdown &&
+          countdownError == null &&
+          workbenchDeadlines.isNotEmpty)
+        ThudoSegment(
+          value: workbenchDeadlines.length.toDouble(),
+          color: tokens.info,
+          label: '倒计时 ${workbenchDeadlines.length}',
+          onTap: () =>
+              setState(() => _filter = CampusTodoSourceFilter.countdown),
+        ),
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
           showHall &&
           thosData != null &&
           hallError == null &&
@@ -1224,23 +1279,30 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       CampusTodoSourceFilter.all => '暂无待办',
       CampusTodoSourceFilter.homework => '暂无学堂作业',
       CampusTodoSourceFilter.exam => '暂无即将到来的考试',
+      CampusTodoSourceFilter.countdown => '暂无重要倒计时',
       CampusTodoSourceFilter.thos => '暂无 THOS 待办',
       CampusTodoSourceFilter.custom => '暂无自定义待办',
     };
 
     final showInitialSkeleton =
-        (homeworkLoading || examLoading || hallLoading) &&
+        (homeworkLoading || examLoading || countdownLoading || hallLoading) &&
         customRows.isEmpty &&
         examRows.isEmpty &&
+        countdownRows.isEmpty &&
         homeworkRows.isEmpty &&
         hallRows.isEmpty &&
         visibleOverdueHomework.isEmpty &&
         homeworkError == null &&
         examError == null &&
+        countdownError == null &&
         hallError == null;
     final showSwrProgress =
         !showInitialSkeleton &&
-        (refreshing || homeworkLoading || examLoading || hallLoading);
+        (refreshing ||
+            homeworkLoading ||
+            examLoading ||
+            countdownLoading ||
+            hallLoading);
 
     return ThudoSurface(
       padding: const EdgeInsets.all(12),
@@ -1414,6 +1476,13 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                 onAction: () =>
                     ref.read(thuKitExamsProvider.notifier).refresh(),
               ),
+            for (final deadline in countdownRows)
+              _WorkbenchCountdownTodoRow(deadline: deadline),
+            if (countdownError != null)
+              _TodoSourceMessage(
+                message: countdownError,
+                onAction: () => ref.invalidate(infoWorkbenchSummaryProvider),
+              ),
             for (final item in homeworkRows)
               _HomeworkTodoRow(
                 item: item,
@@ -1470,11 +1539,13 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
               final totalEligible =
                   eligibleCustom.length +
                   eligibleExams.length +
+                  eligibleCountdowns.length +
                   eligibleHomework.length +
                   eligibleHall.length;
               final shownCount =
                   customRows.length +
                   examRows.length +
+                  countdownRows.length +
                   homeworkRows.length +
                   hallRows.length;
               final hiddenCount = widget.preview
@@ -2669,6 +2740,157 @@ class _ExamTodoRow extends StatelessWidget {
                 compact: true,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String? _resolveWorkbenchDeadlineUrl(String rawUrl) {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('//')) {
+    return 'https:$trimmed';
+  }
+  if (trimmed.startsWith('/')) {
+    return 'https://info.tsinghua.edu.cn$trimmed';
+  }
+  return 'https://info.tsinghua.edu.cn/$trimmed';
+}
+
+String? _formatWorkbenchDeadlineDate(int? timestampMs) {
+  if (timestampMs == null || timestampMs <= 0) return null;
+  final dt = campusWallTime(
+    DateTime.fromMillisecondsSinceEpoch(timestampMs, isUtc: true),
+  );
+  return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+}
+
+class _WorkbenchCountdownTodoRow extends StatelessWidget {
+  const _WorkbenchCountdownTodoRow({required this.deadline});
+
+  final InfoWorkbenchDeadline deadline;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final days = deadline.daysRemaining;
+    final countdownLabel = days < 0
+        ? '已过 ${days.abs()} 天'
+        : days == 0
+        ? '今天截止'
+        : '剩余 $days 天';
+    final countdownTone = days <= 3
+        ? ThudoStatusTone.danger
+        : days <= 10
+        ? ThudoStatusTone.warning
+        : ThudoStatusTone.info;
+    final dateHint = [
+      if (deadline.datePrefix.trim().isNotEmpty) deadline.datePrefix.trim(),
+      if (deadline.dateSuffix.trim().isNotEmpty) deadline.dateSuffix.trim(),
+    ].join(' ');
+    final formattedStart = _formatWorkbenchDeadlineDate(deadline.startAtMs);
+    final formattedEnd = _formatWorkbenchDeadlineDate(deadline.deadlineMs);
+    final subtitleParts = <String>[
+      if (dateHint.isNotEmpty) dateHint,
+      if (formattedStart != null && formattedEnd != null)
+        '$formattedStart ~ $formattedEnd'
+      else if (formattedEnd != null)
+        '截止 $formattedEnd'
+      else if (formattedStart != null)
+        '开始 $formattedStart',
+    ];
+    final resolvedUrl = _resolveWorkbenchDeadlineUrl(deadline.url);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: DecoratedBox(
+        key: ValueKey<String>(
+          'campus-todo-countdown-${deadline.id.isNotEmpty ? deadline.id : deadline.title}',
+        ),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: tokens.info.withValues(alpha: 0.35),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: ThudoTappable(
+            onTap: resolvedUrl == null
+                ? null
+                : () => openAuthenticatedWebView(
+                    context,
+                    title: deadline.title.isNotEmpty
+                        ? deadline.title
+                        : '重要倒计时详情',
+                    url: resolvedUrl,
+                  ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.timer_outlined,
+                    size: 18,
+                    color: tokens.info,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                deadline.title.isNotEmpty
+                                    ? deadline.title
+                                    : '重要倒计时',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const ThudoStatusPill(
+                              label: '倒计时',
+                              tone: ThudoStatusTone.info,
+                            ),
+                          ],
+                        ),
+                        if (subtitleParts.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitleParts.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: ThudoColors.of(context).muted,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ThudoStatusPill(
+                    label: countdownLabel,
+                    tone: countdownTone,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
