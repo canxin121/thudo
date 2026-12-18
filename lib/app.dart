@@ -22,7 +22,6 @@ import 'data/money_format.dart';
 import 'data/residence_preferences.dart';
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
-import 'data/service_glance_service.dart' show thuKitServiceGlanceProvider;
 import 'data/extra_services_repository.dart';
 import 'features/auth/dormitory_onboarding_page.dart';
 import 'features/auth/login_page.dart';
@@ -857,11 +856,53 @@ Future<CampusAuthState> _ensureUnifiedCampusSession(
     ServiceDataSyncBus.instance.notifyUpdated('campus_card');
   }
   gateway.clearCache();
-  ref.invalidate(thuKitServiceGlanceProvider);
+  ServiceDataSyncBus.instance.notifyUpdated(serviceId);
   ref.invalidate(serviceCatalogRepositoryProvider);
-  ref.invalidate(overviewProvider);
-  ref.invalidate(thosPendingProvider);
+  if (serviceId == 'thos' || serviceId == 'service_hall') {
+    ref.invalidate(thosPendingProvider);
+  }
   return auth;
+}
+
+/// Hosts the service-scoped [SecondFactorPage] inside its own [Overlay] so
+/// popovers/select menus work cleanly while [ThudoAppShell] and any pushed
+/// routes stay mounted underneath.
+class _ServiceSecondFactorOverlay extends StatefulWidget {
+  const _ServiceSecondFactorOverlay({required this.builder});
+
+  final Widget Function(BuildContext context, CampusAuthState session) builder;
+
+  @override
+  State<_ServiceSecondFactorOverlay> createState() =>
+      _ServiceSecondFactorOverlayState();
+}
+
+class _ServiceSecondFactorOverlayState
+    extends State<_ServiceSecondFactorOverlay> {
+  late final OverlayEntry _entry;
+
+  @override
+  void initState() {
+    super.initState();
+    _entry = OverlayEntry(
+      builder: (_) => Consumer(
+        builder: (consumerContext, ref, _) {
+          final session = ref.watch(campusAuthProvider).value;
+          if (session == null ||
+              !session.requiresSecondFactor ||
+              session.verificationScope != CampusVerificationScope.service) {
+            return const SizedBox.shrink();
+          }
+          return widget.builder(consumerContext, session);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Overlay(initialEntries: <OverlayEntry>[_entry]);
+  }
 }
 
 class ThudoApp extends ConsumerWidget {
@@ -898,6 +939,9 @@ class ThudoApp extends ConsumerWidget {
           !current.requiresSecondFactor;
       final enteredVerification =
           !old.requiresSecondFactor && current.requiresSecondFactor;
+      final enteredPrimaryVerification =
+          enteredVerification &&
+          current.verificationScope != CampusVerificationScope.service;
       final continuation = ref.read(_campusLoginContinuationProvider);
       final oldAwaitingOnboarding =
           old.needsNetworkLogin ||
@@ -959,20 +1003,48 @@ class ThudoApp extends ConsumerWidget {
         ServiceRefreshCoordinator.instance.resetAll();
         ref.invalidate(thuKitWorkspaceAdapterProvider);
       }
-      final recoveredSameAccount =
+      final returnedFromServiceSecondFactor =
           beganAuthenticatedSession &&
           !changedAccount &&
           !endedSession &&
-          (old.phase == CampusAuthPhase.expired ||
-              (old.requiresSecondFactor &&
-                  old.verificationScope == CampusVerificationScope.service)) &&
+          old.requiresSecondFactor &&
+          old.verificationScope == CampusVerificationScope.service &&
           old.username != null &&
           old.username == current.username &&
           !oldAwaitingOnboarding;
-      if (recoveredSameAccount) {
-        // When the same account merely upgrades from its cache-only shell (or
-        // returns from service-scoped 2FA) to an active session, refresh in
-        // place instead of wiping cached overview/THOS cards back to skeletons.
+      final recoveredFromExpired =
+          beganAuthenticatedSession &&
+          !changedAccount &&
+          !endedSession &&
+          old.phase == CampusAuthPhase.expired &&
+          old.username != null &&
+          old.username == current.username &&
+          !oldAwaitingOnboarding;
+      if (returnedFromServiceSecondFactor) {
+        // Service-scoped 2FA keeps ThudoAppShell mounted and notifies only the
+        // verified service via ServiceDataSyncBus.notifyUpdated inside
+        // CampusAuthController.completeSecondFactor — never globally resetting
+        // the sync bus or invalidating unrelated providers.
+        final verifiedServiceId = old.verificationServiceId;
+        final wasDismissed = ref
+            .read(campusAuthProvider.notifier)
+            .isServiceVerificationDismissed(verifiedServiceId);
+        if (!wasDismissed && verifiedServiceId != null) {
+          final normalized = verifiedServiceId.trim().toLowerCase();
+          if (normalized == 'thos' || normalized == 'service_hall') {
+            // ignore: deprecated_member_use
+            if (ref.exists(thosPendingProvider) &&
+                !ref.read(thosPendingProvider).isLoading) {
+              unawaited(ref.read(thosPendingProvider.notifier).refresh());
+            }
+          } else if (normalized == 'registrar' || normalized == 'grades') {
+            ref.invalidate(overviewSemesterScheduleProvider);
+          }
+        }
+      } else if (recoveredFromExpired) {
+        // When the same account merely upgrades from its cache-only shell to
+        // an active session, refresh in place instead of wiping cached
+        // overview/THOS cards back to skeletons.
         // ignore: deprecated_member_use
         if (ref.exists(overviewProvider)) {
           unawaited(ref.read(overviewProvider.notifier).refresh(force: false));
@@ -1015,7 +1087,7 @@ class ThudoApp extends ConsumerWidget {
           unawaited(_hydrateWidgetsFromRuntimeCaches(ref));
         }
       }
-      if (changedAccount || endedSession || enteredVerification) {
+      if (changedAccount || endedSession || enteredPrimaryVerification) {
         // Rebuilding MaterialApp.home alone leaves pushed feature pages
         // above the new login/account screen. Dispose those page instances
         // and their loaded data without making any additional API request.
@@ -1031,6 +1103,11 @@ class ThudoApp extends ConsumerWidget {
     // app lifecycle without triggering root widget rebuilds on every snapshot.
     ref.watch(thudoWidgetCoordinatorProvider.select((_) => null));
     final authentication = ref.watch(campusAuthProvider);
+    final activeSession = authentication.value;
+    final showServiceSecondFactorOverlay =
+        activeSession != null &&
+        activeSession.requiresSecondFactor &&
+        activeSession.verificationScope == CampusVerificationScope.service;
     final themeMode = ref.watch(
       appSettingsProvider.select((settings) => settings.themeMode),
     );
@@ -1076,7 +1153,27 @@ class ThudoApp extends ConsumerWidget {
                 onOpenTarget: (target) => _handleWidgetOpenTarget(ref, target),
                 child: AppInputNavigationScope(
                   navigatorKey: _navigatorKey,
-                  child: child ?? const SizedBox.shrink(),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      child ?? const SizedBox.shrink(),
+                      if (showServiceSecondFactorOverlay) ...[
+                        const ModalBarrier(
+                          key: ValueKey<String>(
+                            'service-second-factor-barrier',
+                          ),
+                          dismissible: false,
+                          color: Colors.black54,
+                        ),
+                        Positioned.fill(
+                          child: _ServiceSecondFactorOverlay(
+                            builder: (_, session) =>
+                                _buildSecondFactorPage(ref, session),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1190,6 +1287,39 @@ class ThudoApp extends ConsumerWidget {
     );
   }
 
+  Widget _buildSecondFactorPage(WidgetRef ref, CampusAuthState session) {
+    final isServiceScope =
+        session.verificationScope == CampusVerificationScope.service;
+    return SecondFactorPage(
+      key: ValueKey<String>(
+        isServiceScope ? 'auth-stage-service-2fa' : 'auth-stage-2fa',
+      ),
+      state: session,
+      onSendCode: (method) =>
+          ref.read(campusAuthProvider.notifier).sendSecondFactorCode(method),
+      onComplete: (method, code) => ref
+          .read(campusAuthProvider.notifier)
+          .completeSecondFactor(method: method, verificationCode: code),
+      onLogout: isServiceScope
+          ? () {
+              ref.read(_campusLoginContinuationProvider).pending = null;
+              unawaited(
+                ref
+                    .read(campusAuthProvider.notifier)
+                    .cancelPendingVerification(),
+              );
+            }
+          : () => ref.read(campusAuthProvider.notifier).logout(),
+      onRetry: isServiceScope
+          ? () => unawaited(
+              ref
+                  .read(campusAuthProvider.notifier)
+                  .synchronizeFromRuntime(respectCancelCooldown: false),
+            )
+          : () => ref.invalidate(campusAuthProvider),
+    );
+  }
+
   Widget _homeForAuthentication(
     BuildContext context,
     WidgetRef ref,
@@ -1234,33 +1364,11 @@ class ThudoApp extends ConsumerWidget {
                 ),
       );
     }
-    if (session.requiresSecondFactor) {
-      final isServiceScope =
-          session.verificationScope == CampusVerificationScope.service;
-      return SecondFactorPage(
-        key: const ValueKey<String>('auth-stage-2fa'),
-        state: session,
-        onSendCode: (method) =>
-            ref.read(campusAuthProvider.notifier).sendSecondFactorCode(method),
-        onComplete: (method, code) => ref
-            .read(campusAuthProvider.notifier)
-            .completeSecondFactor(method: method, verificationCode: code),
-        onLogout: isServiceScope
-            ? () {
-                ref.read(_campusLoginContinuationProvider).pending = null;
-                unawaited(
-                  ref
-                      .read(campusAuthProvider.notifier)
-                      .cancelPendingVerification(),
-                );
-              }
-            : () => ref.read(campusAuthProvider.notifier).logout(),
-        onRetry: isServiceScope
-            ? () => unawaited(
-                ref.read(campusAuthProvider.notifier).synchronizeFromRuntime(),
-              )
-            : () => ref.invalidate(campusAuthProvider),
-      );
+    final isServiceSecondFactor =
+        session.requiresSecondFactor &&
+        session.verificationScope == CampusVerificationScope.service;
+    if (session.requiresSecondFactor && !isServiceSecondFactor) {
+      return _buildSecondFactorPage(ref, session);
     }
     final cacheOnly =
         session.phase == CampusAuthPhase.expired && session.username != null;
@@ -1309,7 +1417,7 @@ class ThudoApp extends ConsumerWidget {
         },
       );
     }
-    if (session.isAuthenticated || cacheOnly) {
+    if (session.isAuthenticated || cacheOnly || isServiceSecondFactor) {
       final overview = ref.watch(overviewProvider);
       final preferences = ref.watch(experiencePreferencesProvider);
       final dashboardPreferences =

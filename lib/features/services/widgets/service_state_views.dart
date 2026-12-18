@@ -154,7 +154,9 @@ class ServiceErrorState extends StatelessWidget {
                         if (!consumerContext.mounted) return;
                         await ref
                             .read(campusAuthProvider.notifier)
-                            .synchronizeFromRuntime();
+                            .synchronizeFromRuntime(
+                              respectCancelCooldown: false,
+                            );
                         if (!consumerContext.mounted) return;
                         if (ref
                                 .read(campusAuthProvider)

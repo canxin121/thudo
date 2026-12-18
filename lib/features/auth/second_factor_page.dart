@@ -231,14 +231,80 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                                     ),
                           ),
                           const SizedBox(height: 6),
-                          Text(
-                            widget.state.username == null
-                                ? '请选择验证方式继续'
-                                : '${widget.state.username} 需要额外验证',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              height: 1.4,
-                            ),
+                          Builder(
+                            builder: (context) {
+                              final isServiceScope =
+                                  widget.state.verificationScope ==
+                                  CampusVerificationScope.service;
+                              final serviceId =
+                                  widget.state.verificationServiceId;
+                              final serviceLabel =
+                                  isServiceScope &&
+                                      serviceId != null &&
+                                      serviceId.trim().isNotEmpty
+                                  ? _serviceDisplayName(serviceId)
+                                  : null;
+                              final subtitle = serviceLabel != null
+                                  ? (widget.state.username == null
+                                        ? '访问「$serviceLabel」需要额外验证'
+                                        : '${widget.state.username} 访问「$serviceLabel」需要额外验证')
+                                  : (widget.state.username == null
+                                        ? '请选择验证方式继续'
+                                        : '${widget.state.username} 需要额外验证');
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    subtitle,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  if (serviceLabel != null) ...[
+                                    const SizedBox(height: ThudoSpacing.sm),
+                                    Container(
+                                      key: const ValueKey(
+                                        'second-factor-service-badge',
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.primary
+                                            .withValues(alpha: 0.08),
+                                        borderRadius: ThudoRadius.small,
+                                        border: Border.all(
+                                          color: theme.colorScheme.primary
+                                              .withValues(alpha: 0.25),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.apps_rounded,
+                                            size: 14,
+                                            color: theme.colorScheme.primary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '触发服务：$serviceLabel',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.primary,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            },
                           ),
                           if (widget.state.maskedPhone != null) ...[
                             const SizedBox(height: ThudoSpacing.sm),
@@ -427,7 +493,12 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           size: FButtonSizeVariant.sm,
                           mainAxisSize: MainAxisSize.min,
                           onPress: _busy ? null : widget.onLogout,
-                          child: const Text('返回登录'),
+                          child: Text(
+                            widget.state.verificationScope ==
+                                    CampusVerificationScope.service
+                                ? '取消验证'
+                                : '返回登录',
+                          ),
                         ),
                       ],
                     ),
@@ -443,6 +514,34 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
       ),
     );
   }
+}
+
+String _serviceDisplayName(String serviceId) {
+  return switch (serviceId.trim().toLowerCase()) {
+    'electricity' => '宿舍电费',
+    'campus_card' => '校园卡',
+    'learn' => '网络学堂',
+    'registrar' || 'grades' => '教务系统',
+    'info' || 'info_portal' || 'news' => '信息门户',
+    'library' => '图书馆',
+    'classroom' || 'classrooms' => '教室查询',
+    'service_hall' || 'thos' => '网上服务大厅',
+    'mail' => '清华邮箱',
+    'cloud' || 'extra_cloud' => '清华云盘',
+    'sports' => '体育场馆',
+    'water' => '订水服务',
+    'dorm' => '宿舍服务',
+    'invoice' => '电子票据',
+    'bank' || 'bank_payment' => '财务缴费',
+    'program' => '培养方案',
+    'physical_exam' => '体测成绩',
+    'assessment' => '教学评估',
+    'course_selection' => '选课系统',
+    'teaching_study_room' => '研讨室预约',
+    'library_room' => '研讨间预约',
+    'webview' => '校园网页',
+    _ => serviceId.trim(),
+  };
 }
 
 String _methodLabel(String method) {

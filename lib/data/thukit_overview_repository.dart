@@ -37,6 +37,7 @@ class ThuKitOverviewRepository implements OverviewReader {
       return _map(
         await ThuKitFailure.guard(
           () => read(date: date, policy: sdk.ReadPolicy.cacheOnly),
+          notifyAuthObserver: false,
         ),
         date,
       );

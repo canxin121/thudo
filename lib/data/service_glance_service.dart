@@ -32,7 +32,10 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
 
   @override
   Future<ServiceGlanceData> refreshServiceGlance(String serviceId) async {
-    final data = await ThuKitFailure.guard(() => _fetchLiveGlance(serviceId));
+    final data = await ThuKitFailure.guard(
+      () => _fetchLiveGlance(serviceId),
+      notifyAuthObserver: false,
+    );
     _sessionCache[serviceId] = data;
     if (data.source == 'live') {
       ServiceDataSyncBus.instance.notifyUpdated(serviceId);

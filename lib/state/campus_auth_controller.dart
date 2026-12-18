@@ -46,6 +46,7 @@ class CampusAuthState {
     this.secondFactorMethods = const [],
     this.maskedPhone,
     this.verificationScope = CampusVerificationScope.none,
+    this.verificationServiceId,
     this.trustedDeviceStatus,
     this.automaticRecoveryEnabled = false,
     this.error,
@@ -75,6 +76,7 @@ class CampusAuthState {
     List<String> secondFactorMethods = const <String>[],
     String? maskedPhone,
     CampusVerificationScope? verificationScope,
+    String? verificationServiceId,
     String? error,
   }) {
     final identity = status.identity;
@@ -101,6 +103,9 @@ class CampusAuthState {
       secondFactorMethods: List.unmodifiable(secondFactorMethods),
       maskedPhone: maskedPhone,
       verificationScope: resolvedScope,
+      verificationServiceId: resolvedScope == CampusVerificationScope.service
+          ? verificationServiceId
+          : null,
       error: _safeRuntimeStatusError(error),
     );
   }
@@ -108,6 +113,7 @@ class CampusAuthState {
   factory CampusAuthState.fromIdentityResult(
     IdentityLoginResult result, {
     CampusVerificationScope? verificationScope,
+    String? verificationServiceId,
   }) {
     final methods = result.methods
         .where((m) => m != SecondFactorMethod.unknown)
@@ -128,12 +134,14 @@ class CampusAuthState {
       secondFactorMethods: methods,
       maskedPhone: result.maskedPhone,
       verificationScope: inferredScope,
+      verificationServiceId: verificationServiceId,
     );
     if (result.requiresInteraction &&
         base.phase != CampusAuthPhase.requiresSecondFactor) {
       return base.copyWith(
         phase: CampusAuthPhase.requiresSecondFactor,
         verificationScope: inferredScope,
+        verificationServiceId: verificationServiceId,
       );
     }
     return base;
@@ -180,6 +188,7 @@ class CampusAuthState {
   final List<String> secondFactorMethods;
   final String? maskedPhone;
   final CampusVerificationScope verificationScope;
+  final String? verificationServiceId;
   final String? trustedDeviceStatus;
 
   /// Non-sensitive opt-in state. It says that a matching THUdo private-vault
@@ -205,6 +214,8 @@ class CampusAuthState {
     String? maskedPhone,
     bool clearMaskedPhone = false,
     CampusVerificationScope? verificationScope,
+    String? verificationServiceId,
+    bool clearVerificationServiceId = false,
     String? trustedDeviceStatus,
     bool clearTrustedDeviceStatus = false,
     bool? automaticRecoveryEnabled,
@@ -225,6 +236,9 @@ class CampusAuthState {
       ),
       maskedPhone: clearMaskedPhone ? null : (maskedPhone ?? this.maskedPhone),
       verificationScope: verificationScope ?? this.verificationScope,
+      verificationServiceId: clearVerificationServiceId
+          ? null
+          : (verificationServiceId ?? this.verificationServiceId),
       trustedDeviceStatus: clearTrustedDeviceStatus
           ? null
           : (trustedDeviceStatus ?? this.trustedDeviceStatus),
@@ -277,8 +291,58 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   bool _foreground = true;
   DateTime? _lastAutoReconcileAt;
   DateTime? _lastFailedReconcileAt;
+  final Map<String, DateTime> _cancelledServiceVerificationAt =
+      <String, DateTime>{};
+  DateTime? _lastCancelledServiceVerificationAt;
+  String? _pendingVerificationServiceId;
 
   static const Duration _autoReconcileCooldown = Duration(seconds: 30);
+  static const Duration serviceVerificationCancelCooldown = Duration(
+    minutes: 5,
+  );
+
+  static String? _normalizeServiceKey(String? serviceId) {
+    final normalized = serviceId?.trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty) return null;
+    return normalized;
+  }
+
+  /// Returns whether service-scoped 2FA for [serviceId] was recently
+  /// cancelled by the user and should not be automatically re-triggered.
+  bool isServiceVerificationDismissed(String? serviceId, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final key = _normalizeServiceKey(serviceId);
+    if (key != null) {
+      final cancelledAt = _cancelledServiceVerificationAt[key];
+      if (cancelledAt != null) {
+        if (current.difference(cancelledAt) <
+            serviceVerificationCancelCooldown) {
+          return true;
+        }
+        _cancelledServiceVerificationAt.remove(key);
+      }
+    }
+    final lastCancelled = _lastCancelledServiceVerificationAt;
+    if (key == null && lastCancelled != null) {
+      if (current.difference(lastCancelled) <
+          serviceVerificationCancelCooldown) {
+        return true;
+      }
+      _lastCancelledServiceVerificationAt = null;
+    }
+    return false;
+  }
+
+  /// Clears the dismissal cooldown for [serviceId] (or all services when null).
+  void clearServiceVerificationDismissal([String? serviceId]) {
+    final key = _normalizeServiceKey(serviceId);
+    if (key == null) {
+      _cancelledServiceVerificationAt.clear();
+      _lastCancelledServiceVerificationAt = null;
+    } else {
+      _cancelledServiceVerificationAt.remove(key);
+    }
+  }
 
   void _cancelRecoveryTimer() {
     _recoveryTimer?.cancel();
@@ -299,12 +363,19 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
 
   void _onIdentityAuthFailure(ThuKitFailure failure) {
     if (!ref.mounted) return;
+    if (!ThuKitFailure.isPrimaryIdentityAuthFailure(failure)) {
+      return;
+    }
     // Never directly log out or mutate auth phase from a domain error; always
     // coalesce onto Rust's authoritative status + interaction snapshot.
     unawaited(synchronizeFromRuntime());
   }
 
-  Future<CampusAuthState> _readClientAuthState(ThuKitClient client) async {
+  Future<CampusAuthState> _readClientAuthState(
+    ThuKitClient client, {
+    String? serviceId,
+    bool respectCancelCooldown = false,
+  }) async {
     final status = await ThuKitFailure.guard(
       () => client.auth.status(),
       notifyAuthObserver: false,
@@ -336,6 +407,15 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
           notifyAuthObserver: false,
         );
         if (interaction != null && interaction.requiresInteraction) {
+          final resolvedServiceId =
+              _normalizeServiceKey(serviceId) ?? _pendingVerificationServiceId;
+          if (respectCancelCooldown &&
+              isServiceVerificationDismissed(resolvedServiceId)) {
+            return CampusAuthState.fromAuthStatus(
+              status,
+              verificationScope: CampusVerificationScope.none,
+            );
+          }
           final methods = interaction.methods
               .where((m) => m != SecondFactorMethod.unknown)
               .map(_secondFactorMethodWireName)
@@ -346,6 +426,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
             secondFactorMethods: methods,
             maskedPhone: interaction.maskedPhone,
             verificationScope: CampusVerificationScope.service,
+            verificationServiceId: resolvedServiceId,
           ).copyWith(phase: CampusAuthPhase.requiresSecondFactor);
         }
       } on Object {
@@ -476,6 +557,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     if (old.phase == next.phase &&
         old.username == next.username &&
         old.verificationScope == next.verificationScope &&
+        old.verificationServiceId == next.verificationServiceId &&
         old.automaticRecoveryEnabled == next.automaticRecoveryEnabled &&
         old.secondFactorMethods.join('|') ==
             next.secondFactorMethods.join('|') &&
@@ -518,13 +600,16 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
 
   /// Local SDK auth status read only. Several view errors coalesce into one
   /// snapshot.
-  Future<void> synchronizeFromRuntime() {
+  Future<void> synchronizeFromRuntime({bool respectCancelCooldown = true}) {
     if (_statusRefresh case final pending?) return pending;
     final generation = _generation;
     final task = () async {
       try {
         final client = await ref.read(thuKitClientProvider.future);
-        final next = await _readClientAuthState(client);
+        final next = await _readClientAuthState(
+          client,
+          respectCancelCooldown: respectCancelCooldown,
+        );
         if (ref.mounted && generation == _generation) {
           _acceptAutomaticState(next);
         }
@@ -571,6 +656,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     _lastAutoReconcileAt = null;
     _lastFailedReconcileAt = null;
     _presentationLoginRequested = false;
+    _pendingVerificationServiceId = null;
+    _cancelledServiceVerificationAt.clear();
+    _lastCancelledServiceVerificationAt = null;
     final normalizedUsername = username.trim();
     state = AsyncData(
       CampusAuthState(
@@ -808,6 +896,8 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     }
     final generation = _generation;
     final scope = current.verificationScope;
+    final targetService =
+        current.verificationServiceId ?? _pendingVerificationServiceId;
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
       final client = await ref.read(thuKitClientProvider.future);
@@ -820,12 +910,20 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
           notifyAuthObserver: false,
         );
         if (!ref.mounted || generation != _generation) return;
+        _pendingVerificationServiceId = null;
         final next = await _readClientAuthState(client);
         if (!ref.mounted || generation != _generation) return;
         state = AsyncData(next);
         if (status.identity.state == AccountState.authenticated &&
             next.isAuthenticated) {
-          ServiceDataSyncBus.instance.reset();
+          clearServiceVerificationDismissal(targetService);
+          _lastCancelledServiceVerificationAt = null;
+          // Notify only the verified service instead of resetting the entire
+          // sync bus, preventing a reload storm across unrelated cards.
+          final normalizedTarget = _normalizeServiceKey(targetService);
+          if (normalizedTarget != null) {
+            ServiceDataSyncBus.instance.notifyUpdated(normalizedTarget);
+          }
         }
       } else {
         final result = await ThuKitFailure.guard(
@@ -862,6 +960,15 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       return;
     }
     final generation = _generation;
+    final cancelledService =
+        current.verificationServiceId ?? _pendingVerificationServiceId;
+    final now = DateTime.now();
+    _lastCancelledServiceVerificationAt = now;
+    final normalizedCancelled = _normalizeServiceKey(cancelledService);
+    if (normalizedCancelled != null) {
+      _cancelledServiceVerificationAt[normalizedCancelled] = now;
+    }
+    _pendingVerificationServiceId = null;
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
       final client = await ref.read(thuKitClientProvider.future);
@@ -870,7 +977,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         notifyAuthObserver: false,
       );
       if (!ref.mounted || generation != _generation) return;
-      final next = await _readClientAuthState(client);
+      final next = await _readClientAuthState(
+        client,
+        respectCancelCooldown: true,
+      );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(next);
     } on Object catch (error) {
@@ -879,6 +989,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       state = AsyncData(recovered);
     }
   }
+
+  /// Explicit interactive entry point to establish a downstream service
+  /// session and prompt service-scoped 2FA if required.
+  Future<CampusAuthState> ensureServiceSessionOrPrompt(String serviceId) =>
+      ensureServiceSession(serviceId);
 
   /// Single-flight orchestration to establish a downstream service session
   /// through the single authoritative Identity client.
@@ -891,6 +1006,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     if (_serviceSessionEstablish case final pending?) return pending;
     final generation = _generation;
     final normalized = serviceId.trim();
+    final normalizedKey = _normalizeServiceKey(normalized);
+    if (normalizedKey != null) {
+      _cancelledServiceVerificationAt.remove(normalizedKey);
+    }
+    _lastCancelledServiceVerificationAt = null;
+    _pendingVerificationServiceId = normalizedKey;
     final task = () async {
       final client = await ref.read(thuKitClientProvider.future);
       if (!ref.mounted || generation != _generation) {
@@ -930,12 +1051,16 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         }
       }
       if (status.identity.state == AccountState.needsInteraction) {
-        await synchronizeFromRuntime();
+        await synchronizeFromRuntime(respectCancelCooldown: false);
         return _currentState();
       }
       // Check if a service-level 2FA interaction is already pending before
       // starting a redundant establish call.
-      final existing = await _readClientAuthState(client);
+      final existing = await _readClientAuthState(
+        client,
+        serviceId: normalizedKey,
+        respectCancelCooldown: false,
+      );
       if (!ref.mounted || generation != _generation) {
         return _currentState();
       }
@@ -959,7 +1084,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       if (!ref.mounted || generation != _generation) {
         return _currentState();
       }
-      final next = await _readClientAuthState(client);
+      final next = await _readClientAuthState(
+        client,
+        serviceId: normalizedKey,
+        respectCancelCooldown: false,
+      );
       if (!ref.mounted || generation != _generation) {
         return _currentState();
       }
@@ -970,6 +1099,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         return next;
       }
       if (next.isAuthenticated) {
+        _pendingVerificationServiceId = null;
         final previous = _currentState();
         final sameUser = previous.username == next.username;
         final updated = next.copyWith(
@@ -979,7 +1109,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         );
         state = AsyncData(updated);
         if (establishError == null) {
-          ServiceDataSyncBus.instance.reset();
+          if (normalizedKey != null) {
+            ServiceDataSyncBus.instance.notifyUpdated(normalizedKey);
+          }
           return updated;
         }
         return updated.copyWith(error: runtimeErrorMessage(establishError));
@@ -1053,6 +1185,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     _cancelRecoveryTimer();
     _lastAutoReconcileAt = null;
     _lastFailedReconcileAt = null;
+    _pendingVerificationServiceId = null;
+    _cancelledServiceVerificationAt.clear();
+    _lastCancelledServiceVerificationAt = null;
     // Explicit logout owns presentation until a new explicit login.
     _presentationLoginRequested = true;
     final current = _currentState();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/core.dart'
@@ -26,7 +27,9 @@ import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
-import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
+import '../../../data/thukit_failure.dart';
+import '../../../state/campus_auth_controller.dart'
+    show campusAuthProvider, runtimeErrorMessage;
 import '../../services/service_models.dart';
 import '../../services/widgets/service_state_views.dart'
     show requiresServiceSecondFactor;
@@ -72,6 +75,7 @@ class ServiceGlancePreview extends StatefulWidget
     this.refreshInterval = const Duration(minutes: 15),
     this.disabledMessage = '点开查看概况',
     this.refreshCoordinator,
+    this.onVerifySecondFactor,
   });
   final String serviceId;
   final Future<ServiceGlanceData> Function(String) load;
@@ -84,6 +88,7 @@ class ServiceGlancePreview extends StatefulWidget
   final Duration refreshInterval;
   final String disabledMessage;
   final ServiceRefreshCoordinator? refreshCoordinator;
+  final Future<void> Function(String serviceId)? onVerifySecondFactor;
   @override
   State<ServiceGlancePreview> createState() => _ServiceGlancePreviewState();
 }
@@ -93,6 +98,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   ServiceGlanceData? _value;
   bool _loading = false;
   bool _failed = false;
+  bool _requiresSecondFactor = false;
   String? _errorMessage;
   bool _needsLoad = true;
   bool _pendingForceRefresh = false;
@@ -155,6 +161,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _value = null;
       _loading = false;
       _failed = false;
+      _requiresSecondFactor = false;
       _errorMessage = null;
       _needsLoad = true;
       _pendingForceRefresh = false;
@@ -166,16 +173,17 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _nextRefresh = null;
       _triggerPeek();
     } else if (oldWidget.refreshKey != widget.refreshKey &&
-        (_failed || _value != null)) {
+        ((_failed && !_requiresSecondFactor) || _value != null)) {
       // A new completed overview refresh asks for one independent, cache-aware
       // summary read while keeping the currently displayed value on screen.
-      // It also gives an initial failure another chance without retrying on
-      // ordinary rebuilds or lifecycle notifications.
+      // It also gives a transient failure another chance without auto-retrying
+      // a card blocked on interactive service-scoped 2FA.
       _stagedRefreshTimer?.cancel();
       _stagedRefreshTimer = null;
       _needsLoad = true;
       _pendingForceRefresh = false;
       _failed = false;
+      _requiresSecondFactor = false;
     } else if (oldWidget.peek == null &&
         widget.peek != null &&
         _value == null) {
@@ -230,18 +238,21 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final currentRevision = bus.revisionOf(widget.serviceId);
     final currentResetGen = bus.resetGeneration;
     final didReset = currentResetGen != _seenResetGeneration;
-    if (!didReset && currentRevision == _seenRevision) return;
+    final revisionChanged = currentRevision != _seenRevision;
+    if (!didReset && !revisionChanged) return;
     if (!_visible || _loading) return;
     if (widget.peek == null) {
       _seenRevision = currentRevision;
       _seenResetGeneration = currentResetGen;
-      if (didReset && (_value != null || _failed)) {
+      if ((didReset && (_value != null || _failed)) ||
+          (revisionChanged && _failed)) {
         _stagedRefreshTimer?.cancel();
         _stagedRefreshTimer = null;
         _timer?.cancel();
         setState(() {
           _value = null;
           _failed = false;
+          _requiresSecondFactor = false;
           _errorMessage = null;
           _needsLoad = true;
           _pendingForceRefresh = false;
@@ -254,7 +265,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     }
     _seenRevision = currentRevision;
     _seenResetGeneration = currentResetGen;
-    unawaited(_repeekFromRustCache(_generation, clearIfNull: didReset));
+    unawaited(
+      _repeekFromRustCache(
+        _generation,
+        clearIfNull: didReset || (revisionChanged && _failed),
+      ),
+    );
   }
 
   Future<void> _repeekFromRustCache(
@@ -274,6 +290,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           setState(() {
             _value = null;
             _failed = false;
+            _requiresSecondFactor = false;
             _errorMessage = null;
             _needsLoad = true;
             _pendingForceRefresh = false;
@@ -298,6 +315,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       setState(() {
         _value = cached;
         _failed = false;
+        _requiresSecondFactor = false;
         _errorMessage = null;
         _needsLoad = shouldRefresh;
         _pendingForceRefresh = shouldRefresh;
@@ -400,6 +418,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       final currentResetGen = bus.resetGeneration;
       final didReset = currentResetGen != _seenResetGeneration;
       if (didReset || currentRevision != _seenRevision) {
+        final revisionChanged = currentRevision != _seenRevision;
         if (!_loading && widget.peek != null) {
           _seenRevision = currentRevision;
           _seenResetGeneration = currentResetGen;
@@ -408,17 +427,24 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           _needsLoad = false;
           _pendingForceRefresh = false;
           repeeked = true;
-          unawaited(_repeekFromRustCache(_generation, clearIfNull: didReset));
+          unawaited(
+            _repeekFromRustCache(
+              _generation,
+              clearIfNull: didReset || (revisionChanged && _failed),
+            ),
+          );
         } else if (widget.peek == null) {
           _seenRevision = currentRevision;
           _seenResetGeneration = currentResetGen;
-          if (didReset && (_value != null || _failed)) {
+          if ((didReset && (_value != null || _failed)) ||
+              (revisionChanged && _failed)) {
             _stagedRefreshTimer?.cancel();
             _stagedRefreshTimer = null;
             _timer?.cancel();
             setState(() {
               _value = null;
               _failed = false;
+              _requiresSecondFactor = false;
               _errorMessage = null;
               _needsLoad = true;
               _pendingForceRefresh = false;
@@ -518,6 +544,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     setState(() {
       _loading = true;
       _failed = false;
+      _requiresSecondFactor = false;
       _needsLoad = false;
     });
     final loader = (forceRefresh || interactive)
@@ -538,6 +565,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
         setState(() {
           _value = result;
+          _requiresSecondFactor = false;
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
         });
         if (!forceRefresh &&
@@ -560,9 +588,14 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     } on Object catch (error) {
       _coordinator.recordFailure(widget.serviceId);
       if (mounted && generation == _generation) {
+        final message = runtimeErrorMessage(error);
+        final needsSecondFactor =
+            (error is ThuKitFailure && error.code == 'interaction_required') ||
+            requiresServiceSecondFactor(message);
         setState(() {
           _failed = true;
-          _errorMessage = runtimeErrorMessage(error);
+          _requiresSecondFactor = needsSecondFactor;
+          _errorMessage = message;
         });
       }
     } finally {
@@ -693,6 +726,24 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     });
   }
 
+  void _handleVerifySecondFactorTap() {
+    final customHandler = widget.onVerifySecondFactor;
+    if (customHandler != null) {
+      unawaited(customHandler(widget.serviceId));
+      return;
+    }
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      unawaited(
+        container
+            .read(campusAuthProvider.notifier)
+            .ensureServiceSessionOrPrompt(widget.serviceId),
+      );
+    } on Object {
+      // Standalone widget tests without a ProviderScope.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -756,11 +807,56 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         );
       }
       if (_failed && value == null) {
+        final needsSecondFactor =
+            _requiresSecondFactor ||
+            (_errorMessage != null &&
+                requiresServiceSecondFactor(_errorMessage!));
+        if (needsSecondFactor) {
+          return InkWell(
+            key: ValueKey('glance-verify-${widget.serviceId}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: _handleVerifySecondFactorTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 14,
+                    color: accent,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      '需要二次验证',
+                      key: const ValueKey('glance-error-需要二次验证'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '去验证',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.underline,
+                      decorationColor: accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         final errorLabel =
-            _errorMessage != null && requiresServiceSecondFactor(_errorMessage!)
-            ? '需要二次验证'
-            : _errorMessage?.contains('登录') == true ||
-                  _errorMessage?.contains('会话') == true
+            _errorMessage?.contains('登录') == true ||
+                _errorMessage?.contains('会话') == true
             ? '登录后查看'
             : widget.serviceId == 'tunet'
             ? '无法确认本机网络'

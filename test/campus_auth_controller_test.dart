@@ -632,6 +632,7 @@ void main() {
       final current = container.read(campusAuthProvider).requireValue;
       expect(current.requiresSecondFactor, isTrue);
       expect(current.verificationScope, CampusVerificationScope.service);
+      expect(current.verificationServiceId, 'electricity');
       expect(current.secondFactorMethods, ['wechat', 'sms']);
       expect(current.maskedPhone, '138****9999');
 
@@ -642,31 +643,45 @@ void main() {
       expect(client.lastMethod, isNull);
 
       // completeSecondFactor dispatches to completeServiceSecondFactor and
-      // resets ServiceDataSyncBus once authenticated.
+      // notifies ONLY the verified service without globally resetting
+      // ServiceDataSyncBus (preventing a reload storm across unrelated cards).
       final resetBefore = ServiceDataSyncBus.instance.resetGeneration;
+      final electricityRevBefore = ServiceDataSyncBus.instance.revisionOf(
+        'electricity',
+      );
+      final campusCardRevBefore = ServiceDataSyncBus.instance.revisionOf(
+        'campus_card',
+      );
       await controller.completeSecondFactor(
         method: 'wechat',
         verificationCode: '654321',
       );
       expect(client.completeServiceSecondFactorCalls, 1);
       expect(client.lastServiceCode, '654321');
+      expect(ServiceDataSyncBus.instance.resetGeneration, resetBefore);
       expect(
-        ServiceDataSyncBus.instance.resetGeneration,
-        greaterThan(resetBefore),
+        ServiceDataSyncBus.instance.revisionOf('electricity'),
+        electricityRevBefore + 1,
+      );
+      expect(
+        ServiceDataSyncBus.instance.revisionOf('campus_card'),
+        campusCardRevBefore,
       );
       final afterComplete = container.read(campusAuthProvider).requireValue;
       expect(afterComplete.isAuthenticated, isTrue);
       expect(afterComplete.verificationScope, CampusVerificationScope.none);
+      expect(afterComplete.verificationServiceId, isNull);
 
       // Cancelling a pending service 2FA returns to authenticated without
-      // logging out primary Identity.
+      // logging out primary Identity, records a cooldown, and does not
+      // immediately re-trigger on a passive runtime sync.
       client.pendingServiceInteraction = IdentityLoginResult(
         status: client.buildStatus(),
         requiresInteraction: true,
         methods: const [SecondFactorMethod.sms],
         maskedPhone: '138****9999',
       );
-      await controller.synchronizeFromRuntime();
+      await controller.synchronizeFromRuntime(respectCancelCooldown: false);
       expect(
         container.read(campusAuthProvider).requireValue.verificationScope,
         CampusVerificationScope.service,
@@ -676,6 +691,19 @@ void main() {
       final afterCancel = container.read(campusAuthProvider).requireValue;
       expect(afterCancel.isAuthenticated, isTrue);
       expect(afterCancel.verificationScope, CampusVerificationScope.none);
+
+      // A passive sync during cooldown must not immediately re-trigger 2FA.
+      client.pendingServiceInteraction = IdentityLoginResult(
+        status: client.buildStatus(),
+        requiresInteraction: true,
+        methods: const [SecondFactorMethod.sms],
+        maskedPhone: '138****9999',
+      );
+      await controller.synchronizeFromRuntime();
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.authenticated,
+      );
     },
   );
 

@@ -1,4 +1,7 @@
+import 'package:thudo/core/logging/app_logger.dart';
 import 'package:thukit/core.dart' show ThuKitException;
+
+const AppLogger _thukitFailureLogger = AppLogger('thukit');
 
 /// Observer notified when an Identity-backed SDK domain call fails with an
 /// authentication/session/interaction error code.
@@ -66,6 +69,22 @@ class ThuKitFailure implements Exception {
       code == 'session_required' ||
       code == 'interaction_required';
 
+  /// Returns whether [failure] represents a primary Identity session expiry
+  /// or primary Identity interaction requirement (as opposed to a downstream
+  /// service-scoped `interaction_required` challenge).
+  static bool isPrimaryIdentityAuthFailure(ThuKitFailure failure) {
+    final normalized = failure.service.trim().toLowerCase();
+    if (!isIdentityBackedService(normalized) ||
+        !isIdentityAuthErrorCode(failure.code)) {
+      return false;
+    }
+    if (normalized == 'identity') {
+      return true;
+    }
+    return failure.code == 'session_expired' ||
+        failure.code == 'session_required';
+  }
+
   static final Map<Object, IdentityAuthFailureCallback> _identityAuthObservers =
       <Object, IdentityAuthFailureCallback>{};
 
@@ -83,9 +102,13 @@ class ThuKitFailure implements Exception {
   static void unregisterIdentityAuthObserver(Object token) =>
       _identityAuthObservers.remove(token);
 
-  static void _notifyIdentityAuthObservers(ThuKitFailure failure) {
+  static void _notifyIdentityAuthObservers(
+    ThuKitFailure failure, {
+    bool notifyServiceInteraction = false,
+  }) {
     if (!isIdentityBackedService(failure.service) ||
         !isIdentityAuthErrorCode(failure.code) ||
+        (!notifyServiceInteraction && !isPrimaryIdentityAuthFailure(failure)) ||
         _identityAuthObservers.isEmpty) {
       return;
     }
@@ -104,23 +127,44 @@ class ThuKitFailure implements Exception {
   ///
   /// The conversion preserves the stable fields and never inspects or logs the
   /// raw exception text. When [notifyAuthObserver] is true (the default),
-  /// Identity-backed auth errors also notify registered auth observers before
-  /// rethrowing so [CampusAuthController] can synchronize from Rust.
+  /// primary Identity auth errors (`service == 'identity'` or downstream
+  /// `session_expired`/`session_required`) notify registered auth observers
+  /// before rethrowing so [CampusAuthController] can synchronize from Rust.
+  /// Downstream service-scoped `interaction_required` errors do not hijack the
+  /// root auth shell unless [notifyServiceInteraction] is explicitly set to
+  /// true.
   static Future<T> guard<T>(
     Future<T> Function() action, {
     bool notifyAuthObserver = true,
+    bool notifyServiceInteraction = false,
   }) async {
     try {
       return await action();
     } on ThuKitException catch (error) {
       final failure = ThuKitFailure.fromSdk(error);
+      _thukitFailureLogger.warn(
+        'sdk failure ${failure.service}:${failure.code}',
+        diagnosticId: failure.diagnosticId,
+        fields: <String, Object?>{
+          'service': failure.service,
+          'code': failure.code,
+          if (failure.retryAfter != null)
+            'retryAfterMs': failure.retryAfter!.inMilliseconds,
+        },
+      );
       if (notifyAuthObserver) {
-        _notifyIdentityAuthObservers(failure);
+        _notifyIdentityAuthObservers(
+          failure,
+          notifyServiceInteraction: notifyServiceInteraction,
+        );
       }
       throw failure;
     } on ThuKitFailure catch (failure) {
       if (notifyAuthObserver) {
-        _notifyIdentityAuthObservers(failure);
+        _notifyIdentityAuthObservers(
+          failure,
+          notifyServiceInteraction: notifyServiceInteraction,
+        );
       }
       rethrow;
     }

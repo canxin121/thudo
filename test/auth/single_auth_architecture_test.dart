@@ -542,7 +542,129 @@ void main() {
       final updated = container.read(campusAuthProvider).requireValue;
       expect(updated.phase, CampusAuthPhase.requiresSecondFactor);
       expect(updated.verificationScope, CampusVerificationScope.service);
+      expect(updated.verificationServiceId, 'electricity');
       expect(updated.secondFactorMethods, isNotEmpty);
+    },
+  );
+
+  test(
+    'lifecycle passive downstream interaction_required does not hijack root auth phase',
+    () async {
+      final client = _FakeThuKitClient(
+        identityState: AccountState.authenticated,
+        identityUsername: 'student',
+        hasPendingInteraction: false,
+      );
+      final container = ProviderContainer(
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
+      );
+      addTearDown(container.dispose);
+      container.listen(campusAuthProvider, (_, _) {});
+
+      final initial = await container.read(campusAuthProvider.future);
+      expect(initial.phase, CampusAuthPhase.authenticated);
+
+      // Simulate a downstream service entering a pending service 2FA state.
+      client.hasPendingInteraction = true;
+      final statusCallsBefore = client.statusCalls;
+
+      // 1. Passive background glance call (notifyAuthObserver: false) must not
+      // trigger root auth synchronization or yank the shell into 2FA.
+      await expectLater(
+        ThuKitFailure.guard<void>(
+          () async {
+            throw const _FakeThuKitException(
+              service: 'electricity',
+              code: 'interaction_required',
+            );
+          },
+          notifyAuthObserver: false,
+        ),
+        throwsA(isA<ThuKitFailure>()),
+      );
+
+      // 2. Even with default guard options, a downstream service-scoped
+      // interaction_required must NOT hijack the root auth shell passively.
+      await expectLater(
+        ThuKitFailure.guard<void>(() async {
+          throw const _FakeThuKitException(
+            service: 'campus_card',
+            code: 'interaction_required',
+          );
+        }),
+        throwsA(isA<ThuKitFailure>()),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(client.statusCalls, statusCallsBefore);
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.authenticated,
+      );
+
+      // 3. Primary identity interaction_required DOES notify the auth observer.
+      await expectLater(
+        ThuKitFailure.guard<void>(() async {
+          throw const _FakeThuKitException(
+            service: 'identity',
+            code: 'interaction_required',
+          );
+        }),
+        throwsA(isA<ThuKitFailure>()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(client.statusCalls, greaterThan(statusCallsBefore));
+    },
+  );
+
+  test(
+    'lifecycle cancelling service second factor records cooldown and prevents immediate re-trigger',
+    () async {
+      final client = _FakeThuKitClient(
+        identityState: AccountState.authenticated,
+        identityUsername: 'student',
+        hasPendingInteraction: false,
+        establishEntersServiceSecondFactor: true,
+      );
+      final container = ProviderContainer(
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
+      );
+      addTearDown(container.dispose);
+      container.listen(campusAuthProvider, (_, _) {});
+
+      await container.read(campusAuthProvider.future);
+      final controller = container.read(campusAuthProvider.notifier);
+
+      await controller.ensureServiceSessionOrPrompt('electricity');
+      final prompting = container.read(campusAuthProvider).requireValue;
+      expect(prompting.phase, CampusAuthPhase.requiresSecondFactor);
+      expect(prompting.verificationScope, CampusVerificationScope.service);
+      expect(prompting.verificationServiceId, 'electricity');
+
+      await controller.cancelPendingVerification();
+      expect(client.cancelServiceSecondFactorCalls, 1);
+      expect(controller.isServiceVerificationDismissed('electricity'), isTrue);
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.authenticated,
+      );
+
+      // Even if a passive runtime sync sees a pending interaction during the
+      // cooldown window, it must NOT immediately re-trigger 2FA.
+      client.hasPendingInteraction = true;
+      await controller.synchronizeFromRuntime();
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.authenticated,
+      );
+
+      // An explicit interactive prompt clears the dismissal cooldown.
+      await controller.ensureServiceSessionOrPrompt('electricity');
+      expect(controller.isServiceVerificationDismissed('electricity'), isFalse);
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.requiresSecondFactor,
+      );
     },
   );
 }
