@@ -98,6 +98,8 @@ class AppStorageLayout {
 
   Directory get localAppDir => _dir(const ['local', 'app']);
 
+  Directory get logsDir => _dir(const ['local', 'app', 'logs']);
+
   File get devicePrefsFile =>
       _file(const ['local', 'app', 'device_prefs.json']);
 

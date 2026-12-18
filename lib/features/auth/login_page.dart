@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
 import '../../data/app_data_reset.dart';
+import '../diagnostics/log_viewer_page.dart';
 import 'reset_local_data_dialog.dart';
 
 enum NetworkLoginEntryResult { handled, campusLoginRequired }
@@ -542,48 +543,63 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                             ],
-                            if (widget.onRetry != null ||
-                                widget.onResetLocalData != null) ...[
-                              const SizedBox(height: ThudoSpacing.sm),
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  if (widget.onRetry != null)
-                                    ThudoButton(
-                                      variant: FButtonVariant.outline,
-                                      size: FButtonSizeVariant.sm,
-                                      mainAxisSize: MainAxisSize.min,
-                                      onPress: _busy ? null : widget.onRetry,
-                                      child: const Text('重试连接'),
+                            const SizedBox(height: ThudoSpacing.sm),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (widget.onRetry != null)
+                                  ThudoButton(
+                                    variant: FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
+                                    onPress: _busy ? null : widget.onRetry,
+                                    child: const Text('重试连接'),
+                                  ),
+                                if (widget.onResetLocalData != null)
+                                  ThudoButton(
+                                    key: const ValueKey(
+                                      'login-reset-local-data',
                                     ),
-                                  if (widget.onResetLocalData != null)
-                                    ThudoButton(
-                                      key: const ValueKey(
-                                        'login-reset-local-data',
-                                      ),
-                                      variant: FButtonVariant.outline,
-                                      size: FButtonSizeVariant.sm,
-                                      mainAxisSize: MainAxisSize.min,
-                                      loading: _resettingLocalData,
-                                      loadingLabel: '正在清除本地数据',
-                                      onPress: _busy ? null : _resetLocalData,
-                                      prefix: const Icon(
-                                        Icons.restore_rounded,
-                                        size: 15,
-                                      ),
-                                      child: Text(
-                                        _resettingLocalData
-                                            ? '正在清除数据…'
-                                            : '清除本地数据并恢复',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                    variant: FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
+                                    loading: _resettingLocalData,
+                                    loadingLabel: '正在清除本地数据',
+                                    onPress: _busy ? null : _resetLocalData,
+                                    prefix: const Icon(
+                                      Icons.restore_rounded,
+                                      size: 15,
                                     ),
-                                ],
-                              ),
-                            ],
+                                    child: Text(
+                                      _resettingLocalData
+                                          ? '正在清除数据…'
+                                          : '清除本地数据并恢复',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ThudoButton(
+                                  key: const ValueKey('login-view-logs'),
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.sm,
+                                  mainAxisSize: MainAxisSize.min,
+                                  onPress: _busy
+                                      ? null
+                                      : () => openLogViewerPage(context),
+                                  prefix: const Icon(
+                                    Icons.article_outlined,
+                                    size: 15,
+                                  ),
+                                  child: const Text(
+                                    '查看运行日志',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),

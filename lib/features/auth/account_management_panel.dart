@@ -15,6 +15,7 @@ import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_info_portal_controller.dart';
+import '../diagnostics/log_viewer_page.dart';
 import '../overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import '../services/cloud_sync_dialog.dart';
@@ -479,6 +480,33 @@ class _AccountManagementPanelState
               prefix: const Icon(Icons.system_update_alt_rounded, size: 16),
               onPress: () => unawaited(showAppUpdateDialog(context)),
               child: const Text('检查更新'),
+            ),
+          ),
+          const ThudoDivider(),
+          Text(
+            '诊断与日志',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '查看应用与底层引擎的脱敏运行日志，支持按级别、来源筛选并导出 .log 文件用于问题排查',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ThudoButton(
+              key: const ValueKey<String>('settings-view-logs-button'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              prefix: const Icon(Icons.article_outlined, size: 16),
+              onPress: () => unawaited(openLogViewerPage(context)),
+              child: const Text('查看运行日志'),
             ),
           ),
           const ThudoDivider(),

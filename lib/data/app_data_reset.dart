@@ -31,6 +31,7 @@ import '../state/thukit_info_portal_controller.dart';
 import '../state/thukit_laundry_controller.dart';
 import '../state/thukit_registrar_controller.dart';
 import '../state/thukit_sports_controller.dart';
+import '../core/logging/app_log_service.dart';
 import '../core/refresh_policy.dart';
 import '../core/service_data_sync.dart';
 import '../core/webview/campus_webview_registry.dart';
@@ -129,6 +130,9 @@ Future<AppDataResetReport> resetAllLocalAppData(
   } on Object {
     widgetCleared = false;
   }
+
+  // 3.5 Suspend and close active log file handles so disk deletion never fails.
+  await AppLogService.instance.suspendAndResetFileSink();
 
   // 4. Wipe all app-owned disk directories (deduplicated by canonical path).
   final failedTargets = <String>[];

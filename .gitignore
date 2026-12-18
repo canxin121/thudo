@@ -60,3 +60,4 @@ app.*.map.json
 
 # Editor/tool temporary files
 *.tmp
+pubspec_overrides.yaml

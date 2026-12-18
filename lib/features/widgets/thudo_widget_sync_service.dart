@@ -5,7 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:widgets_kit/widgets_kit.dart';
 
+import '../../core/logging/app_logger.dart';
 import 'widget_snapshot.dart';
+
+const AppLogger _widgetSyncLog = AppLogger('widget_sync');
 
 typedef ThudoWidgetSnapshotFileResolver = Future<File?> Function();
 
@@ -33,7 +36,7 @@ Future<void> thudoWidgetInteractivityCallback(Uri? uri) async {
       await handler(scope);
       return;
     } on Object catch (error) {
-      debugPrint('thudoWidgetInteractivityCallback handler error: $error');
+      _widgetSyncLog.warn('interactivity callback handler error', error: error);
     }
   }
 
@@ -50,7 +53,7 @@ Future<void> thudoWidgetInteractivityCallback(Uri? uri) async {
       await service.updateAllWidgets();
     }
   } on Object catch (error) {
-    debugPrint('thudoWidgetInteractivityCallback fallback error: $error');
+    _widgetSyncLog.warn('interactivity callback fallback error', error: error);
   }
 }
 
@@ -452,9 +455,7 @@ class ThudoWidgetSyncService {
       await tempFile.rename(file.path);
       return true;
     } on Object catch (error) {
-      debugPrint(
-        'ThudoWidgetSyncService macOS shared snapshot write error: $error',
-      );
+      _widgetSyncLog.warn('macOS shared snapshot write error', error: error);
       if (tempFile != null) {
         try {
           if (await tempFile.exists()) {
@@ -487,9 +488,7 @@ class ThudoWidgetSyncService {
       await file.delete();
       return true;
     } on Object catch (error) {
-      debugPrint(
-        'ThudoWidgetSyncService macOS shared snapshot delete error: $error',
-      );
+      _widgetSyncLog.warn('macOS shared snapshot delete error', error: error);
       return false;
     }
   }
@@ -566,14 +565,17 @@ class ThudoWidgetSyncService {
     try {
       return await action();
     } on PlatformException catch (error) {
-      debugPrint('ThudoWidgetSyncService platform error: ${error.code}');
+      _widgetSyncLog.warn(
+        'platform error',
+        fields: <String, Object?>{'code': error.code},
+      );
       return null;
     } on MissingPluginException {
       return null;
     } on UnsupportedError {
       return null;
     } on ArgumentError catch (error) {
-      debugPrint('ThudoWidgetSyncService argument error: $error');
+      _widgetSyncLog.warn('argument error', error: error);
       return null;
     }
   }

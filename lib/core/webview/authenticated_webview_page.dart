@@ -15,6 +15,7 @@ import '../design_system/thudo_colors.dart';
 import '../design_system/thudo_motion.dart';
 import '../design_system/thudo_spacing.dart';
 import '../design_system/thudo_theme_extension.dart';
+import '../logging/app_logger.dart';
 import '../navigation/app_input_navigation.dart';
 import '../widgets/thudo_activity_indicator.dart';
 import '../widgets/thudo_forui_primitives.dart';
@@ -252,6 +253,8 @@ class AuthenticatedWebViewPage extends StatefulWidget {
 }
 
 class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
+  static const AppLogger _log = AppLogger('webview');
+
   WebViewController? _controller;
   AuthenticatedWebViewActions? _actions;
 
@@ -491,7 +494,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         await controller.setUserAgent(compatibleUa);
       }
     } catch (error) {
-      debugPrint('AuthenticatedWebViewPage: setUserAgent skipped: $error');
+      _log.debug('setUserAgent skipped', error: error);
     }
 
     // 2. Route target="_blank" and window.open() links into the same view so
@@ -500,7 +503,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     try {
       await controller.setPopupPolicy(WebViewPopupWindowPolicy.sameView);
     } catch (error) {
-      debugPrint('AuthenticatedWebViewPage: setPopupPolicy skipped: $error');
+      _log.debug('setPopupPolicy skipped', error: error);
     }
 
     // 3. Wire JavaScript alert(), confirm(), and prompt() dialogs so campus
@@ -522,7 +525,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
       try {
         await controller.setFileSelector(_handleFileSelection);
       } catch (error) {
-        debugPrint('AuthenticatedWebViewPage: setFileSelector skipped: $error');
+        _log.debug('setFileSelector skipped', error: error);
       }
     }
   }
@@ -538,9 +541,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         ),
       );
     } catch (error) {
-      debugPrint(
-        'AuthenticatedWebViewPage: setDownloadDelegate skipped: $error',
-      );
+      _log.debug('setDownloadDelegate skipped', error: error);
     }
   }
 
@@ -789,7 +790,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         formatPickedFilePathForWebView(file.path, platform: platform),
       ];
     } catch (error) {
-      debugPrint('AuthenticatedWebViewPage: file selection failed: $error');
+      _log.warn('file selection failed', error: error);
       if (mounted) {
         showThudoToast(context, '无法打开文件选择器，请重试');
       }
@@ -827,7 +828,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         }
         return WebViewDownloadDecision.saveToFile(targetPath);
       } catch (error) {
-        debugPrint('AuthenticatedWebViewPage: download target error: $error');
+        _log.warn('download target error', error: error);
         if (mounted) {
           setState(() {
             _downloadBanner = _WebViewDownloadBannerState(
