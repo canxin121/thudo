@@ -9,6 +9,7 @@ import 'package:thukit/core.dart';
 import '../core/webview/campus_webview_models.dart';
 import '../data/app_storage_layout.dart';
 import '../data/extra_services_repository.dart';
+import '../data/thukit_failure.dart';
 import '../data/webview_bridge.dart';
 
 typedef ThuKitClientCreator =
@@ -62,51 +63,29 @@ ClientCachePersistence resolveSharedServiceCachePersistence(
   );
 }
 
-/// Promotes a restored-unverified Identity session on [client] to verified
-/// authenticated state so SDK domain calls do not fail with `session_required`.
+/// Promotes a restored-unverified Identity session on [client] once during
+/// cold startup before returning the shared [ThuKitClient] to any consumer.
 ///
-/// Failures are swallowed so offline mode or expired sessions never break
-/// account-independent domains (e.g. laundry) or crash the provider.
+/// Runtime session reconciliation after startup is exclusively owned by
+/// [CampusAuthController.reconcileSession] so there is a single lock and
+/// cooldown across all domains. Failures here are swallowed so offline mode or
+/// expired sessions never break account-independent domains (e.g. laundry) or
+/// crash the provider.
 Future<void> revalidateThuKitClientIdentityIfNeeded(ThuKitClient client) async {
   try {
-    final status = await client.auth.status();
+    final status = await ThuKitFailure.guard(
+      () => client.auth.status(),
+      notifyAuthObserver: false,
+    );
     if (status.identity.state == AccountState.restoredUnverified) {
-      await client.auth.identity.revalidateRestoredSession();
+      await ThuKitFailure.guard(
+        () => client.auth.identity.revalidateRestoredSession(),
+        notifyAuthObserver: false,
+      );
     }
   } on Object {
     // Best-effort: offline or expired sessions must not crash the provider.
   }
-}
-
-/// Checks whether the currently loaded [thuKitClientProvider] instance is
-/// still stuck in [AccountState.restoredUnverified] (for example, after an
-/// offline app launch where initial startup revalidation failed) and promotes
-/// it via `revalidateRestoredSession()`.
-///
-/// Returns `true` if a loaded client was verified (or already verified). If
-/// in-place revalidation fails while a client is loaded, this invalidates
-/// [thuKitClientProvider] so the next read reloads persisted session state.
-Future<bool> ensureThuKitClientIdentityVerified(Ref ref) async {
-  if (!ref.mounted) return false;
-  final existing = ref.read(thuKitClientProvider).asData?.value;
-  if (existing == null) return false;
-  try {
-    final status = await existing.auth.status();
-    if (!ref.mounted) return false;
-    if (status.identity.state != AccountState.restoredUnverified) {
-      return true;
-    }
-    final updated = await existing.auth.identity.revalidateRestoredSession();
-    if (updated.identity.state == AccountState.authenticated) {
-      return true;
-    }
-  } on Object {
-    // Fall through to invalidate so the next read reloads refreshed cookies.
-  }
-  if (ref.mounted) {
-    ref.invalidate(thuKitClientProvider);
-  }
-  return false;
 }
 
 /// Injectable factory for [thuKitClientProvider] so unit tests can verify
@@ -208,4 +187,4 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
     () async => created,
   );
   return created;
-});
+}, retry: (_, _) => null);

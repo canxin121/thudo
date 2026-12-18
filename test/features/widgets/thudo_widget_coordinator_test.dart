@@ -32,11 +32,17 @@ class _MemoryConfigStore implements ThudoWidgetConfigStore {
 
 class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
   final Map<String, Object?> storage = <String, Object?>{};
+  int setAppGroupIdCalls = 0;
+  int saveCalls = 0;
+  int getCalls = 0;
   int updateCalls = 0;
   bool saveShouldSucceed = true;
 
   @override
-  Future<bool?> setAppGroupId(String groupId) async => true;
+  Future<bool?> setAppGroupId(String groupId) async {
+    setAppGroupIdCalls++;
+    return true;
+  }
 
   @override
   Future<bool?> registerInteractivityCallback(
@@ -49,6 +55,7 @@ class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
     T? data, {
     String? appGroupId,
   }) async {
+    saveCalls++;
     if (!saveShouldSucceed) {
       return false;
     }
@@ -62,6 +69,7 @@ class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
     T? defaultValue,
     String? appGroupId,
   }) async {
+    getCalls++;
     final value = storage[id];
     if (value is T) return value;
     return defaultValue;
@@ -585,7 +593,7 @@ void main() {
     },
   );
 
-  group('ThudoWidgetSyncService macOS sign-out dual-store safety', () {
+  group('ThudoWidgetSyncService macOS shared-file-only safety (no TCC App Group loop)', () {
     late Directory tempDir;
 
     setUp(() async {
@@ -599,7 +607,7 @@ void main() {
     });
 
     test(
-      'clearForSignedOut returns false if either macOS shared file or App Group store fails',
+      'macOS uses only the shared snapshot file, never touches App Group UserDefaults, and skips WidgetCenter reloads on write failure',
       () async {
         final sharedFile = File('${tempDir.path}/thudo_widget_snapshot_v1.json');
         final adapter = _FakeWidgetsKitAdapter();
@@ -611,7 +619,6 @@ void main() {
           macOsSharedFileResolver: () async => sharedFile,
         );
 
-        // Seed both stores with authenticated personal data.
         final personal = ThudoWidgetSnapshot(
           generatedAtMs: fixedNow.millisecondsSinceEpoch,
           authState: ThudoWidgetAuthState.authenticated,
@@ -621,13 +628,19 @@ void main() {
           ),
         );
         expect(await service.pushSnapshot(personal), isTrue);
+        expect(adapter.setAppGroupIdCalls, 0);
+        expect(adapter.saveCalls, 0);
+        expect(adapter.getCalls, 0);
+        expect(adapter.storage, isEmpty);
+        expect(adapter.updateCalls, ThudoWidgetKind.values.length);
 
-        // 1. App Group write fails while shared file write succeeds -> false.
-        adapter.saveShouldSucceed = false;
-        expect(await service.clearForSignedOut(now: fixedNow), isFalse);
+        final loadedPersonal = await service.loadSavedSnapshot();
+        expect(loadedPersonal?.authState, ThudoWidgetAuthState.authenticated);
+        expect(loadedPersonal?.campusStatus.campusCardBalance, 120.0);
+        expect(adapter.getCalls, 0);
 
-        // 2. Shared file write/delete fails (path is a directory) while App Group succeeds -> false.
-        adapter.saveShouldSucceed = true;
+        // Shared file write/delete failure (path is a directory) -> false and no reload storm.
+        final updatesBeforeFailure = adapter.updateCalls;
         final blockingDir = Directory('${tempDir.path}/blocking_dir');
         await blockingDir.create();
         final blockedService = ThudoWidgetSyncService(
@@ -638,16 +651,23 @@ void main() {
           macOsSharedFileResolver: () async => File(blockingDir.path),
         );
         expect(await blockedService.clearForSignedOut(now: fixedNow), isFalse);
+        expect(adapter.updateCalls, updatesBeforeFailure);
+        expect(adapter.setAppGroupIdCalls, 0);
+        expect(adapter.saveCalls, 0);
 
-        // 3. Both stores succeed -> true.
+        // Clearing the shared file succeeds cleanly and scrubs personal data.
         expect(await service.clearForSignedOut(now: fixedNow), isTrue);
         final loaded = await service.loadSavedSnapshot();
         expect(loaded?.authState, ThudoWidgetAuthState.signedOut);
+        expect(loaded?.campusStatus.campusCardBalance, isNull);
+        expect(adapter.setAppGroupIdCalls, 0);
+        expect(adapter.saveCalls, 0);
+        expect(adapter.getCalls, 0);
       },
     );
 
     test(
-      'loadSavedSnapshot never resurrects personal snapshot when either macOS store records signedOut',
+      'loadSavedSnapshot on macOS ignores any stale legacy App Group storage',
       () async {
         final sharedFile = File('${tempDir.path}/thudo_widget_snapshot_v1.json');
         final adapter = _FakeWidgetsKitAdapter();
@@ -672,19 +692,65 @@ void main() {
           authState: ThudoWidgetAuthState.signedOut,
         );
 
-        // Case A: shared file has signedOut, App Group has newer personal snapshot.
+        // Even if adapter storage has a stale personal snapshot, macOS reads only shared file.
         await sharedFile.writeAsString(olderSignedOut.encode(), flush: true);
         adapter.storage[kThudoWidgetSnapshotKey] = newerPersonal.encode();
         final loadedA = await service.loadSavedSnapshot();
         expect(loadedA?.authState, ThudoWidgetAuthState.signedOut);
         expect(loadedA?.campusStatus.campusCardBalance, isNull);
+        expect(adapter.getCalls, 0);
 
-        // Case B: App Group has signedOut, shared file has newer personal snapshot.
+        // And a stale signedOut in adapter storage never shadows an authenticated macOS shared file.
         await sharedFile.writeAsString(newerPersonal.encode(), flush: true);
         adapter.storage[kThudoWidgetSnapshotKey] = olderSignedOut.encode();
         final loadedB = await service.loadSavedSnapshot();
-        expect(loadedB?.authState, ThudoWidgetAuthState.signedOut);
-        expect(loadedB?.campusStatus.campusCardBalance, isNull);
+        expect(loadedB?.authState, ThudoWidgetAuthState.authenticated);
+        expect(loadedB?.campusStatus.campusCardBalance, 99.5);
+        expect(adapter.getCalls, 0);
+      },
+    );
+
+    test(
+      'macOS entitlements and WidgetKit Swift snapshot loader forbid non-TeamID App Groups',
+      () async {
+        final entitlementsPaths = <String>[
+          'macos/ThudoWidgets/ThudoWidgets.entitlements',
+          'macos/Runner/Release.entitlements',
+          'macos/Runner/DebugProfile.entitlements',
+        ];
+        for (final relPath in entitlementsPaths) {
+          final file = File(relPath);
+          expect(file.existsSync(), isTrue, reason: 'Missing $relPath');
+          final content = await file.readAsString();
+          expect(
+            content.contains('com.apple.security.application-groups'),
+            isFalse,
+            reason:
+                '$relPath must not declare com.apple.security.application-groups for ad-hoc macOS builds',
+          );
+          expect(
+            content.contains('group.io.github.canxin121.thudo'),
+            isFalse,
+            reason: '$relPath must not reference iOS-style group.* App Group',
+          );
+        }
+
+        final macSnapshot = await File(
+          'macos/ThudoWidgets/ThudoWidgetSnapshot.swift',
+        ).readAsString();
+        final iosSnapshot = await File(
+          'ios/ThudoWidgets/ThudoWidgetSnapshot.swift',
+        ).readAsString();
+        expect(
+          macSnapshot,
+          iosSnapshot,
+          reason: 'macOS and iOS ThudoWidgetSnapshot.swift must stay in sync',
+        );
+        expect(
+          macSnapshot.contains('#if !os(macOS)\n    private static func loadFromAppGroupDefaults()'),
+          isTrue,
+          reason: 'loadFromAppGroupDefaults must be compiled out on macOS',
+        );
       },
     );
   });

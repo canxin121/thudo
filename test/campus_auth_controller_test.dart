@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/auth.dart';
@@ -13,6 +16,9 @@ class _FakeIdentityAuthClient implements IdentityAuthClient {
 
   @override
   Future<IdentityLoginResult?> interaction() async {
+    if (_owner.pendingServiceInteraction != null) {
+      return _owner.pendingServiceInteraction;
+    }
     if (_owner.identityState != AccountState.needsInteraction) return null;
     return IdentityLoginResult(
       status: _owner.buildStatus(),
@@ -20,6 +26,45 @@ class _FakeIdentityAuthClient implements IdentityAuthClient {
       methods: const [SecondFactorMethod.sms, SecondFactorMethod.totp],
       maskedPhone: '138****0000',
     );
+  }
+
+  @override
+  Future<AuthStatus> sendServiceSecondFactorCode(
+    SecondFactorMethod method,
+  ) async {
+    _owner.lastServiceMethod = method;
+    _owner.sendServiceSecondFactorCalls += 1;
+    return _owner.buildStatus();
+  }
+
+  @override
+  Future<AuthStatus> completeServiceSecondFactor({
+    SecondFactorMethod method = SecondFactorMethod.wechat,
+    required String verificationCode,
+  }) async {
+    _owner.lastServiceMethod = method;
+    _owner.lastServiceCode = verificationCode;
+    _owner.completeServiceSecondFactorCalls += 1;
+    _owner.pendingServiceInteraction = null;
+    return _owner.buildStatus();
+  }
+
+  @override
+  Future<bool> cancelServiceSecondFactor() async {
+    _owner.cancelServiceSecondFactorCalls += 1;
+    final had = _owner.pendingServiceInteraction != null;
+    _owner.pendingServiceInteraction = null;
+    return had;
+  }
+
+  @override
+  Future<AuthStatus> establishServiceSession(String service) async {
+    _owner.establishedServices.add(service);
+    final handler = _owner.onEstablishServiceSession;
+    if (handler != null) {
+      return handler(service);
+    }
+    return _owner.buildStatus();
   }
 
   @override
@@ -172,6 +217,14 @@ class _FakeThuKitClient implements ThuKitClient {
   String? selfServiceUsername;
 
   SecondFactorMethod? lastMethod;
+  SecondFactorMethod? lastServiceMethod;
+  String? lastServiceCode;
+  int sendServiceSecondFactorCalls = 0;
+  int completeServiceSecondFactorCalls = 0;
+  int cancelServiceSecondFactorCalls = 0;
+  IdentityLoginResult? pendingServiceInteraction;
+  final List<String> establishedServices = <String>[];
+  Future<AuthStatus> Function(String service)? onEstablishServiceSession;
   bool? lastTrustDevice;
   LoginStage? lastStage;
   bool? lastRememberCredentials;
@@ -484,6 +537,177 @@ void main() {
       final state = container.read(campusAuthProvider).requireValue;
       expect(state.phase, CampusAuthPhase.expired);
       expect(state.username, 'student');
+    },
+  );
+
+  test(
+    'global ThuKitFailure.guard observer synchronizes from Rust for Identity-backed errors only',
+    () async {
+      final client = _FakeThuKitClient()
+        ..identityState = AccountState.authenticated
+        ..identityUsername = 'student';
+      final container = ProviderContainer(
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
+      );
+      addTearDown(container.dispose);
+
+      final initial = await container.read(campusAuthProvider.future);
+      expect(initial.isAuthenticated, isTrue);
+
+      // Non-identity service error must NOT disturb Campus Identity state.
+      client.identityState = AccountState.expired;
+      await expectLater(
+        ThuKitFailure.guard<void>(
+          () async => throw const ThuKitFailure(
+            service: 'self_service',
+            code: 'session_expired',
+          ),
+        ),
+        throwsA(isA<ThuKitFailure>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.authenticated,
+      );
+
+      // Identity-backed error triggers synchronizeFromRuntime() and reads Rust's
+      // authoritative status without directly logging out.
+      await expectLater(
+        ThuKitFailure.guard<void>(
+          () async => throw const ThuKitFailure(
+            service: 'electricity',
+            code: 'session_expired',
+          ),
+        ),
+        throwsA(isA<ThuKitFailure>()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.expired,
+      );
+      expect(
+        container.read(campusAuthProvider).requireValue.username,
+        'student',
+      );
+    },
+  );
+
+  test(
+    'handles service-scoped second factor, completion, cancellation, and single-flight ensureServiceSession',
+    () async {
+      final client = _FakeThuKitClient()
+        ..identityState = AccountState.authenticated
+        ..identityUsername = 'alice';
+      final gate = Completer<void>();
+      client.onEstablishServiceSession = (service) async {
+        await gate.future;
+        client.pendingServiceInteraction = IdentityLoginResult(
+          status: client.buildStatus(),
+          requiresInteraction: true,
+          methods: const [SecondFactorMethod.wechat, SecondFactorMethod.sms],
+          maskedPhone: '138****9999',
+        );
+        return client.buildStatus();
+      };
+      final container = ProviderContainer(
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(campusAuthProvider.future);
+      final controller = container.read(campusAuthProvider.notifier);
+
+      // Two concurrent ensureServiceSession calls coalesce onto one SDK call.
+      final f1 = controller.ensureServiceSession('electricity');
+      final f2 = controller.ensureServiceSession('electricity');
+      gate.complete();
+      final results = await Future.wait([f1, f2]);
+      expect(client.establishedServices, ['electricity']);
+      expect(results[0].requiresSecondFactor, isTrue);
+      expect(results[0].verificationScope, CampusVerificationScope.service);
+      expect(results[1].verificationScope, CampusVerificationScope.service);
+
+      final current = container.read(campusAuthProvider).requireValue;
+      expect(current.requiresSecondFactor, isTrue);
+      expect(current.verificationScope, CampusVerificationScope.service);
+      expect(current.secondFactorMethods, ['wechat', 'sms']);
+      expect(current.maskedPhone, '138****9999');
+
+      // sendSecondFactorCode dispatches to service-level API when scope == service.
+      await controller.sendSecondFactorCode('wechat');
+      expect(client.sendServiceSecondFactorCalls, 1);
+      expect(client.lastServiceMethod, SecondFactorMethod.wechat);
+      expect(client.lastMethod, isNull);
+
+      // completeSecondFactor dispatches to completeServiceSecondFactor and
+      // resets ServiceDataSyncBus once authenticated.
+      final resetBefore = ServiceDataSyncBus.instance.resetGeneration;
+      await controller.completeSecondFactor(
+        method: 'wechat',
+        verificationCode: '654321',
+      );
+      expect(client.completeServiceSecondFactorCalls, 1);
+      expect(client.lastServiceCode, '654321');
+      expect(
+        ServiceDataSyncBus.instance.resetGeneration,
+        greaterThan(resetBefore),
+      );
+      final afterComplete = container.read(campusAuthProvider).requireValue;
+      expect(afterComplete.isAuthenticated, isTrue);
+      expect(afterComplete.verificationScope, CampusVerificationScope.none);
+
+      // Cancelling a pending service 2FA returns to authenticated without
+      // logging out primary Identity.
+      client.pendingServiceInteraction = IdentityLoginResult(
+        status: client.buildStatus(),
+        requiresInteraction: true,
+        methods: const [SecondFactorMethod.sms],
+        maskedPhone: '138****9999',
+      );
+      await controller.synchronizeFromRuntime();
+      expect(
+        container.read(campusAuthProvider).requireValue.verificationScope,
+        CampusVerificationScope.service,
+      );
+      await controller.cancelPendingVerification();
+      expect(client.cancelServiceSecondFactorCalls, 1);
+      final afterCancel = container.read(campusAuthProvider).requireValue;
+      expect(afterCancel.isAuthenticated, isTrue);
+      expect(afterCancel.verificationScope, CampusVerificationScope.none);
+    },
+  );
+
+  test(
+    'updateFromStatus does not clobber explicit requestLogin with stale expired status',
+    () async {
+      final client = _FakeThuKitClient()
+        ..identityState = AccountState.authenticated
+        ..identityUsername = 'alice';
+      final container = ProviderContainer(
+        overrides: [thuKitClientProvider.overrideWith((ref) async => client)],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(campusAuthProvider.future);
+      final controller = container.read(campusAuthProvider.notifier);
+      controller.requestLogin();
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.signedOut,
+      );
+
+      controller.updateFromStatus(
+        const AuthStatus(
+          identity: AccountStatus(AccountState.expired, username: 'alice'),
+          selfService: AccountStatus(AccountState.signedOut),
+        ),
+      );
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.signedOut,
+      );
     },
   );
 }

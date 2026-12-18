@@ -1369,28 +1369,19 @@ enum ThudoDateFmt {
 enum ThudoSnapshotStore {
     static func load() -> ThudoWidgetSnapshot? {
         #if os(macOS)
-        let fileSnapshot = loadFromMacOsSharedFile()
-        let defaultsSnapshot = loadFromAppGroupDefaults()
-        if let fileSnapshot, let defaultsSnapshot {
-            let fileSignedOut = fileSnapshot.authState == .signedOut
-            let defaultsSignedOut = defaultsSnapshot.authState == .signedOut
-            if fileSignedOut && defaultsSignedOut {
-                return (defaultsSnapshot.generatedAtMs ?? 0) > (fileSnapshot.generatedAtMs ?? 0)
-                    ? defaultsSnapshot
-                    : fileSnapshot
-            }
-            if fileSignedOut { return fileSnapshot }
-            if defaultsSignedOut { return defaultsSnapshot }
-            return (defaultsSnapshot.generatedAtMs ?? 0) > (fileSnapshot.generatedAtMs ?? 0)
-                ? defaultsSnapshot
-                : fileSnapshot
-        }
-        return fileSnapshot ?? defaultsSnapshot
+        // macOS uses only the shared JSON snapshot file under
+        // ~/Library/Application Support/io.github.canxin121.thudo/widget/.
+        // Never touch UserDefaults(suiteName: "group....") on macOS: under
+        // ad-hoc signing without a Team ID prefix, accessing a Group Container
+        // is rejected by containermanagerd/sandboxd and triggers a
+        // tccd -> chronod `appAuthChanged-immediate-free` infinite reload loop.
+        return loadFromMacOsSharedFile()
         #else
         return loadFromAppGroupDefaults()
         #endif
     }
 
+    #if !os(macOS)
     private static func loadFromAppGroupDefaults() -> ThudoWidgetSnapshot? {
         guard let defaults = UserDefaults(suiteName: ThudoWidgetConfig.appGroupId) else {
             return nil
@@ -1405,6 +1396,7 @@ enum ThudoSnapshotStore {
         guard let data = rawData else { return nil }
         return try? JSONDecoder().decode(ThudoWidgetSnapshot.self, from: data)
     }
+    #endif
 
     #if os(macOS)
     private static let macOsSnapshotRelativePath =

@@ -230,7 +230,7 @@ sign_bundle_inside_out() {
     done < <(find "${APP_PATH}/Contents/Frameworks" -maxdepth 2 \( -name "*.dylib" -o -name "*.framework" \) -print0)
   fi
 
-  # 2. Sign embedded App Extensions (.appex) preserving their sandbox + app-group entitlements
+  # 2. Sign embedded App Extensions (.appex) preserving their sandbox entitlements
   if [ -d "${APP_PATH}/Contents/PlugIns" ]; then
     while IFS= read -r -d '' appex; do
       codesign --force "${extra_flags[@]}" \
@@ -245,6 +245,22 @@ sign_bundle_inside_out() {
     --preserve-metadata=entitlements \
     --sign "$identity" \
     "$APP_PATH"
+}
+
+# Regression guard: macOS Sequoia+ rejects non-TeamID-prefixed App Group
+# entitlements (`group.*`) on ad-hoc / unsigned bundles, which triggers a
+# tccd -> chronod `appAuthChanged-immediate-free` infinite widget reload storm.
+verify_safe_macos_entitlements() {
+  local target="$1"
+  local ent_xml
+  ent_xml="$(codesign -d --entitlements :- "$target" 2>/dev/null || true)"
+  if echo "$ent_xml" | grep -q "com.apple.security.application-groups"; then
+    if [ "$HAS_DEV_SIGNING" != "true" ] || echo "$ent_xml" | grep -q "<string>group\."; then
+      echo "Error: Unsafe com.apple.security.application-groups entitlement detected in ${target}." >&2
+      echo "macOS widgets must use the shared file store without non-TeamID App Groups to prevent tccd/chronod reload loops." >&2
+      exit 1
+    fi
+  fi
 }
 
 # Code signing
@@ -290,12 +306,16 @@ if [ -n "${MACOS_CERT_BASE64:-}" ] && [ -n "${MACOS_CERT_PASSWORD:-}" ] && [ -n 
   echo "Signing ${APP_PATH} (inside-out) with Developer ID identity..."
   sign_bundle_inside_out "$MACOS_SIGNING_IDENTITY" "true"
 
+  verify_safe_macos_entitlements "$WIDGET_APPEX"
+  verify_safe_macos_entitlements "$APP_PATH"
   codesign --verify --strict --verbose=2 "$WIDGET_APPEX"
   codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 else
   echo "Developer ID secrets not configured; applying inside-out ad-hoc signature..."
   sign_bundle_inside_out "-" "false"
 
+  verify_safe_macos_entitlements "$WIDGET_APPEX"
+  verify_safe_macos_entitlements "$APP_PATH"
   codesign --verify --strict "$WIDGET_APPEX"
   codesign --verify --deep --strict "$APP_PATH"
 fi

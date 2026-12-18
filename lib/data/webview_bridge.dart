@@ -1,7 +1,22 @@
 import 'package:thukit/thukit.dart' as sdk;
+import 'package:webview_all/webview_all.dart' show WebViewCookieManager;
 
 import '../core/webview/campus_webview_models.dart';
 import 'thukit_failure.dart';
+
+/// Best-effort cleanup of native WebView cookies on logout or account switch.
+///
+/// Safe in headless tests or unsupported platforms where no native WebView
+/// platform implementation is registered.
+Future<void> clearNativeWebViewCookies() async {
+  try {
+    final cookieManager = WebViewCookieManager();
+    await cookieManager.clearCookies();
+  } on Object {
+    // Headless tests or desktop platforms without a native WebView cookie
+    // store must not fail logout or account switch.
+  }
+}
 
 /// Converts a [sdk.ThuKitClient.webview.prepareSession] JSON payload into a
 /// [CampusWebViewSession] for [AppWebViewBridge].
@@ -10,7 +25,9 @@ Future<CampusWebViewSession> prepareWebviewSessionWithClient(
   required String targetUrl,
 }) async {
   try {
-    final json = await client.webview.prepareSession(targetUrl: targetUrl);
+    final json = await ThuKitFailure.guard(
+      () => client.webview.prepareSession(targetUrl: targetUrl),
+    );
     final rawCookiesField = json['cookies'];
     final rawCookies = rawCookiesField is List<dynamic>
         ? rawCookiesField

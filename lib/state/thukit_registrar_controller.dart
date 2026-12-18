@@ -8,6 +8,7 @@ import 'package:thukit/registrar_calendar.dart' as sdk;
 import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_registrar_read.dart';
+import 'campus_auth_controller.dart';
 import 'thukit_client_provider.dart';
 
 /// The app-scope Registrar/Calendar reader. It resolves to the one Client
@@ -18,7 +19,7 @@ final thuKitRegistrarReadProvider =
     FutureProvider<ThuKitRegistrarRead>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
       return ClientRegistrarRead(client);
-    });
+    }, retry: (_, _) => null);
 
 /// Query key for looking up examination details of a single course.
 typedef RegistrarExamCourseQuery = ({
@@ -60,7 +61,7 @@ final thuKitExamCourseGatewayProvider =
     FutureProvider<ThuKitExamCourseGateway>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
       return ClientExamCourseGateway(client);
-    });
+    }, retry: (_, _) => null);
 
 /// Family provider for looking up examination details of one specific course.
 final thuKitExamCourseProvider = FutureProvider.autoDispose
@@ -148,11 +149,21 @@ abstract class _RegistrarReadController<T>
     } on ThuKitFailure catch (failure) {
       if ((failure.code == 'session_required' ||
               failure.code == 'session_expired') &&
-          await ensureThuKitClientIdentityVerified(ref) &&
-          ref.mounted &&
-          generation == _generation) {
-        final refreshedRead = await ref.read(thuKitRegistrarReadProvider.future);
-        result = await load(refreshedRead);
+          // ignore: deprecated_member_use
+          ref.exists(campusAuthProvider)) {
+        await ref
+            .read(campusAuthProvider.notifier)
+            .reconcileSession(respectCooldown: true);
+        if (ref.mounted &&
+            generation == _generation &&
+            ref.read(campusAuthProvider).value?.isAuthenticated == true) {
+          final refreshedRead = await ref.read(
+            thuKitRegistrarReadProvider.future,
+          );
+          result = await load(refreshedRead);
+        } else {
+          rethrow;
+        }
       } else {
         rethrow;
       }

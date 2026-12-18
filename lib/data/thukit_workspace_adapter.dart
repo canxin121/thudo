@@ -138,102 +138,14 @@ class ThuKitWorkspaceAdapter
 
   // --- Auth / Status / Catalog ---
 
-  static const Set<String> _directServiceSessionIds = <String>{
-    'learn',
-    'registrar',
-    'info',
-    'library',
-    'classroom',
-    'electricity',
-    'campus_card',
-  };
-
-  Future<CampusRuntimeStatus> _mapStatusWithInteraction(
-    sdk.AuthStatus s,
-  ) async {
-    final base = _mapAuthStatus(s);
-    if (s.identity.state == sdk.AccountState.authenticated ||
-        s.identity.state == sdk.AccountState.needsInteraction) {
-      try {
-        final interaction = await ThuKitFailure.guard(
-          () => client.auth.identity.interaction(),
-        );
-        if (interaction != null && interaction.requiresInteraction) {
-          final methods = interaction.methods
-              .where((m) => m != sdk.SecondFactorMethod.unknown)
-              .map((m) => m.name)
-              .toList(growable: false);
-          return CampusRuntimeStatus(
-            state: 'requires_second_factor',
-            username: interaction.status.identity.username ?? base.username,
-            secondFactorMethods: methods,
-            maskedPhone: interaction.maskedPhone,
-            overviewAvailable: false,
-            trustedDeviceStatus: base.trustedDeviceStatus,
-            automaticRecoveryEnabled: base.automaticRecoveryEnabled,
-            error: base.error,
-          );
-        }
-      } on Object {
-        // Fall back to base auth status when interaction query is unavailable.
-      }
-    }
-    return base;
-  }
-
+  /// Read-only status snapshot from the shared SDK client.
+  ///
+  /// All Identity mutations, session establishment, and second-factor flows
+  /// are exclusively owned by [CampusAuthController].
   Future<CampusRuntimeStatus> status() async {
     final s = await ThuKitFailure.guard(() => client.auth.status());
-    return _mapStatusWithInteraction(s);
+    return _mapAuthStatus(s);
   }
-
-  Future<CampusRuntimeStatus> sendSecondFactorCode({
-    required String method,
-  }) async {
-    final sdkMethod = _parseSecondFactorMethod(method);
-    if (sdkMethod == sdk.SecondFactorMethod.unknown) {
-      throw const ThuKitFailure(service: 'identity', code: 'unsupported');
-    }
-    final s = await ThuKitFailure.guard(
-      () => client.auth.identity.sendServiceSecondFactorCode(sdkMethod),
-    );
-    return _mapStatusWithInteraction(s);
-  }
-
-  Future<CampusRuntimeStatus> completeSecondFactor({
-    required String method,
-    required String verificationCode,
-  }) async {
-    final sdkMethod = _parseSecondFactorMethod(method);
-    if (sdkMethod == sdk.SecondFactorMethod.unknown) {
-      throw const ThuKitFailure(service: 'identity', code: 'unsupported');
-    }
-    final s = await ThuKitFailure.guard(
-      () => client.auth.identity.completeServiceSecondFactor(
-        method: sdkMethod,
-        verificationCode: verificationCode,
-      ),
-    );
-    return _mapStatusWithInteraction(s);
-  }
-
-  /// Explicitly establishes or retries the requested downstream service session
-  /// inside Rust, reopening its bounded retry gate on user action.
-  Future<CampusRuntimeStatus> establishServiceSession({
-    required String service,
-  }) async {
-    final normalized = service.trim();
-    final s = await ThuKitFailure.guard(
-      () => _directServiceSessionIds.contains(normalized)
-          ? client.auth.identity.establishServiceSession(normalized)
-          : client.auth.identity.revalidateRestoredSession(),
-    );
-    return _mapStatusWithInteraction(s);
-  }
-
-  /// Cancels any pending service-level second-factor challenge without altering
-  /// the authenticated primary Identity session.
-  Future<bool> cancelServiceSecondFactor() =>
-      ThuKitFailure.guard(client.auth.identity.cancelServiceSecondFactor);
 
   @override
   Future<bool> campusCardPasswordPending() async =>
@@ -362,19 +274,6 @@ class ThuKitWorkspaceAdapter
       username: s.identity.username,
       overviewAvailable: s.identity.state == sdk.AccountState.authenticated,
     );
-  }
-
-  sdk.SecondFactorMethod _parseSecondFactorMethod(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    for (final m in sdk.SecondFactorMethod.values) {
-      if (m.name.toLowerCase() == normalized) return m;
-    }
-    if (normalized.contains('sms')) return sdk.SecondFactorMethod.sms;
-    if (normalized.contains('wechat')) return sdk.SecondFactorMethod.wechat;
-    if (normalized.contains('totp') || normalized.contains('token')) {
-      return sdk.SecondFactorMethod.totp;
-    }
-    return sdk.SecondFactorMethod.unknown;
   }
 
   // --- Learn ---
@@ -1544,4 +1443,4 @@ final thuKitWorkspaceAdapterProvider = FutureProvider<ThuKitWorkspaceAdapter>((
     ServiceDataSyncBus.instance.removeListener(handleSync);
   });
   return adapter;
-});
+}, retry: (_, _) => null);

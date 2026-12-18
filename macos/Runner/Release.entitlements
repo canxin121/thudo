@@ -11,9 +11,5 @@
 	<true/>
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>group.io.github.canxin121.thudo</string>
-	</array>
 </dict>
 </plist>

@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/data/thukit_failure.dart';
+import 'package:thudo/data/thukit_registrar_read.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thudo/state/thukit_registrar_controller.dart';
 import 'package:thukit/auth.dart'
     show
         AccountState,
@@ -17,6 +20,8 @@ import 'package:thukit/auth.dart'
         SharedDirectoryIdentitySessionPersistence;
 import 'package:thukit/core.dart'
     show ClientCachePersistence, DirectoryClientCachePersistence, ThuKitClient;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 import 'package:thukit/sports.dart' as sdk;
 
 class _FakeIdentityAuthClient implements IdentityAuthClient {
@@ -170,6 +175,22 @@ class _FakeThuKitClient implements ThuKitClient {
 }
 
 
+
+class _FailingExamsRegistrarRead implements ThuKitRegistrarRead {
+  int examCalls = 0;
+
+  @override
+  Future<provenance.ReadResult<registrar_sdk.ExamReport>> exams() async {
+    examCalls++;
+    throw const ThuKitFailure(
+      service: 'registrar',
+      code: 'session_required',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('thuKitClientProvider shared Identity session', () {
@@ -466,6 +487,90 @@ void main() {
           container.read(campusAuthProvider).requireValue.isAuthenticated,
           isTrue,
         );
+      },
+    );
+
+    test(
+      'startup revalidation runs once and campusAuthProvider.reconcileSession never invalidates client or spins when offline or expired',
+      () async {
+        final tempSupport = await Directory.systemTemp.createTemp(
+          'thudo_support_no_spin_',
+        );
+        final tempRustSession = await Directory.systemTemp.createTemp(
+          'thudo_rust_no_spin_',
+        );
+        addTearDown(() async {
+          await tempSupport.delete(recursive: true);
+          await tempRustSession.delete(recursive: true);
+        });
+
+        final createdClients = <_FakeThuKitClient>[];
+        final fakeRegistrar = _FailingExamsRegistrarRead();
+        final container = ProviderContainer(
+          overrides: [
+            thuKitSupportDirectoryProvider.overrideWithValue(
+              () async => tempSupport,
+            ),
+            thuKitRustSessionDirectoryProvider.overrideWithValue(
+              () => tempRustSession,
+            ),
+            thuKitClientCreatorProvider.overrideWithValue(({
+              required cache,
+              required authCredentials,
+              required identitySession,
+              required networkProfiles,
+            }) async {
+              final client = _FakeThuKitClient(
+                identityState: AccountState.restoredUnverified,
+                revalidateError: StateError('offline'),
+              );
+              createdClients.add(client);
+              return client;
+            }),
+            thuKitRegistrarReadProvider.overrideWith((ref) async {
+              await ref.watch(thuKitClientProvider.future);
+              return fakeRegistrar;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final clientSub = container.listen(thuKitClientProvider, (_, _) {});
+        addTearDown(clientSub.close);
+        final authSub = container.listen(campusAuthProvider, (_, _) {});
+        addTearDown(authSub.close);
+        await container.read(campusAuthProvider.future);
+
+        final examsSub = container.listen(thuKitExamsProvider, (_, _) {});
+        addTearDown(examsSub.close);
+
+        await expectLater(
+          container.read(thuKitExamsProvider.future),
+          throwsA(isA<ThuKitFailure>()),
+        );
+        // Pump several event loop turns to verify no teardown/rebuild spin loop occurs.
+        for (var i = 0; i < 5; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        expect(createdClients, hasLength(1));
+        expect(createdClients.single.disposed, isFalse);
+        // Startup failed once -> CampusAuthController cooldown suppresses redundant immediate revalidation.
+        expect(createdClients.single.revalidateCalls, 1);
+        expect(fakeRegistrar.examCalls, 1);
+
+        // Cooldown-respecting reconcileSession in expired state does not recreate client or spin.
+        createdClients.single.identityState = AccountState.expired;
+        await container
+            .read(campusAuthProvider.notifier)
+            .reconcileSession(respectCooldown: true);
+        expect(
+          container.read(campusAuthProvider).value?.isAuthenticated,
+          isFalse,
+        );
+        expect(createdClients, hasLength(1));
+        expect(createdClients.single.disposed, isFalse);
+        expect(createdClients.single.revalidateCalls, 1);
       },
     );
   });

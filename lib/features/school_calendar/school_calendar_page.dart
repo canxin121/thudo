@@ -127,7 +127,9 @@ class _SchoolCalendarPageState extends ConsumerState<SchoolCalendarPage>
       } else {
         if (!mounted) return;
         final client = await ref.read(thuKitClientProvider.future);
-        info = await client.infoPortal.officialInfoSchoolCalendar();
+        info = await ThuKitFailure.guard(
+          () => client.infoPortal.officialInfoSchoolCalendar(),
+        );
       }
       if (!mounted) return;
       final hasContent =

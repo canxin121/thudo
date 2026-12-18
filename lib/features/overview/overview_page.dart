@@ -152,6 +152,7 @@ class _OverviewPageState extends State<OverviewPage>
   Timer? _preparationTimer;
   Timer? _refreshTimer;
   String? _revalidatedSnapshot;
+  String? _dateRolloverRefreshAttemptedSnapshot;
   bool _prefetchAttempted = false;
   String? _preparationStatus;
   bool _catalogLoading = false;
@@ -449,7 +450,13 @@ class _OverviewPageState extends State<OverviewPage>
       delay = untilMidnight;
     }
     if (data.date != null && data.date != campusDate(now)) {
-      delay = Duration.zero;
+      final snapshot = '${data.date}:${data.generatedAt}';
+      if (_dateRolloverRefreshAttemptedSnapshot != snapshot) {
+        _dateRolloverRefreshAttemptedSnapshot = snapshot;
+        delay = Duration.zero;
+      } else if (delay < const Duration(minutes: 1)) {
+        delay = const Duration(minutes: 1);
+      }
     }
     _refreshTimer = Timer(delay, () {
       if (mounted &&
@@ -1465,16 +1472,27 @@ String _formatToday(DateTime date) {
   return '${date.month}月${date.day}日 · ${weekdays[date.weekday - 1]}';
 }
 
-class _OverviewCurrentWeekBadge extends StatelessWidget {
+class _OverviewCurrentWeekBadge extends StatefulWidget {
   const _OverviewCurrentWeekBadge({required this.data});
 
   final OverviewData data;
 
   @override
+  State<_OverviewCurrentWeekBadge> createState() =>
+      _OverviewCurrentWeekBadgeState();
+}
+
+class _OverviewCurrentWeekBadgeState extends State<_OverviewCurrentWeekBadge> {
+  String? _lastRecordedScheduleKey;
+
+  @override
   Widget build(BuildContext context) {
-    final directWeek = data.currentWeek;
+    final directWeek = widget.data.currentWeek;
     if (directWeek != null && directWeek > 0) {
-      return _WeekChip(currentWeek: directWeek, weekCount: data.weekCount);
+      return _WeekChip(
+        currentWeek: directWeek,
+        weekCount: widget.data.weekCount,
+      );
     }
     if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() ==
         null) {
@@ -1485,13 +1503,21 @@ class _OverviewCurrentWeekBadge extends StatelessWidget {
         final scheduleAsync = ref.watch(overviewSemesterScheduleProvider);
         final schedule = scheduleAsync.asData?.value;
         if (schedule != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!context.mounted) return;
-            final container = ProviderScope.containerOf(context, listen: false);
-            activeWidgetCoordinatorOrNull(
-              container,
-            )?.recordSemesterSchedule(schedule);
-          });
+          final scheduleKey =
+              '${schedule.semester}:${schedule.currentWeek}:${schedule.generatedAt}:${schedule.events.length}';
+          if (_lastRecordedScheduleKey != scheduleKey) {
+            _lastRecordedScheduleKey = scheduleKey;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
+              activeWidgetCoordinatorOrNull(
+                container,
+              )?.recordSemesterSchedule(schedule);
+            });
+          }
         }
         if (schedule == null || schedule.currentWeek <= 0) {
           return const SizedBox.shrink();

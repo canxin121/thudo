@@ -12,6 +12,7 @@ import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
 import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
 import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_academic_extra_controller.dart';
 import '../../state/student_capabilities_controller.dart';
 import '../../state/thukit_client_provider.dart';
@@ -3560,31 +3561,41 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
 final zhjwAllCompletedGradesProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return client.infoPortal.allCompletedGrades();
+      return ThuKitFailure.guard(
+        () => client.infoPortal.allCompletedGrades(),
+      );
     });
 
 final zhjwStudentStatusInfoProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return client.infoPortal.studentStatusInfo();
+      return ThuKitFailure.guard(
+        () => client.infoPortal.studentStatusInfo(),
+      );
     });
 
 final zhjwOpenOfficeHoursProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return client.infoPortal.openOfficeHours();
+      return ThuKitFailure.guard(
+        () => client.infoPortal.openOfficeHours(),
+      );
     });
 
 final zhjwCetTicketInfoProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return client.infoPortal.cetTicketInfo();
+      return ThuKitFailure.guard(
+        () => client.infoPortal.cetTicketInfo(),
+      );
     });
 
 final zhjwGraduationClearanceStatusProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
-      return client.infoPortal.graduationClearanceStatus();
+      return ThuKitFailure.guard(
+        () => client.infoPortal.graduationClearanceStatus(),
+      );
     });
 
 class _ZhjwAcademicServicesTab extends ConsumerWidget {

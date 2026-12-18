@@ -4764,7 +4764,9 @@ class _ThuKitCourseSelectionAdapter implements _CourseSelectionGateway {
   Future<_CourseSelectionSelectedResult>
   loadCourseSelectionSelected({String? term}) async {
     final t = _resolvedTerm(term);
-    final raw = await _client.selectedCourses(term: t);
+    final raw = await ThuKitFailure.guard(
+      () => _client.selectedCourses(term: t),
+    );
     return _CourseSelectionSelectedResult(
       term: t,
       stage: stage,
@@ -4779,7 +4781,9 @@ class _ThuKitCourseSelectionAdapter implements _CourseSelectionGateway {
   Future<_CourseSelectionSelectedResult>
   loadCourseSelectionWishList({String? term}) async {
     final t = _resolvedTerm(term);
-    final raw = await _client.wishList(term: t);
+    final raw = await ThuKitFailure.guard(
+      () => _client.wishList(term: t),
+    );
     return _CourseSelectionSelectedResult(
       term: t,
       stage: stage,
@@ -4796,7 +4800,9 @@ class _ThuKitCourseSelectionAdapter implements _CourseSelectionGateway {
     String? term,
   }) async {
     final t = _resolvedTerm(term);
-    final raw = await _client.searchCatalog(term: t, courseName: query);
+    final raw = await ThuKitFailure.guard(
+      () => _client.searchCatalog(term: t, courseName: query),
+    );
     final entries = raw
         .map(
           (m) => _CourseCatalogEntry(
@@ -4884,7 +4890,7 @@ class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
 
   @override
   Future<_DiscoverLibLoansResult> loadDiscoverLibMyLoans() async {
-    final map = await _client.loans();
+    final map = await ThuKitFailure.guard(() => _client.loans());
     return _parseLoansResult(map);
   }
 
@@ -4893,14 +4899,16 @@ class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
     required int offset,
     required int bulk,
   }) async {
-    final map = await _client.loanHistory(offset: offset, bulk: bulk);
+    final map = await ThuKitFailure.guard(
+      () => _client.loanHistory(offset: offset, bulk: bulk),
+    );
     return _parseLoansResult(map, defaultOffset: offset, defaultBulk: bulk);
   }
 
   @override
   Future<_DiscoverAccountCountersResult>
   loadDiscoverAccountCounters() async {
-    final map = await _client.counters();
+    final map = await ThuKitFailure.guard(() => _client.counters());
     return _DiscoverAccountCountersResult(
       loans: _exBigInt(map['loans']),
       requests: _exBigInt(map['requests']),
@@ -4913,7 +4921,7 @@ class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
 
   @override
   Future<_DiscoverHoldsResult> loadDiscoverHolds() async {
-    final list = await _client.requests();
+    final list = await ThuKitFailure.guard(() => _client.requests());
     final holds = list
         .map(
           (m) => _DiscoverHoldRecord(
@@ -4937,7 +4945,7 @@ class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
 
   @override
   Future<_DiscoverFinesResult> loadDiscoverFines() async {
-    final list = await _client.fines();
+    final list = await ThuKitFailure.guard(() => _client.fines());
     final fines = list
         .map(
           (m) => _DiscoverFineRecord(
@@ -4963,7 +4971,7 @@ class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
   Future<_DiscoverLibRenewResult> renewDiscoverLibLoans({
     required List<String> loanIds,
   }) async {
-    final map = await _client.renewLoans(loanIds);
+    final map = await ThuKitFailure.guard(() => _client.renewLoans(loanIds));
     final rawItems = map['items'] ?? const [];
     final items = <_DiscoverLibRenewItem>[];
     if (rawItems is List<dynamic>) {
@@ -4995,7 +5003,7 @@ class _ThuKitDiscoverLibAdapter implements _DiscoverLibGateway {
   Future<_DiscoverCancelHoldResult> cancelDiscoverHold({
     required String requestId,
   }) async {
-    final map = await _client.cancelHold(requestId);
+    final map = await ThuKitFailure.guard(() => _client.cancelHold(requestId));
     return _DiscoverCancelHoldResult(
       requestId: (map['request_id'] ?? map['requestId'] ?? requestId)
           .toString(),
@@ -5066,7 +5074,7 @@ class _CareerJobPostTabsSectionState
           widget.jobPostTabsLoader ??
           () async {
             final client = await ref.read(thuKitClientProvider.future);
-            return client.career.jobPostTabs();
+            return ThuKitFailure.guard(() => client.career.jobPostTabs());
           };
       final rows = await loader();
       if (!mounted) return;
@@ -5096,7 +5104,7 @@ class _CareerJobPostTabsSectionState
             widget.jobPostDetailLoader ??
             (id) async {
               final client = await ref.read(thuKitClientProvider.future);
-              return client.career.jobPostDetail(id);
+              return ThuKitFailure.guard(() => client.career.jobPostDetail(id));
             },
         onOpenUrl: widget.onOpenUrl,
       ),
@@ -5505,7 +5513,9 @@ class CampusExtrasOverviewSectionState
           widget.offCampusEresourcesLoader ??
           () async {
             final client = await ref.read(thuKitClientProvider.future);
-            return client.campusExtras.offCampusEresources();
+            return ThuKitFailure.guard(
+              () => client.campusExtras.offCampusEresources(),
+            );
           };
       final data = await loader();
       if (!mounted) return;
@@ -5534,7 +5544,9 @@ class CampusExtrasOverviewSectionState
           widget.regulationsIndexLoader ??
           () async {
             final client = await ref.read(thuKitClientProvider.future);
-            return client.campusExtras.regulationsIndex();
+            return ThuKitFailure.guard(
+              () => client.campusExtras.regulationsIndex(),
+            );
           };
       final data = await loader();
       if (!mounted) return;
@@ -5563,7 +5575,9 @@ class CampusExtrasOverviewSectionState
           widget.teachingBuildingRoomsLoader ??
           () async {
             final client = await ref.read(thuKitClientProvider.future);
-            return client.campusExtras.teachingBuildingRoomsOverview();
+            return ThuKitFailure.guard(
+              () => client.campusExtras.teachingBuildingRoomsOverview(),
+            );
           };
       final data = await loader();
       if (!mounted) return;
@@ -5592,7 +5606,9 @@ class CampusExtrasOverviewSectionState
           widget.archiveDestinationLoader ??
           () async {
             final client = await ref.read(thuKitClientProvider.future);
-            return client.campusExtras.archiveDestinationOverview();
+            return ThuKitFailure.guard(
+              () => client.campusExtras.archiveDestinationOverview(),
+            );
           };
       final data = await loader();
       if (!mounted) return;

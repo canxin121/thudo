@@ -4,5 +4,10 @@ import 'package:thudo/app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: ThudoApp()));
+  runApp(
+    ProviderScope(
+      retry: (_, _) => null,
+      child: const ThudoApp(),
+    ),
+  );
 }

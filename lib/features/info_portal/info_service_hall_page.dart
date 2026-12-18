@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thukit/info_portal.dart' hide InfoServiceHallPage;
 
 import '../../core/core.dart' hide ThudoColors;
+import '../../data/thukit_failure.dart';
 import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
@@ -327,8 +328,8 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             ? await ref.read(thuKitClientProvider.future)
             : null;
         if (client != null) {
-          final launch = await client.infoPortal.resolveServiceHallOnlineLaunch(
-            appId,
+          final launch = await ThuKitFailure.guard(
+            () => client.infoPortal.resolveServiceHallOnlineLaunch(appId),
           );
           final candidate = (launch.roamingUrl?.trim().isNotEmpty == true)
               ? launch.roamingUrl!

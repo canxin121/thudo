@@ -125,4 +125,69 @@ void main() {
     expect(outcomes.single, isA<StateError>());
     expect(find.text('验证校园卡访问'), findsNothing);
   });
+
+  testWidgets(
+    'concurrent readers with distinct gateway instances still share one prompt',
+    (tester) async {
+      final shared = _CardVerificationFixture();
+      final gatewayA = _DelegatingCardVerificationGateway(shared);
+      final gatewayB = _DelegatingCardVerificationGateway(shared);
+      final outcomes = <Object>[];
+      late BuildContext hostContext;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Builder(
+            builder: (context) {
+              hostContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      );
+
+      final f1 = readCampusCardWithVerification(
+        hostContext,
+        gatewayA,
+        shared.read,
+      ).then(outcomes.add);
+      final f2 = readCampusCardWithVerification(
+        hostContext,
+        gatewayB,
+        shared.read,
+      ).then(outcomes.add);
+
+      await tester.pumpAndSettle();
+      expect(find.text('验证校园卡访问'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'fixture-password');
+      await tester.tap(find.text('验证'));
+      await tester.pumpAndSettle();
+      await Future.wait([f1, f2]);
+
+      expect(shared.submissions, 1);
+      expect(outcomes, [42, 42]);
+      expect(shared.reads, 4);
+      expect(find.text('验证校园卡访问'), findsNothing);
+    },
+  );
+}
+
+class _DelegatingCardVerificationGateway
+    implements CampusCardVerificationGateway {
+  const _DelegatingCardVerificationGateway(this._delegate);
+
+  final _CardVerificationFixture _delegate;
+
+  @override
+  Future<bool> campusCardPasswordPending() =>
+      _delegate.campusCardPasswordPending();
+
+  @override
+  Future<void> submitCampusCardPassword(String password) =>
+      _delegate.submitCampusCardPassword(password);
+
+  @override
+  Future<void> cancelCampusCardPassword() =>
+      _delegate.cancelCampusCardPassword();
 }

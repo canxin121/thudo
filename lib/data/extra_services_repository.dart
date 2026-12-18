@@ -3,6 +3,7 @@ import 'package:thukit/thukit.dart' as sdk;
 
 import '../core/swr_resource.dart';
 import '../state/thukit_client_provider.dart';
+import 'thukit_failure.dart';
 
 enum ExtraReadPolicy { cacheOnly, preferFreshCache, refresh }
 
@@ -208,7 +209,9 @@ class ThukitExtraServicesRepository {
     cacheKey: 'hall:$page',
     policy: policy,
     fetchLive: (client) async {
-      final json = await client.hall.schedule(page: page);
+      final json = await ThuKitFailure.guard(
+        () => client.hall.schedule(page: page),
+      );
       return _parseHallEvents(json);
     },
   );
@@ -229,7 +232,9 @@ class ThukitExtraServicesRepository {
     policy: policy,
     fetchLive: (client) async {
       final isoDate = _formatYyyymmddToIso(dateYyyymmdd);
-      final items = await client.career.dayEvents(isoDate);
+      final items = await ThuKitFailure.guard(
+        () => client.career.dayEvents(isoDate),
+      );
       return _parseCareerTalks(items, fallbackDate: isoDate);
     },
   );
@@ -250,7 +255,9 @@ class ThukitExtraServicesRepository {
     cacheKey: 'library_traffic',
     policy: policy,
     fetchLive: (client) async {
-      final json = await client.libraryTraffic.snapshot();
+      final json = await ThuKitFailure.guard(
+        () => client.libraryTraffic.snapshot(),
+      );
       return _parseLibraryTraffic(json);
     },
   );
@@ -264,7 +271,9 @@ class ThukitExtraServicesRepository {
 
   Future<List<DiscoverScopeDto>> fetchDiscoverLibScopes() async {
     final client = await _client();
-    final items = await client.discoverLib.scopes();
+    final items = await ThuKitFailure.guard(
+      () => client.discoverLib.scopes(),
+    );
     return items
         .map(
           (m) => DiscoverScopeDto(
@@ -287,11 +296,13 @@ class ThukitExtraServicesRepository {
     policy: policy,
     fetchLive: (client) async {
       final offset = (page - 1).clamp(0, 10000) * pageSize;
-      final json = await client.discoverLib.search(
-        keyword: query,
-        scope: scope,
-        offset: offset,
-        pageSize: pageSize,
+      final json = await ThuKitFailure.guard(
+        () => client.discoverLib.search(
+          keyword: query,
+          scope: scope,
+          offset: offset,
+          pageSize: pageSize,
+        ),
       );
       return _parseDiscoverHits(json);
     },
@@ -319,7 +330,9 @@ class ThukitExtraServicesRepository {
     cacheKey: 'cloud_server_info',
     policy: policy,
     fetchLive: (client) async {
-      final json = await client.cloud.serverInfo();
+      final json = await ThuKitFailure.guard(
+        () => client.cloud.serverInfo(),
+      );
       final rawFeatures = json['features'];
       final features = rawFeatures is List
           ? rawFeatures.map((e) => e.toString()).toList(growable: false)
@@ -344,7 +357,9 @@ class ThukitExtraServicesRepository {
     cacheKey: 'campus_bus',
     policy: policy,
     fetchLive: (client) async {
-      final json = await client.campusBus.liveOrFallback();
+      final json = await ThuKitFailure.guard(
+        () => client.campusBus.liveOrFallback(),
+      );
       return _parseCampusBus(json);
     },
   );

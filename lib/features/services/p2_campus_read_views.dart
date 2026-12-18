@@ -471,7 +471,9 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final rawLinks = await client.cloud.shareLinks();
+      final rawLinks = await ThuKitFailure.guard(
+        () => client.cloud.shareLinks(),
+      );
       if (!mounted) return;
       final links = rawLinks
           .map(_parseCloudShareLinkJson)
@@ -709,7 +711,6 @@ class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
     this.savePathPicker,
     this.uploadFilePicker,
     this.fileOpener,
-    this.fileDownloader,
   });
 
   /// Override only for deterministic widget tests; production uses `file_selector`.
@@ -720,10 +721,6 @@ class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
 
   /// Override only for deterministic widget tests; production opens via OS handler.
   final Future<bool> Function(String filePath)? fileOpener;
-
-  /// Override only for deterministic widget tests; production downloads via HTTP.
-  final Future<int> Function(String downloadUrl, String outputPath)?
-  fileDownloader;
 
   @override
   ConsumerState<CloudLibrariesBrowserCard> createState() =>
@@ -802,7 +799,7 @@ class CloudLibrariesBrowserCardState
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final rawRepos = await client.cloud.repos();
+      final rawRepos = await ThuKitFailure.guard(() => client.cloud.repos());
       if (!mounted) return;
       final libraries = rawRepos
           .map(_parseCloudLibraryJson)
@@ -832,9 +829,11 @@ class CloudLibrariesBrowserCardState
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final rawEntries = await client.cloud.listDir(
-        repoId: repo.id,
-        path: path,
+      final rawEntries = await ThuKitFailure.guard(
+        () => client.cloud.listDir(
+          repoId: repo.id,
+          path: path,
+        ),
       );
       if (!mounted) return;
       final entries = rawEntries
@@ -869,10 +868,12 @@ class CloudLibrariesBrowserCardState
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final raw = await client.cloud.searchFiles(
-        query: query,
-        page: 1,
-        perPage: 20,
+      final raw = await ThuKitFailure.guard(
+        () => client.cloud.searchFiles(
+          query: query,
+          page: 1,
+          perPage: 20,
+        ),
       );
       if (!mounted) return;
       final rawResults = raw['results'];
@@ -958,22 +959,23 @@ class CloudLibrariesBrowserCardState
       if (outputPath == null || outputPath.trim().isEmpty) {
         return;
       }
-      final downloadUrl = (await client.cloud.downloadLink(
-        repoId: repoId,
-        path: path,
-        reuse: true,
-      )).trim();
+      final saved = await ThuKitFailure.guard(
+        () => client.cloud.downloadFile(
+          repoId: repoId,
+          path: path,
+          savePath: outputPath,
+        ),
+      );
       if (!mounted) return;
-      if (downloadUrl.isEmpty) {
-        showThudoToast(context, '下载失败：未返回有效下载链接', isError: true);
-        return;
-      }
-      final downloader = widget.fileDownloader ?? _downloadCloudUrlToFile;
-      final bytesWritten = await downloader(downloadUrl, outputPath);
-      if (!mounted) return;
-      final notice = '已保存 $fileName（${_formatBytes(BigInt.from(bytesWritten))}）';
+      final savedName = saved.fileName.trim().isNotEmpty
+          ? saved.fileName.trim()
+          : fileName;
+      final savedPath = saved.savePath.trim().isNotEmpty
+          ? saved.savePath.trim()
+          : outputPath;
+      final notice = '已保存 $savedName（${_formatBytes(saved.bytesWritten)}）';
       setState(() {
-        _lastDownloadedPath = outputPath;
+        _lastDownloadedPath = savedPath;
         _lastDownloadNotice = notice;
       });
       showThudoToast(context, notice);
@@ -1061,17 +1063,21 @@ class CloudLibrariesBrowserCardState
       if (!mounted) return;
       final bytes = await picked.readAsBytes();
       if (!mounted) return;
-      final uploadLink = await client.cloud.getUploadLink(
-        repoId: repo.id,
-        parentDir: _currentPath,
+      final uploadLink = await ThuKitFailure.guard(
+        () => client.cloud.getUploadLink(
+          repoId: repo.id,
+          parentDir: _currentPath,
+        ),
       );
       if (!mounted) return;
-      final res = await client.cloud.uploadFileBytes(
-        uploadLink: uploadLink,
-        parentDir: _currentPath,
-        filename: pickedName,
-        bytes: bytes,
-        replace: replace,
+      final res = await ThuKitFailure.guard(
+        () => client.cloud.uploadFileBytes(
+          uploadLink: uploadLink,
+          parentDir: _currentPath,
+          filename: pickedName,
+          bytes: bytes,
+          replace: replace,
+        ),
       );
       if (!mounted) return;
       final uploadedName = _p2OptStr(res['name']) ?? pickedName;
@@ -1102,10 +1108,12 @@ class CloudLibrariesBrowserCardState
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final url = (await client.cloud.downloadLink(
-        repoId: repoId,
-        path: path,
-        reuse: true,
+      final url = (await ThuKitFailure.guard(
+        () => client.cloud.downloadLink(
+          repoId: repoId,
+          path: path,
+          reuse: true,
+        ),
       )).trim();
       if (!mounted) return;
       if (url.isEmpty) {
@@ -2114,9 +2122,11 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
       final extra_sdk.CareerClient career = client.career;
-      final rawJobs = await career.jobPosts(
-        keyword: _activeKeyword.isEmpty ? null : _activeKeyword,
-        page: page,
+      final rawJobs = await ThuKitFailure.guard(
+        () => career.jobPosts(
+          keyword: _activeKeyword.isEmpty ? null : _activeKeyword,
+          page: page,
+        ),
       );
       if (!mounted) return;
       final jobs = rawJobs
@@ -2430,7 +2440,7 @@ class _HallEventDetailDialogState
         });
         return;
       }
-      final m = await hall.eventDetail(parsedId);
+      final m = await ThuKitFailure.guard(() => hall.eventDetail(parsedId));
       if (!mounted) return;
       final detail = parseHallEventDetailJson(
         m,
@@ -2804,7 +2814,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final raw = await client.mail.userAttrs();
+      final raw = await ThuKitFailure.guard(() => client.mail.userAttrs());
       if (!mounted) return;
       setState(
         () {
@@ -2834,7 +2844,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final rawFolders = await client.mail.folders();
+      final rawFolders = await ThuKitFailure.guard(
+        () => client.mail.folders(),
+      );
       if (!mounted) return;
       final folders = rawFolders
           .map(_parseMailFolderJson)
@@ -2867,7 +2879,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final raw = await client.mail.messages(folderId: fid, start: 0, limit: 30);
+      final raw = await ThuKitFailure.guard(
+        () => client.mail.messages(folderId: fid, start: 0, limit: 30),
+      );
       if (!mounted) return;
       final rawMessages = raw['messages'];
       final messages = rawMessages is List<dynamic>
@@ -2903,7 +2917,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      final raw = await client.mail.readMessage(messageId: msg.id);
+      final raw = await ThuKitFailure.guard(
+        () => client.mail.readMessage(messageId: msg.id),
+      );
       if (!mounted) return;
       setState(() {
         _loadingDetail = false;
@@ -2933,7 +2949,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      await client.mail.markRead(mids: [msg.id], read: markAsRead);
+      await ThuKitFailure.guard(
+        () => client.mail.markRead(mids: [msg.id], read: markAsRead),
+      );
       if (!mounted) return;
       setState(() {
         _messages = [
@@ -2993,9 +3011,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     try {
       final client = await ref.read(thuKitClientProvider.future);
       if (!mounted) return;
-      await client.mail.markFlagged(
-        mids: [msg.id],
-        flagged: nextFlagged,
+      await ThuKitFailure.guard(
+        () => client.mail.markFlagged(
+          mids: [msg.id],
+          flagged: nextFlagged,
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -3961,56 +3981,6 @@ List<String> _p2StrList(Object? value) {
   return value.map((e) => e.toString()).toList(growable: false);
 }
 
-Future<int> _downloadCloudUrlToFile(
-  String downloadUrl,
-  String outputPath,
-) async {
-  final uri = Uri.parse(downloadUrl);
-  if (uri.scheme != 'https' || uri.host.toLowerCase() != 'cloud.tsinghua.edu.cn') {
-    throw HttpException(
-      '拒绝非法的云盘下载主机: ${uri.host.isEmpty ? '<none>' : uri.host}',
-      uri: uri,
-    );
-  }
-  final httpClient = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 20);
-  try {
-    final request = await httpClient.getUrl(uri);
-    request.followRedirects = false;
-    final response = await request.close();
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException(
-        'HTTP ${response.statusCode}',
-        uri: uri,
-      );
-    }
-    final file = File(outputPath);
-    await file.parent.create(recursive: true);
-    final tempFile = File(
-      '${file.path}.part.${DateTime.now().microsecondsSinceEpoch}',
-    );
-    final sink = tempFile.openWrite();
-    var bytesWritten = 0;
-    try {
-      await for (final chunk in response) {
-        bytesWritten += chunk.length;
-        sink.add(chunk);
-      }
-      await sink.flush();
-      await sink.close();
-      await tempFile.rename(file.path);
-    } on Object {
-      await sink.close();
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
-      rethrow;
-    }
-    return bytesWritten;
-  } finally {
-    httpClient.close();
-  }
-}
 
 _CloudLibrary _parseCloudLibraryJson(Map<String, dynamic> m) {
   return _CloudLibrary(

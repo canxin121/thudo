@@ -264,4 +264,4 @@ final thuKitServiceGlanceProvider = FutureProvider<ServiceGlanceService>((
 ) async {
   final client = await ref.watch(thuKitClientProvider.future);
   return ServiceGlanceService(client);
-});
+}, retry: (_, _) => null);

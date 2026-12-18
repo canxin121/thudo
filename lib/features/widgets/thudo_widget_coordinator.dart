@@ -138,6 +138,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   bool _hasPushedOverviewSinceAuth = false;
   String? _lastAccountUsername;
   String? _lastPushedContentKey;
+  String? _lastFailedContentKey;
   final Map<String, int> _lastServiceRevisions = <String, int>{};
 
   DateTime _now() => ref.read(thudoWidgetClockProvider)();
@@ -1443,6 +1444,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     _hasSemesterScheduleEvents = false;
     _hasPushedOverviewSinceAuth = false;
     _lastPushedContentKey = null;
+    _lastFailedContentKey = null;
 
     final cleared = ThudoWidgetSnapshot.empty(
       now: now,
@@ -1514,6 +1516,10 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   }
 
   void _scheduleDebouncedPush({Duration delay = debounceDuration}) {
+    final contentKey = _contentKeyFor(state.snapshot);
+    if (_lastFailedContentKey != null && _lastFailedContentKey == contentKey) {
+      return;
+    }
     _debounceTimer?.cancel();
     _debounceTimer = Timer(delay, () {
       if (!ref.mounted) return;
@@ -1549,12 +1555,14 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
         final saved = await _service.pushSnapshot(snapshot);
         if (!ref.mounted) return;
         if (!saved) {
+          _lastFailedContentKey = contentKey;
           state = state.copyWith(
             isSyncing: false,
             lastError: '小组件数据写入失败，请稍后重试',
           );
           return;
         }
+        _lastFailedContentKey = null;
         _lastPushedContentKey = contentKey;
         state = state.copyWith(
           isSyncing: false,
@@ -1563,6 +1571,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
         );
       } on Object catch (error) {
         if (!ref.mounted) return;
+        _lastFailedContentKey = contentKey;
         state = state.copyWith(
           isSyncing: false,
           lastError: thuKitErrorMessage(error),

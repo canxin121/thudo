@@ -263,6 +263,15 @@ class ThudoWidgetSyncService {
 
   bool get isMacOs => !_isWeb && currentPlatform == TargetPlatform.macOS;
 
+  /// On macOS, widget snapshots are exchanged exclusively via the shared JSON
+  /// file under `~/Library/Application Support/io.github.canxin121.thudo/widget/`.
+  /// Never touch `UserDefaults(suiteName: "group....")` via `widgets_kit` on
+  /// macOS: non-TeamID-prefixed App Groups under ad-hoc signing trigger
+  /// containermanagerd/sandboxd/tccd denials and an unthrottled `chronod`
+  /// `appAuthChanged-immediate-free` reload storm.
+  bool get _usesMacOsSharedFileOnly =>
+      isMacOs && _macOsSharedFileResolver != null;
+
   bool get isAppleWidgetPlatform =>
       !_isWeb &&
       (currentPlatform == TargetPlatform.iOS ||
@@ -300,9 +309,11 @@ class ThudoWidgetSyncService {
       return;
     }
     final work = () async {
-      await _runSafe<void>(() async {
-        await _adapter.setAppGroupId(kThudoWidgetAppGroupId);
-      });
+      if (!_usesMacOsSharedFileOnly) {
+        await _runSafe<void>(() async {
+          await _adapter.setAppGroupId(kThudoWidgetAppGroupId);
+        });
+      }
       if (registerCallback && !_callbackRegistered) {
         _callbackRegistered = true;
         await _runSafe<void>(() async {
@@ -324,40 +335,42 @@ class ThudoWidgetSyncService {
 
     final encoded = snapshot.encode();
     final isSignedOut = snapshot.authState == ThudoWidgetAuthState.signedOut;
-    final hasMacOsSharedFileStore = isMacOs && _macOsSharedFileResolver != null;
+    final macOsSharedFileOnly = _usesMacOsSharedFileOnly;
 
-    var fileSaved = false;
-    if (hasMacOsSharedFileStore) {
-      fileSaved = await _writeMacOsSharedSnapshot(encoded);
-      if (!fileSaved && isSignedOut) {
-        fileSaved = await _deleteMacOsSharedSnapshot();
+    var saved = false;
+    if (macOsSharedFileOnly) {
+      saved = await _writeMacOsSharedSnapshot(encoded);
+      if (!saved && isSignedOut) {
+        saved = await _deleteMacOsSharedSnapshot();
       }
-    }
-
-    var adapterSaved =
-        await _runSafe<bool?>(
-          () => _adapter.saveWidgetData<String>(
-            kThudoWidgetSnapshotKey,
-            encoded,
-            appGroupId: kThudoWidgetAppGroupId,
-          ),
-        ) ??
-        false;
-    if (!adapterSaved && isSignedOut) {
-      adapterSaved =
+    } else {
+      saved =
           await _runSafe<bool?>(
             () => _adapter.saveWidgetData<String>(
               kThudoWidgetSnapshotKey,
-              null,
+              encoded,
               appGroupId: kThudoWidgetAppGroupId,
             ),
           ) ??
           false;
+      if (!saved && isSignedOut) {
+        saved =
+            await _runSafe<bool?>(
+              () => _adapter.saveWidgetData<String>(
+                kThudoWidgetSnapshotKey,
+                null,
+                appGroupId: kThudoWidgetAppGroupId,
+              ),
+            ) ??
+            false;
+      }
     }
 
-    await updateAllWidgets();
+    if (saved) {
+      await updateAllWidgets();
+    }
 
-    if (isAndroid) {
+    if (saved && isAndroid) {
       final updateTimes = snapshot.computeScheduledUpdateTimes(_clock());
       for (final kind in ThudoWidgetKind.values) {
         if (updateTimes.isEmpty) {
@@ -379,10 +392,7 @@ class ThudoWidgetSyncService {
       }
     }
 
-    if (isSignedOut && hasMacOsSharedFileStore) {
-      return fileSaved && adapterSaved;
-    }
-    return fileSaved || adapterSaved;
+    return saved;
   }
 
   /// Triggers an immediate reload on all 10 registered widget providers/kinds.
@@ -403,32 +413,17 @@ class ThudoWidgetSyncService {
   Future<ThudoWidgetSnapshot?> loadSavedSnapshot() async {
     if (_isWeb) return null;
     await initialize();
-    final fileRaw = await _readMacOsSharedSnapshot();
-    final fileSnapshot = ThudoWidgetSnapshot.tryDecode(fileRaw);
+    if (_usesMacOsSharedFileOnly) {
+      final fileRaw = await _readMacOsSharedSnapshot();
+      return ThudoWidgetSnapshot.tryDecode(fileRaw);
+    }
     final adapterRaw = await _runSafe<String?>(
       () => _adapter.getWidgetData<String>(
         kThudoWidgetSnapshotKey,
         appGroupId: kThudoWidgetAppGroupId,
       ),
     );
-    final adapterSnapshot = ThudoWidgetSnapshot.tryDecode(adapterRaw);
-    if (fileSnapshot != null && adapterSnapshot != null) {
-      final fileSignedOut =
-          fileSnapshot.authState == ThudoWidgetAuthState.signedOut;
-      final adapterSignedOut =
-          adapterSnapshot.authState == ThudoWidgetAuthState.signedOut;
-      if (fileSignedOut && adapterSignedOut) {
-        return adapterSnapshot.generatedAtMs > fileSnapshot.generatedAtMs
-            ? adapterSnapshot
-            : fileSnapshot;
-      }
-      if (fileSignedOut) return fileSnapshot;
-      if (adapterSignedOut) return adapterSnapshot;
-      return adapterSnapshot.generatedAtMs > fileSnapshot.generatedAtMs
-          ? adapterSnapshot
-          : fileSnapshot;
-    }
-    return fileSnapshot ?? adapterSnapshot;
+    return ThudoWidgetSnapshot.tryDecode(adapterRaw);
   }
 
   Future<File?> _resolveMacOsSharedFile() async {

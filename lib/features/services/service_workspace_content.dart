@@ -87,16 +87,17 @@ Future<void> _workspaceSessionChanged(
     _rememberCampusDestination(ref, serviceId, feature, status.username);
     const ThudoApp()._returnToLogin(ref, status);
   } else if (status.state == 'requires_second_factor') {
-    // Only route to the global auth shell when primary Identity itself needs
-    // interaction. Service-level 2FA (e.g. Electricity / CampusCard) stays
-    // scoped to the workspace's own verification CTA so unrelated tabs remain
-    // usable and the user can back out cleanly.
     try {
-      final rawAuth = await gateway.client.auth.status();
+      final rawAuth = await ThuKitFailure.guard(
+        () => gateway.client.auth.status(),
+        notifyAuthObserver: false,
+      );
       if (!ref.context.mounted) return;
       if (rawAuth.identity.state != AccountState.authenticated) {
         _rememberCampusDestination(ref, serviceId, feature, status.username);
-        ref.read(campusAuthProvider.notifier).updateFromStatus(status);
+        unawaited(
+          ref.read(campusAuthProvider.notifier).synchronizeFromRuntime(),
+        );
       }
     } on Object {
       // Keep the workspace error visible if auth status could not be checked.
@@ -111,8 +112,6 @@ Future<void> _connectWorkspace(
 }) async {
   final context = ThudoApp._navigatorKey.currentContext;
   if (context == null) return;
-  final gateway = await ref.read(thuKitWorkspaceAdapterProvider.future);
-  if (!context.mounted) return;
   if (service.id == 'tunet') {
     await const ThudoApp()._showTunetLoginDialog(context, ref);
     return;
@@ -121,59 +120,24 @@ Future<void> _connectWorkspace(
     await const ThudoApp()._showUseregLoginDialog(context, ref);
     return;
   }
-  final initial = await gateway.status();
+  final auth = await _ensureUnifiedCampusSession(
+    context,
+    ref,
+    service.id,
+    feature: feature,
+  );
   if (!context.mounted) return;
-  if (initial.state != 'authenticated' &&
-      initial.state != 'requires_second_factor') {
-    _rememberCampusDestination(ref, service.id, feature, initial.username);
-    const ThudoApp()._returnToLogin(ref, initial);
+  if (auth.requiresSecondFactor || auth.phase == CampusAuthPhase.signedOut) {
+    // The root app shell automatically presents the unified SecondFactorPage
+    // or LoginPage via campusAuthProvider.
     return;
   }
-  Object? connectionError;
-  if (initial.state != 'requires_second_factor') {
-    try {
-      if (gateway is! ThuKitWorkspaceAdapter) {
-        throw UnsupportedError('当前 runtime 没有服务会话能力');
-      }
-      await gateway
-          .establishServiceSession(service: service.id);
-    } on Object catch (error) {
-      connectionError = error;
-    }
+  if (!auth.isAuthenticated) {
+    throw StateError(auth.error ?? '统一认证已过期，请先重新登录');
   }
-  final status = await gateway.status();
-  if (!context.mounted) return;
-  if (status.state == 'expired' && status.username != null) {
-    _rememberCampusDestination(ref, service.id, feature, status.username);
-    const ThudoApp()._returnToLogin(ref, status);
-    return;
+  if (auth.error case final error? when error.trim().isNotEmpty) {
+    throw StateError(error.trim());
   }
-  if (status.state == 'requires_second_factor') {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/services/verification'),
-        builder: (_) => _WorkspaceVerificationPage(
-          gateway: gateway,
-          initial: status,
-          onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
-          onRestart: () => const ThudoApp()._returnToAuthenticationFlow(ref),
-        ),
-      ),
-    );
-  } else if (service.id == 'campus_card' &&
-      await gateway.campusCardPasswordPending()) {
-    if (!context.mounted) return;
-    await readCampusCardWithVerification(
-      context,
-      gateway,
-      gateway.loadCampusCardAccountResult,
-    );
-  } else if (connectionError != null) {
-    throw StateError(runtimeErrorMessage(connectionError));
-  }
-  gateway.clearCache();
-  ref.invalidate(thuKitServiceGlanceProvider);
-  ref.invalidate(serviceCatalogRepositoryProvider);
   final actual = await ref.read(serviceCatalogRepositoryProvider).load();
   final updated = actual.where((item) => item.id == service.id).firstOrNull;
   if (updated == null ||
@@ -181,123 +145,6 @@ Future<void> _connectWorkspace(
           updated.status != ServiceStatus.degraded)) {
     throw StateError('服务会话结果未确认');
   }
-  // The shell overview, THOS pending tasks, and glance cards are separate
-  // projections. Refresh them after a confirmed handoff / 2FA so sibling
-  // cards that were blocked immediately recover.
-  ref.invalidate(overviewProvider);
-  ref.invalidate(thosPendingProvider);
-  ServiceDataSyncBus.instance.reset();
-}
-
-class _WorkspaceVerificationPage extends StatefulWidget {
-  const _WorkspaceVerificationPage({
-    required this.gateway,
-    required this.initial,
-    required this.onLogout,
-    required this.onRestart,
-  });
-  final ThuKitWorkspaceAdapter gateway;
-  final CampusRuntimeStatus initial;
-  final Future<void> Function() onLogout;
-  final VoidCallback onRestart;
-  @override
-  State<_WorkspaceVerificationPage> createState() =>
-      _WorkspaceVerificationPageState();
-}
-
-class _WorkspaceVerificationPageState
-    extends State<_WorkspaceVerificationPage> {
-  late CampusRuntimeStatus _status = widget.initial;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    if (_status.state == 'requires_second_factor') {
-      unawaited(
-        widget.gateway.cancelServiceSecondFactor().catchError((_) => false),
-      );
-    }
-    super.dispose();
-  }
-
-  Future<void> _operate(
-    Future<CampusRuntimeStatus> Function() operation,
-  ) async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final status = await operation();
-      if (!mounted) return;
-      setState(() => _status = status);
-      if (status.state == 'authenticated') Navigator.of(context).pop();
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = runtimeErrorMessage(error));
-      try {
-        final status = await widget.gateway.status();
-        if (mounted) setState(() => _status = status);
-      } on Object {
-        /* Keep the explicit error; never invent a success. */
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ThudoPageScaffold(
-    title: const Text('服务验证'),
-    child:
-        _status.state != 'requires_second_factor' &&
-            _status.state != 'authenticated'
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.lock_clock_outlined, size: 48),
-                  const SizedBox(height: 16),
-                  Text(
-                    _error ?? '本次验证已经结束，请重新登录后继续。',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 20),
-                  ThudoButton(
-                    variant: FButtonVariant.primary,
-                    size: FButtonSizeVariant.sm,
-                    onPress: widget.onRestart,
-                    child: const Text('返回登录'),
-                  ),
-                ],
-              ),
-            ),
-          )
-        : SecondFactorPage(
-            state: CampusAuthState.fromStatus(
-              _status,
-            ).copyWith(isBusy: _busy, error: _error),
-            onSendCode: (method) => _operate(
-              () => widget.gateway.sendSecondFactorCode(method: method),
-            ),
-            onComplete: (method, code) => _operate(
-              () => widget.gateway.completeSecondFactor(
-                method: method,
-                verificationCode: code,
-              ),
-            ),
-            onRetry: () => unawaited(_operate(widget.gateway.status)),
-            onLogout: () async {
-              await widget.onLogout();
-              if (context.mounted) {
-                Navigator.of(context).popUntil((route) => route.isFirst);
-              }
-            },
-          ),
-  );
 }
 
 class _WorkspaceRuntime extends StatelessWidget {

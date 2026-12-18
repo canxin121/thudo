@@ -1,5 +1,9 @@
 import 'package:thukit/core.dart' show ThuKitException;
 
+/// Observer notified when an Identity-backed SDK domain call fails with an
+/// authentication/session/interaction error code.
+typedef IdentityAuthFailureCallback = void Function(ThuKitFailure failure);
+
 /// Application-facing projection of the SDK's stable, redacted error.
 ///
 /// The Dart facade's [ThuKitException] carries only the stable
@@ -34,15 +38,91 @@ class ThuKitFailure implements Exception {
     );
   }
 
+  /// Services whose auth/session errors do NOT belong to Campus Identity.
+  static const Set<String> nonIdentityServices = <String>{
+    'self_service_auth',
+    'self_service',
+    'network',
+    'yuketang',
+    'laundry',
+    'public_campus',
+    'hall',
+    'career',
+    'campus_bus',
+    'discover_lib',
+    'local',
+  };
+
+  /// Returns whether [service] is backed by the Campus Identity session.
+  static bool isIdentityBackedService(String service) {
+    final normalized = service.trim().toLowerCase();
+    return normalized.isNotEmpty && !nonIdentityServices.contains(normalized);
+  }
+
+  /// Returns whether [code] indicates an Identity session or interaction state
+  /// change that the single auth owner should reconcile from Rust.
+  static bool isIdentityAuthErrorCode(String code) =>
+      code == 'session_expired' ||
+      code == 'session_required' ||
+      code == 'interaction_required';
+
+  static final Map<Object, IdentityAuthFailureCallback> _identityAuthObservers =
+      <Object, IdentityAuthFailureCallback>{};
+
+  /// Registers a global observer for Identity-backed auth errors caught by
+  /// [guard]. Returns an opaque token for [unregisterIdentityAuthObserver].
+  static Object registerIdentityAuthObserver(
+    IdentityAuthFailureCallback callback,
+  ) {
+    final token = Object();
+    _identityAuthObservers[token] = callback;
+    return token;
+  }
+
+  /// Unregisters a previously registered observer token.
+  static void unregisterIdentityAuthObserver(Object token) =>
+      _identityAuthObservers.remove(token);
+
+  static void _notifyIdentityAuthObservers(ThuKitFailure failure) {
+    if (!isIdentityBackedService(failure.service) ||
+        !isIdentityAuthErrorCode(failure.code) ||
+        _identityAuthObservers.isEmpty) {
+      return;
+    }
+    for (final callback in List<IdentityAuthFailureCallback>.of(
+      _identityAuthObservers.values,
+    )) {
+      try {
+        callback(failure);
+      } on Object {
+        // Observers must never mask or alter the originating failure.
+      }
+    }
+  }
+
   /// Runs one SDK call and converts its structured error into this projection.
   ///
   /// The conversion preserves the stable fields and never inspects or logs the
-  /// raw exception text.
-  static Future<T> guard<T>(Future<T> Function() operation) async {
+  /// raw exception text. When [notifyAuthObserver] is true (the default),
+  /// Identity-backed auth errors also notify registered auth observers before
+  /// rethrowing so [CampusAuthController] can synchronize from Rust.
+  static Future<T> guard<T>(
+    Future<T> Function() action, {
+    bool notifyAuthObserver = true,
+  }) async {
     try {
-      return await operation();
+      return await action();
     } on ThuKitException catch (error) {
-      throw ThuKitFailure.fromSdk(error);
+      final failure = ThuKitFailure.fromSdk(error);
+      if (notifyAuthObserver) {
+        _notifyIdentityAuthObservers(failure);
+      }
+      throw failure;
+    } on ThuKitFailure catch (failure) {
+      if (notifyAuthObserver) {
+        _notifyIdentityAuthObservers(failure);
+      }
+      rethrow;
     }
   }
 

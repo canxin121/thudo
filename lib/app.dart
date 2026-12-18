@@ -11,7 +11,9 @@ import 'core/core.dart';
 import 'core/refresh_policy.dart';
 import 'core/service_data_sync.dart';
 import 'data/app_data_reset.dart';
+import 'data/thukit_failure.dart';
 import 'data/thukit_workspace_adapter.dart';
+import 'data/webview_bridge.dart';
 import 'state/thukit_client_provider.dart';
 import 'data/campus_clock.dart';
 import 'data/experience_preferences.dart';
@@ -91,6 +93,8 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
   required bool forceRefresh,
 }) async {
   ServiceGlanceData? thosGlance;
+  Object? thosGlanceError;
+  var refreshedThosViaGateway = false;
   try {
     final current = gateway;
     if (peekOnly) {
@@ -99,13 +103,15 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
             .peekServiceGlance('thos');
       }
     } else if (forceRefresh && current is SwrGlanceRuntimeGateway) {
+      refreshedThosViaGateway = true;
       thosGlance = await (current as SwrGlanceRuntimeGateway)
           .refreshServiceGlance('thos');
     } else if (current is HomepageGlanceRuntimeGateway) {
       thosGlance = await (current as HomepageGlanceRuntimeGateway)
           .loadServiceGlance('thos');
     }
-  } on Object {
+  } on Object catch (error) {
+    thosGlanceError = error;
     // Non-fatal: homework, exams, and custom todos can still populate the card.
   }
 
@@ -116,8 +122,6 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
     } on Object {
       overviewData = ref.read(overviewProvider).value;
     }
-  } else if (forceRefresh) {
-    unawaited(ref.read(overviewProvider.notifier).refresh());
   }
 
   var thosPending = ref.read(thosPendingProvider).value;
@@ -127,7 +131,7 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
     } on Object {
       thosPending = ref.read(thosPendingProvider).value;
     }
-  } else if (forceRefresh) {
+  } else if (forceRefresh && !refreshedThosViaGateway) {
     unawaited(ref.read(thosPendingProvider.notifier).refresh());
   }
 
@@ -140,6 +144,14 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
   }
 
   final customTodos = ref.read(customTodosProvider);
+  if (thosGlanceError != null &&
+      thosGlance == null &&
+      overviewData == null &&
+      thosPending == null &&
+      exams == null &&
+      customTodos.isEmpty) {
+    throw thosGlanceError;
+  }
   if (peekOnly &&
       thosGlance == null &&
       overviewData == null &&
@@ -167,8 +179,8 @@ Future<ServiceGlanceData?> _loadAggregatedTodosGlance(
     firstThosTitle: firstThosTitle,
     customTodos: customTodos,
     exams: exams ?? const [],
-    source: thosGlance?.source ?? (peekOnly ? 'cache' : 'live'),
-    status: thosGlance?.status ?? 'complete',
+    source: thosGlance?.source ?? (peekOnly || thosGlanceError != null ? 'cache' : 'live'),
+    status: thosGlance?.status ?? (thosGlanceError != null ? 'partial' : 'complete'),
     generatedAt: thosGlance?.generatedAt ?? overviewData?.generatedAt?.toIso8601String() ?? '',
   );
 }
@@ -810,6 +822,48 @@ void _rememberCampusDestination(
   );
 }
 
+/// Unified entry point for establishing or re-establishing any Identity-backed
+/// campus service session through the single [campusAuthProvider] owner.
+///
+/// If [CampusAuthController.ensureServiceSession] transitions auth into
+/// [CampusAuthPhase.requiresSecondFactor] or [CampusAuthPhase.signedOut], the
+/// root app shell automatically switches to the single unified
+/// [SecondFactorPage] or [LoginPage].
+Future<CampusAuthState> _ensureUnifiedCampusSession(
+  BuildContext context,
+  WidgetRef ref,
+  String serviceId, {
+  String? feature,
+}) async {
+  final auth = await ref
+      .read(campusAuthProvider.notifier)
+      .ensureServiceSession(serviceId);
+  if (!context.mounted) return auth;
+  if (!auth.isAuthenticated) {
+    _rememberCampusDestination(ref, serviceId, feature, auth.username);
+    return auth;
+  }
+  final gateway = await ref.read(thuKitWorkspaceAdapterProvider.future);
+  if (!context.mounted) return auth;
+  if (serviceId == 'campus_card' &&
+      await gateway.campusCardPasswordPending()) {
+    if (!context.mounted) return auth;
+    await readCampusCardWithVerification(
+      context,
+      gateway,
+      gateway.loadCampusCardAccountResult,
+    );
+    if (!context.mounted) return auth;
+    ServiceDataSyncBus.instance.notifyUpdated('campus_card');
+  }
+  gateway.clearCache();
+  ref.invalidate(thuKitServiceGlanceProvider);
+  ref.invalidate(serviceCatalogRepositoryProvider);
+  ref.invalidate(overviewProvider);
+  ref.invalidate(thosPendingProvider);
+  return auth;
+}
+
 class ThudoApp extends ConsumerWidget {
   const ThudoApp({super.key});
 
@@ -832,7 +886,13 @@ class ThudoApp extends ConsumerWidget {
       if (old == null || current == null) return;
       final changedAccount =
           old.username != null && current.username != old.username;
+      final enteredCacheOnly =
+          old.isAuthenticated &&
+          current.phase == CampusAuthPhase.expired &&
+          current.username != null &&
+          current.username == old.username;
       final endedSession =
+          !enteredCacheOnly &&
           (old.isAuthenticated || old.requiresSecondFactor) &&
           !current.isAuthenticated &&
           !current.requiresSecondFactor;
@@ -890,6 +950,10 @@ class ThudoApp extends ConsumerWidget {
           }
         });
       }
+      if (changedAccount ||
+          (endedSession && current.phase == CampusAuthPhase.signedOut)) {
+        unawaited(clearNativeWebViewCookies());
+      }
       if (changedAccount || endedSession) {
         ServiceDataSyncBus.instance.reset();
         ServiceRefreshCoordinator.instance.resetAll();
@@ -899,16 +963,29 @@ class ThudoApp extends ConsumerWidget {
           beganAuthenticatedSession &&
           !changedAccount &&
           !endedSession &&
-          old.phase == CampusAuthPhase.expired &&
+          (old.phase == CampusAuthPhase.expired ||
+              (old.requiresSecondFactor &&
+                  old.verificationScope == CampusVerificationScope.service)) &&
           old.username != null &&
           old.username == current.username &&
           !oldAwaitingOnboarding;
       if (recoveredSameAccount) {
-        // When the same account merely upgrades from its cache-only shell to
-        // an active session after startup recovery, refresh in place instead
-        // of wiping cached overview/THOS cards back to loading skeletons.
-        unawaited(ref.read(overviewProvider.notifier).refresh(force: false));
-        unawaited(ref.read(thosPendingProvider.notifier).refresh());
+        // When the same account merely upgrades from its cache-only shell (or
+        // returns from service-scoped 2FA) to an active session, refresh in
+        // place instead of wiping cached overview/THOS cards back to skeletons.
+        // ignore: deprecated_member_use
+        if (ref.exists(overviewProvider)) {
+          unawaited(ref.read(overviewProvider.notifier).refresh(force: false));
+        }
+        // Start the in-place THOS SWR refresh before resetting
+        // ServiceDataSyncBus so ThosPendingController marks itself busy and
+        // does not also self-invalidate on the sync bus reset (preventing a
+        // duplicate THOS fetch).
+        // ignore: deprecated_member_use
+        if (ref.exists(thosPendingProvider) &&
+            !ref.read(thosPendingProvider).isLoading) {
+          unawaited(ref.read(thosPendingProvider.notifier).refresh());
+        }
         ServiceDataSyncBus.instance.reset();
         ref.invalidate(overviewSemesterScheduleProvider);
         ref.invalidate(studentIdentityProvider);
@@ -1158,6 +1235,8 @@ class ThudoApp extends ConsumerWidget {
       );
     }
     if (session.requiresSecondFactor) {
+      final isServiceScope =
+          session.verificationScope == CampusVerificationScope.service;
       return SecondFactorPage(
         key: const ValueKey<String>('auth-stage-2fa'),
         state: session,
@@ -1166,8 +1245,21 @@ class ThudoApp extends ConsumerWidget {
         onComplete: (method, code) => ref
             .read(campusAuthProvider.notifier)
             .completeSecondFactor(method: method, verificationCode: code),
-        onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
-        onRetry: () => ref.invalidate(campusAuthProvider),
+        onLogout: isServiceScope
+            ? () {
+                ref.read(_campusLoginContinuationProvider).pending = null;
+                unawaited(
+                  ref
+                      .read(campusAuthProvider.notifier)
+                      .cancelPendingVerification(),
+                );
+              }
+            : () => ref.read(campusAuthProvider.notifier).logout(),
+        onRetry: isServiceScope
+            ? () => unawaited(
+                ref.read(campusAuthProvider.notifier).synchronizeFromRuntime(),
+              )
+            : () => ref.invalidate(campusAuthProvider),
       );
     }
     final cacheOnly =
@@ -1611,7 +1703,7 @@ class ThudoApp extends ConsumerWidget {
         unawaited(_showUseregLoginDialog(actionContext, ref));
         return;
       case CampusServiceActionRoute.establishIdentitySession:
-        unawaited(_establishServiceSession(actionContext, ref, service));
+        unawaited(_connectServiceSession(actionContext, ref, service));
         return;
       case CampusServiceActionRoute.refresh:
         unawaited(_refreshService(actionContext, ref, service));
@@ -1768,7 +1860,7 @@ class ThudoApp extends ConsumerWidget {
           ref.read(overviewProvider.notifier).refresh(force: false),
         ),
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
       ),
     );
@@ -1793,7 +1885,7 @@ class ThudoApp extends ConsumerWidget {
           ref.read(overviewProvider.notifier).refresh(force: false),
         ),
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
       ),
     );
@@ -1825,7 +1917,6 @@ class ThudoApp extends ConsumerWidget {
         ).then((runtime) => runtime.loadUseregAccount()),
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () => unawaited(_showUseregLoginDialog(context, ref)),
-        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, account) => _WorkspaceFacts(
           headline: account.username,
           caption: _displayWireStatus(account.status),
@@ -1870,7 +1961,6 @@ class ThudoApp extends ConsumerWidget {
         ).then((runtime) => runtime.loadUseregBalance()),
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () => unawaited(_showUseregLoginDialog(context, ref)),
-        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, balance) => _WorkspaceFacts(
           headline: balance.accountBalance,
           caption: '网络账户余额',
@@ -1933,7 +2023,7 @@ class ThudoApp extends ConsumerWidget {
         gatewayFuture: _readInfoRuntime(ref),
         onRequestError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
       ),
     );
   }
@@ -1953,7 +2043,7 @@ class ThudoApp extends ConsumerWidget {
         gatewayFuture: _readLearnAnnouncementsRuntime(ref),
         onRequestError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
       ),
     );
   }
@@ -2018,7 +2108,7 @@ class ThudoApp extends ConsumerWidget {
             }),
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, payload) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2058,7 +2148,7 @@ class ThudoApp extends ConsumerWidget {
           onRequestError: (_) =>
               ref.invalidate(serviceCatalogRepositoryProvider),
           onSessionExpired: () =>
-              unawaited(_establishServiceSession(context, ref, service)),
+              unawaited(_connectServiceSession(context, ref, service)),
         ),
       );
     } on Object catch (error) {
@@ -2079,7 +2169,7 @@ class ThudoApp extends ConsumerWidget {
           onRequestError: (_) =>
               ref.invalidate(serviceCatalogRepositoryProvider),
           onSessionExpired: () =>
-              unawaited(_establishServiceSession(context, ref, service)),
+              unawaited(_connectServiceSession(context, ref, service)),
         ),
       );
     } on Object catch (error) {
@@ -2136,114 +2226,42 @@ class ThudoApp extends ConsumerWidget {
     return '$title当前状态为“${service.resolvedStatusLabel}”，服务会话结果未确认';
   }
 
-  Widget _valueLine(String label, String? value) {
-    final normalized = _trimmedText(value);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Text('$label：${normalized.isEmpty ? '未提供' : normalized}'),
-    );
-  }
-
-  String _serviceAuthenticationLabel(String value) {
-    return switch (value.trim()) {
-      'identity_session' => '统一认证',
-      'service_session' => '服务登录',
-      'identity_and_service_session' => '统一认证与服务登录',
-      'anonymous' => '无需登录',
-      'adapter_unavailable' => '暂未开放',
-      _ => '已确认',
-    };
-  }
-
-  Future<void> _establishServiceSession(
+  Future<void> _connectServiceSession(
     BuildContext context,
     WidgetRef ref,
     ServiceItem service,
   ) async {
-    var confirmed = false;
-    await showServicePage<void>(
-      context: context,
-      builder: (dialogContext) {
-        final metrics = _responsiveDialogMetrics(
-          dialogContext,
-          minWidth: 420,
-          maxWidth: 580,
-          widthFraction: 0.48,
-          minHeight: 220,
-          maxHeight: 320,
-          heightFraction: 0.36,
-        );
-        return ServiceActionDialog<ServiceItem>(
-        title: '登录${service.title}',
-        width: metrics.width,
-        height: metrics.height,
-        load: () async {
-          final runtime = await _readServiceSessionRuntime(ref);
-          // An automatic Rust-side recovery may have paused at the primary
-          // second-factor boundary before this legacy service dialog gets its
-          // explicit "re-establish" callback.  Move the user back to the
-          // shared verification surface instead of trying the same handoff
-          // again or showing a generic service error.
-          if (runtime case final ThuKitWorkspaceAdapter primary) {
-            final current = await primary.status();
-            if (current.state == 'expired' && current.username != null) {
-              _returnToLogin(ref, current);
-              throw StateError('统一认证已过期，当前显示已验证缓存');
-            }
-            if (current.state == 'requires_second_factor') {
-              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
-              ref.read(campusAuthProvider.notifier).updateFromStatus(current);
-              throw StateError('统一认证自动续接需要交互认证，请完成当前验证');
-            }
-          }
-          final result = await runtime.establishServiceSession(
-            service: service.id,
-          );
-          if (result.state == 'requires_second_factor') {
-            _navigatorKey.currentState?.popUntil((route) => route.isFirst);
-            ref.read(campusAuthProvider.notifier).updateFromStatus(result);
-            throw StateError('统一认证自动续接需要交互认证，请完成当前验证');
-          }
-          if (result.state == 'expired' && result.username != null) {
-            _returnToLogin(ref, result);
-            throw StateError('统一认证已过期，当前显示已验证缓存');
-          }
-          if (result.error case final error?
-              when _trimmedText(error).isNotEmpty) {
-            throw StateError(_trimmedText(error));
-          }
-          if (result.state != 'authenticated') {
-            throw StateError('服务会话结果未确认，请重试');
-          }
-          final actual = await _runtimeService(runtime, service.id);
-          if (actual == null || !_isUsableService(actual)) {
-            throw StateError(_serviceNotReadyMessage(service.title, actual));
-          }
-          confirmed = true;
-          ref.invalidate(serviceCatalogRepositoryProvider);
-          unawaited(ref.read(overviewProvider.notifier).refresh(force: true));
-          return actual;
-        },
-        errorMessage: _serviceActionErrorMessage,
-        onError: (_) => _synchronizeServiceSession(ref),
-        contentBuilder: (_, actual) => Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${actual.title}已连接'),
-            const SizedBox(height: 8),
-            _valueLine('当前状态', actual.resolvedStatusLabel),
-            _valueLine(
-              '认证来源',
-              _serviceAuthenticationLabel(actual.authenticationSource),
-            ),
-          ],
-        ),
-        );
-      },
-    );
-    if (confirmed && context.mounted) {
+    try {
+      final auth = await _ensureUnifiedCampusSession(
+        context,
+        ref,
+        service.id,
+      );
+      if (!context.mounted) return;
+      if (auth.requiresSecondFactor ||
+          auth.phase == CampusAuthPhase.signedOut) {
+        return;
+      }
+      if (!auth.isAuthenticated) {
+        _showMessage(auth.error ?? '统一认证已过期，请先重新登录');
+        return;
+      }
+      if (auth.error case final error? when _trimmedText(error).isNotEmpty) {
+        _showMessage(_trimmedText(error));
+        return;
+      }
+      final runtime = await _readServiceSessionRuntime(ref);
+      final actual = await _runtimeService(runtime, service.id);
+      if (!context.mounted) return;
+      if (actual == null || !_isUsableService(actual)) {
+        _showMessage(_serviceNotReadyMessage(service.title, actual));
+        return;
+      }
       _showMessage('${service.title}已连接');
+    } on Object catch (error) {
+      if (context.mounted) {
+        _showMessage(_serviceActionErrorMessage(error));
+      }
     }
   }
 
@@ -2560,7 +2578,7 @@ class ThudoApp extends ConsumerWidget {
         runtimeFuture: _readRuntime(ref),
         onSessionChanged: () => _synchronizeServiceSession(ref),
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
       ),
     );
   }
@@ -2576,7 +2594,7 @@ class ThudoApp extends ConsumerWidget {
         runtimeFuture: _readClassroomRuntime(ref),
         onSessionChanged: () => _synchronizeServiceSession(ref),
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
       ),
     );
   }
@@ -2672,7 +2690,7 @@ class ThudoApp extends ConsumerWidget {
           },
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, display) => _WorkspaceElectricityRemainder(
           remainder: display.remainder,
@@ -2781,7 +2799,7 @@ class ThudoApp extends ConsumerWidget {
           },
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, display) => _WorkspaceElectricityHistory(
           history: display.history,
@@ -2804,7 +2822,7 @@ class ThudoApp extends ConsumerWidget {
       context: context,
       builder: (_) {
         void onSessionExpired() {
-          unawaited(_establishServiceSession(context, ref, service));
+          unawaited(_connectServiceSession(context, ref, service));
         }
 
         return FutureBuilder<ThuKitWorkspaceAdapter>(
@@ -3047,7 +3065,7 @@ class ThudoApp extends ConsumerWidget {
           },
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
+            unawaited(_connectServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, display) => _WorkspaceTransactionReport(
           report: display.report,

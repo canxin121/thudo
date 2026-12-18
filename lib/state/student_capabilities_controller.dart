@@ -49,7 +49,7 @@ final studentCapabilitiesGatewayProvider =
     FutureProvider<StudentCapabilitiesGateway>((ref) async {
       final client = await ref.watch(thuKitClientProvider.future);
       return _SdkStudentCapabilitiesGateway(client);
-    });
+    }, retry: (_, _) => null);
 
 /// Maps a local [AcademicStage] setting to [StudentKind].
 StudentKind studentKindFromAcademicStage(AcademicStage? stage) {
@@ -154,7 +154,7 @@ final studentIdentityProvider = FutureProvider<StudentIdentitySnapshot>((
         studentId: fallbackStudentId,
         identityTypeLabel: null,
       );
-});
+}, retry: (_, _) => null);
 
 /// Helper for converting a list of [ApiCapabilityStatus] into the lookup map
 /// cached by [apiAvailabilityProvider] (also convenient for test overrides).
@@ -180,7 +180,7 @@ final apiAvailabilityProvider =
       } on Object {
         return const <String, ApiCapabilityStatus>{};
       }
-    });
+    }, retry: (_, _) => null);
 
 /// Native API IDs removed from `thukit` in recent releases (`3219a86` &
 /// `7cc48e8`) whose static metadata may still be reported by older capability

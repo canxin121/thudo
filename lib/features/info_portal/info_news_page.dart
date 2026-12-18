@@ -2325,7 +2325,9 @@ class _AddSubscriptionDialogState
     }
     try {
       final client = await ref.read(thuKitClientProvider.future);
-      final channels = await client.infoPortal.studentNewsChannels();
+      final channels = await ThuKitFailure.guard(
+        () => client.infoPortal.studentNewsChannels(),
+      );
       for (final ch in channels) {
         final id = ch.id.trim();
         final name = ch.name.trim();
@@ -2333,7 +2335,9 @@ class _AddSubscriptionDialogState
           _columnIdByTitle.putIfAbsent(name, () => id);
         }
       }
-      final directory = await client.infoPortal.departmentDirectory();
+      final directory = await ThuKitFailure.guard(
+        () => client.infoPortal.departmentDirectory(),
+      );
       for (final unit in directory) {
         final id = (unit.departmentCode?.trim().isNotEmpty == true
                 ? unit.departmentCode!

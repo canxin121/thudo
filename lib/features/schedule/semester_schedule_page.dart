@@ -15,6 +15,7 @@ import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/schedule/schedule_layout.dart';
 import 'package:thudo/state/campus_auth_controller.dart'
     show runtimeErrorMessage;
@@ -332,7 +333,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     if (container != null) {
       try {
         final client = await container.read(thuKitClientProvider.future);
-        await client.setSemester(picked);
+        await ThuKitFailure.guard(() => client.setSemester(picked));
       } on Object {
         await syncSemesterToRuntimeWithContainer(container, picked);
       }
@@ -481,9 +482,11 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                   : null,
             ),
         ];
-        final generated = await client.learn.buildIcsCalendar(
-          calendarName: 'THUdo ${_semesterLabel(schedule.semester)}',
-          events: inputs,
+        final generated = await ThuKitFailure.guard(
+          () => client.learn.buildIcsCalendar(
+            calendarName: 'THUdo ${_semesterLabel(schedule.semester)}',
+            events: inputs,
+          ),
         );
         if (generated.trim().isNotEmpty) {
           return generated;

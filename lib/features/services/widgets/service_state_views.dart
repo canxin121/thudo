@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import 'package:thudo/core/core.dart';
-import 'package:thudo/features/auth/service_second_factor_dialog.dart';
+import '../../../state/campus_auth_controller.dart';
 
 import 'service_card.dart';
 
@@ -19,7 +19,6 @@ bool requiresServiceSecondFactor(String message) {
       normalized.contains('二次验证') ||
       normalized.contains('二次认证') ||
       normalized.contains('双因素') ||
-      normalized.contains('验证码') ||
       normalized.contains('验证步骤') ||
       normalized.contains('额外验证');
 }
@@ -100,10 +99,6 @@ class ServiceErrorState extends StatelessWidget {
     final needsSecondFactor =
         requiresServiceSecondFactor(title) ||
         requiresServiceSecondFactor(message);
-    final resolvedServiceTitle =
-        serviceTitle?.trim().isNotEmpty == true
-        ? serviceTitle!.trim()
-        : (title.trim().isNotEmpty ? title.trim() : '校园服务');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
@@ -151,13 +146,21 @@ class ServiceErrorState extends StatelessWidget {
                       size: FButtonSizeVariant.sm,
                       mainAxisSize: MainAxisSize.min,
                       onPress: () async {
-                        final verified = await showServiceSecondFactorDialog(
-                          consumerContext,
-                          ref,
-                          serviceTitle: resolvedServiceTitle,
-                          gateway: gateway,
-                        );
-                        if (verified == true) {
+                        try {
+                          await ref.read(campusAuthProvider.future);
+                        } on Object {
+                          // Allow synchronizeFromRuntime to recover from startup error.
+                        }
+                        if (!consumerContext.mounted) return;
+                        await ref
+                            .read(campusAuthProvider.notifier)
+                            .synchronizeFromRuntime();
+                        if (!consumerContext.mounted) return;
+                        if (ref
+                                .read(campusAuthProvider)
+                                .value
+                                ?.isAuthenticated ==
+                            true) {
                           (onSecondFactorVerified ?? onRetry)?.call();
                         }
                       },

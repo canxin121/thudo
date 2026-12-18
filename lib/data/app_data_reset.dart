@@ -24,7 +24,6 @@ import '../state/residence_preferences_controller.dart';
 import '../state/student_capabilities_controller.dart';
 import '../state/thos_controller.dart';
 import '../state/thukit_academic_extra_controller.dart';
-import '../state/thukit_auth_controller.dart';
 import '../state/thukit_campus_life_extra_controller.dart';
 import '../state/thukit_client_provider.dart';
 import '../state/thukit_finance_controller.dart';
@@ -220,8 +219,6 @@ Future<AppDataResetReport> resetAllLocalAppData(
   // fresh rebuilds start from a completely clean storage layout.
   ref.invalidate(thuKitClientProvider);
   ref.invalidate(thuKitWorkspaceAdapterProvider);
-  ref.invalidate(thuKitAuthGatewayProvider);
-  ref.invalidate(thuKitAuthProvider);
   ref.invalidate(campusAuthProvider);
   ref.invalidate(campusAccountSessionsProvider);
   ref.invalidate(studentCapabilitiesGatewayProvider);

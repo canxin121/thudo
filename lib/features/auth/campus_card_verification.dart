@@ -52,7 +52,7 @@ CampusCardVerificationGateway? _resolveVerificationGateway(Object gateway) {
   return null;
 }
 
-final _pendingVerifications = Expando<Future<void>>();
+Future<void>? _activeCardPasswordVerification;
 
 /// Used only by visible campus-card readers. Background reads never open an
 /// authentication prompt. Rust decides whether an actual challenge exists.
@@ -68,23 +68,27 @@ Future<T> readCampusCardWithVerification<T>(
     if (adapter == null || !context.mounted) {
       rethrow;
     }
-    final pending = _pendingVerifications[gateway];
+    final pending = _activeCardPasswordVerification;
     if (pending != null) {
       await pending;
     } else {
       if (!await adapter.campusCardPasswordPending() || !context.mounted) {
         rethrow;
       }
-      // Recheck after the async status call; concurrent visible readers must
-      // share one prompt and one submission to the same Rust challenge.
-      final existing = _pendingVerifications[gateway];
-      final verification = existing ?? _verify(context, adapter);
-      _pendingVerifications[gateway] = verification;
-      try {
-        await verification;
-      } finally {
-        if (identical(_pendingVerifications[gateway], verification)) {
-          _pendingVerifications[gateway] = null;
+      // Recheck after the async status call; concurrent visible readers across
+      // any gateway wrapper must share one prompt and one submission.
+      final existing = _activeCardPasswordVerification;
+      if (existing != null) {
+        await existing;
+      } else {
+        final verification = _verify(context, adapter);
+        _activeCardPasswordVerification = verification;
+        try {
+          await verification;
+        } finally {
+          if (identical(_activeCardPasswordVerification, verification)) {
+            _activeCardPasswordVerification = null;
+          }
         }
       }
     }

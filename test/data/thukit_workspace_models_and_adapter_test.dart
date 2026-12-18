@@ -1035,7 +1035,7 @@ void main() {
   });
 
   group('ThuKitWorkspaceAdapter auth, catalog, learn, electricity, card, classrooms', () {
-    test('maps auth states, parses 2FA methods, revalidates, and builds serviceCatalog', () async {
+    test('maps read-only auth states and builds serviceCatalog without mutating auth.identity', () async {
       final client = _FakeThuKitClient();
       final adapter = ThuKitWorkspaceAdapter(client);
 
@@ -1070,61 +1070,11 @@ void main() {
       ).load();
       expect(decodedLogin, isNotEmpty);
 
-      await adapter.sendSecondFactorCode(method: 'WeChat');
-      expect(client.auth.identity.lastSentMethod, sdk.SecondFactorMethod.wechat);
-
-      await adapter.completeSecondFactor(
-        method: 'token',
-        verificationCode: '123456',
-      );
-      expect(
-        client.auth.identity.lastCompletedMethod,
-        sdk.SecondFactorMethod.totp,
-      );
-      expect(client.auth.identity.lastCompletedCode, '123456');
-
-      await expectLater(
-        adapter.sendSecondFactorCode(method: 'unknown_method'),
-        throwsA(
-          isA<ThuKitFailure>()
-              .having((f) => f.service, 'service', 'identity')
-              .having((f) => f.code, 'code', 'unsupported'),
-        ),
-      );
-      expect(client.auth.identity.lastSentMethod, sdk.SecondFactorMethod.wechat);
-
-      await adapter.establishServiceSession(service: 'learn');
-      expect(client.auth.identity.establishedServices, ['learn']);
+      // status() stays purely read-only on client.auth.status() and never
+      // mutates or queries auth.identity directly.
+      expect(client.auth.identity.establishedServices, isEmpty);
       expect(client.auth.identity.revalidateCalls, 0);
-
-      await adapter.establishServiceSession(service: 'custom_unknown');
-      expect(client.auth.identity.revalidateCalls, 1);
-
-      // Service-level 2FA while primary Identity stays authenticated projects
-      // requires_second_factor + methods/maskedPhone through status(), and
-      // cancelServiceSecondFactor() clears it cleanly.
-      client.auth.currentStatus = const sdk.AuthStatus(
-        identity: sdk.AccountStatus(
-          sdk.AccountState.authenticated,
-          username: 'alice',
-        ),
-        selfService: sdk.AccountStatus(sdk.AccountState.signedOut),
-      );
-      client.auth.identity.pendingInteraction = sdk.IdentityLoginResult(
-        status: client.auth.currentStatus,
-        requiresInteraction: true,
-        methods: const [sdk.SecondFactorMethod.sms, sdk.SecondFactorMethod.wechat],
-        maskedPhone: '138****9999',
-      );
-      final service2fa = await adapter.status();
-      expect(service2fa.state, 'requires_second_factor');
-      expect(service2fa.secondFactorMethods, ['sms', 'wechat']);
-      expect(service2fa.maskedPhone, '138****9999');
-
-      expect(await adapter.cancelServiceSecondFactor(), isTrue);
-      expect(client.auth.identity.cancelServiceSecondFactorCalls, 1);
-      final restored = await adapter.status();
-      expect(restored.state, 'authenticated');
+      expect(client.auth.identity.cancelServiceSecondFactorCalls, 0);
     });
 
     test('loads learn, electricity, campus card, and classrooms', () async {

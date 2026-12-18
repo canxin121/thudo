@@ -1539,11 +1539,13 @@ class _LearnAnnouncementDetailDialogState
         );
       } else {
         final client = await ref.read(thuKitClientProvider.future);
-        raw = await client.learn.announcementDetail(
-          courseId: _announcement.courseId,
-          announcementId: _announcement.announcementId,
-          fallbackBodyHtml: _announcement.content,
-          fallbackAttachmentName: _announcement.attachmentName,
+        raw = await ThuKitFailure.guard(
+          () => client.learn.announcementDetail(
+            courseId: _announcement.courseId,
+            announcementId: _announcement.announcementId,
+            fallbackBodyHtml: _announcement.content,
+            fallbackAttachmentName: _announcement.attachmentName,
+          ),
         );
       }
       final detail = _validateAnnouncementDetail(
@@ -1675,10 +1677,12 @@ class _LearnAnnouncementDetailDialogState
         );
       } else {
         final client = await ref.read(thuKitClientProvider.future);
-        dto = await client.learn.downloadAnnouncementAttachment(
-          courseId: _announcement.courseId,
-          announcementId: _announcement.announcementId,
-          savePath: path,
+        dto = await ThuKitFailure.guard(
+          () => client.learn.downloadAnnouncementAttachment(
+            courseId: _announcement.courseId,
+            announcementId: _announcement.announcementId,
+            savePath: path,
+          ),
         );
       }
       final savedPath = dto.savePath.trim().isNotEmpty ? dto.savePath.trim() : path;
