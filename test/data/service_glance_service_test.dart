@@ -115,8 +115,7 @@ class _FakeRegistrarClient implements sdk.RegistrarClient {
 
   @override
   Future<sdk.ReadResult<sdk.GradeReport>> grades({
-    sdk.GradeReportKind? kind,
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.GradeSource? source,
   }) async => handler!();
 
   @override
