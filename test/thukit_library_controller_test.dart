@@ -69,6 +69,16 @@ class _FakeLibraryRead implements ThuKitLibraryRead {
     sdk.LibraryAvailabilityReference availability,
   ) =>
       throw UnimplementedError('availability references come from a real read');
+
+  @override
+  Future<provenance.ReadResult<sdk.LibraryReservations>> reservations() async {
+    final failure = failureFor?.call('reservations');
+    if (failure != null) throw failure;
+    return provenance.ReadResult(
+      data: sdk.LibraryReservations(reservations: const []),
+      metadata: _metadata(),
+    );
+  }
 }
 
 ProviderContainer _containerFor(_FakeLibraryRead read) {

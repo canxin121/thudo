@@ -36,6 +36,9 @@ abstract interface class ThuKitLibraryRead {
   Future<provenance.ReadResult<sdk.LibrarySockets>> sockets(
     sdk.LibraryAvailabilityReference availability,
   );
+
+  /// Personal seat reservations currently recorded for this account.
+  Future<provenance.ReadResult<sdk.LibraryReservations>> reservations();
 }
 
 /// Adapts the app-scope client's library reader to [ThuKitLibraryRead].
@@ -77,4 +80,8 @@ final class ClientLibraryRead implements ThuKitLibraryRead {
   Future<provenance.ReadResult<sdk.LibrarySockets>> sockets(
     sdk.LibraryAvailabilityReference availability,
   ) => ThuKitFailure.guard(() => _client.library.sockets(availability));
+
+  @override
+  Future<provenance.ReadResult<sdk.LibraryReservations>> reservations() =>
+      ThuKitFailure.guard(() => _client.library.reservations());
 }

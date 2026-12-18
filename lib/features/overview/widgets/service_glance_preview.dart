@@ -64,7 +64,17 @@ import '../../../state/thukit_laundry_controller.dart'
 import '../../../state/thukit_learn_controller.dart'
     show thuKitLearnCoursesProvider;
 import '../../../state/thukit_library_controller.dart'
-    show thuKitLibraryDirectoryProvider;
+    show
+        LibraryGlanceSnapshot,
+        thuKitLibraryDirectoryProvider,
+        thuKitLibraryGlanceProvider,
+        thuKitLibraryReservationsProvider;
+import '../../../data/thukit_workspace_models.dart' show LibraryReservation;
+import '../../services/library_booking_records.dart'
+    show
+        libraryRoomRecordStatusLabel,
+        partitionLibraryRoomRecords,
+        partitionLibrarySeatReservations;
 import '../../../state/thukit_network_controller.dart'
     show thuKitPortalControllerProvider;
 import '../../../state/thukit_news_controller.dart' show thuKitNewsFeedProvider;
@@ -259,6 +269,177 @@ SportsResourcesQuery _defaultSportsAvailabilityQuery() {
   );
 }
 
+int _commonLibraryPriorityRank(String name) {
+  final n = name.trim();
+  if (n.contains('北馆') || n.contains('李文正')) return 0;
+  if (n.contains('西馆') || n.contains('逸夫')) return 1;
+  if (n.contains('文科') || n.contains('人文')) return 2;
+  if (n.contains('法律') || n.contains('法图')) return 3;
+  if (n.contains('美术') || n.contains('美图')) return 4;
+  if (n.contains('经管')) return 5;
+  if (n.contains('金融')) return 6;
+  return 99;
+}
+
+String _compactLibraryLabel(String name) {
+  final n = name.trim();
+  if (n.contains('北馆') || n.contains('李文正')) return '北馆';
+  if (n.contains('西馆') || n.contains('逸夫')) return '西馆';
+  if (n.contains('文科') || n.contains('人文')) return '文科馆';
+  if (n.contains('法律') || n.contains('法图')) return '法图';
+  if (n.contains('美术') || n.contains('美图')) return '美图';
+  if (n.contains('经管')) return '经管馆';
+  if (n.contains('金融')) return '金融馆';
+  return n;
+}
+
+/// Projects a [LibraryGlanceSnapshot] using 2-tier priority:
+/// 1. Active (生效中) personal seat or study room reservations, using the exact
+///    same partitioning rules as `library_booking_records.dart`.
+/// 2. Occupancy progress bars of commonly used Tsinghua libraries when no
+///    active reservations exist.
+@visibleForTesting
+ServiceGlanceData buildLibraryGlanceData(
+  LibraryGlanceSnapshot snapshot, {
+  DateTime? now,
+}) {
+  final meta = snapshot.latestMetadata;
+  final source = meta == null ? 'live' : _sourceFromMetadata(meta);
+  final generatedAt = meta == null ? '' : _isoFromMetadata(meta);
+
+  final rawSeats =
+      snapshot.seatReservations?.data.reservations ??
+      const <sdk.LibraryReservation>[];
+  final seatItems = <LibraryReservation>[
+    for (var i = 0; i < rawSeats.length; i++)
+      LibraryReservation(
+        selector: rawSeats[i].reference != null ? 'res-$i' : null,
+        position: rawSeats[i].position,
+        time: rawSeats[i].time,
+        status: rawSeats[i].status,
+      ),
+  ];
+  final activeSeats = partitionLibrarySeatReservations(
+    seatItems,
+    now: now,
+  ).inProgress;
+  final activeRooms = partitionLibraryRoomRecords(
+    snapshot.roomRecords,
+    now: now,
+  ).inProgress;
+  final totalActive = activeSeats.length + activeRooms.length;
+
+  // Priority 1: Active / effective reservations present.
+  if (totalActive > 0) {
+    final String headline;
+    final String typeLabel;
+    final String statusLabel;
+    final String timeLabel;
+    if (activeSeats.isNotEmpty) {
+      final seat = activeSeats.first;
+      headline = seat.position.trim().isNotEmpty
+          ? seat.position.trim()
+          : '图书馆个人座位';
+      typeLabel = '个人座位';
+      statusLabel = seat.status.trim().isNotEmpty ? seat.status.trim() : '生效中';
+      timeLabel = seat.time.trim();
+    } else {
+      final room = activeRooms.first;
+      headline = room.deviceName.trim().isNotEmpty
+          ? room.deviceName.trim()
+          : (room.kindName.trim().isNotEmpty ? room.kindName.trim() : '图书馆研讨室');
+      typeLabel = '研讨室';
+      statusLabel = libraryRoomRecordStatusLabel(room, now: now);
+      final timePart = '${room.beginTime.trim()}-${room.endTime.trim()}'.trim();
+      timeLabel = '${room.date.trim()} $timePart'.trim();
+    }
+    final chips = <String>[
+      typeLabel,
+      statusLabel,
+      if (timeLabel.isNotEmpty) timeLabel,
+      if (totalActive > 1) '+${totalActive - 1} 条生效预约',
+    ];
+    final detailParts = <String>[
+      typeLabel,
+      statusLabel,
+      if (timeLabel.isNotEmpty) timeLabel,
+    ];
+    final detailSuffix = totalActive > 1 ? '（共 $totalActive 条生效预约）' : '';
+    return ServiceGlanceData(
+      headline: headline,
+      detail: '${detailParts.join(' · ')}$detailSuffix',
+      source: source,
+      status: 'ok',
+      generatedAt: generatedAt,
+      visualSpec: GlanceChipsSpec(
+        headerChip: '生效预约 $totalActive',
+        chips: chips,
+      ),
+    );
+  }
+
+  // Priority 2: No active reservations -> occupancy progress of common libraries.
+  final libs =
+      snapshot.directory?.data.libraries ?? const <sdk.LibraryPlace>[];
+  var totalAvailableAll = 0;
+  for (final lib in libs) {
+    final t = lib.totalSeats?.toInt() ?? 0;
+    final a = (lib.availableSeats?.toInt() ?? 0).clamp(0, t);
+    totalAvailableAll += a;
+  }
+
+  final withCapacity = libs
+      .where((lib) => (lib.totalSeats?.toInt() ?? 0) > 0)
+      .toList(growable: false);
+  final candidates = (withCapacity.isNotEmpty ? withCapacity : libs).toList()
+    ..sort((a, b) {
+      final rankCmp = _commonLibraryPriorityRank(
+        a.name,
+      ).compareTo(_commonLibraryPriorityRank(b.name));
+      if (rankCmp != 0) return rankCmp;
+      final aTotal = a.totalSeats?.toInt() ?? 0;
+      final bTotal = b.totalSeats?.toInt() ?? 0;
+      return bTotal.compareTo(aTotal);
+    });
+
+  final selected = candidates.take(4).toList(growable: false);
+  final barItems = <GlanceBarItem>[
+    for (final lib in selected)
+      if ((lib.totalSeats?.toInt() ?? 0) > 0)
+        () {
+          final total = lib.totalSeats!.toInt();
+          final available = (lib.availableSeats?.toInt() ?? 0).clamp(0, total);
+          final occupied = (total - available).clamp(0, total);
+          final ratio = occupied / total;
+          return GlanceBarItem(
+            label: _compactLibraryLabel(lib.name),
+            ratio: ratio,
+            valueLabel: '$occupied/$total',
+          );
+        }(),
+  ];
+
+  return ServiceGlanceData(
+    headline: barItems.isNotEmpty
+        ? '常用馆人数进度'
+        : (libs.isNotEmpty ? '${libs.length} 个场馆' : '暂无场馆数据'),
+    detail: barItems.isNotEmpty
+        ? barItems.map((e) => '${e.label} ${e.valueLabel}').join(' · ')
+        : (libs.isEmpty
+              ? '暂无场馆数据'
+              : libs.take(3).map((e) => e.name).join(' · ')),
+    source: source,
+    status: 'ok',
+    generatedAt: generatedAt,
+    visualSpec: barItems.isNotEmpty
+        ? GlanceMultiBarSpec(
+            items: barItems,
+            badgeText: '余座 $totalAvailableAll',
+          )
+        : null,
+  );
+}
+
 bool _hasSharedRiverpodProvider(String serviceId) => switch (serviceId) {
   'registrar' ||
   'learn' ||
@@ -370,28 +551,11 @@ ServiceGlanceData? _projectSharedProviderData(
       }
       return null;
     case 'library':
+      if (raw is LibraryGlanceSnapshot) {
+        return buildLibraryGlanceData(raw);
+      }
       if (raw is provenance.ReadResult<sdk.LibraryDirectory>) {
-        final libs = raw.data.libraries;
-        var total = 0;
-        var available = 0;
-        for (final lib in libs) {
-          total += lib.totalSeats?.toInt() ?? 0;
-          available += lib.availableSeats?.toInt() ?? 0;
-        }
-        final ratio =
-            total > 0 ? (total - available).clamp(0, total) / total : 0.0;
-        return ServiceGlanceData(
-          headline: total > 0 ? '余座 $available / $total' : '${libs.length} 个场馆',
-          detail: libs.isEmpty
-              ? '暂无场馆数据'
-              : libs.take(3).map((e) => e.name).join(' · '),
-          source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
-          generatedAt: _isoFromMetadata(raw.metadata),
-          visualSpec: total > 0
-              ? GlanceDonutSpec(ratio: ratio, centerLabel: '$available')
-              : null,
-        );
+        return buildLibraryGlanceData(LibraryGlanceSnapshot(directory: raw));
       }
       return null;
     case 'classroom':
@@ -725,7 +889,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       'learn' => _providerExists(container, thuKitLearnCoursesProvider),
       'campus_card' => _providerExists(container, thuKitCampusCardAccountProvider),
       'electricity' => _providerExists(container, thuKitElectricityRemainderProvider),
-      'library' => _providerExists(container, thuKitLibraryDirectoryProvider),
+      'library' =>
+        _providerExists(container, thuKitLibraryGlanceProvider) ||
+        _providerExists(container, thuKitLibraryDirectoryProvider) ||
+        _providerExists(container, thuKitLibraryReservationsProvider) ||
+        _providerExists(container, libraryRoomRecordsProvider),
       'classroom' => _providerExists(container, thuKitClassroomBuildingsProvider),
       'info' => _providerExists(container, thuKitNewsFeedProvider),
       'thos' => _providerExists(container, thuKitThosPendingProvider),
@@ -800,7 +968,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         );
       case 'library':
         _sharedSubscription = container.listen(
-          thuKitLibraryDirectoryProvider,
+          thuKitLibraryGlanceProvider,
           (_, next) => onValue(next),
           fireImmediately: true,
         );
@@ -1010,13 +1178,43 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             await container.read(thuKitElectricityRemainderProvider.future);
           }
         case 'library':
-          if (alreadyExisted) {
-            await container
-                .read(thuKitLibraryDirectoryProvider.notifier)
-                .refresh();
-          } else {
-            await container.read(thuKitLibraryDirectoryProvider.future);
-          }
+          final dirExists = _providerExists(
+            container,
+            thuKitLibraryDirectoryProvider,
+          );
+          final seatExists = _providerExists(
+            container,
+            thuKitLibraryReservationsProvider,
+          );
+          final roomExists = _providerExists(
+            container,
+            libraryRoomRecordsProvider,
+          );
+          await Future.wait<void>(<Future<void>>[
+            (dirExists
+                    ? container
+                        .read(thuKitLibraryDirectoryProvider.notifier)
+                        .refresh()
+                    : container
+                        .read(thuKitLibraryDirectoryProvider.future)
+                        .then((_) {}))
+                .catchError((Object _, StackTrace _) {}),
+            (seatExists
+                    ? container
+                        .read(thuKitLibraryReservationsProvider.notifier)
+                        .refresh()
+                    : container
+                        .read(thuKitLibraryReservationsProvider.future)
+                        .then((_) {}))
+                .catchError((Object _, StackTrace _) {}),
+            (() async {
+              if (roomExists) {
+                container.invalidate(libraryRoomRecordsProvider);
+              }
+              await container.read(libraryRoomRecordsProvider.future);
+            })().catchError((Object _, StackTrace _) {}),
+          ]);
+          await container.read(thuKitLibraryGlanceProvider.future);
         case 'classroom':
           if (alreadyExisted) {
             await container

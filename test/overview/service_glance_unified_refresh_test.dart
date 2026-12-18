@@ -12,6 +12,16 @@ import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/state/thukit_academic_extra_controller.dart';
 import 'package:thudo/state/thukit_registrar_controller.dart';
+import 'package:thudo/data/thukit_library_read.dart';
+import 'package:thudo/state/thukit_campus_life_extra_controller.dart'
+    show libraryRoomRecordsProvider;
+import 'package:thudo/state/thukit_library_controller.dart'
+    show
+        LibraryGlanceSnapshot,
+        thuKitLibraryDirectoryProvider,
+        thuKitLibraryReadProvider;
+import 'package:thukit/library.dart' as lib_sdk;
+import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/assessment.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/course_score.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
@@ -411,6 +421,339 @@ void main() {
         expect(fakeGateway.programCalls, 1);
         expect(find.text('已修 82.5 学分'), findsOneWidget);
         expect(find.text('在线 刚刚'), findsOneWidget);
+      },
+    );
+  });
+  _registerLibraryGlanceTests();
+}
+
+class _FakeLibraryRead implements ThuKitLibraryRead {
+  _FakeLibraryRead({
+    required this.libraries,
+    required this.reservationsList,
+    DateTime? observedAt,
+  }) : observedAt =
+           observedAt ??
+           DateTime.now().toUtc().subtract(const Duration(minutes: 12));
+
+  List<lib_sdk.LibraryPlace> libraries;
+  List<lib_sdk.LibraryReservation> reservationsList;
+  DateTime observedAt;
+  int directoryCalls = 0;
+  int reservationCalls = 0;
+
+  provenance.ReadMetadata _meta() => provenance.ReadMetadata(
+    source: provenance.ReadSource.memoryCache,
+    freshness: provenance.CacheFreshness.fresh,
+    observedAt: observedAt,
+    coverage: provenance.ReadCoverage.complete,
+  );
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibraryDirectory>> directory() async {
+    directoryCalls++;
+    return provenance.ReadResult(
+      data: lib_sdk.LibraryDirectory(libraries: libraries),
+      metadata: _meta(),
+    );
+  }
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibraryReservations>>
+  reservations() async {
+    reservationCalls++;
+    return provenance.ReadResult(
+      data: lib_sdk.LibraryReservations(reservations: reservationsList),
+      metadata: _meta(),
+    );
+  }
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibraryFloors>> floors(
+    lib_sdk.LibraryReference library,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibrarySections>> sections({
+    required lib_sdk.LibraryFloorReference floor,
+    required lib_sdk.LibraryDay day,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibraryTimeWindows>> timeWindows(
+    lib_sdk.LibrarySectionReference section,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibraryAvailability>> seats(
+    lib_sdk.LibraryTimeWindowReference window,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<provenance.ReadResult<lib_sdk.LibrarySockets>> sockets(
+    lib_sdk.LibraryAvailabilityReference availability,
+  ) => throw UnimplementedError();
+}
+
+List<lib_sdk.LibraryPlace> _sampleLibraries() => <lib_sdk.LibraryPlace>[
+  lib_sdk.LibraryPlace(
+    name: '金融图书馆',
+    totalSeats: BigInt.from(120),
+    availableSeats: BigInt.from(40),
+  ),
+  lib_sdk.LibraryPlace(
+    name: '人文社科图书馆（文科馆）',
+    totalSeats: BigInt.from(260),
+    availableSeats: BigInt.from(50),
+  ),
+  lib_sdk.LibraryPlace(
+    name: '西馆（逸夫馆）',
+    totalSeats: BigInt.from(300),
+    availableSeats: BigInt.from(120),
+  ),
+  lib_sdk.LibraryPlace(
+    name: '北馆（李文正馆）',
+    totalSeats: BigInt.from(400),
+    availableSeats: BigInt.from(80),
+  ),
+  lib_sdk.LibraryPlace(
+    name: '法律图书馆',
+    totalSeats: BigInt.from(150),
+    availableSeats: BigInt.from(60),
+  ),
+];
+
+void _registerLibraryGlanceTests() {
+  group('Library glance card 2-tier priority', () {
+    final fixedNow = DateTime(2026, 12, 18, 15, 0);
+
+    test(
+      'Priority 1: active seat & room reservations take precedence over occupancy',
+      () {
+        final meta = provenance.ReadMetadata(
+          source: provenance.ReadSource.live,
+          freshness: provenance.CacheFreshness.notApplicable,
+          observedAt: DateTime.utc(2026, 12, 18, 6, 50),
+          coverage: provenance.ReadCoverage.complete,
+        );
+        final snapshot = LibraryGlanceSnapshot(
+          directory: provenance.ReadResult(
+            data: lib_sdk.LibraryDirectory(libraries: _sampleLibraries()),
+            metadata: meta,
+          ),
+          seatReservations: provenance.ReadResult(
+            data: lib_sdk.LibraryReservations(
+              reservations: const [
+                lib_sdk.LibraryReservation(
+                  position: '北馆 3层东区 128号',
+                  time: '2026-12-18 14:00-18:00',
+                  status: '预约成功',
+                ),
+                lib_sdk.LibraryReservation(
+                  position: '西馆 2层 012号',
+                  time: '2026-12-17 09:00-12:00',
+                  status: '已结束',
+                ),
+              ],
+            ),
+            metadata: meta,
+          ),
+          roomRecords: [
+            library_room.LibraryRoomRecord(
+              name: '论文讨论',
+              deviceName: 'G201 研讨间',
+              kindName: '李文正馆研读间',
+              date: '2026-12-18',
+              beginTime: '17:00',
+              endTime: '19:00',
+              members: [],
+              uuid: '12345678-1234-1234-1234-1234567890ab',
+              status: 1027,
+            ),
+          ],
+        );
+
+        final glance = buildLibraryGlanceData(snapshot, now: fixedNow);
+        expect(glance.headline, '北馆 3层东区 128号');
+        expect(glance.visualSpec, isA<GlanceChipsSpec>());
+        final spec = glance.visualSpec! as GlanceChipsSpec;
+        expect(spec.headerChip, '生效预约 2');
+        expect(spec.chips, contains('个人座位'));
+        expect(spec.chips, contains('预约成功'));
+        expect(spec.chips, contains('2026-12-18 14:00-18:00'));
+        expect(spec.chips, contains('+1 条生效预约'));
+      },
+    );
+
+    test(
+      'Priority 2: ended/expired reservations fall back to common libraries occupancy progress',
+      () {
+        final meta = provenance.ReadMetadata(
+          source: provenance.ReadSource.memoryCache,
+          freshness: provenance.CacheFreshness.fresh,
+          observedAt: DateTime.utc(2026, 12, 18, 6, 45),
+          coverage: provenance.ReadCoverage.complete,
+        );
+        final snapshot = LibraryGlanceSnapshot(
+          directory: provenance.ReadResult(
+            data: lib_sdk.LibraryDirectory(libraries: _sampleLibraries()),
+            metadata: meta,
+          ),
+          seatReservations: provenance.ReadResult(
+            data: lib_sdk.LibraryReservations(
+              reservations: const [
+                lib_sdk.LibraryReservation(
+                  position: '北馆 3层东区 128号',
+                  time: '2026-12-18 08:00-11:00',
+                  status: '已签退',
+                ),
+                lib_sdk.LibraryReservation(
+                  position: '西馆 1层 005号',
+                  time: '2026-12-17 13:00-15:00',
+                  status: '已取消',
+                ),
+              ],
+            ),
+            metadata: meta,
+          ),
+          roomRecords: [
+            library_room.LibraryRoomRecord(
+              name: '已结束讨论',
+              deviceName: 'G202 研讨间',
+              kindName: '李文正馆研读间',
+              date: '2026-12-18',
+              beginTime: '09:00',
+              endTime: '11:00',
+              members: [],
+              uuid: null,
+              status: 1091,
+            ),
+          ],
+        );
+
+        final glance = buildLibraryGlanceData(snapshot, now: fixedNow);
+        expect(glance.headline, '常用馆人数进度');
+        expect(glance.visualSpec, isA<GlanceMultiBarSpec>());
+        final spec = glance.visualSpec! as GlanceMultiBarSpec;
+        expect(spec.badgeText, '余座 350');
+        expect(
+          spec.items.map((e) => e.label).toList(),
+          <String>['北馆', '西馆', '文科馆', '法图'],
+        );
+        expect(
+          spec.items.map((e) => e.valueLabel).toList(),
+          <String>['320/400', '180/300', '210/260', '90/150'],
+        );
+        expect(spec.items.first.ratio, closeTo(0.8, 1e-6));
+      },
+    );
+
+    test(
+      'Priority 2: no reservations shows common libraries occupancy progress and handles custom names',
+      () {
+        final meta = provenance.ReadMetadata(
+          source: provenance.ReadSource.live,
+          freshness: provenance.CacheFreshness.notApplicable,
+          observedAt: DateTime.utc(2026, 12, 18, 6, 55),
+          coverage: provenance.ReadCoverage.complete,
+        );
+        final snapshot = LibraryGlanceSnapshot(
+          directory: provenance.ReadResult(
+            data: lib_sdk.LibraryDirectory(
+              libraries: [
+                lib_sdk.LibraryPlace(
+                  name: '分馆A',
+                  totalSeats: BigInt.from(80),
+                  availableSeats: BigInt.from(20),
+                ),
+                lib_sdk.LibraryPlace(
+                  name: '分馆B',
+                  totalSeats: BigInt.from(200),
+                  availableSeats: BigInt.from(50),
+                ),
+              ],
+            ),
+            metadata: meta,
+          ),
+        );
+
+        final glance = buildLibraryGlanceData(snapshot, now: fixedNow);
+        expect(glance.headline, '常用馆人数进度');
+        expect(glance.visualSpec, isA<GlanceMultiBarSpec>());
+        final spec = glance.visualSpec! as GlanceMultiBarSpec;
+        expect(spec.badgeText, '余座 70');
+        expect(spec.items.map((e) => e.label).toList(), <String>['分馆B', '分馆A']);
+        expect(spec.items.map((e) => e.valueLabel).toList(), <String>['150/200', '60/80']);
+      },
+    );
+
+    testWidgets(
+      'Library ServiceGlancePreview refreshes reservations + occupancy live and switches between tiers',
+      (tester) async {
+        final fakeLibrary = _FakeLibraryRead(
+          libraries: _sampleLibraries(),
+          reservationsList: const [
+            lib_sdk.LibraryReservation(
+              position: '北馆 4层 088号',
+              time: '2099-12-18 14:00-18:00',
+              status: '预约成功',
+            ),
+          ],
+          observedAt: DateTime.now().toUtc().subtract(
+            const Duration(minutes: 15),
+          ),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            thuKitLibraryReadProvider.overrideWith((ref) async => fakeLibrary),
+            libraryRoomRecordsProvider.overrideWith(
+              (ref) async => const <library_room.LibraryRoomRecord>[],
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        // Pre-warm directory as if user visited Library detail page.
+        await container.read(thuKitLibraryDirectoryProvider.future);
+
+        await tester.pumpWidget(
+          _appHost(
+            const ServiceGlancePreview(
+              serviceId: 'library',
+              enabled: true,
+              autoRefresh: false,
+            ),
+            container: container,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Priority 1 rendered with relative cache age.
+        expect(find.text('北馆 4层 088号'), findsOneWidget);
+        expect(find.text('生效预约 1'), findsOneWidget);
+        expect(find.text('缓存 15m 前'), findsOneWidget);
+
+        // Reservation ends; tapping card refresh fetches new state and switches
+        // to Priority 2 common libraries occupancy bars.
+        fakeLibrary.reservationsList = const [
+          lib_sdk.LibraryReservation(
+            position: '北馆 4层 088号',
+            time: '2026-12-18 08:00-10:00',
+            status: '已结束',
+          ),
+        ];
+        fakeLibrary.observedAt = DateTime.now().toUtc();
+
+        await tester.tap(find.byTooltip('刷新概况'));
+        await tester.pumpAndSettle();
+
+        expect(fakeLibrary.reservationCalls, greaterThanOrEqualTo(2));
+        expect(fakeLibrary.directoryCalls, greaterThanOrEqualTo(2));
+        expect(find.text('常用馆人数进度'), findsOneWidget);
+        expect(find.text('北馆'), findsOneWidget);
+        expect(find.text('320/400'), findsOneWidget);
+        expect(find.text('西馆'), findsOneWidget);
+        expect(find.text('余座 350'), findsOneWidget);
       },
     );
   });
