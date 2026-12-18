@@ -252,9 +252,18 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   child: IndexedStack(
                     index: _tab.index,
                     children: [
-                      _buildFeedTab(),
-                      _buildFavoritesTab(),
-                      _buildSubscriptionsTab(),
+                      TickerMode(
+                        enabled: _tab == _NewsTab.feed,
+                        child: RepaintBoundary(child: _buildFeedTab()),
+                      ),
+                      TickerMode(
+                        enabled: _tab == _NewsTab.favorites,
+                        child: RepaintBoundary(child: _buildFavoritesTab()),
+                      ),
+                      TickerMode(
+                        enabled: _tab == _NewsTab.subscriptions,
+                        child: RepaintBoundary(child: _buildSubscriptionsTab()),
+                      ),
                     ],
                   ),
                 ),

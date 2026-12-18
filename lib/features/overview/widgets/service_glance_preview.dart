@@ -2135,10 +2135,17 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             ? Semantics(
                 key: const ValueKey('glance-refresh-loading'),
                 label: '正在刷新概况',
-                child: const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                child: RepaintBoundary(
+                  child: SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: ThudoMotion.shouldAnimateLoop(context)
+                          ? null
+                          : 0.72,
+                    ),
+                  ),
                 ),
               )
             : Icon(

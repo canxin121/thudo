@@ -965,8 +965,13 @@ class ThudoDotMatrix extends StatelessWidget {
   }
 }
 
-/// Animated breathing status indicator dot.
-class ThudoPulseDot extends StatefulWidget {
+/// Crisp glowing status indicator dot rendered without any VSync ticker.
+///
+/// Previously used a perpetual repeating AnimationController, which kept the
+/// Flutter engine submitting Metal/GPU frames at 60–120 FPS even when idle.
+/// Rendering a static soft halo ring when [animate] is `true` preserves the
+/// visual status cue with zero idle CPU/GPU cost.
+class ThudoPulseDot extends StatelessWidget {
   const ThudoPulseDot({
     super.key,
     required this.color,
@@ -979,113 +984,31 @@ class ThudoPulseDot extends StatefulWidget {
   final bool animate;
 
   @override
-  State<ThudoPulseDot> createState() => _ThudoPulseDotState();
-}
-
-class _ThudoPulseDotState extends State<ThudoPulseDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  bool _animating = false;
-
-  void _syncAnimation() {
-    final shouldRun = widget.animate && ThudoMotion.shouldAnimateLoop(context);
-    if (shouldRun == _animating) {
-      return;
-    }
-    _animating = shouldRun;
-    if (shouldRun) {
-      _controller.repeat();
-    } else {
-      _controller.stop();
-      _controller.value = 0.0;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncAnimation();
-  }
-
-  @override
-  void didUpdateWidget(covariant ThudoPulseDot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.animate != oldWidget.animate) {
-      _syncAnimation();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final outerSize = widget.size * 2;
-    final coreDot = Container(
-      width: widget.size,
-      height: widget.size,
-      decoration: BoxDecoration(
-        color: widget.color,
-        shape: BoxShape.circle,
-      ),
-    );
+    final outerSize = size * 2;
     return RepaintBoundary(
       child: SizedBox.square(
         dimension: outerSize,
         child: Stack(
           alignment: Alignment.center,
           children: [
-            if (_animating)
-              AnimatedBuilder(
-                animation: _controller,
-                child: coreDot,
-                builder: (context, child) {
-                  final t = Curves.easeOut.transform(_controller.value);
-                  final scale = 1.0 + t;
-                  final alpha = (1.0 - t) * 0.45;
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Transform.scale(
-                        scale: scale,
-                        child: Container(
-                          width: widget.size,
-                          height: widget.size,
-                          decoration: BoxDecoration(
-                            color: widget.color.withValues(alpha: alpha),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                      child!,
-                    ],
-                  );
-                },
-              )
-            else ...[
-              if (widget.animate)
-                Container(
-                  width: widget.size * 1.65,
-                  height: widget.size * 1.65,
-                  decoration: BoxDecoration(
-                    color: widget.color.withValues(alpha: 0.22),
-                    shape: BoxShape.circle,
-                  ),
+            if (animate)
+              Container(
+                width: size * 1.65,
+                height: size * 1.65,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.22),
+                  shape: BoxShape.circle,
                 ),
-              coreDot,
-            ],
+              ),
+            Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+              ),
+            ),
           ],
         ),
       ),

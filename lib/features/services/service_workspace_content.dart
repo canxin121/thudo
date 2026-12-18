@@ -1005,11 +1005,13 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
                       for (final tab in tabs)
                         TickerMode(
                           enabled: tab == activeTab,
-                          child: ExcludeFocus(
-                            excluding: tab != activeTab,
-                            child: _visitedTabs.contains(tab)
-                                ? _buildTabContent(tab)
-                                : const SizedBox.shrink(),
+                          child: RepaintBoundary(
+                            child: ExcludeFocus(
+                              excluding: tab != activeTab,
+                              child: _visitedTabs.contains(tab)
+                                  ? _buildTabContent(tab)
+                                  : const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                     ],
@@ -1162,11 +1164,13 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
           TickerMode(
             key: ValueKey('course-pane-${pane.$1}-${pane.$2.name}'),
             enabled: pane == activePane,
-            child: ExcludeFocus(
-              excluding: pane != activePane,
-              child: coursesById[pane.$1] != null
-                  ? _buildDetailContent(coursesById[pane.$1]!, pane.$2)
-                  : const SizedBox.shrink(),
+            child: RepaintBoundary(
+              child: ExcludeFocus(
+                excluding: pane != activePane,
+                child: coursesById[pane.$1] != null
+                    ? _buildDetailContent(coursesById[pane.$1]!, pane.$2)
+                    : const SizedBox.shrink(),
+              ),
             ),
           ),
       ],

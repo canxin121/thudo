@@ -116,9 +116,11 @@ class OverviewGlanceStrip extends StatelessWidget {
         if (data.isRefreshing)
           const Padding(
             padding: EdgeInsets.only(top: 10),
-            child: LinearProgressIndicator(
-              minHeight: 2,
-              semanticsLabel: '正在更新，已有内容仍可查看',
+            child: RepaintBoundary(
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                semanticsLabel: '正在更新，已有内容仍可查看',
+              ),
             ),
           ),
         if (recoveryNotice != null)
@@ -173,8 +175,10 @@ class OverviewGlanceStrip extends StatelessWidget {
                                 SizedBox(
                                   width: 14,
                                   height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                                  child: RepaintBoundary(
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
                                 ),
                                 SizedBox(width: 6),

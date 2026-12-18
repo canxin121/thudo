@@ -227,11 +227,13 @@ class ThudoFixedProgressSlot extends StatelessWidget {
         value == null && ThudoMotion.shouldAnimateLoop(context);
     final resolvedValue = value ?? (animateIndeterminate ? null : 0.65);
 
-    Widget indicator = LinearProgressIndicator(
-      minHeight: height,
-      value: resolvedValue,
-      color: color,
-      backgroundColor: backgroundColor ?? Colors.transparent,
+    Widget indicator = RepaintBoundary(
+      child: LinearProgressIndicator(
+        minHeight: height,
+        value: resolvedValue,
+        color: color,
+        backgroundColor: backgroundColor ?? Colors.transparent,
+      ),
     );
     if (borderRadius != null) {
       indicator = ClipRRect(borderRadius: borderRadius!, child: indicator);

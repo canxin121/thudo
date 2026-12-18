@@ -1135,12 +1135,13 @@ class ThudoApp extends ConsumerWidget {
         ...FLocalizations.localizationsDelegates,
       ],
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
-      builder: (context, child) => FTheme(
-        data: _foruiTheme(context, desktop: platform.desktop),
-        platform: platform,
-        child: FTooltipGroup(
-          child: FToaster(
-            child: SessionLifecycleObserver(
+      builder: (context, child) => AppVisibilityTickerGate(
+        child: FTheme(
+          data: _foruiTheme(context, desktop: platform.desktop),
+          platform: platform,
+          child: FTooltipGroup(
+            child: FToaster(
+              child: SessionLifecycleObserver(
               onResume: () async {
                 await ref
                     .read(campusAuthProvider.notifier)
@@ -1182,6 +1183,7 @@ class ThudoApp extends ConsumerWidget {
                       ],
                     ],
                   ),
+                  ),
                 ),
               ),
             ),
@@ -1192,7 +1194,7 @@ class ThudoApp extends ConsumerWidget {
         duration: ThudoMotion.medium,
         slideOffset: const Offset(0, 0.015),
         alignment: Alignment.center,
-        child: home,
+        child: RepaintBoundary(child: home),
       ),
     );
   }

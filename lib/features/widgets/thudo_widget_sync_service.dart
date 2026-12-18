@@ -230,6 +230,7 @@ class ThudoWidgetSyncService {
   Future<void>? _initFuture;
   bool _callbackRegistered = false;
   int _atomicWriteSeq = 0;
+  String? _lastWrittenMacOsPayload;
 
   static TargetPlatform _defaultPlatform() => defaultTargetPlatform;
 
@@ -443,6 +444,9 @@ class ThudoWidgetSyncService {
   Future<bool> _writeMacOsSharedSnapshot(String encoded) async {
     final file = await _resolveMacOsSharedFile();
     if (file == null) return false;
+    if (_lastWrittenMacOsPayload == encoded && await file.exists()) {
+      return true;
+    }
     File? tempFile;
     try {
       final parent = file.parent;
@@ -453,6 +457,7 @@ class ThudoWidgetSyncService {
       tempFile = File('${file.path}.tmp.$pid.$seq');
       await tempFile.writeAsString(encoded, flush: true);
       await tempFile.rename(file.path);
+      _lastWrittenMacOsPayload = encoded;
       return true;
     } on Object catch (error) {
       _widgetSyncLog.warn('macOS shared snapshot write error', error: error);
@@ -486,6 +491,7 @@ class ThudoWidgetSyncService {
     try {
       if (!await file.exists()) return false;
       await file.delete();
+        _lastWrittenMacOsPayload = null;
       return true;
     } on Object catch (error) {
       _widgetSyncLog.warn('macOS shared snapshot delete error', error: error);

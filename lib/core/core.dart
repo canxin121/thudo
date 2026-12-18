@@ -24,3 +24,4 @@ export 'webview/authenticated_webview_page.dart';
 export 'webview/campus_webview_models.dart';
 export 'webview/campus_webview_registry.dart';
 export 'webview/webview_browser_support.dart';
+export 'lifecycle/app_visibility_ticker_gate.dart';

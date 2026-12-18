@@ -632,7 +632,8 @@ class _OverviewPageState extends State<OverviewPage>
                                 curve: ThudoMotion.standard,
                                 child: TickerMode(
                                   enabled: index == visibleIndex,
-                                  child: ExcludeFocus(
+                                  child: RepaintBoundary(
+                                    child: ExcludeFocus(
                                     excluding: index != visibleIndex,
                                     child: !_visited.contains(index)
                                         ? const SizedBox.shrink()
@@ -714,6 +715,7 @@ class _OverviewPageState extends State<OverviewPage>
                                             index,
                                             sectionErrors,
                                           ),
+                                  ),
                                   ),
                                 ),
                               ),
@@ -1359,10 +1361,17 @@ class _OverviewHeader extends StatelessWidget {
                       ? Semantics(
                           key: const ValueKey('overview-refresh-loading'),
                           label: '正在更新概览',
-                          child: const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                          child: RepaintBoundary(
+                            child: SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                value: ThudoMotion.shouldAnimateLoop(context)
+                                    ? null
+                                    : 0.72,
+                              ),
+                            ),
                           ),
                         )
                       : const Icon(
