@@ -186,6 +186,10 @@ class ThuKitFailure implements Exception {
   bool get isCacheMiss => code == 'cache_miss';
   bool get isRateLimited => code == 'rate_limited';
   bool get isAudienceNotSupported => code == 'audience_not_supported';
+  bool get isTrustedDeviceLimitReached =>
+      code == 'trusted_device_limit_reached';
+  bool get isTrustedDeviceRegistrationFailed =>
+      code == 'trusted_device_registration_failed';
 
   @override
   String toString() => 'ThuKitFailure($service:$code)';
@@ -225,6 +229,10 @@ String _failureMessage(ThuKitFailure failure) {
     ('identity', 'interaction_required') => '统一认证需要额外验证，请完成当前验证步骤',
     ('identity', 'interaction_in_progress') => '已有认证交互正在进行，请完成后再试',
     ('identity', 'outcome_unconfirmed') => '认证结果未确认，请勿重复提交，可稍后查看登录状态',
+    ('identity', 'trusted_device_limit_reached') =>
+      '当前账号受信任设备数量已达上限，无法记住此设备。已阻止登录以避免反复二次认证，请先前往清华大学统一身份认证删除旧设备后重试',
+    ('identity', 'trusted_device_registration_failed') =>
+      '未能成功记住此设备，已阻止登录以避免反复二次认证，请稍后重试',
     ('identity', 'network_unavailable') => '统一认证网络连接失败，请稍后重试',
     ('identity', 'rate_limited') => '请求过于频繁，请稍后重试',
     ('identity', 'service_unavailable') => '统一认证暂时不可用，请稍后重试',
@@ -352,6 +360,10 @@ String? _sharedCodeMessage(String code) {
     'unsupported' => '当前版本暂不支持该操作',
     'storage_unavailable' => '本地存储不可用，请检查应用数据目录权限',
     'cancelled' => '操作已取消',
+    'trusted_device_limit_reached' =>
+      '当前账号受信任设备数量已达上限，无法记住此设备。已阻止登录以避免反复二次认证，请先前往清华大学统一身份认证删除旧设备后重试',
+    'trusted_device_registration_failed' =>
+      '未能成功记住此设备，已阻止登录以避免反复二次认证，请稍后重试',
     _ => null,
   };
 }

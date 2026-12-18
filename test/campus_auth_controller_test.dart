@@ -738,4 +738,29 @@ void main() {
       );
     },
   );
+
+  test(
+    'fromAuthStatus propagates trustedDeviceStatus for limit_reached and saved',
+    () {
+      final limitState = CampusAuthState.fromAuthStatus(
+        const AuthStatus(
+          identity: AccountStatus(AccountState.signedOut),
+          selfService: AccountStatus(AccountState.signedOut),
+          trustedDeviceStatus: 'limit_reached',
+        ),
+      );
+      expect(limitState.phase, CampusAuthPhase.signedOut);
+      expect(limitState.trustedDeviceStatus, 'limit_reached');
+
+      final savedState = CampusAuthState.fromAuthStatus(
+        const AuthStatus(
+          identity: AccountStatus(AccountState.authenticated, username: 'alice'),
+          selfService: AccountStatus(AccountState.signedOut),
+          trustedDeviceStatus: 'saved',
+        ),
+      );
+      expect(savedState.isAuthenticated, isTrue);
+      expect(savedState.trustedDeviceStatus, 'saved');
+    },
+  );
 }

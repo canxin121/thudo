@@ -106,6 +106,7 @@ class CampusAuthState {
       verificationServiceId: resolvedScope == CampusVerificationScope.service
           ? verificationServiceId
           : null,
+      trustedDeviceStatus: status.trustedDeviceStatus,
       error: _safeRuntimeStatusError(error),
     );
   }

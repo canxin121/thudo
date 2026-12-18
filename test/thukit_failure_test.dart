@@ -18,6 +18,24 @@ void main() {
       ),
       '统一认证会话已过期，请重新登录',
     );
+    const limitFailure = ThuKitFailure(
+      service: 'identity',
+      code: 'trusted_device_limit_reached',
+    );
+    expect(limitFailure.isTrustedDeviceLimitReached, isTrue);
+    expect(
+      thuKitErrorMessage(limitFailure),
+      contains('受信任设备数量已达上限'),
+    );
+    const regFailure = ThuKitFailure(
+      service: 'identity',
+      code: 'trusted_device_registration_failed',
+    );
+    expect(regFailure.isTrustedDeviceRegistrationFailed, isTrue);
+    expect(
+      thuKitErrorMessage(regFailure),
+      contains('未能成功记住此设备'),
+    );
   });
 
   test('SelfService interaction keeps the captcha requirement explicit', () {
