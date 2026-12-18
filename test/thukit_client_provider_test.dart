@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/data/stable_device_identity.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_registrar_read.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
@@ -225,6 +226,7 @@ void main() {
               required authCredentials,
               required identitySession,
               required networkProfiles,
+              deviceIdentitySeed,
             }) async {
               capturedIdentityPolicy = identitySession;
               capturedCachePolicy = cache;
@@ -310,6 +312,7 @@ void main() {
             required authCredentials,
             required identitySession,
             required networkProfiles,
+            deviceIdentitySeed,
           }) async => fake),
         ],
       );
@@ -350,6 +353,7 @@ void main() {
               required authCredentials,
               required identitySession,
               required networkProfiles,
+              deviceIdentitySeed,
             }) async => fake),
           ],
         );
@@ -392,6 +396,7 @@ void main() {
               required authCredentials,
               required identitySession,
               required networkProfiles,
+              deviceIdentitySeed,
             }) async => fakeClient),
           ],
         );
@@ -456,6 +461,7 @@ void main() {
               required authCredentials,
               required identitySession,
               required networkProfiles,
+              deviceIdentitySeed,
             }) async {
               final client = _FakeThuKitClient(
                 identityState: AccountState.restoredUnverified,
@@ -519,6 +525,7 @@ void main() {
               required authCredentials,
               required identitySession,
               required networkProfiles,
+              deviceIdentitySeed,
             }) async {
               final client = _FakeThuKitClient(
                 identityState: AccountState.restoredUnverified,
@@ -571,6 +578,52 @@ void main() {
         expect(createdClients, hasLength(1));
         expect(createdClients.single.disposed, isFalse);
         expect(createdClients.single.revalidateCalls, 1);
+      },
+    );
+
+    test(
+      'forwards resolved deviceIdentitySeed into ThuKitClientCreator',
+      () async {
+        final tempSupport = await Directory.systemTemp.createTemp(
+          'thudo_support_device_seed_',
+        );
+        final tempRustSession = await Directory.systemTemp.createTemp(
+          'thudo_rust_device_seed_',
+        );
+        addTearDown(() async {
+          await tempSupport.delete(recursive: true);
+          await tempRustSession.delete(recursive: true);
+        });
+
+        String? capturedSeed;
+        final fake = _FakeThuKitClient(identityState: AccountState.signedOut);
+        final container = ProviderContainer(
+          overrides: [
+            thuKitSupportDirectoryProvider.overrideWithValue(
+              () async => tempSupport,
+            ),
+            thuKitRustSessionDirectoryProvider.overrideWithValue(
+              () => tempRustSession,
+            ),
+            deviceIdentitySeedResolverProvider.overrideWithValue(
+              () async => 'stable-platform-udid-42',
+            ),
+            thuKitClientCreatorProvider.overrideWithValue(({
+              required cache,
+              required authCredentials,
+              required identitySession,
+              required networkProfiles,
+              deviceIdentitySeed,
+            }) async {
+              capturedSeed = deviceIdentitySeed;
+              return fake;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(thuKitClientProvider.future);
+        expect(capturedSeed, 'stable-platform-udid-42');
       },
     );
   });

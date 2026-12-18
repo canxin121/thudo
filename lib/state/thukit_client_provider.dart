@@ -9,6 +9,7 @@ import 'package:thukit/core.dart';
 import '../core/webview/campus_webview_models.dart';
 import '../data/app_storage_layout.dart';
 import '../data/extra_services_repository.dart';
+import '../data/stable_device_identity.dart';
 import '../data/thukit_failure.dart';
 import '../data/webview_bridge.dart';
 
@@ -18,6 +19,7 @@ typedef ThuKitClientCreator =
       required AuthCredentialPersistence authCredentials,
       required IdentitySessionPersistence identitySession,
       required NetworkProfilePersistence networkProfiles,
+      String? deviceIdentitySeed,
     });
 
 /// Resolves the Identity session persistence policy for [thuKitClientProvider].
@@ -97,11 +99,13 @@ final thuKitClientCreatorProvider = Provider<ThuKitClientCreator>(
     required AuthCredentialPersistence authCredentials,
     required IdentitySessionPersistence identitySession,
     required NetworkProfilePersistence networkProfiles,
+    String? deviceIdentitySeed,
   }) => ThuKit.createClient(
     cache: cache,
     authCredentials: authCredentials,
     identitySession: identitySession,
     networkProfiles: networkProfiles,
+    deviceIdentitySeed: deviceIdentitySeed,
   ),
 );
 
@@ -156,6 +160,12 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
     layout,
     rustSessionDirectory: rustSessionDir,
   );
+  final resolveDeviceIdentitySeed = ref.read(
+    deviceIdentitySeedResolverProvider,
+  );
+  final deviceIdentitySeed = await resolveDeviceIdentitySeed();
+  if (!ref.mounted) throw StateError('ThuKit client owner was released');
+
   final createClient = ref.read(thuKitClientCreatorProvider);
   final created = await createClient(
     cache: cache,
@@ -168,6 +178,7 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
       root: layout.vaultNetworkDir.path,
       namespace: 'io.github.canxin121.thudo',
     ),
+    deviceIdentitySeed: deviceIdentitySeed,
   );
   client = created;
   if (!ref.mounted) {
