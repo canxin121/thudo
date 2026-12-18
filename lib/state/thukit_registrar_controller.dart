@@ -219,13 +219,23 @@ final thuKitGradesProvider =
 
 class ThuKitGradesController
     extends _RegistrarReadController<sdk.GradeReport> {
+  sdk.GradeSource? _source;
+
+  sdk.GradeSource? get source => _source;
+
   @override
   String get changeLabel => '成绩会话已改变';
 
   @override
   Future<provenance.ReadResult<sdk.GradeReport>> load(
     ThuKitRegistrarRead read,
-  ) => read.grades();
+  ) => read.grades(source: _source);
+
+  Future<void> setSource(sdk.GradeSource? source) async {
+    if (_source == source) return;
+    _source = source;
+    await refresh();
+  }
 }
 
 final thuKitSemesterScheduleProvider =

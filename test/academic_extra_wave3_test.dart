@@ -321,7 +321,7 @@ void main() {
             ],
             child: MaterialApp(
               theme: ThudoTheme.light(),
-              home: const AcademicExtraPage(initialTabIndex: 4),
+              home: const AcademicExtraPage(initialTabIndex: 3),
             ),
           ),
         );
@@ -399,7 +399,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: ThudoTheme.light(),
-            home: const AcademicExtraPage(initialTabIndex: 5),
+            home: const AcademicExtraPage(initialTabIndex: 4),
           ),
         ),
       );

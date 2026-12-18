@@ -329,6 +329,9 @@ class LibraryRoomActionsController {
     );
     _ref.invalidate(libraryRoomRecordsProvider);
     _ref.invalidate(libraryRoomAvailabilityProvider);
+    ServiceDataSyncBus.instance.notifyMany(
+      const ['library', 'campus_library_rooms'],
+    );
     return receipt;
   }
 
@@ -343,6 +346,9 @@ class LibraryRoomActionsController {
     );
     _ref.invalidate(libraryRoomRecordsProvider);
     _ref.invalidate(libraryRoomAvailabilityProvider);
+    ServiceDataSyncBus.instance.notifyMany(
+      const ['library', 'campus_library_rooms'],
+    );
     return receipt;
   }
 

@@ -178,7 +178,11 @@ class TodayCoursesCard extends StatelessWidget {
               generatedAt: generatedAt,
               showTag: !compact,
             ),
-            onRefresh: onRefresh,
+            onRefresh: onRefresh == null
+                ? null
+                : () {
+                    if (!isRefreshing) onRefresh!();
+                  },
             refreshing: isRefreshing,
             refreshTooltip: '刷新今日课程',
           ),
@@ -821,7 +825,11 @@ class TodoCard extends StatelessWidget {
               generatedAt: generatedAt,
               showTag: !compact,
             ),
-            onRefresh: onRefresh,
+            onRefresh: onRefresh == null
+                ? null
+                : () {
+                    if (!isRefreshing) onRefresh!();
+                  },
             refreshing: isRefreshing,
             refreshTooltip: '刷新待办',
           ),

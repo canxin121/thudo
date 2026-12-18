@@ -14,7 +14,9 @@ import 'thukit_failure.dart';
 abstract interface class ThuKitRegistrarRead {
   Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule();
 
-  Future<provenance.ReadResult<sdk.GradeReport>> grades();
+  Future<provenance.ReadResult<sdk.GradeReport>> grades({
+    sdk.GradeSource? source,
+  });
 
   Future<provenance.ReadResult<sdk.ExamReport>> exams();
 
@@ -40,8 +42,9 @@ final class ClientRegistrarRead implements ThuKitRegistrarRead {
       ThuKitFailure.guard(() => _client.registrar.semesterSchedule());
 
   @override
-  Future<provenance.ReadResult<sdk.GradeReport>> grades() =>
-      ThuKitFailure.guard(() => _client.registrar.grades());
+  Future<provenance.ReadResult<sdk.GradeReport>> grades({
+    sdk.GradeSource? source,
+  }) => ThuKitFailure.guard(() => _client.registrar.grades(source: source));
 
   @override
   Future<provenance.ReadResult<sdk.ExamReport>> exams() =>

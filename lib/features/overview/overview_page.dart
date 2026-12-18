@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart'
     show
-        ThudoActivityIndicator,
         ThudoButton,
         ThudoDialog,
         ThudoIconButton,
@@ -1357,10 +1356,14 @@ class _OverviewHeader extends StatelessWidget {
                   switchInCurve: ThudoMotion.standard,
                   switchOutCurve: Curves.easeInCubic,
                   child: data.isRefreshing
-                      ? const ThudoActivityIndicator(
-                          key: ValueKey('overview-refresh-loading'),
-                          size: 20,
+                      ? Semantics(
+                          key: const ValueKey('overview-refresh-loading'),
                           label: '正在更新概览',
+                          child: const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         )
                       : const Icon(
                           Icons.refresh_rounded,

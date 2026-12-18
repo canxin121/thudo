@@ -16,6 +16,7 @@ import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../diagnostics/log_viewer_page.dart';
+import '../diagnostics/cache_ttl_settings_page.dart';
 import '../overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import '../services/cloud_sync_dialog.dart';
@@ -497,17 +498,29 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ThudoButton(
-              key: const ValueKey<String>('settings-view-logs-button'),
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              prefix: const Icon(Icons.article_outlined, size: 16),
-              onPress: () => unawaited(openLogViewerPage(context)),
-              child: const Text('查看运行日志'),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ThudoButton(
+                key: const ValueKey<String>('settings-view-logs-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(Icons.article_outlined, size: 16),
+                onPress: () => unawaited(openLogViewerPage(context)),
+                child: const Text('查看运行日志'),
+              ),
+              ThudoButton(
+                key: const ValueKey<String>('settings-cache-ttl-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(Icons.schedule_outlined, size: 16),
+                onPress: () => unawaited(openCacheTtlSettingsPage(context)),
+                child: const Text('缓存有效期设置'),
+              ),
+            ],
           ),
           const ThudoDivider(),
           Text(

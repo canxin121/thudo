@@ -78,7 +78,7 @@ void main() {
           generatedAt: DateTime.utc(2026, 10, 3, 5),
           now: now,
         ),
-        '课程 · 本地缓存 · 10月3日 13:00 更新 · 北京时间 · 内容可能已变化',
+        '课程 · 本地缓存 · 刚刚 更新 · 内容可能已变化',
       );
     });
 
@@ -91,7 +91,7 @@ void main() {
           generatedAt: DateTime.utc(2026, 10, 1, 5),
           now: now,
         ),
-        '待办 · 在线数据 · 10月1日 13:00 更新 · 北京时间 · 数据较早，可刷新',
+        '待办 · 在线数据 · 1d21h 前 更新 · 数据较早，可刷新',
       );
     });
 
@@ -246,7 +246,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('缓存 10:16'), findsOneWidget);
+      expect(find.text('缓存 14m 前'), findsOneWidget);
       expect(
         tester
             .widget<ThudoCardHeaderStatusPill>(
@@ -267,7 +267,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('过期 10:15'), findsOneWidget);
+      expect(find.text('过期 15m 前'), findsOneWidget);
       expect(
         tester
             .widget<ThudoCardHeaderStatusPill>(
@@ -294,7 +294,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('在线 10:28'), findsOneWidget);
+      expect(find.text('在线 2m 前'), findsOneWidget);
       expect(
         tester
             .widget<ThudoCardHeaderStatusPill>(
@@ -319,7 +319,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('过期 10:28'), findsOneWidget);
+      expect(find.text('过期 2m 前'), findsOneWidget);
       expect(
         tester
             .widget<ThudoCardHeaderStatusPill>(

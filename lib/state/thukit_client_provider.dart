@@ -12,6 +12,7 @@ import '../data/extra_services_repository.dart';
 import '../data/stable_device_identity.dart';
 import '../data/thukit_failure.dart';
 import '../data/webview_bridge.dart';
+import 'cache_ttl_settings_provider.dart';
 
 typedef ThuKitClientCreator =
     Future<ThuKitClient> Function({
@@ -109,8 +110,8 @@ final thuKitClientCreatorProvider = Provider<ThuKitClientCreator>(
   ),
 );
 
-/// Injectable application support directory resolver for [thuKitClientProvider].
-@visibleForTesting
+/// Injectable application support directory resolver shared by
+/// [thuKitClientProvider] and sibling SDK persistence providers.
 final thuKitSupportDirectoryProvider = Provider<Future<Directory> Function()>(
   (ref) => getApplicationSupportDirectory,
 );
@@ -181,6 +182,11 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
     deviceIdentitySeed: deviceIdentitySeed,
   );
   client = created;
+  if (!ref.mounted) {
+    created.dispose();
+    throw StateError('ThuKit client owner was released');
+  }
+  await applyPersistedCacheTtlConfigIfPresent(created, layout);
   if (!ref.mounted) {
     created.dispose();
     throw StateError('ThuKit client owner was released');

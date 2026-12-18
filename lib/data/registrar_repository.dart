@@ -1,5 +1,7 @@
 import 'package:thukit/thukit.dart' as sdk;
 
+export 'package:thukit/thukit.dart' show GradeSource;
+
 import 'campus_clock.dart' show campusDate;
 import 'thukit_failure.dart';
 
@@ -244,7 +246,7 @@ extension RegistrarCapabilityPresentation on RegistrarCapability {
 
 /// The single boundary used by Registrar read pages.
 abstract interface class RegistrarRuntimeGateway {
-  Future<RegistrarGradeReport> loadRegistrarGrades();
+  Future<RegistrarGradeReport> loadRegistrarGrades({sdk.GradeSource? source});
 
   Future<RegistrarExamReport> loadRegistrarUndergraduateExams();
 }
@@ -256,8 +258,12 @@ class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
   final sdk.ThuKitClient _client;
 
   @override
-  Future<RegistrarGradeReportModel> loadRegistrarGrades() async {
-    final result = await ThuKitFailure.guard(() => _client.registrar.grades());
+  Future<RegistrarGradeReportModel> loadRegistrarGrades({
+    sdk.GradeSource? source,
+  }) async {
+    final result = await ThuKitFailure.guard(
+      () => _client.registrar.grades(source: source),
+    );
     return _mapSdkGradeReport(result);
   }
 
@@ -569,16 +575,19 @@ class RegistrarReadRepository {
   final RegistrarRuntimeGateway gateway;
   final RegistrarScheduleLoader? scheduleLoader;
 
-  Future<RegistrarGradeReport> loadGrades() {
-    return _read(gateway.loadRegistrarGrades, validateRegistrarGradeReport);
+  Future<RegistrarGradeReport> loadGrades({sdk.GradeSource? source}) {
+    return _read(
+      () => gateway.loadRegistrarGrades(source: source),
+      validateRegistrarGradeReport,
+    );
   }
 
   Future<RegistrarGradeReport?> peekCachedGrades() async {
     return null;
   }
 
-  Future<RegistrarGradeReport> refreshGrades() {
-    return loadGrades();
+  Future<RegistrarGradeReport> refreshGrades({sdk.GradeSource? source}) {
+    return loadGrades(source: source);
   }
 
   Future<RegistrarExamReport> loadUndergraduateExams() {

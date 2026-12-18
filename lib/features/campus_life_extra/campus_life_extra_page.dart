@@ -18,6 +18,7 @@ import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
+import '../services/library_booking_records.dart';
 
 /// Best-effort local persistence for campus life conveniences (e.g. last used
 /// library room applicant accNo and dorm water delivery number).
@@ -196,7 +197,7 @@ class LibraryRoomsPage extends ConsumerWidget {
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: const _LibraryRoomTab(),
+      child: const LibraryRoomBookingView(),
     );
   }
 }
@@ -271,7 +272,7 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage> {
                 ),
                 const ThudoTabItem(
                   label: '研讨间',
-                  child: _LibraryRoomTab(),
+                  child: LibraryRoomBookingView(),
                 ),
                 ThudoTabItem(
                   label: '宿舍订水',
@@ -894,8 +895,26 @@ class _ReserveBookDetailSheetState
   }
 }
 
-class _LibraryRoomTab extends ConsumerWidget {
-  const _LibraryRoomTab();
+/// Opens the confirmation dialog to cancel a study room reservation.
+Future<bool?> showLibraryRoomCancelDialog(
+  BuildContext context,
+  library_room.LibraryRoomRecord record,
+) => showThudoDialog<bool>(
+  context: context,
+  builder: (_) => _LibraryRoomCancelDialog(record: record),
+);
+
+/// Embeddable study room booking view (catalog + live availability + booking
+/// dialog, and optionally partitioned booking records).
+class LibraryRoomBookingView extends ConsumerWidget {
+  const LibraryRoomBookingView({
+    super.key,
+    this.showRecords = true,
+    this.now,
+  });
+
+  final bool showRecords;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -938,35 +957,47 @@ class _LibraryRoomTab extends ConsumerWidget {
                 const _LibraryRoomBindEmailCard(),
                 const SizedBox(height: 14),
               ],
-              Text('我的预约记录', style: textTheme.titleMedium),
-              const SizedBox(height: 10),
-              recordsAsync.when(
-                skipLoadingOnRefresh: true,
-                skipLoadingOnReload: true,
-                loading: () => const ThudoListSkeleton(itemCount: 2),
-                error: (error, _) => _ErrorCard(
-                  message: campusLifeExtraErrorMessage(error),
-                  onRetry: () => ref.invalidate(libraryRoomRecordsProvider),
-                ),
-                data: (records) {
-                  if (records.isEmpty) {
-                    return const _StatusCard(
-                      icon: Icons.event_available_outlined,
-                      title: '近期暂无研讨间预约记录',
-                      subtitle: '下拉可刷新最新预约状态。',
+              if (showRecords) ...[
+                Text('我的预约记录', style: textTheme.titleMedium),
+                const SizedBox(height: 10),
+                recordsAsync.when(
+                  skipLoadingOnRefresh: true,
+                  skipLoadingOnReload: true,
+                  loading: () => const ThudoListSkeleton(itemCount: 2),
+                  error: (error, _) => _ErrorCard(
+                    message: campusLifeExtraErrorMessage(error),
+                    onRetry: () => ref.invalidate(libraryRoomRecordsProvider),
+                  ),
+                  data: (records) {
+                    if (records.isEmpty) {
+                      return const _StatusCard(
+                        icon: Icons.event_available_outlined,
+                        title: '近期暂无研讨间预约记录',
+                        subtitle: '下拉可刷新最新预约状态。',
+                      );
+                    }
+                    return LibraryRoomReservationRecordsList(
+                      records: records,
+                      now: now,
+                      onCancel: (record) async {
+                        final cancelled = await showLibraryRoomCancelDialog(
+                          context,
+                          record,
+                        );
+                        if (cancelled == true && context.mounted) {
+                          ref.invalidate(libraryRoomRecordsProvider);
+                          ref.invalidate(libraryRoomAvailabilityProvider);
+                          showThudoToast(
+                            context,
+                            '已取消 ${record.deviceName} 预约',
+                          );
+                        }
+                      },
                     );
-                  }
-                  return Column(
-                    children: [
-                      for (final record in records) ...[
-                        _LibraryRoomRecordCard(record: record),
-                        const SizedBox(height: 10),
-                      ],
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 18),
+                  },
+                ),
+                const SizedBox(height: 18),
+              ],
               Row(
                 children: [
                   Expanded(
@@ -1034,138 +1065,6 @@ String? _extractFloorTag(String roomName, String kindName) {
     r'(B?\d+\s*[层楼F]|[一二三四五六七八九十]+层|地下\d*层)',
   ).firstMatch('$roomName $kindName');
   return match?.group(1)?.replaceAll(RegExp(r'\s+'), '');
-}
-
-class _LibraryRoomRecordCard extends ConsumerWidget {
-  const _LibraryRoomRecordCard({required this.record});
-
-  final library_room.LibraryRoomRecord record;
-
-  Future<void> _confirmCancel(BuildContext context, WidgetRef ref) async {
-    final cancelled = await showThudoDialog<bool>(
-      context: context,
-      builder: (_) => _LibraryRoomCancelDialog(record: record),
-    );
-    if (cancelled == true) {
-      if (context.mounted) {
-        showThudoToast(context, '已取消 ${record.deviceName} 预约');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ThudoColors.of(context);
-    final tokens = ThudoThemeExtension.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final memberNames = record.members
-        .map((m) => m.name)
-        .where((n) => n.isNotEmpty)
-        .join('、');
-
-    return ThudoSurface(
-      leadingAccentColor: tokens.success,
-      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(Icons.meeting_room_rounded, color: tokens.success, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  record.deviceName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const ThudoStatusPill(
-                icon: Icons.check_circle_outline_rounded,
-                label: '已预约',
-                tone: ThudoStatusTone.success,
-                compact: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (record.kindName.isNotEmpty)
-                ThudoStatusPill(
-                  icon: Icons.layers_outlined,
-                  label: record.kindName,
-                  tone: ThudoStatusTone.primary,
-                  compact: true,
-                ),
-              if (record.members.isNotEmpty)
-                ThudoStatusPill(
-                  icon: Icons.group_outlined,
-                  label: '${record.members.length} 人',
-                  tone: ThudoStatusTone.neutral,
-                  compact: true,
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.schedule_rounded, size: 15, color: colors.muted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${record.date}  ${record.beginTime} - ${record.endTime}',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colors.ink,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (record.name.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              '预约主题：${record.name}',
-              style: textTheme.bodySmall?.copyWith(color: colors.muted),
-            ),
-          ],
-          if (memberNames.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              '参与成员：$memberNames',
-              style: textTheme.bodySmall?.copyWith(color: colors.muted),
-            ),
-          ],
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              _foruiButton(
-                context,
-                key: ValueKey(
-                  'library-room-cancel-${record.deviceName}-${record.date}-${record.beginTime}',
-                ),
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                onPress: () => _confirmCancel(context, ref),
-                prefix: const Icon(Icons.cancel_outlined, size: 16),
-                child: const Text('取消预约'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _LibraryRoomKindCard extends ConsumerWidget {

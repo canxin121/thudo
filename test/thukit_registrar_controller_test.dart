@@ -27,9 +27,14 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
 
   Object? _fail(String operation) => failureFor?.call(operation);
 
+  sdk.GradeSource? lastGradeSource;
+
   @override
-  Future<provenance.ReadResult<sdk.GradeReport>> grades() async {
+  Future<provenance.ReadResult<sdk.GradeReport>> grades({
+    sdk.GradeSource? source,
+  }) async {
     gradeReads++;
+    lastGradeSource = source;
     final failure = _fail('grades');
     if (failure != null) throw failure;
     return provenance.ReadResult(
@@ -257,5 +262,28 @@ void main() {
     final value = container.read(thuKitGradesProvider);
     expect(value.hasError, isTrue);
     expect(registrarFailureMessage(value.error!), '网络连接失败，请稍后重试');
+  });
+
+  test('ThuKitGradesController forwards selected GradeSource on setSource',
+      () async {
+    final read = _FakeRegistrarRead();
+    final container = _containerFor(read);
+    await container.read(thuKitGradesProvider.future);
+    expect(read.lastGradeSource, isNull);
+
+    await container
+        .read(thuKitGradesProvider.notifier)
+        .setSource(sdk.GradeSource.chineseTranscript);
+    expect(read.lastGradeSource, sdk.GradeSource.chineseTranscript);
+
+    await container
+        .read(thuKitGradesProvider.notifier)
+        .setSource(sdk.GradeSource.englishTranscript);
+    expect(read.lastGradeSource, sdk.GradeSource.englishTranscript);
+
+    await container
+        .read(thuKitGradesProvider.notifier)
+        .setSource(sdk.GradeSource.allCourses);
+    expect(read.lastGradeSource, sdk.GradeSource.allCourses);
   });
 }

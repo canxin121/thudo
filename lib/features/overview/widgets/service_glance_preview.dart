@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/core.dart'
     show
         ThudoAnimatedSwitcher,
         ThudoArcGauge,
-        ThudoCardHeaderIconButton,
         ThudoCardHeaderStatusPill,
         ThudoCardHeaderTools,
         ThudoDotMatrix,
@@ -22,50 +22,626 @@ import '../../../core/core.dart'
         ThudoTearOffDateBadge,
         ThudoThemeExtension,
         courseAccentColor;
-import 'package:intl/intl.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/core/utils/relative_time.dart';
+import 'package:thukit/assessment.dart' show AssessmentList;
+import 'package:thukit/bank.dart' as bank_sdk;
+import 'package:thukit/invoice.dart' as invoice_sdk;
+import 'package:thukit/laundry.dart' as laundry_sdk;
+import 'package:thukit/library_room.dart' as library_room;
+import 'package:thukit/physical_exam.dart' show PhysicalExamReport;
+import 'package:thukit/program.dart' show ProgramCompletion;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/reserves.dart' as reserves;
+import 'package:thukit/thukit.dart' as sdk;
+import 'package:thukit/water.dart' as water;
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
+import '../../../data/extra_services_repository.dart'
+    show extraServicesRepositoryProvider;
+import '../../../data/laundry_read.dart'
+    show laundryMachineHeadline, laundryMachineSummary;
+import '../../../data/money_format.dart' show formatCents;
 import '../../../data/thukit_failure.dart';
 import '../../../state/campus_auth_controller.dart'
     show campusAuthProvider, runtimeErrorMessage;
+import '../../../state/thukit_academic_extra_controller.dart'
+    show assessmentListProvider, physicalExamProvider, programCompletionProvider;
+import '../../../state/thukit_campus_card_controller.dart'
+    show thuKitCampusCardAccountProvider;
+import '../../../state/thukit_campus_life_extra_controller.dart'
+    show libraryRoomRecordsProvider, reservesSearchProvider, waterBrandsProvider;
+import '../../../state/thukit_classrooms_controller.dart'
+    show thuKitClassroomBuildingsProvider;
+import '../../../state/thukit_client_provider.dart' show thuKitClientProvider;
+import '../../../state/thukit_electricity_controller.dart'
+    show thuKitElectricityRemainderProvider;
+import '../../../state/thukit_finance_controller.dart'
+    show bankPaymentLedgerProvider, graduateIncomeProvider, invoiceListProvider;
+import '../../../state/thukit_laundry_controller.dart'
+    show notifyLaundrySyncFromProvider, preferredLaundryRoomsProvider;
+import '../../../state/thukit_learn_controller.dart'
+    show thuKitLearnCoursesProvider;
+import '../../../state/thukit_library_controller.dart'
+    show thuKitLibraryDirectoryProvider;
+import '../../../state/thukit_network_controller.dart'
+    show thuKitPortalControllerProvider;
+import '../../../state/thukit_news_controller.dart' show thuKitNewsFeedProvider;
+import '../../../state/thukit_registrar_controller.dart'
+    show thuKitGradesProvider;
+import '../../../state/thukit_sports_controller.dart'
+    show
+        SportsResourcesQuery,
+        defaultSportsVenuePresets,
+        sportsRecordsProvider,
+        sportsResourcesProvider;
+import '../../../state/thukit_thos_controller.dart'
+    show thuKitThosPendingProvider;
 import '../../services/service_models.dart';
 import '../../services/widgets/service_state_views.dart'
     show requiresServiceSecondFactor;
 import '../../services/widgets/service_card.dart'
     show ServiceCardHeaderConsumer, ServiceCardHeaderContext;
 
-/// A preview uses only the read capability advertised for this service.
-bool serviceSupportsGlance(ServiceItem service) =>
-    service.canRead &&
-    service.capabilities.contains(
-      const {
-        'learn': 'read_courses',
-        'registrar': 'read_grades',
-        'campus_card': 'read_card_balance',
-        'electricity': 'read_electricity_remainder',
-        'library': 'read_library_areas',
-        'classroom': 'read_classroom_availability',
-        'info': 'read_announcements',
-        'usereg': 'read_network_balance',
-        'tunet': 'read_network_status',
-        'thos': 'read_pending',
-        'laundry': 'read_laundry',
-        'extra_library_traffic': 'read_library_traffic',
-        'extra_cloud': 'read_cloud_info',
-        'extra_hall': 'read_hall_events',
-        'extra_career': 'read_career_talks',
-        'extra_bus': 'read_campus_bus',
-      }[service.id],
-    );
+const Map<String, String> _capabilityGlanceServices = <String, String>{
+  'learn': 'read_courses',
+  'registrar': 'read_grades',
+  'campus_card': 'read_card_balance',
+  'electricity': 'read_electricity_remainder',
+  'library': 'read_library_areas',
+  'classroom': 'read_classroom_availability',
+  'info': 'read_announcements',
+  'usereg': 'read_network_balance',
+  'tunet': 'read_network_status',
+  'thos': 'read_pending',
+  'laundry': 'read_laundry',
+  'extra_library_traffic': 'read_library_traffic',
+  'extra_cloud': 'read_cloud_info',
+  'extra_hall': 'read_hall_events',
+  'extra_career': 'read_career_talks',
+  'extra_bus': 'read_campus_bus',
+};
+
+const Set<String> _nativePeerGlanceServiceIds = <String>{
+  'sports_my_records',
+  'sports_availability',
+  'finance_graduate_income',
+  'finance_bank_ledger',
+  'finance_invoices',
+  'campus_mail',
+  'campus_reserves',
+  'campus_library_rooms',
+  'campus_water',
+  'academic_program',
+  'academic_physical_exam',
+  'academic_assessment',
+  'academic_course_selection',
+  'academic_yuketang',
+  'extra_discover',
+  'extra_discover_library_account',
+};
+
+/// A preview uses the read capability advertised for core services, or enables
+/// lightweight shared-provider glance previews for native peer services.
+bool serviceSupportsGlance(ServiceItem service) {
+  if (!service.canRead) return false;
+  if (_nativePeerGlanceServiceIds.contains(service.id)) {
+    return true;
+  }
+  final requiredCapability = _capabilityGlanceServices[service.id];
+  if (requiredCapability == null) return false;
+  return service.capabilities.contains(requiredCapability);
+}
+
+ServiceGlanceData? _passiveNativePeerGlance(String serviceId) => switch (serviceId) {
+  'sports_my_records' => const ServiceGlanceData(
+    headline: '我的体育预约',
+    detail: '点击刷新查看已预约场馆与核销状态',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'sports_availability' => const ServiceGlanceData(
+    headline: '场馆空闲余量',
+    detail: '查询气膜馆、西体与综合馆可预约时段',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'finance_graduate_income' => const ServiceGlanceData(
+    headline: '研究生奖助',
+    detail: '点击刷新查看助研助教与奖助发放明细',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'finance_bank_ledger' => const ServiceGlanceData(
+    headline: '银行缴费流水',
+    detail: '点击刷新核对学费、住宿费入账记录',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'finance_invoices' => const ServiceGlanceData(
+    headline: '校园电子票据',
+    detail: '点击刷新查看最新缴费电子发票',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'campus_mail' => const ServiceGlanceData(
+    headline: '清华学生邮箱',
+    detail: '只读查看收件箱与最新邮件内容',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'campus_reserves' => const ServiceGlanceData(
+    headline: '课程电子教参',
+    detail: '支持按课程或书名检索指定教材',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'campus_library_rooms' => const ServiceGlanceData(
+    headline: '研讨间预约',
+    detail: '点击刷新查看当前预约与可用讨论室',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'campus_water' => const ServiceGlanceData(
+    headline: '宿舍桶装水',
+    detail: '点击刷新查看可用水品牌与订水余量',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'academic_program' => const ServiceGlanceData(
+    headline: '培养方案进度',
+    detail: '点击刷新核对已修学分与课程组完成度',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'academic_physical_exam' => const ServiceGlanceData(
+    headline: '体质健康测试',
+    detail: '点击刷新查看历年体测总分与分项记录',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'academic_assessment' => const ServiceGlanceData(
+    headline: '课程教学评估',
+    detail: '点击刷新查看本学期已评与待评课程',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'academic_course_selection' => const ServiceGlanceData(
+    headline: '选课与开课目录',
+    detail: '查看已选课程并检索全校开课安排',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'academic_yuketang' => const ServiceGlanceData(
+    headline: '荷塘雨课堂',
+    detail: '查看课程列表、课堂活动、课件与回放',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'extra_discover' => const ServiceGlanceData(
+    headline: '水木馆藏检索',
+    detail: '点击刷新同步检索范围、文献与在借续借',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  'extra_discover_library_account' => const ServiceGlanceData(
+    headline: '我的图书馆账户',
+    detail: '查看在借图书、借阅历史、预约书与欠费',
+    source: 'passive',
+    status: 'ok',
+    generatedAt: '',
+  ),
+  _ => null,
+};
+
+SportsResourcesQuery _defaultSportsAvailabilityQuery() {
+  final preset = defaultSportsVenuePresets.first;
+  return SportsResourcesQuery(
+    gymId: preset.gymId,
+    itemId: preset.itemId,
+    date: campusDate(DateTime.now()),
+  );
+}
+
+bool _hasSharedRiverpodProvider(String serviceId) => switch (serviceId) {
+  'registrar' ||
+  'learn' ||
+  'campus_card' ||
+  'electricity' ||
+  'library' ||
+  'classroom' ||
+  'info' ||
+  'thos' ||
+  'laundry' ||
+  'tunet' ||
+  'sports_my_records' ||
+  'sports_availability' ||
+  'finance_graduate_income' ||
+  'finance_bank_ledger' ||
+  'finance_invoices' ||
+  'academic_program' ||
+  'academic_physical_exam' ||
+  'academic_assessment' ||
+  'campus_library_rooms' ||
+  'campus_water' ||
+  'campus_reserves' => true,
+  _ => false,
+};
+
+String _sourceFromMetadata(provenance.ReadMetadata metadata) =>
+    metadata.source == provenance.ReadSource.live ? 'live' : 'cache';
+
+String _isoFromMetadata(provenance.ReadMetadata metadata) =>
+    metadata.observedAt.toUtc().toIso8601String();
+
+ServiceGlanceData? _projectSharedProviderData(
+  String serviceId,
+  Object? raw,
+  DateTime fallbackObservedAt,
+) {
+  final fallbackIso = fallbackObservedAt.toUtc().toIso8601String();
+  switch (serviceId) {
+    case 'registrar':
+      if (raw is provenance.ReadResult<sdk.GradeReport>) {
+        final grades = raw.data.courses;
+        final credits = grades.fold<double>(0, (sum, g) => sum + g.credit);
+        return ServiceGlanceData(
+          headline: grades.isEmpty ? '暂无成绩' : '${grades.length} 门课程成绩',
+          detail: '累计学分 ${credits.toStringAsFixed(1)}',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'learn':
+      if (raw is provenance.ReadResult<sdk.LearnCourseCatalog>) {
+        final courses = raw.data.courses;
+        return ServiceGlanceData(
+          headline: '${courses.length} 门本学期课程',
+          detail: courses.isEmpty
+              ? '暂无课程'
+              : courses.take(2).map((c) => c.title).join(' · '),
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'campus_card':
+      if (raw is provenance.ReadResult<sdk.CampusCardAccount>) {
+        final account = raw.data;
+        final yuan = account.balanceCents.toDouble() / 100.0;
+        return ServiceGlanceData(
+          headline: formatCents(account.balanceCents),
+          detail: account.cardStatus.trim().isNotEmpty
+              ? '卡状态：${account.cardStatus.trim()}'
+              : '校园卡余额',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+          visualSpec: GlanceThresholdBarSpec(
+            value: yuan,
+            maxValue: 500,
+            warningThreshold: 30,
+            cautionThreshold: 80,
+            isWarning: yuan < 30,
+          ),
+        );
+      }
+      return null;
+    case 'electricity':
+      if (raw is provenance.ReadResult<sdk.ElectricityRemainder>) {
+        final remainder = raw.data;
+        return ServiceGlanceData(
+          headline: remainder.value.isFinite
+              ? remainder.value.toStringAsFixed(2)
+              : '--',
+          detail: remainder.updateTime.trim().isNotEmpty
+              ? '更新于 ${remainder.updateTime.trim()}'
+              : '宿舍剩余电量',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+          visualSpec: GlanceThresholdBarSpec(
+            value: remainder.value,
+            maxValue: 200,
+            warningThreshold: 20,
+            cautionThreshold: 50,
+            isWarning: remainder.value < 20,
+          ),
+        );
+      }
+      return null;
+    case 'library':
+      if (raw is provenance.ReadResult<sdk.LibraryDirectory>) {
+        final libs = raw.data.libraries;
+        var total = 0;
+        var available = 0;
+        for (final lib in libs) {
+          total += lib.totalSeats?.toInt() ?? 0;
+          available += lib.availableSeats?.toInt() ?? 0;
+        }
+        final ratio =
+            total > 0 ? (total - available).clamp(0, total) / total : 0.0;
+        return ServiceGlanceData(
+          headline: total > 0 ? '余座 $available / $total' : '${libs.length} 个场馆',
+          detail: libs.isEmpty
+              ? '暂无场馆数据'
+              : libs.take(3).map((e) => e.name).join(' · '),
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+          visualSpec: total > 0
+              ? GlanceDonutSpec(ratio: ratio, centerLabel: '$available')
+              : null,
+        );
+      }
+      return null;
+    case 'classroom':
+      if (raw is provenance.ReadResult<sdk.ClassroomBuildings>) {
+        final buildings = raw.data.items;
+        return ServiceGlanceData(
+          headline: '${buildings.length} 栋教学楼',
+          detail: buildings.isEmpty
+              ? '暂无教学楼列表'
+              : buildings.take(4).map((b) => b.name).join(' · '),
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+          visualSpec: buildings.isEmpty
+              ? null
+              : GlanceChipsSpec(
+                  chips: buildings.take(3).map((b) => b.name).toList(),
+                ),
+        );
+      }
+      return null;
+    case 'info':
+      if (raw is provenance.ReadResult<sdk.NewsPage>) {
+        final items = raw.data.articles;
+        return ServiceGlanceData(
+          headline: items.isNotEmpty ? items.first.title : '暂无最新校内信息',
+          detail: items.isNotEmpty
+              ? '${items.first.source} · ${items.length} 条通知'
+              : '点击查看校内通知',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'thos':
+      if (raw is provenance.ReadResult<sdk.ServiceHallPending>) {
+        final count = raw.data.tasks.length > raw.data.reportedPendingCount
+            ? raw.data.tasks.length
+            : raw.data.reportedPendingCount;
+        return ServiceGlanceData(
+          headline: count > 0 ? '$count 项待办' : '暂无待办',
+          detail: raw.data.tasks.isNotEmpty
+              ? raw.data.tasks.first.title
+              : '当前无待办事项',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'laundry':
+      if (raw is laundry_sdk.LaundryRoomsReport) {
+        return ServiceGlanceData(
+          headline: laundryMachineHeadline(raw),
+          detail: laundryMachineSummary(raw),
+          source: 'live',
+          status: raw.failedCategories.isEmpty ? 'ok' : 'partial',
+          generatedAt:
+              raw.fetchedAt?.toUtc().toIso8601String() ?? fallbackIso,
+        );
+      }
+      return null;
+    case 'tunet':
+      if (raw is sdk.PortalObservation) {
+        final connected =
+            raw.registration == sdk.PortalAddressRegistration.registered;
+        return ServiceGlanceData(
+          headline: connected ? '校园网已连接' : '校园网未连接',
+          detail: connected ? '校园网在线' : '点击管理校园网连接',
+          source: 'live',
+          status: 'ok',
+          generatedAt: raw.observedAt.toUtc().toIso8601String(),
+          visualSpec: GlancePulseSpec(
+            online: connected,
+            statusLabel: connected ? '已在线' : '未连接',
+          ),
+        );
+      }
+      return null;
+    case 'sports_my_records':
+      if (raw is provenance.ReadResult<List<sdk.SportsReservationRecord>>) {
+        final records = raw.data;
+        final active = records.where((r) => r.withdrawable != null).length;
+        return ServiceGlanceData(
+          headline: active > 0
+              ? '$active 项有效预约'
+              : (records.isEmpty ? '暂无体育预约' : '${records.length} 条预约记录'),
+          detail: records.isNotEmpty
+              ? '${records.first.name} · ${records.first.time}'
+              : '当前无体育场馆预约',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'sports_availability':
+      if (raw is provenance.ReadResult<sdk.SportsResources>) {
+        final slots = raw.data.data;
+        final bookable = slots.where((s) => s.bookable != null).length;
+        final preset = defaultSportsVenuePresets.first;
+        return ServiceGlanceData(
+          headline: '$bookable 个可预约时段',
+          detail: '${preset.label} · 共 ${slots.length} 个场地时段',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'finance_graduate_income':
+      if (raw is provenance.ReadResult<bank_sdk.GraduateIncomePage>) {
+        final page = raw.data;
+        final count = page.total?.toInt() ?? page.records.length;
+        return ServiceGlanceData(
+          headline: count > 0 ? '$count 笔发放记录' : '暂无发放记录',
+          detail: '近一年研究生奖助与津贴明细',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'finance_bank_ledger':
+      if (raw is provenance.ReadResult<bank_sdk.BankPaymentLedger>) {
+        final ledger = raw.data;
+        return ServiceGlanceData(
+          headline: '${ledger.receiptCount} 笔入账记录',
+          detail: '覆盖 ${ledger.monthCount} 个月银行流水',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'finance_invoices':
+      if (raw is provenance.ReadResult<invoice_sdk.InvoicePage>) {
+        final page = raw.data;
+        return ServiceGlanceData(
+          headline: '${page.total} 张电子发票',
+          detail: page.records.isNotEmpty
+              ? '当前页 ${page.records.length} 条票据记录'
+              : '暂无电子票据记录',
+          source: _sourceFromMetadata(raw.metadata),
+          status: 'ok',
+          generatedAt: _isoFromMetadata(raw.metadata),
+        );
+      }
+      return null;
+    case 'academic_program':
+      if (raw is ProgramCompletion) {
+        return ServiceGlanceData(
+          headline: '已修 ${raw.completedCredit.toStringAsFixed(1)} 学分',
+          detail:
+              '必修 ${raw.compulsoryCredit.toStringAsFixed(1)} · ${raw.courseSets.length} 个课程组',
+          source: 'live',
+          status: 'ok',
+          generatedAt: fallbackIso,
+        );
+      }
+      return null;
+    case 'academic_physical_exam':
+      if (raw is PhysicalExamReport) {
+        final total = raw.total?.trim() ?? '';
+        return ServiceGlanceData(
+          headline: raw.noResult || total.isEmpty ? '暂无体测成绩' : '总分 $total',
+          detail: raw.physicalEducationGrade?.isNotEmpty == true
+              ? '体育成绩 ${raw.physicalEducationGrade} · ${raw.items.length} 项测试'
+              : '${raw.items.length} 项体质测试记录',
+          source: 'live',
+          status: 'ok',
+          generatedAt: fallbackIso,
+        );
+      }
+      return null;
+    case 'academic_assessment':
+      if (raw is AssessmentList) {
+        final evaluated = raw.items.where((i) => i.evaluated).length;
+        final pending = raw.length - evaluated;
+        return ServiceGlanceData(
+          headline: pending > 0 ? '$pending 门待评教' : '全部已评教',
+          detail: '已完成 $evaluated / ${raw.length} 门课程评估',
+          source: 'live',
+          status: 'ok',
+          generatedAt: fallbackIso,
+          visualSpec: raw.length > 0
+              ? GlanceDonutSpec(
+                  ratio: evaluated / raw.length,
+                  centerLabel: '$pending',
+                )
+              : null,
+        );
+      }
+      return null;
+    case 'campus_library_rooms':
+      if (raw is List<library_room.LibraryRoomRecord>) {
+        return ServiceGlanceData(
+          headline: raw.isNotEmpty ? '${raw.length} 项研讨间预约' : '暂无研讨间预约',
+          detail: raw.isNotEmpty
+              ? '${raw.first.deviceName} · ${raw.first.date} ${raw.first.beginTime}'
+              : '点击查询并预约小组研讨间',
+          source: 'live',
+          status: 'ok',
+          generatedAt: fallbackIso,
+        );
+      }
+      return null;
+    case 'campus_water':
+      if (raw is List<water.WaterBrandOption>) {
+        return ServiceGlanceData(
+          headline: '${raw.length} 个饮用水品牌',
+          detail: raw.isNotEmpty
+              ? raw.take(3).map((b) => b.label).join(' · ')
+              : '查看宿舍桶装水品牌与余量',
+          source: 'live',
+          status: 'ok',
+          generatedAt: fallbackIso,
+          visualSpec: raw.isNotEmpty
+              ? GlanceChipsSpec(
+                  chips: raw.take(3).map((b) => b.label).toList(),
+                )
+              : null,
+        );
+      }
+      return null;
+    case 'campus_reserves':
+      if (raw is reserves.ReservesSearch) {
+        return ServiceGlanceData(
+          headline: '${raw.total} 本教参结果',
+          detail: raw.books.isNotEmpty
+              ? raw.books.first.title
+              : '支持按课程名或书名检索电子教参',
+          source: 'live',
+          status: 'ok',
+          generatedAt: fallbackIso,
+        );
+      }
+      return null;
+    default:
+      return null;
+  }
+}
 
 class ServiceGlancePreview extends StatefulWidget
     implements ServiceCardHeaderConsumer {
   const ServiceGlancePreview({
     super.key,
     required this.serviceId,
-    required this.load,
+    this.load,
     this.peek,
     this.refresh,
     required this.enabled,
@@ -76,9 +652,11 @@ class ServiceGlancePreview extends StatefulWidget
     this.disabledMessage = '点开查看概况',
     this.refreshCoordinator,
     this.onVerifySecondFactor,
+    this.useSharedProvider = true,
   });
   final String serviceId;
-  final Future<ServiceGlanceData> Function(String) load;
+  final Future<ServiceGlanceData> Function(String)? load;
+  final bool useSharedProvider;
   final Future<ServiceGlanceData?> Function(String serviceId)? peek;
   final Future<ServiceGlanceData> Function(String serviceId)? refresh;
   final bool enabled;
@@ -116,6 +694,538 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   DateTime? _nextRefresh;
   Timer? _timer;
   Timer? _stagedRefreshTimer;
+  ProviderSubscription<dynamic>? _sharedSubscription;
+  bool _sharedProviderLoading = false;
+  DateTime _sharedFallbackObservedAt = DateTime.now().toUtc();
+
+  bool get _isRefreshing => _loading || _sharedProviderLoading;
+  bool get _isNativePeerService =>
+      _nativePeerGlanceServiceIds.contains(widget.serviceId);
+
+  ProviderContainer? _maybeContainer() {
+    if (!widget.useSharedProvider || !mounted) return null;
+    try {
+      return ProviderScope.containerOf(context, listen: false);
+    } on Object {
+      return null;
+    }
+  }
+
+  bool _providerExists(
+    ProviderContainer container,
+    ProviderBase<Object?> provider,
+  ) {
+    // ignore: deprecated_member_use
+    return container.exists(provider);
+  }
+
+  bool _sharedProviderExists(ProviderContainer container, String serviceId) {
+    return switch (serviceId) {
+      'registrar' => _providerExists(container, thuKitGradesProvider),
+      'learn' => _providerExists(container, thuKitLearnCoursesProvider),
+      'campus_card' => _providerExists(container, thuKitCampusCardAccountProvider),
+      'electricity' => _providerExists(container, thuKitElectricityRemainderProvider),
+      'library' => _providerExists(container, thuKitLibraryDirectoryProvider),
+      'classroom' => _providerExists(container, thuKitClassroomBuildingsProvider),
+      'info' => _providerExists(container, thuKitNewsFeedProvider),
+      'thos' => _providerExists(container, thuKitThosPendingProvider),
+      'laundry' => _providerExists(container, preferredLaundryRoomsProvider),
+      'tunet' => _providerExists(container, thuKitPortalControllerProvider),
+      'sports_my_records' => _providerExists(container, sportsRecordsProvider),
+      'sports_availability' => _providerExists(
+        container,
+        sportsResourcesProvider(_defaultSportsAvailabilityQuery()),
+      ),
+      'finance_graduate_income' => _providerExists(container, graduateIncomeProvider),
+      'finance_bank_ledger' => _providerExists(container, bankPaymentLedgerProvider),
+      'finance_invoices' => _providerExists(container, invoiceListProvider),
+      'academic_program' => _providerExists(container, programCompletionProvider),
+      'academic_physical_exam' => _providerExists(container, physicalExamProvider),
+      'academic_assessment' => _providerExists(container, assessmentListProvider),
+      'campus_library_rooms' => _providerExists(container, libraryRoomRecordsProvider),
+      'campus_water' => _providerExists(container, waterBrandsProvider),
+      'campus_reserves' => _providerExists(container, reservesSearchProvider),
+      _ => false,
+    };
+  }
+
+  void _detachSharedProvider() {
+    _sharedSubscription?.close();
+    _sharedSubscription = null;
+    _sharedProviderLoading = false;
+  }
+
+  void _tryAttachExistingSharedProvider() {
+    if (_sharedSubscription != null || !_hasSharedRiverpodProvider(widget.serviceId)) {
+      return;
+    }
+    final container = _maybeContainer();
+    if (container == null) return;
+    if (!_sharedProviderExists(container, widget.serviceId)) return;
+    _attachSharedProvider(container);
+  }
+
+  void _attachSharedProvider(ProviderContainer container) {
+    _detachSharedProvider();
+    final serviceId = widget.serviceId;
+    void onValue(AsyncValue<Object?> next) {
+      if (!mounted || widget.serviceId != serviceId) return;
+      _applySharedAsyncValue(serviceId, next);
+    }
+
+    switch (serviceId) {
+      case 'registrar':
+        _sharedSubscription = container.listen(
+          thuKitGradesProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'learn':
+        _sharedSubscription = container.listen(
+          thuKitLearnCoursesProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'campus_card':
+        _sharedSubscription = container.listen(
+          thuKitCampusCardAccountProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'electricity':
+        _sharedSubscription = container.listen(
+          thuKitElectricityRemainderProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'library':
+        _sharedSubscription = container.listen(
+          thuKitLibraryDirectoryProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'classroom':
+        _sharedSubscription = container.listen(
+          thuKitClassroomBuildingsProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'info':
+        _sharedSubscription = container.listen(
+          thuKitNewsFeedProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'thos':
+        _sharedSubscription = container.listen(
+          thuKitThosPendingProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'laundry':
+        _sharedSubscription = container.listen(
+          preferredLaundryRoomsProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'tunet':
+        _sharedSubscription = container.listen(
+          thuKitPortalControllerProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'sports_my_records':
+        _sharedSubscription = container.listen(
+          sportsRecordsProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'sports_availability':
+        _sharedSubscription = container.listen(
+          sportsResourcesProvider(_defaultSportsAvailabilityQuery()),
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'finance_graduate_income':
+        _sharedSubscription = container.listen(
+          graduateIncomeProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'finance_bank_ledger':
+        _sharedSubscription = container.listen(
+          bankPaymentLedgerProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'finance_invoices':
+        _sharedSubscription = container.listen(
+          invoiceListProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'academic_program':
+        _sharedSubscription = container.listen(
+          programCompletionProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'academic_physical_exam':
+        _sharedSubscription = container.listen(
+          physicalExamProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'academic_assessment':
+        _sharedSubscription = container.listen(
+          assessmentListProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'campus_library_rooms':
+        _sharedSubscription = container.listen(
+          libraryRoomRecordsProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'campus_water':
+        _sharedSubscription = container.listen(
+          waterBrandsProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+      case 'campus_reserves':
+        _sharedSubscription = container.listen(
+          reservesSearchProvider,
+          (_, next) => onValue(next),
+          fireImmediately: true,
+        );
+    }
+  }
+
+  void _applySharedAsyncValue(String serviceId, AsyncValue<Object?> next) {
+    final isLoading = next.isLoading;
+    final hasData = next.hasValue && next.value != null;
+    if (hasData && !isLoading) {
+      _sharedFallbackObservedAt = DateTime.now().toUtc();
+    }
+    final projected = hasData
+        ? _projectSharedProviderData(
+            serviceId,
+            next.value,
+            _sharedFallbackObservedAt,
+          )
+        : null;
+    final hasError = next.hasError;
+    final error = hasError ? next.error : null;
+
+    _stagedRefreshTimer?.cancel();
+    _stagedRefreshTimer = null;
+    _timer?.cancel();
+    _needsLoad = false;
+    _pendingForceRefresh = false;
+    _liveRefreshAttempted = true;
+
+    void apply() {
+      _sharedProviderLoading = isLoading;
+      if (projected != null) {
+        _value = projected;
+        _failed = false;
+        _requiresSecondFactor = false;
+        _errorMessage = null;
+      } else if (hasError && error != null && !isLoading) {
+        final message = runtimeErrorMessage(error);
+        final needsSecondFactor =
+            (error is ThuKitFailure && error.code == 'interaction_required') ||
+            requiresServiceSecondFactor(message);
+        _failed = true;
+        _requiresSecondFactor = needsSecondFactor;
+        _errorMessage = message;
+      }
+    }
+
+    if (mounted) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
+
+  bool _shouldUseSharedProviderForRefresh(ProviderContainer container) {
+    if (!_hasSharedRiverpodProvider(widget.serviceId)) return false;
+    if (_sharedSubscription != null) return true;
+    if (_sharedProviderExists(container, widget.serviceId)) return true;
+    if (_isNativePeerService) return true;
+    if (widget.load == null && widget.refresh == null) return true;
+    return _providerExists(container, thuKitClientProvider);
+  }
+
+  Future<void> _refreshViaSharedProvider(ProviderContainer container) async {
+    if (_isRefreshing) return;
+    final generation = _generation;
+    final serviceId = widget.serviceId;
+    _timer?.cancel();
+    _stagedRefreshTimer?.cancel();
+    _stagedRefreshTimer = null;
+    _coordinator.clearBackoff(serviceId);
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _requiresSecondFactor = false;
+      _errorMessage = null;
+      _needsLoad = false;
+    });
+    final alreadyExisted = _sharedProviderExists(container, serviceId);
+    if (_sharedSubscription == null) {
+      _attachSharedProvider(container);
+    }
+    try {
+      switch (serviceId) {
+        case 'registrar':
+          if (alreadyExisted) {
+            await container.read(thuKitGradesProvider.notifier).refresh();
+          } else {
+            await container.read(thuKitGradesProvider.future);
+          }
+        case 'learn':
+          if (alreadyExisted) {
+            await container.read(thuKitLearnCoursesProvider.notifier).refresh();
+          } else {
+            await container.read(thuKitLearnCoursesProvider.future);
+          }
+        case 'campus_card':
+          if (alreadyExisted) {
+            await container
+                .read(thuKitCampusCardAccountProvider.notifier)
+                .refresh();
+          } else {
+            await container.read(thuKitCampusCardAccountProvider.future);
+          }
+        case 'electricity':
+          if (alreadyExisted) {
+            await container
+                .read(thuKitElectricityRemainderProvider.notifier)
+                .refresh();
+          } else {
+            await container.read(thuKitElectricityRemainderProvider.future);
+          }
+        case 'library':
+          if (alreadyExisted) {
+            await container
+                .read(thuKitLibraryDirectoryProvider.notifier)
+                .refresh();
+          } else {
+            await container.read(thuKitLibraryDirectoryProvider.future);
+          }
+        case 'classroom':
+          if (alreadyExisted) {
+            await container
+                .read(thuKitClassroomBuildingsProvider.notifier)
+                .refresh();
+          } else {
+            await container.read(thuKitClassroomBuildingsProvider.future);
+          }
+        case 'info':
+          if (alreadyExisted) {
+            await container.read(thuKitNewsFeedProvider.notifier).refresh();
+          } else {
+            await container.read(thuKitNewsFeedProvider.future);
+          }
+        case 'thos':
+          if (alreadyExisted) {
+            await container.read(thuKitThosPendingProvider.notifier).refresh();
+          } else {
+            await container.read(thuKitThosPendingProvider.future);
+          }
+        case 'laundry':
+          container.invalidate(preferredLaundryRoomsProvider);
+          await container.read(preferredLaundryRoomsProvider.future);
+          notifyLaundrySyncFromProvider();
+        case 'tunet':
+          await container.read(thuKitPortalControllerProvider.notifier).observe();
+        case 'sports_my_records':
+          if (alreadyExisted) {
+            await container.read(sportsRecordsProvider.notifier).refresh();
+          } else {
+            await container.read(sportsRecordsProvider.future);
+          }
+        case 'sports_availability':
+          final provider = sportsResourcesProvider(
+            _defaultSportsAvailabilityQuery(),
+          );
+          if (alreadyExisted) {
+            container.invalidate(provider);
+          }
+          await container.read(provider.future);
+        case 'finance_graduate_income':
+          if (alreadyExisted) {
+            await container.read(graduateIncomeProvider.notifier).refresh();
+          } else {
+            await container.read(graduateIncomeProvider.future);
+          }
+        case 'finance_bank_ledger':
+          if (alreadyExisted) {
+            await container.read(bankPaymentLedgerProvider.notifier).refresh();
+          } else {
+            await container.read(bankPaymentLedgerProvider.future);
+          }
+        case 'finance_invoices':
+          if (alreadyExisted) {
+            await container.read(invoiceListProvider.notifier).refresh();
+          } else {
+            await container.read(invoiceListProvider.future);
+          }
+        case 'academic_program':
+          if (alreadyExisted) {
+            container.invalidate(programCompletionProvider);
+          }
+          await container.read(programCompletionProvider.future);
+        case 'academic_physical_exam':
+          if (alreadyExisted) {
+            container.invalidate(physicalExamProvider);
+          }
+          await container.read(physicalExamProvider.future);
+        case 'academic_assessment':
+          if (alreadyExisted) {
+            container.invalidate(assessmentListProvider);
+          }
+          await container.read(assessmentListProvider.future);
+        case 'campus_library_rooms':
+          if (alreadyExisted) {
+            container.invalidate(libraryRoomRecordsProvider);
+          }
+          await container.read(libraryRoomRecordsProvider.future);
+        case 'campus_water':
+          if (alreadyExisted) {
+            container.invalidate(waterBrandsProvider);
+          }
+          await container.read(waterBrandsProvider.future);
+        case 'campus_reserves':
+          if (alreadyExisted) {
+            container.invalidate(reservesSearchProvider);
+          }
+          await container.read(reservesSearchProvider.future);
+      }
+      // Core Riverpod controllers already listen to and notify ServiceDataSyncBus
+      // internally (guarding against self-invalidation). Only emit a bus signal
+      // here for peer services whose controllers do not self-notify on serviceId.
+      if (_isNativePeerService) {
+        ServiceDataSyncBus.instance.notifyUpdated(serviceId);
+      }
+      if (mounted && generation == _generation) {
+        _seenRevision = ServiceDataSyncBus.instance.revisionOf(serviceId);
+        _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
+      }
+    } on Object catch (error) {
+      _coordinator.recordFailure(serviceId);
+      if (mounted && generation == _generation) {
+        final message = runtimeErrorMessage(error);
+        final needsSecondFactor =
+            (error is ThuKitFailure && error.code == 'interaction_required') ||
+            requiresServiceSecondFactor(message);
+        setState(() {
+          _failed = true;
+          _requiresSecondFactor = needsSecondFactor;
+          _errorMessage = message;
+        });
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _refreshDiscoverPeer(ProviderContainer container) async {
+    if (_isRefreshing) return;
+    final generation = _generation;
+    final serviceId = widget.serviceId;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _requiresSecondFactor = false;
+      _errorMessage = null;
+    });
+    try {
+      final repo = container.read(extraServicesRepositoryProvider);
+      final scopes = await repo.fetchDiscoverLibScopes();
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final names = scopes
+          .take(3)
+          .map((s) => s.name.trim())
+          .where((s) => s.isNotEmpty)
+          .join(' · ');
+      ServiceDataSyncBus.instance.notifyUpdated(serviceId);
+      if (mounted && generation == _generation) {
+        _seenRevision = ServiceDataSyncBus.instance.revisionOf(serviceId);
+        _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
+        setState(() {
+          _value = ServiceGlanceData(
+            headline: serviceId == 'extra_discover_library_account'
+                ? '图书馆账户就绪'
+                : '${scopes.length} 个检索范围',
+            detail: names.isNotEmpty ? names : '馆藏文献检索与在借图书续借',
+            source: 'live',
+            status: 'ok',
+            generatedAt: nowIso,
+            visualSpec: scopes.isEmpty
+                ? null
+                : GlanceChipsSpec(
+                    chips: scopes
+                        .take(3)
+                        .map((s) => s.name.trim())
+                        .where((s) => s.isNotEmpty)
+                        .toList(),
+                  ),
+          );
+        });
+      }
+    } on Object catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _failed = true;
+          _errorMessage = runtimeErrorMessage(error);
+        });
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  void _handleRefreshPressed() {
+    if (!_visible || _isRefreshing) return;
+    final container = _maybeContainer();
+    if (container != null) {
+      if (_shouldUseSharedProviderForRefresh(container)) {
+        unawaited(_refreshViaSharedProvider(container));
+        return;
+      }
+      if (widget.serviceId == 'extra_discover' ||
+          widget.serviceId == 'extra_discover_library_account') {
+        unawaited(_refreshDiscoverPeer(container));
+        return;
+      }
+    }
+    if (widget.refresh != null || widget.load != null) {
+      unawaited(_load(interactive: true, forceRefresh: true));
+      return;
+    }
+    final passive = _passiveNativePeerGlance(widget.serviceId);
+    if (passive != null) {
+      setState(() {
+        _value = ServiceGlanceData(
+          headline: passive.headline,
+          detail: passive.detail,
+          source: 'live',
+          status: 'ok',
+          generatedAt: DateTime.now().toUtc().toIso8601String(),
+        );
+      });
+      ServiceDataSyncBus.instance.notifyUpdated(widget.serviceId);
+    }
+  }
 
   ServiceRefreshCoordinator get _coordinator =>
       widget.refreshCoordinator ?? ServiceRefreshCoordinator.instance;
@@ -147,6 +1257,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     super.didChangeDependencies();
     _tickerEnabled = TickerMode.valuesOf(context).enabled;
     _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    _tryAttachExistingSharedProvider();
     _visibilityChanged();
   }
 
@@ -155,6 +1266,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.serviceId != widget.serviceId) {
       _generation++;
+      _detachSharedProvider();
       _timer?.cancel();
       _stagedRefreshTimer?.cancel();
       _stagedRefreshTimer = null;
@@ -171,6 +1283,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _seenRevision = ServiceDataSyncBus.instance.revisionOf(widget.serviceId);
       _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
       _nextRefresh = null;
+      _tryAttachExistingSharedProvider();
       _triggerPeek();
     } else if (oldWidget.refreshKey != widget.refreshKey &&
         ((_failed && !_requiresSecondFactor) || _value != null)) {
@@ -241,6 +1354,19 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final revisionChanged = currentRevision != _seenRevision;
     if (!didReset && !revisionChanged) return;
     if (!_visible || _loading) return;
+    if (_sharedSubscription == null && _hasSharedRiverpodProvider(widget.serviceId)) {
+      _tryAttachExistingSharedProvider();
+      if (_sharedSubscription != null) {
+        _seenRevision = currentRevision;
+        _seenResetGeneration = currentResetGen;
+        return;
+      }
+    }
+    if (_sharedSubscription != null) {
+      _seenRevision = currentRevision;
+      _seenResetGeneration = currentResetGen;
+      return;
+    }
     if (widget.peek == null) {
       _seenRevision = currentRevision;
       _seenResetGeneration = currentResetGen;
@@ -491,6 +1617,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   }
 
   void _prepare() {
+    if (_sharedSubscription != null || _isNativePeerService || widget.load == null) {
+      return;
+    }
     if (!_visible || _loading || _scheduled || _failed || _peekInFlight) return;
     if (!_needsLoad) {
       _armRefresh();
@@ -550,6 +1679,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final loader = (forceRefresh || interactive)
         ? (widget.refresh ?? widget.load)
         : widget.load;
+    if (loader == null) {
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
+      return;
+    }
     try {
       final result = await loader(widget.serviceId);
       if (forceRefresh || interactive || result.source != 'cache') {
@@ -613,6 +1748,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   @override
   void dispose() {
     _generation++;
+    _detachSharedProvider();
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
@@ -626,48 +1762,71 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     DateTime? date, {
     required bool isStale,
   }) {
-    final clock = date == null
-        ? ''
-        : DateFormat('HH:mm').format(campusWallTime(date));
-    if (_loading) {
+    final relativeAge = date == null ? '' : formatRelativeCacheAge(date);
+    if (_isRefreshing) {
       return isStale ? '过期同步' : '同步中';
     }
     if (_failed) {
-      return clock.isNotEmpty ? '过期 $clock' : '更新失败';
+      return relativeAge.isNotEmpty ? '过期 $relativeAge' : '更新失败';
     }
     if (value == null) return '';
+    if (value.source == 'passive') return '待刷新';
     if (isStale) {
-      return clock.isNotEmpty ? '过期 $clock' : '已过期';
+      return relativeAge.isNotEmpty ? '过期 $relativeAge' : '已过期';
     }
     final shortSource = switch (value.source) {
       'live' => '在线',
       'cache' => '缓存',
       _ => '',
     };
-    if (shortSource.isNotEmpty && clock.isNotEmpty) {
-      return '$shortSource $clock';
+    if (shortSource.isNotEmpty && relativeAge.isNotEmpty) {
+      return '$shortSource $relativeAge';
     }
     if (shortSource.isNotEmpty) return shortSource;
-    return clock;
+    return relativeAge;
   }
 
   Widget? _buildRefreshButton(BuildContext context, ServiceGlanceData? value) {
-    if (!widget.enabled || (value == null && !_loading && !_failed)) {
+    if (!widget.enabled ||
+        (value == null && !_isRefreshing && !_failed && !_isNativePeerService)) {
       return null;
     }
     final scheme = Theme.of(context).colorScheme;
-    return ThudoCardHeaderIconButton(
+    final refreshing = _isRefreshing;
+    return SizedBox.square(
       dimension: 26,
-      tooltip: _failed && value == null ? '重试' : '刷新概况',
-      loading: _loading,
-      loadingLabel: '正在刷新概况',
-      onPressed: !_visible || _loading
-          ? null
-          : () => _load(interactive: true, forceRefresh: true),
-      icon: Icon(
-        Icons.refresh_rounded,
-        size: 15,
-        color: scheme.onSurfaceVariant,
+      child: IconButton(
+        tooltip: _failed && value == null ? '重试' : '刷新概况',
+        onPressed: !_visible || refreshing ? null : _handleRefreshPressed,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+        splashRadius: 13,
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+          minimumSize: const Size.square(26),
+          maximumSize: const Size.square(26),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(7),
+          ),
+        ),
+        icon: refreshing
+            ? Semantics(
+                key: const ValueKey('glance-refresh-loading'),
+                label: '正在刷新概况',
+                child: const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : Icon(
+                Icons.refresh_rounded,
+                key: const ValueKey('glance-refresh-icon'),
+                size: 15,
+                color: scheme.onSurfaceVariant,
+              ),
       ),
     );
   }
@@ -688,14 +1847,14 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final showRedAlert = _failed || isStale;
     final dotColor = showRedAlert
         ? tokens.danger
-        : _loading
+        : _isRefreshing
         ? accent
         : value?.source == 'live'
         ? tokens.success
         : scheme.onSurfaceVariant.withValues(alpha: 0.6);
     final textColor = showRedAlert
         ? tokens.danger
-        : _loading
+        : _isRefreshing
         ? accent
         : scheme.onSurfaceVariant;
     final tooltipMessage = metadata.isNotEmpty
@@ -711,7 +1870,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         dotColor: dotColor,
         textColor: textColor,
         isStale: showRedAlert,
-        pulsing: _loading,
+        pulsing: _isRefreshing,
       ),
     );
   }
@@ -749,17 +1908,19 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final cardHeader = ServiceCardHeaderContext.maybeOf(context);
-    final value = _value == null
+    final rawValue = _value ?? (_isNativePeerService && !_failed ? _passiveNativePeerGlance(widget.serviceId) : null);
+    final value = rawValue == null
         ? null
         : (widget.serviceId == 'usereg'
-              ? normalizeUseregGlanceData(_value!)
-              : _value!);
+              ? normalizeUseregGlanceData(rawValue)
+              : rawValue);
     final date = value == null ? null : parseCampusInstant(value.generatedAt);
     final accent = widget.accent ?? cardHeader?.accent ?? scheme.primary;
     final sourceLabel = switch (value?.source) {
       null => null,
       'cache' => '本地缓存',
       'live' => '在线数据',
+      'passive' => '按需加载',
       _ => '来源待确认',
     };
     final statusLabel = switch (value?.status) {
@@ -772,8 +1933,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         : '$sourceLabel$statusLabel';
     final metadata = [
       ?provenance,
-      if (date != null)
-        '${DateFormat('M/d HH:mm').format(campusWallTime(date))} 更新',
+      if (date != null) '${formatRelativeCacheAge(date)} 更新',
       if (_failed) '更新失败${value == null ? '' : '，当前显示上次结果'}',
     ].join(' · ');
 
@@ -1022,6 +2182,16 @@ class _GlanceVisualBody extends StatelessWidget {
       'tunet',
       'usereg',
       'registrar',
+      'sports_my_records',
+      'sports_availability',
+      'finance_graduate_income',
+      'finance_bank_ledger',
+      'finance_invoices',
+      'academic_program',
+      'academic_physical_exam',
+      'academic_assessment',
+      'campus_library_rooms',
+      'campus_water',
     }.contains(serviceId);
     if (isBalanceService) {
       return (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(

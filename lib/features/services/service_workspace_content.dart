@@ -4157,6 +4157,8 @@ class _WorkspaceRegistrarOverviewState
   bool _examsInFlight = false;
   bool _gradesInFlight = false;
   bool _examsExpanded = true;
+  GradeSource _selectedGradeSource = GradeSource.allCourses;
+  final Map<GradeSource, RegistrarGradeReport> _gradesBySource = {};
   String _gradeSortBy = 'semester';
   String _gradeQuery = '';
   String? _selectedSemester;
@@ -4258,6 +4260,7 @@ class _WorkspaceRegistrarOverviewState
                 status: cachedGrades.status,
                 generatedAt: cachedGrades.generatedAt,
               );
+          _gradesBySource[_selectedGradeSource] = cachedGrades;
           _grades = _SectionState(
             phase: ServiceRequestPhase.ready,
             value: cachedGrades,
@@ -4347,11 +4350,77 @@ class _WorkspaceRegistrarOverviewState
     }
   }
 
-  Future<void> _loadGrades({bool forceRefresh = false}) async {
-    if (!mounted || _gradesInFlight || !widget.canReadGrades) return;
+  void _selectGradeSource(GradeSource next) {
+    if (_selectedGradeSource == next) return;
+    final cached = _gradesBySource[next];
+    setState(() {
+      _selectedGradeSource = next;
+      _selectedSemester = null;
+      _grades = cached != null
+          ? _SectionState(
+              phase: ServiceRequestPhase.ready,
+              value: cached,
+              refreshing: true,
+            )
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    unawaited(
+      _loadGrades(forceRefresh: false, source: next, allowSupersede: true),
+    );
+  }
+
+  void _openAllExams(BuildContext context) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const AllExamsPage()),
+    );
+  }
+
+  Widget _buildViewAllExamsButton(BuildContext context) {
+    return ThudoButton(
+      key: const ValueKey('registrar-view-all-exams-button'),
+      variant: FButtonVariant.ghost,
+      size: FButtonSizeVariant.sm,
+      suffix: const Icon(Icons.chevron_right_rounded, size: 16),
+      onPress: () => _openAllExams(context),
+      child: const Text('查看全部考试'),
+    );
+  }
+
+  Widget _buildGradeSourceSelector(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final entry in const [
+          (GradeSource.allCourses, '全部成绩'),
+          (GradeSource.chineseTranscript, '中文成绩单'),
+          (GradeSource.englishTranscript, '英文成绩单'),
+        ])
+          ThudoFilterPill(
+            key: ValueKey('grade-source-${entry.$1.name}'),
+            label: entry.$2,
+            selected: _selectedGradeSource == entry.$1,
+            expand: false,
+            onPressed: () => _selectGradeSource(entry.$1),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _loadGrades({
+    bool forceRefresh = false,
+    GradeSource? source,
+    bool allowSupersede = false,
+  }) async {
+    if (!mounted || !widget.canReadGrades) return;
+    if (_gradesInFlight && !allowSupersede) return;
+    final targetSource = source ?? _selectedGradeSource;
     _gradesInFlight = true;
     final generation = ++_gradesGen;
-    final previous = _grades;
+    final cached = _gradesBySource[targetSource];
+    final previous = cached != null
+        ? _SectionState(phase: ServiceRequestPhase.ready, value: cached)
+        : (source == null ? _grades : const _SectionState<RegistrarGradeReport>());
     final retain = previous.hasDisplayable;
     setState(() {
       _grades = retain
@@ -4360,8 +4429,9 @@ class _WorkspaceRegistrarOverviewState
     });
     try {
       final report = await (forceRefresh
-          ? widget.repository.refreshGrades()
-          : widget.repository.loadGrades());
+          ? widget.repository.refreshGrades(source: targetSource)
+          : widget.repository.loadGrades(source: targetSource));
+      _gradesBySource[targetSource] = report;
       if (!mounted || generation != _gradesGen) return;
       setState(() {
         _grades = _SectionState(
@@ -4391,9 +4461,11 @@ class _WorkspaceRegistrarOverviewState
         }
       });
     } finally {
-      _gradesInFlight = false;
-      if (mounted && generation == _gradesGen && _grades.refreshing) {
-        setState(() => _grades = _grades.copyWith(refreshing: false));
+      if (generation == _gradesGen) {
+        _gradesInFlight = false;
+        if (mounted && _grades.refreshing) {
+          setState(() => _grades = _grades.copyWith(refreshing: false));
+        }
       }
     }
   }
@@ -4408,9 +4480,10 @@ class _WorkspaceRegistrarOverviewState
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _WorkspaceSectionHeader(
+          _WorkspaceSectionHeader(
             icon: Icons.event_note_outlined,
             title: '考试安排',
+            trailing: _buildViewAllExamsButton(context),
           ),
           const SizedBox(height: 10),
           _WorkspaceSectionErrorCard(
@@ -4469,6 +4542,8 @@ class _WorkspaceRegistrarOverviewState
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+                const SizedBox(width: 8),
+                _buildViewAllExamsButton(context),
               ],
             ),
           )
@@ -4536,6 +4611,8 @@ class _WorkspaceRegistrarOverviewState
                         child: Text(_examsExpanded ? '收起' : '展开全部'),
                       ),
                     ],
+                    const SizedBox(width: 4),
+                    _buildViewAllExamsButton(context),
                   ],
                 ),
               );
@@ -4571,8 +4648,13 @@ class _WorkspaceRegistrarOverviewState
   List<Widget> _buildGradesWidgets(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final sourceSelector = _buildGradeSourceSelector(context);
     if (_grades.isLoading) {
-      return const [ThudoGaugeWorkspaceSkeleton(listCount: 3)];
+      return [
+        sourceSelector,
+        const SizedBox(height: 10),
+        const ThudoGaugeWorkspaceSkeleton(listCount: 3),
+      ];
     }
     if (_grades.phase == ServiceRequestPhase.error) {
       return [
@@ -4580,6 +4662,8 @@ class _WorkspaceRegistrarOverviewState
           icon: Icons.school_outlined,
           title: '成绩查询',
         ),
+        const SizedBox(height: 10),
+        sourceSelector,
         const SizedBox(height: 10),
         _WorkspaceSectionErrorCard(
           message: _grades.error ?? '成绩读取失败',
@@ -4593,6 +4677,8 @@ class _WorkspaceRegistrarOverviewState
     if (report == null) return const [];
     final stageLabel = report.stage.trim() == 'graduate' ? '研究生' : '本科生';
     final widgets = <Widget>[
+      sourceSelector,
+      const SizedBox(height: 10),
       if (report.source != null && report.status != null)
         _WorkspaceProvenanceNotice(
           source: report.source!,
@@ -5238,6 +5324,7 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
   var _areaResponseReceived = false;
   var _segmentResponseReceived = false;
   var _isBusy = false;
+  int _selectedTabIndex = 0;
 
   ThuKitWorkspaceAdapter? get _actionsGateway =>
       _runtime;
@@ -5623,27 +5710,10 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
     if (status.error != null && status.error!.trim().isNotEmpty) {
       throw StateError(status.error!.trim());
     }
+    ServiceDataSyncBus.instance.notifyUpdated('library');
     if (mounted) {
       unawaited(_loadSeats());
     }
-  }
-
-  void _openMyReservations() {
-    final actions = _actionsGateway;
-    if (actions == null) return;
-    unawaited(
-      showThudoDialog<void>(
-        context: context,
-        builder: (_) => _LibraryMyReservationsDialog(
-          actionsGateway: actions,
-          onChanged: () {
-            if (mounted && _selectedSegment != null) {
-              unawaited(_loadSeats());
-            }
-          },
-        ),
-      ),
-    );
   }
 
   List<Widget> _seatDirectorySelectors() {
@@ -5794,84 +5864,125 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
             ? '当前区域暂无开放预约时段'
             : null);
 
+    final seatBookingTab = Column(
+      children: [
+        if (_areaResult case final value?)
+          _WorkspaceProvenanceNotice(
+            source: value.source,
+            status: value.status,
+            prefix: '区域目录',
+            generatedAt: value.generatedAt,
+            error: value.error,
+          ),
+        if (_segmentResult case final value?)
+          _WorkspaceProvenanceNotice(
+            source: value.source,
+            status: value.status,
+            prefix: '开放时段',
+            generatedAt: value.generatedAt,
+            error: value.error,
+          ),
+        if (_selectedArea != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              key: const ValueKey('library-socket-status-bar'),
+              children: [
+                Icon(
+                  Icons.power_outlined,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _socketStatusSummaryText(),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: _socketsError != null
+                          ? Theme.of(context).colorScheme.error
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ThudoButton(
+                  key: const ValueKey('library-socket-refresh'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress:
+                      _socketsLoading || _isBusy || _selectedSegment == null
+                      ? null
+                      : () => _loadSeats(),
+                  prefix: const Icon(Icons.refresh_rounded, size: 15),
+                  child: const Text('刷新插座'),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: LibrarySeatBrowser(
+            summary: summary,
+            filters: filters,
+            availability: _availability,
+            result: _seatResult,
+            loading: _isBusy,
+            message: message,
+            onRetry: _errorMessage == null ? null : _retry,
+            onRefresh: _selectedSegment == null ? _retry : _loadSeats,
+            onBookSeat:
+                _actionsGateway != null &&
+                    _selectedArea != null &&
+                    _selectedSegment != null
+                ? _bookSeat
+                : null,
+            onReportSocket: null,
+            onOpenMyReservations: _actionsGateway != null
+                ? () => setState(() => _selectedTabIndex = 2)
+                : null,
+          ),
+        ),
+      ],
+    );
+
+    final actionsGateway = _actionsGateway;
     return ServiceFeatureFrame(
-      title: const Text('图书馆座位'),
+      title: const Text('图书馆预约'),
       content: SizedBox(
         width: 800,
         height: 580,
-        child: Column(
-          children: [
-            if (_areaResult case final value?)
-              _WorkspaceProvenanceNotice(
-                source: value.source,
-                status: value.status,
-                prefix: '区域目录',
-                generatedAt: value.generatedAt,
-                error: value.error,
-              ),
-            if (_segmentResult case final value?)
-              _WorkspaceProvenanceNotice(
-                source: value.source,
-                status: value.status,
-                prefix: '开放时段',
-                generatedAt: value.generatedAt,
-                error: value.error,
-              ),
-            if (_selectedArea != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  key: const ValueKey('library-socket-status-bar'),
-                  children: [
-                    Icon(
-                      Icons.power_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _socketStatusSummaryText(),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: _socketsError != null
-                              ? Theme.of(context).colorScheme.error
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    ThudoButton(
-                      key: const ValueKey('library-socket-refresh'),
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _socketsLoading || _isBusy || _selectedSegment == null
-                          ? null
-                          : () => _loadSeats(),
-                      prefix: const Icon(Icons.refresh_rounded, size: 15),
-                      child: const Text('刷新插座'),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: LibrarySeatBrowser(
-                summary: summary,
-                filters: filters,
-                availability: _availability,
-                result: _seatResult,
-                loading: _isBusy,
-                message: message,
-                onRetry: _errorMessage == null ? null : _retry,
-                onRefresh: _selectedSegment == null ? _retry : _loadSeats,
-                onBookSeat:
-                    _actionsGateway != null &&
-                        _selectedArea != null &&
-                        _selectedSegment != null
-                    ? _bookSeat
+        child: ThudoTabs(
+          index: _selectedTabIndex,
+          onChanged: (index) => setState(() => _selectedTabIndex = index),
+          expands: true,
+          tabs: [
+            ThudoTabItem(label: '个人座位预约', child: seatBookingTab),
+            const ThudoTabItem(
+              label: '研讨室预约',
+              child: LibraryRoomBookingView(showRecords: false),
+            ),
+            ThudoTabItem(
+              label: '预约记录',
+              child: LibraryUnifiedBookingRecordsView(
+                loadSeatReservations: actionsGateway?.loadLibraryReservations,
+                cancelSeatReservation: actionsGateway != null
+                    ? (item) async {
+                        final selector = item.selector?.trim();
+                        if (selector == null || selector.isEmpty) {
+                          throw StateError('预约引用已失效，请刷新预约列表');
+                        }
+                        final status = await actionsGateway
+                            .cancelLibraryBooking(selector: selector);
+                        if (status.error != null &&
+                            status.error!.trim().isNotEmpty) {
+                          throw StateError(status.error!.trim());
+                        }
+                      }
                     : null,
-                onReportSocket: null,
-                onOpenMyReservations: _actionsGateway != null
-                    ? _openMyReservations
-                    : null,
+                onCancelRoom: showLibraryRoomCancelDialog,
+                onChanged: () {
+                  if (mounted && _selectedSegment != null) {
+                    unawaited(_loadSeats());
+                  }
+                },
               ),
             ),
           ],
@@ -5902,244 +6013,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
   }
 }
 
-class _LibraryMyReservationsDialog extends StatefulWidget {
-  const _LibraryMyReservationsDialog({
-    required this.actionsGateway,
-    required this.onChanged,
-  });
-
-  final ThuKitWorkspaceAdapter actionsGateway;
-  final VoidCallback onChanged;
-
-  @override
-  State<_LibraryMyReservationsDialog> createState() =>
-      _LibraryMyReservationsDialogState();
-}
-
-class _LibraryMyReservationsDialogState
-    extends State<_LibraryMyReservationsDialog> {
-  LibraryReservations? _reservations;
-  String? _error;
-  bool _loading = true;
-  String? _cancellingSelector;
-
-  @override
-  void initState() {
-    super.initState();
-    Future<void>.microtask(_load);
-  }
-
-  Future<void> _load() async {
-    if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final result = await widget.actionsGateway.loadLibraryReservations();
-      if (!mounted) return;
-      setState(() {
-        _reservations = result;
-        _loading = false;
-      });
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = runtimeErrorMessage(error);
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _confirmCancelReservation(LibraryReservation item) async {
-    final selector = item.selector?.trim();
-    if (selector == null || selector.isEmpty || _cancellingSelector != null) {
-      return;
-    }
-    final confirmed = await showThudoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ThudoDialog(
-        title: const Text('确认取消预约'),
-        body: Text(
-          '确定要取消「${item.position}」（${item.time}）的座位预约吗？取消后该时段座位将立即释放。',
-        ),
-        actions: [
-          ThudoButton(
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('保留预约'),
-          ),
-          ThudoButton(
-            key: const ValueKey('library-reservation-cancel-confirm'),
-            variant: FButtonVariant.destructive,
-            size: FButtonSizeVariant.sm,
-            onPress: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('确认取消'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await _cancelReservation(item);
-    }
-  }
-
-  Future<void> _cancelReservation(LibraryReservation item) async {
-    final selector = item.selector?.trim();
-    if (selector == null || selector.isEmpty || _cancellingSelector != null) {
-      return;
-    }
-    setState(() {
-      _cancellingSelector = selector;
-      _error = null;
-    });
-    try {
-      final status = await widget.actionsGateway.cancelLibraryBooking(
-        selector: selector,
-      );
-      if (status.error != null && status.error!.trim().isNotEmpty) {
-        throw StateError(status.error!.trim());
-      }
-      if (!mounted) return;
-      setState(() => _cancellingSelector = null);
-      widget.onChanged();
-      showThudoToast(context, '已取消 ${item.position} 预约');
-      await _load();
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _cancellingSelector = null;
-        _error = runtimeErrorMessage(error);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = _reservations?.reservations ?? const [];
-    return ThudoDialog(
-      title: const Text('我的座位预约'),
-      body: SizedBox(
-        width: 480,
-        height: 360,
-        child: _loading && _reservations == null
-            ? const SingleChildScrollView(
-                child: ThudoListSkeleton(itemCount: 3, dense: true),
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ThudoFixedProgressSlot(
-                    active: _loading && _reservations != null,
-                    height: 2,
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  Expanded(
-                    child: items.isEmpty
-                        ? const Center(child: Text('暂无座位预约记录'))
-                        : ListView.separated(
-                            itemCount: items.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              final selector = item.selector?.trim();
-                              final canCancel =
-                                  selector != null && selector.isNotEmpty;
-                              final isCancelling =
-                                  _cancellingSelector == selector;
-                              return ThudoSurface(
-                                tone: ThudoSurfaceTone.subtle,
-                                padding: const EdgeInsets.all(12),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.position,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            item.time,
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '状态：${item.status}',
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.labelSmall,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (canCancel)
-                                      ThudoButton(
-                                        key: ValueKey(
-                                          'library-reservation-cancel-$selector',
-                                        ),
-                                        variant: FButtonVariant.ghost,
-                                        size: FButtonSizeVariant.sm,
-                                        onPress: _cancellingSelector != null
-                                            ? null
-                                            : () => unawaited(
-                                                _confirmCancelReservation(item),
-                                              ),
-                                        child: Text(
-                                          isCancelling ? '取消中…' : '取消预约',
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-      ),
-      actions: [
-        ThudoButton(
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          onPress: _loading ? null : _load,
-          child: const Text('刷新'),
-        ),
-        ThudoButton(
-          variant: FButtonVariant.primary,
-          size: FButtonSizeVariant.sm,
-          onPress: () => Navigator.of(context).pop(),
-          child: const Text('关闭'),
-        ),
-      ],
-    );
-  }
-}
-
-/// INFO news workspace view with native favorite and subscription mutations
-/// wired to [ThuKitWorkspaceAdapter].
 class WorkspaceInfoNewsView extends StatefulWidget {
   const WorkspaceInfoNewsView({
     super.key,

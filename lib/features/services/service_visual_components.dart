@@ -188,10 +188,7 @@ class _WorkspaceProvenanceNotice extends StatelessWidget {
     final instant = generatedAt == null
         ? null
         : parseCampusInstant(generatedAt!);
-    final observed = instant == null ? null : campusWallTime(instant);
-    final stamp = observed == null
-        ? ''
-        : ' · ${observed.month}/${observed.day} ${observed.hour.toString().padLeft(2, '0')}:${observed.minute.toString().padLeft(2, '0')}';
+    final stamp = instant == null ? '' : ' · ${formatRelativeCacheAge(instant)}';
     return ServiceReadMetadata(label: '$described$stamp', error: error);
   }
 }

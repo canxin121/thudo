@@ -6,6 +6,10 @@ import 'package:thudo/core/core.dart';
 
 import '../../data/thukit_failure.dart';
 
+export '../campus_life_extra/campus_life_extra_page.dart'
+    show LibraryRoomBookingView, showLibraryRoomCancelDialog;
+export 'library_booking_records.dart';
+
 enum _SeatSocketState { available, unavailable, unknown }
 
 _SeatSocketState _parseSeatSocketState(Object? value) {

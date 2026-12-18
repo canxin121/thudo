@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart';
+
+import '../../../core/utils/relative_time.dart';
 
 import '../../../core/core.dart'
     show
@@ -58,12 +59,13 @@ String overviewFreshnessDetail({
     return '$scope · 数据来源未确认';
   }
   final recency = overviewRecency(generatedAt, now: now);
-  final generated = generatedAt == null ? null : campusWallTime(generatedAt);
+  final relativeAge = generatedAt == null
+      ? null
+      : formatRelativeCacheAge(generatedAt, now: now);
   return [
     scope,
     source == OverviewSource.cache ? '本地缓存' : '在线数据',
-    if (generated != null) '${DateFormat('M月d日 HH:mm').format(generated)} 更新',
-    if (generated != null) '北京时间',
+    if (relativeAge != null) '$relativeAge 更新',
     if (freshness == OverviewFreshness.stale)
       '内容可能已变化'
     else if (overviewRecencyIsAged(recency))
@@ -116,18 +118,18 @@ class OverviewFreshnessBadge extends StatelessWidget {
         cacheExpired;
     final alert = hasError || stale;
     final accent = alert ? danger : scheme.onSurfaceVariant;
-    final clock = generatedAt == null
+    final relativeAge = generatedAt == null
         ? ''
-        : DateFormat('HH:mm').format(campusWallTime(generatedAt!));
+        : formatRelativeCacheAge(generatedAt!, now: referenceNow);
     final String? pillLabel;
     if (!showTag) {
       pillLabel = null;
     } else if (alert) {
-      pillLabel = clock.isNotEmpty ? '过期 $clock' : '已过期';
+      pillLabel = relativeAge.isNotEmpty ? '过期 $relativeAge' : '已过期';
     } else if (source == OverviewSource.live) {
-      pillLabel = clock.isNotEmpty ? '在线 $clock' : '在线';
+      pillLabel = relativeAge.isNotEmpty ? '在线 $relativeAge' : '在线';
     } else if (source == OverviewSource.cache) {
-      pillLabel = clock.isNotEmpty ? '缓存 $clock' : '缓存';
+      pillLabel = relativeAge.isNotEmpty ? '缓存 $relativeAge' : '缓存';
     } else {
       pillLabel = null;
     }

@@ -55,10 +55,10 @@ const _sampleCoreServices = [
 
 void main() {
   group('peer_service_registry', () {
-    test('registers all 24 peer services and all 33 dashboard labels', () {
-      expect(allPeerServices, hasLength(24));
-      expect(peerServiceById.length, 24);
-      expect(allDashboardServiceLabels.length, 33);
+    test('registers all 23 peer services and all 28 dashboard labels', () {
+      expect(allPeerServices, hasLength(23));
+      expect(peerServiceById.length, 23);
+      expect(allDashboardServiceLabels.length, 28);
 
       const expectedPeerIds = {
         'laundry',
@@ -71,7 +71,6 @@ void main() {
         'academic_program',
         'academic_physical_exam',
         'academic_assessment',
-        'academic_course_score',
         'academic_course_selection',
         'academic_yuketang',
         'campus_mail',
@@ -89,7 +88,7 @@ void main() {
       expect(peerServiceById.keys.toSet(), expectedPeerIds);
 
       final items = buildPeerServiceItems();
-      expect(items, hasLength(24));
+      expect(items, hasLength(23));
       for (final item in items) {
         expect(item.canRead, isTrue);
         expect(item.summary?.trim(), isNotEmpty);
@@ -101,15 +100,7 @@ void main() {
           .where(serviceSupportsGlance)
           .map((item) => item.id)
           .toSet();
-      expect(glanceIds, {
-        'laundry',
-        'thos',
-        'extra_library_traffic',
-        'extra_cloud',
-        'extra_hall',
-        'extra_career',
-        'extra_bus',
-      });
+      expect(glanceIds, expectedPeerIds);
 
       final busSpec = peerServiceById['extra_bus']!;
       expect(peerServiceSearchText(busSpec), contains('校车'));
@@ -147,7 +138,7 @@ void main() {
         // 2 core + 24 peer - 3 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`, `extra_library_traffic` covered by
         // core `library`) = 23 ServiceCards.
-        expect(find.byType(ServiceCard), findsNWidgets(22));
+        expect(find.byType(ServiceCard), findsNWidgets(21));
         expect(find.text('网络学堂'), findsOneWidget);
         expect(find.text('体育场馆'), findsOneWidget);
         expect(find.text('我的体育预约'), findsNothing);
@@ -213,10 +204,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.enterText(find.byType(ThudoTextField), 'GPA');
+        await tester.enterText(find.byType(ThudoTextField), '评教');
         await tester.pumpAndSettle();
         expect(find.byType(ServiceCard), findsOneWidget);
-        expect(find.text('成绩查询'), findsOneWidget);
+        expect(find.text('课程评教'), findsOneWidget);
+        expect(find.text('成绩查询'), findsNothing);
 
         await tester.enterText(find.byType(ThudoTextField), '校车');
         await tester.pumpAndSettle();
@@ -248,7 +240,7 @@ void main() {
         // 24 peer - 2 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`); `extra_library_traffic` remains
         // available when core `library` failed to load.
-        expect(find.byType(ServiceCard), findsNWidgets(21));
+        expect(find.byType(ServiceCard), findsNWidgets(20));
         expect(find.text('我的体育预约'), findsNothing);
         expect(find.text('水木图书馆'), findsNothing);
         expect(find.text('图书馆馆情'), findsOneWidget);

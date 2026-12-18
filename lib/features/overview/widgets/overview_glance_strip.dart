@@ -1,20 +1,20 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart';
+import 'package:thudo/core/utils/relative_time.dart';
 import 'package:thudo/core/widgets/thudo_surface.dart';
 import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 
-String overviewProvenance(OverviewData data) {
+String overviewProvenance(OverviewData data, {DateTime? now}) {
   if (data.isLoading && data.source == OverviewSource.unknown) {
     return '正在读取课程与待办';
   }
   if (data.source == OverviewSource.unknown) return '概览尚未加载成功';
-  final time = data.generatedAt == null
+  final age = data.generatedAt == null
       ? null
-      : DateFormat('M月d日 HH:mm').format(campusWallTime(data.generatedAt!));
+      : formatRelativeCacheAge(data.generatedAt!, now: now);
   final source = data.source == OverviewSource.cache ? '本地缓存' : '在线数据';
-  return '$source${time == null ? '' : ' · $time 更新'} · 北京时间';
+  return '$source${age == null ? '' : ' · $age 更新'}';
 }
 
 class OverviewGlanceStrip extends StatelessWidget {
@@ -166,7 +166,22 @@ class OverviewGlanceStrip extends StatelessWidget {
                       mainAxisSize:
                           fullWidth ? MainAxisSize.max : MainAxisSize.min,
                       onPress: data.isRefreshing ? null : onRefresh,
-                      child: const Text('更新'),
+                      child: data.isRefreshing
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Text('更新中'),
+                              ],
+                            )
+                          : const Text('更新'),
                     );
                   }
                   return null;

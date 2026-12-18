@@ -19,7 +19,7 @@ class _FakeRegistrarGateway implements RegistrarRuntimeGateway {
   int examCalls = 0;
 
   @override
-  Future<RegistrarGradeReport> loadRegistrarGrades() {
+  Future<RegistrarGradeReport> loadRegistrarGrades({GradeSource? source}) {
     gradeCalls++;
     return onGrades();
   }

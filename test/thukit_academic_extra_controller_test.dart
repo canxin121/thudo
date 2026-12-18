@@ -369,7 +369,7 @@ void main() {
       expect(find.text('培养方案'), findsOneWidget);
       expect(find.text('体测成绩'), findsOneWidget);
       expect(find.text('课程评教'), findsOneWidget);
-      expect(find.text('成绩查询'), findsOneWidget);
+      expect(find.text('成绩查询'), findsNothing);
 
       expect(find.text('112.5 学分'), findsOneWidget);
       expect(find.text('专业核心课'), findsOneWidget);
@@ -456,30 +456,6 @@ void main() {
       expect(find.text('前往教务系统评教'), findsOneWidget);
     });
 
-    testWidgets('queries course score by courseId on course score tab', (
-      tester,
-    ) async {
-      final gateway = _FakeAcademicExtraGateway();
-      await tester.pumpWidget(_wrapPage(gateway));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('成绩查询'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('按课程号查'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('输入课程号开始查询'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextField), '10421055');
-      await tester.tap(find.text('查询'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.queriedCourseIds, ['10421055']);
-      expect(find.text('微积分A(1)'), findsOneWidget);
-      expect(find.text('A-'), findsOneWidget);
-      expect(find.text('5 学分'), findsOneWidget);
-    });
   });
 
   group('ClientAcademicExtraGateway thuKitClientProvider binding', () {

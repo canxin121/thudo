@@ -6,6 +6,8 @@ import 'package:thudo/core/webview/campus_webview_models.dart';
 import 'package:thudo/core/webview/campus_webview_registry.dart';
 
 import 'package:thudo/features/academic_extra/academic_extra_page.dart';
+export 'package:thudo/features/registrar/all_exams_page.dart'
+    show AllExamsPage;
 import 'package:thudo/features/campus_life_extra/campus_life_extra_page.dart';
 import 'package:thudo/features/finance/finance_page.dart';
 import 'package:thudo/features/sports/sports_page.dart';
@@ -272,14 +274,6 @@ const List<PeerServiceSpec> allPeerServices = [
     keywords: ['评教', '教学评估', '课程评价', '问卷', 'assessment', 'evaluation'],
   ),
   PeerServiceSpec(
-    id: 'academic_course_score',
-    title: '成绩查询',
-    category: ServiceCategory.academics,
-    summary: '查看全部已出成绩、绩点统计与课程检索',
-    icon: Icons.school_outlined,
-    keywords: ['成绩', '成绩查询', '单科成绩', '绩点', 'gpa', '课程', '学分绩', 'score', 'grade'],
-  ),
-  PeerServiceSpec(
     id: 'academic_course_selection',
     title: '选课查询',
     category: ServiceCategory.academics,
@@ -455,7 +449,7 @@ final List<DashboardServiceOption> allDashboardServiceOptions =
           ),
     ]);
 
-/// Unified display-label lookup covering all 29 pinnable services (core + peer).
+/// Unified display-label lookup covering all 28 pinnable services (core + peer).
 final Map<String, String> allDashboardServiceLabels = Map.unmodifiable({
   for (final option in allDashboardServiceOptions) option.id: option.title,
 });
@@ -566,7 +560,6 @@ bool openPeerService(
     'academic_program' => const ProgramCompletionPage(),
     'academic_physical_exam' => const PhysicalExamPage(),
     'academic_assessment' => const AssessmentPage(),
-    'academic_course_score' => const CourseScoreLookupPage(),
     'academic_yuketang' => const YuketangReadPage(),
     'campus_reserves' => const ReservesPage(),
     'campus_library_rooms' => const LibraryRoomsPage(),
