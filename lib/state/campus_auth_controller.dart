@@ -427,7 +427,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     required String password,
     bool? graduate,
     bool stageSelectionExplicit = false,
-    bool trustDevice = false,
+    bool trustDevice = true,
     bool rememberCredentials = true,
   }) async {
     final generation = ++_generation;

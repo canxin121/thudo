@@ -8,8 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thukit/auth.dart';
 
+import '../../core/service_data_sync.dart';
+import '../../data/service_glance_service.dart' show thuKitServiceGlanceProvider;
 import '../../data/thukit_failure.dart';
 import '../../state/campus_auth_controller.dart';
+import '../../state/overview_controller.dart';
+import '../../state/thos_controller.dart';
 import '../../state/thukit_client_provider.dart';
 
 /// Displays a centered [ThudoDialog] for per-service second-factor verification
@@ -300,6 +304,10 @@ class _ServiceSecondFactorDialogState
         _statusMessage = '验证成功';
         _statusIsError = false;
       });
+      widget.ref.invalidate(thuKitServiceGlanceProvider);
+      widget.ref.invalidate(overviewProvider);
+      widget.ref.invalidate(thosPendingProvider);
+      ServiceDataSyncBus.instance.reset();
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;

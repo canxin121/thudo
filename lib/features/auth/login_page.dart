@@ -52,7 +52,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _openingNetworkLogin = false;
   bool _resettingLocalData = false;
   bool _networkNeedsCampusLogin = false;
-  bool _trustDevice = false;
+  bool _trustDevice = true;
   bool _obscurePassword = true;
   String? _validationError;
   String? _resetNotice;

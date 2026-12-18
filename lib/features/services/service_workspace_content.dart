@@ -171,6 +171,8 @@ Future<void> _connectWorkspace(
   } else if (connectionError != null) {
     throw StateError(runtimeErrorMessage(connectionError));
   }
+  gateway.clearCache();
+  ref.invalidate(thuKitServiceGlanceProvider);
   ref.invalidate(serviceCatalogRepositoryProvider);
   final actual = await ref.read(serviceCatalogRepositoryProvider).load();
   final updated = actual.where((item) => item.id == service.id).firstOrNull;
@@ -179,10 +181,12 @@ Future<void> _connectWorkspace(
           updated.status != ServiceStatus.degraded)) {
     throw StateError('服务会话结果未确认');
   }
-  // The shell overview is a separate cache-backed projection. Refresh it
-  // after a confirmed handoff so the home surface can expose the newly
-  // available service without making the workspace replay its reader.
+  // The shell overview, THOS pending tasks, and glance cards are separate
+  // projections. Refresh them after a confirmed handoff / 2FA so sibling
+  // cards that were blocked immediately recover.
   ref.invalidate(overviewProvider);
+  ref.invalidate(thosPendingProvider);
+  ServiceDataSyncBus.instance.reset();
 }
 
 class _WorkspaceVerificationPage extends StatefulWidget {

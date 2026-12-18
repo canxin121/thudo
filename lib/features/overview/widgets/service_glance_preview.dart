@@ -235,7 +235,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     if (widget.peek == null) {
       _seenRevision = currentRevision;
       _seenResetGeneration = currentResetGen;
-      if (didReset && _value != null) {
+      if (didReset && (_value != null || _failed)) {
         _stagedRefreshTimer?.cancel();
         _stagedRefreshTimer = null;
         _timer?.cancel();
@@ -267,7 +267,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       final cached = await peek(widget.serviceId);
       if (!mounted || generation != _generation) return;
       if (cached == null) {
-        if (clearIfNull && _value != null) {
+        if (clearIfNull && (_value != null || _failed)) {
           _stagedRefreshTimer?.cancel();
           _stagedRefreshTimer = null;
           _timer?.cancel();
@@ -412,7 +412,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         } else if (widget.peek == null) {
           _seenRevision = currentRevision;
           _seenResetGeneration = currentResetGen;
-          if (didReset && _value != null) {
+          if (didReset && (_value != null || _failed)) {
             _stagedRefreshTimer?.cancel();
             _stagedRefreshTimer = null;
             _timer?.cancel();

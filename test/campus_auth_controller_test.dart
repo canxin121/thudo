@@ -208,7 +208,7 @@ void main() {
 
     final controller = container.read(campusAuthProvider.notifier);
     await controller.login(username: 'student', password: 'password');
-    expect(client.lastTrustDevice, isFalse);
+    expect(client.lastTrustDevice, isTrue);
     expect(
       container.read(campusAuthProvider).value?.phase,
       CampusAuthPhase.requiresSecondFactor,

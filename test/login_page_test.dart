@@ -104,7 +104,7 @@ void main() {
       expect(submittedPassword, 'secret-pass');
       expect(submittedGraduate, isNull);
       expect(submittedStageSelectionExplicit, isFalse);
-      expect(submittedTrustDevice, isFalse);
+      expect(submittedTrustDevice, isTrue);
       expect(submittedRememberCredentials, isTrue);
     },
   );

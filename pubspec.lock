@@ -815,7 +815,7 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "123b827b5e872fa4d2cf843fe5d3695e4611daf8"
+      resolved-ref: "056b647fae0885ae485e87dd9ab28fa15f45e5cd"
       url: "https://github.com/canxin121/thukit.git"
     source: git
     version: "0.1.0"

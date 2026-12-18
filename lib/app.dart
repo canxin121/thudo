@@ -20,6 +20,7 @@ import 'data/money_format.dart';
 import 'data/residence_preferences.dart';
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
+import 'data/service_glance_service.dart' show thuKitServiceGlanceProvider;
 import 'data/extra_services_repository.dart';
 import 'features/auth/dormitory_onboarding_page.dart';
 import 'features/auth/login_page.dart';
@@ -908,6 +909,7 @@ class ThudoApp extends ConsumerWidget {
         // of wiping cached overview/THOS cards back to loading skeletons.
         unawaited(ref.read(overviewProvider.notifier).refresh(force: false));
         unawaited(ref.read(thosPendingProvider.notifier).refresh());
+        ServiceDataSyncBus.instance.reset();
         ref.invalidate(overviewSemesterScheduleProvider);
         ref.invalidate(studentIdentityProvider);
         ref.invalidate(apiAvailabilityProvider);

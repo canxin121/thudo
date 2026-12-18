@@ -568,4 +568,57 @@ void main() {
       expect(find.text('概况读取失败'), findsNothing);
     },
   );
+
+  testWidgets(
+    'ServiceGlancePreview recovers a failed card when ServiceDataSyncBus resets after verification',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      var shouldFail = true;
+      var loadCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.light(),
+          home: Scaffold(
+            body: ServiceGlancePreview(
+              serviceId: 'campus_card',
+              enabled: true,
+              refreshCoordinator: coordinator,
+              peek: (_) async => null,
+              load: (_) async {
+                loadCalls++;
+                if (shouldFail) {
+                  throw const ThuKitFailure(
+                    service: 'campus_card',
+                    code: 'interaction_required',
+                  );
+                }
+                return ServiceGlanceData(
+                  headline: '¥123.45',
+                  detail: '卡状态：正常',
+                  source: 'live',
+                  status: 'ok',
+                  generatedAt: now.toIso8601String(),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(loadCalls, 1);
+      expect(find.text('需要二次验证'), findsOneWidget);
+
+      // Verification completes and resets the sync bus; the failed card must
+      // clear its failure state and reload automatically.
+      shouldFail = false;
+      ServiceDataSyncBus.instance.reset();
+      await tester.pumpAndSettle();
+      expect(loadCalls, 2);
+      expect(find.text('¥123.45'), findsOneWidget);
+      expect(find.text('需要二次验证'), findsNothing);
+    },
+  );
 }
