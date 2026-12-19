@@ -180,7 +180,9 @@ class DiscoverSearchHitDto {
   String get almaLookupTarget {
     if (getitUrl.isNotEmpty) return getitUrl;
     if (mmsId.isNotEmpty) return mmsId;
-    return recordId;
+    final trimmedRecord = recordId.trim();
+    if (trimmedRecord.toLowerCase().startsWith('dedupmrg')) return '';
+    return trimmedRecord;
   }
 }
 

@@ -217,4 +217,178 @@ void main() {
       expect(find.text('布局图'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Discover holdings sheet shows fallback holdings on Alma failure and recovers on retry',
+    (tester) async {
+      final repo = _FlakyAlmaDiscoverRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: PublicCampusServicePage(
+              kind: PublicCampusServiceKind.discover,
+              repository: repo,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.enterText(find.byType(TextField).first, '白夜行');
+      await tester.tap(find.text('检索'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('白夜行 == びゃくやこう'), findsOneWidget);
+
+      await tester.tap(find.text('白夜行 == びゃくやこう'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // First call fails: sheet shows error message and preserves Primo holding fallback.
+      expect(find.textContaining('实时复本查询失败'), findsOneWidget);
+      expect(
+        find.textContaining('文科馆（四层）图书借阅区 · I313.45 D675A2C4'),
+        findsOneWidget,
+      );
+
+      // Tap retry: second call succeeds with real-time single-holding Alma counts.
+      await tester.tap(find.text('重试'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.textContaining('实时复本查询失败'), findsNothing);
+      expect(find.text('共 2 本'), findsOneWidget);
+      expect(find.text('0 本在架'), findsOneWidget);
+      expect(find.text('文科馆 · 文科馆（四层）图书借阅区'), findsOneWidget);
+      expect(repo.almaAttempts, 2);
+    },
+  );
+
+  test('DiscoverSearchHitDto.almaLookupTarget skips bare dedupmrg record IDs', () {
+    const dedupOnly = DiscoverSearchHitDto(
+      recordId: 'dedupmrg1104412866',
+      title: '一说《三体》',
+      author: '',
+      publisher: '',
+      year: '',
+      materialType: 'book',
+      availability: <String>[],
+      callNumber: '',
+      location: '',
+    );
+    expect(dedupOnly.almaLookupTarget, isEmpty);
+
+    const withMms = DiscoverSearchHitDto(
+      recordId: 'dedupmrg1104412866',
+      mmsId: '21729479710003966',
+      title: '一说《三体》',
+      author: '',
+      publisher: '',
+      year: '',
+      materialType: 'book',
+      availability: <String>[],
+      callNumber: '',
+      location: '',
+    );
+    expect(withMms.almaLookupTarget, '21729479710003966');
+  });
+}
+
+class _FlakyAlmaDiscoverRepository extends ThukitExtraServicesRepository {
+  _FlakyAlmaDiscoverRepository()
+    : super(clientLoader: () => throw UnimplementedError());
+
+  int almaAttempts = 0;
+
+  @override
+  Future<List<DiscoverScopeDto>> fetchDiscoverLibScopes() async => const [
+    DiscoverScopeDto(code: 'default_scope', name: '清华馆藏'),
+  ];
+
+  @override
+  Future<SwrPayload<DiscoverSearchPageDto>?> searchDiscoverLibPageWithPolicy({
+    required String query,
+    String scope = 'default_scope',
+    int page = 1,
+    int pageSize = 20,
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) async {
+    if (policy == ExtraReadPolicy.cacheOnly) return null;
+    return SwrPayload<DiscoverSearchPageDto>(
+      data: const DiscoverSearchPageDto(
+        total: 1,
+        offset: 0,
+        pageSize: 20,
+        hits: [
+          DiscoverSearchHitDto(
+            recordId: '86THU_ALMA_CN211120859080003966',
+            mmsId: '211120859080003966',
+            title: '白夜行 == びゃくやこう',
+            author: '东野圭吾',
+            publisher: '南海出版公司',
+            year: '2017',
+            materialType: 'book',
+            callNumber: 'I313.45 D675A2C4',
+            location: '文科馆（四层）图书借阅区',
+            availability: ['unavailable_in_institution'],
+            holdings: [
+              DiscoverHoldingDto(
+                libraryCode: '86THU_THUHUM',
+                libraryName: '文科馆',
+                subLocationName: '文科馆（四层）图书借阅区',
+                callNumber: 'I313.45 D675A2C4',
+                availabilityStatus: 'unavailable',
+              ),
+            ],
+          ),
+        ],
+      ),
+      metadata: SwrMetadata(
+        source: SwrDataSource.live,
+        observedAt: DateTime.now(),
+        isStale: false,
+      ),
+    );
+  }
+
+  @override
+  Future<SwrPayload<AlmaHoldingsReportDto>?>
+  fetchDiscoverLibAlmaHoldingsWithPolicy(
+    String mmsIdOrUrl, {
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) async {
+    almaAttempts += 1;
+    if (almaAttempts == 1) {
+      throw StateError('网络暂时不可用');
+    }
+    return SwrPayload<AlmaHoldingsReportDto>(
+      data: const AlmaHoldingsReportDto(
+        mmsId: '211120859080003966',
+        getitUrl:
+            'https://tsinghua.alma.exlibrisgroup.com.cn/view/uresolver/86THU_INST/openurl',
+        totalCopies: 2,
+        availableCopies: 0,
+        requestsCount: 0,
+        items: [
+          AlmaHoldingCopyDto(
+            libraryName: '文科馆',
+            locationName: '文科馆（四层）图书借阅区',
+            callNumber: 'I313.45 D675A2C4',
+            availabilityText: '(2 本, 0 本在架, 0个请求)',
+            totalCopies: 2,
+            availableCopies: 0,
+            requestsCount: 0,
+          ),
+        ],
+      ),
+      metadata: SwrMetadata(
+        source: SwrDataSource.live,
+        observedAt: DateTime.now(),
+        isStale: false,
+      ),
+    );
+  }
 }
