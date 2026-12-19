@@ -87,6 +87,42 @@ class DiscoverLoanDto {
   final String? location;
 }
 
+class DiscoverHoldingDto {
+  const DiscoverHoldingDto({
+    required this.libraryCode,
+    this.libraryName = '',
+    this.mainLocation = '',
+    this.subLocation = '',
+    this.subLocationCode = '',
+    this.subLocationName = '',
+    this.callNumber = '',
+    this.availabilityStatus = '',
+  });
+
+  final String libraryCode;
+  final String libraryName;
+  final String mainLocation;
+  final String subLocation;
+  final String subLocationCode;
+  final String subLocationName;
+  final String callNumber;
+  final String availabilityStatus;
+
+  String get displayLocation {
+    if (subLocationName.isNotEmpty) return subLocationName;
+    final lib = libraryName.isNotEmpty ? libraryName : mainLocation;
+    if (lib.isNotEmpty && subLocation.isNotEmpty) return '$lib · $subLocation';
+    if (lib.isNotEmpty) return lib;
+    if (subLocation.isNotEmpty) return subLocation;
+    return libraryCode;
+  }
+
+  bool get isAvailable {
+    final s = availabilityStatus.toLowerCase();
+    return s == 'available' || s.startsWith('available_');
+  }
+}
+
 class DiscoverSearchHitDto {
   const DiscoverSearchHitDto({
     required this.recordId,
@@ -95,6 +131,13 @@ class DiscoverSearchHitDto {
     required this.publisher,
     required this.year,
     required this.materialType,
+    this.mmsId = '',
+    this.getitUrl = '',
+    this.onlineAccess = false,
+    this.availability = const <String>[],
+    this.callNumber = '',
+    this.location = '',
+    this.holdings = const <DiscoverHoldingDto>[],
   });
 
   final String recordId;
@@ -103,6 +146,98 @@ class DiscoverSearchHitDto {
   final String publisher;
   final String year;
   final String materialType;
+  final String mmsId;
+  final String getitUrl;
+  final bool onlineAccess;
+  final List<String> availability;
+  final String callNumber;
+  final String location;
+  final List<DiscoverHoldingDto> holdings;
+
+  bool get isPhysicalAvailable {
+    if (holdings.any((h) => h.isAvailable)) return true;
+    return availability.any((a) {
+      final lower = a.toLowerCase();
+      return lower == 'available' || lower.startsWith('available_');
+    });
+  }
+
+  bool get isPhysicalUnavailable {
+    if (isPhysicalAvailable) return false;
+    if (holdings.isNotEmpty) return true;
+    return availability.any((a) => a.toLowerCase().contains('unavailable'));
+  }
+
+  String get displayLocation {
+    if (location.isNotEmpty) return location;
+    for (final h in holdings) {
+      final loc = h.displayLocation;
+      if (loc.isNotEmpty) return loc;
+    }
+    return '';
+  }
+
+  String get almaLookupTarget {
+    if (getitUrl.isNotEmpty) return getitUrl;
+    if (mmsId.isNotEmpty) return mmsId;
+    return recordId;
+  }
+}
+
+class DiscoverSearchPageDto {
+  const DiscoverSearchPageDto({
+    required this.total,
+    required this.offset,
+    required this.pageSize,
+    required this.hits,
+  });
+
+  final int total;
+  final int offset;
+  final int pageSize;
+  final List<DiscoverSearchHitDto> hits;
+
+  bool get hasMore => total > 0 && offset + hits.length < total;
+}
+
+class AlmaHoldingCopyDto {
+  const AlmaHoldingCopyDto({
+    required this.libraryName,
+    required this.locationName,
+    required this.callNumber,
+    required this.availabilityText,
+    this.totalCopies,
+    this.availableCopies,
+    this.requestsCount,
+    this.mapUrl = '',
+  });
+
+  final String libraryName;
+  final String locationName;
+  final String callNumber;
+  final String availabilityText;
+  final int? totalCopies;
+  final int? availableCopies;
+  final int? requestsCount;
+  final String mapUrl;
+}
+
+class AlmaHoldingsReportDto {
+  const AlmaHoldingsReportDto({
+    required this.mmsId,
+    required this.getitUrl,
+    required this.totalCopies,
+    required this.availableCopies,
+    required this.requestsCount,
+    required this.items,
+  });
+
+  final String mmsId;
+  final String getitUrl;
+  final int totalCopies;
+  final int availableCopies;
+  final int requestsCount;
+  final List<AlmaHoldingCopyDto> items;
 }
 
 class HallEventDto {
@@ -291,18 +426,39 @@ class ThukitExtraServicesRepository {
     return res!.data;
   }
 
+  static String _fallbackDiscoverScopeLabel(String code, String rawLabel) {
+    final clean = rawLabel.trim();
+    if (clean.isNotEmpty && clean != 'default_tab' && clean != code) {
+      return clean;
+    }
+    return switch (code) {
+      'default_scope' => '清华馆藏',
+      'print_scope' => '纸本馆藏',
+      'online_scope' => '电子资源',
+      'thumain_scope' => '主馆',
+      'thuhum_scope' => '文科馆',
+      'thuother_scope' => '专业分馆',
+      'thu_guji' => '古籍特藏',
+      _ => clean.isNotEmpty ? clean : code,
+    };
+  }
+
   Future<List<DiscoverScopeDto>> fetchDiscoverLibScopes() async {
     final client = await _client();
     final items = await ThuKitFailure.guard(
       () => client.discoverLib.scopes(),
     );
     return items
-        .map(
-          (m) => DiscoverScopeDto(
-            code: _str(m['scope_id'] ?? m['code'] ?? m['id'] ?? m['value']),
-            name: _str(m['tab'] ?? m['name'] ?? m['label'] ?? m['title']),
-          ),
-        )
+        .map((m) {
+          final code = _str(m['scope_id'] ?? m['code'] ?? m['id'] ?? m['value']);
+          final rawName = _str(
+            m['label'] ?? m['name'] ?? m['title'] ?? m['tab'],
+          );
+          return DiscoverScopeDto(
+            code: code,
+            name: _fallbackDiscoverScopeLabel(code, rawName),
+          );
+        })
         .where((s) => s.code.isNotEmpty)
         .toList(growable: false);
   }
@@ -348,14 +504,14 @@ class ThukitExtraServicesRepository {
     return res?.data ?? const <DiscoverLoanDto>[];
   }
 
-  Future<SwrPayload<List<DiscoverSearchHitDto>>?> searchDiscoverLibWithPolicy({
+  Future<SwrPayload<DiscoverSearchPageDto>?> searchDiscoverLibPageWithPolicy({
     required String query,
     String scope = 'default_scope',
     int page = 1,
     int pageSize = 20,
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<List<DiscoverSearchHitDto>>(
-    cacheKey: 'discover:$scope:$page:$pageSize:${query.trim()}',
+  }) => _readWithPolicy<DiscoverSearchPageDto>(
+    cacheKey: 'discover_page:$scope:$page:$pageSize:${query.trim()}',
     policy: policy,
     fetchLive: (client) async {
       final offset = (page - 1).clamp(0, 10000) * pageSize;
@@ -367,9 +523,61 @@ class ThukitExtraServicesRepository {
           pageSize: pageSize,
         ),
       );
-      return _parseDiscoverHits(json);
+      final hits = _parseDiscoverHits(json);
+      return DiscoverSearchPageDto(
+        total: _int(json['total']),
+        offset: json['offset'] != null ? _int(json['offset']) : offset,
+        pageSize: json['page_size'] != null ? _int(json['page_size']) : pageSize,
+        hits: hits,
+      );
     },
   );
+
+  Future<SwrPayload<List<DiscoverSearchHitDto>>?> searchDiscoverLibWithPolicy({
+    required String query,
+    String scope = 'default_scope',
+    int page = 1,
+    int pageSize = 20,
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) async {
+    final res = await searchDiscoverLibPageWithPolicy(
+      query: query,
+      scope: scope,
+      page: page,
+      pageSize: pageSize,
+      policy: policy,
+    );
+    if (res == null) return null;
+    return SwrPayload<List<DiscoverSearchHitDto>>(
+      data: res.data.hits,
+      metadata: res.metadata,
+    );
+  }
+
+  Future<SwrPayload<AlmaHoldingsReportDto>?>
+  fetchDiscoverLibAlmaHoldingsWithPolicy(
+    String mmsIdOrUrl, {
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) => _readWithPolicy<AlmaHoldingsReportDto>(
+    cacheKey: 'discover_alma_holdings:${mmsIdOrUrl.trim()}',
+    policy: policy,
+    fetchLive: (client) async {
+      final json = await ThuKitFailure.guard(
+        () => client.discoverLib.almaHoldings(mmsIdOrUrl.trim()),
+      );
+      return _parseAlmaHoldingsReport(json);
+    },
+  );
+
+  Future<AlmaHoldingsReportDto> fetchDiscoverLibAlmaHoldings(
+    String mmsIdOrUrl,
+  ) async {
+    final res = await fetchDiscoverLibAlmaHoldingsWithPolicy(
+      mmsIdOrUrl,
+      policy: ExtraReadPolicy.refresh,
+    );
+    return res!.data;
+  }
 
   Future<List<DiscoverSearchHitDto>> searchDiscoverLib({
     required String query,
@@ -548,8 +756,40 @@ List<DiscoverSearchHitDto> _parseDiscoverHits(Map<String, dynamic> json) {
         final author = creatorsStr.isNotEmpty
             ? creatorsStr
             : _str(m['author'] ?? m['creator']);
+        final rawAvail = m['availability'];
+        final availability = rawAvail is List
+            ? rawAvail.map(_str).where((s) => s.isNotEmpty).toList(growable: false)
+            : const <String>[];
+        final rawHoldings = m['holdings'];
+        final holdings = rawHoldings is List
+            ? rawHoldings
+                .whereType<Map>()
+                .map((h) {
+                  final hm = Map<String, dynamic>.from(h);
+                  return DiscoverHoldingDto(
+                    libraryCode: _str(hm['library_code'] ?? hm['libraryCode']),
+                    libraryName: _str(hm['library_name'] ?? hm['libraryName']),
+                    mainLocation: _str(hm['main_location'] ?? hm['mainLocation']),
+                    subLocation: _str(hm['sub_location'] ?? hm['subLocation']),
+                    subLocationCode: _str(
+                      hm['sub_location_code'] ?? hm['subLocationCode'],
+                    ),
+                    subLocationName: _str(
+                      hm['sub_location_name'] ?? hm['subLocationName'],
+                    ),
+                    callNumber: _str(hm['call_number'] ?? hm['callNumber']),
+                    availabilityStatus: _str(
+                      hm['availability_status'] ?? hm['availabilityStatus'],
+                    ),
+                  );
+                })
+                .toList(growable: false)
+            : const <DiscoverHoldingDto>[];
         return DiscoverSearchHitDto(
           recordId: _str(m['recordId'] ?? m['record_id'] ?? m['id']),
+          mmsId: _str(m['mms_id'] ?? m['mmsId']),
+          getitUrl: _str(m['getit_url'] ?? m['getitUrl']),
+          onlineAccess: m['online_access'] == true || m['onlineAccess'] == true,
           title: _str(m['title']),
           author: author,
           publisher: _str(m['publisher']),
@@ -560,10 +800,57 @@ List<DiscoverSearchHitDto> _parseDiscoverHits(Map<String, dynamic> json) {
                 m['material_type'] ??
                 m['type'],
           ),
+          availability: availability,
+          callNumber: _str(m['call_number'] ?? m['callNumber']),
+          location: _str(m['location']),
+          holdings: holdings,
         );
       })
       .where((h) => h.title.isNotEmpty)
       .toList(growable: false);
+}
+
+int? _optInt(Object? v) {
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  if (v is String) return int.tryParse(v.trim());
+  return null;
+}
+
+AlmaHoldingsReportDto _parseAlmaHoldingsReport(Map<String, dynamic> json) {
+  final rawItems = json['items'];
+  final items = rawItems is List
+      ? rawItems
+          .whereType<Map>()
+          .map((raw) {
+            final m = Map<String, dynamic>.from(raw);
+            return AlmaHoldingCopyDto(
+              libraryName: _str(m['library_name'] ?? m['libraryName']),
+              locationName: _str(m['location_name'] ?? m['locationName']),
+              callNumber: _str(m['call_number'] ?? m['callNumber']),
+              availabilityText: _str(
+                m['availability_text'] ?? m['availabilityText'],
+              ),
+              totalCopies: _optInt(m['total_copies'] ?? m['totalCopies']),
+              availableCopies: _optInt(
+                m['available_copies'] ?? m['availableCopies'],
+              ),
+              requestsCount: _optInt(
+                m['requests_count'] ?? m['requestsCount'],
+              ),
+              mapUrl: _str(m['map_url'] ?? m['mapUrl']),
+            );
+          })
+          .toList(growable: false)
+      : const <AlmaHoldingCopyDto>[];
+  return AlmaHoldingsReportDto(
+    mmsId: _str(json['mms_id'] ?? json['mmsId']),
+    getitUrl: _str(json['getit_url'] ?? json['getitUrl']),
+    totalCopies: _int(json['total_copies'] ?? json['totalCopies']),
+    availableCopies: _int(json['available_copies'] ?? json['availableCopies']),
+    requestsCount: _int(json['requests_count'] ?? json['requestsCount']),
+    items: items,
+  );
 }
 
 CampusBusInfoDto _parseCampusBus(Map<String, dynamic> map) {

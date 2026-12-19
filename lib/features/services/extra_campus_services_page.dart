@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'p2_campus_read_views.dart';
@@ -108,7 +110,24 @@ class _PublicCampusServicePageState
   TextEditingController? _searchController;
   TextEditingController? _busStopSearchController;
 
+  static const List<DiscoverScopeDto> _defaultDiscoverScopes = [
+    DiscoverScopeDto(code: 'default_scope', name: '清华馆藏'),
+    DiscoverScopeDto(code: 'print_scope', name: '纸本馆藏'),
+    DiscoverScopeDto(code: 'online_scope', name: '电子资源'),
+    DiscoverScopeDto(code: 'thumain_scope', name: '主馆'),
+    DiscoverScopeDto(code: 'thuhum_scope', name: '文科馆'),
+    DiscoverScopeDto(code: 'thuother_scope', name: '专业分馆'),
+    DiscoverScopeDto(code: 'thu_guji', name: '古籍特藏'),
+  ];
+
   String _activeDiscoverQuery = '';
+  String _activeDiscoverScope = 'default_scope';
+  String _discoverScope = 'default_scope';
+  List<DiscoverScopeDto> _discoverScopes = _defaultDiscoverScopes;
+  int _discoverPage = 1;
+  int _discoverTotal = 0;
+  bool _discoverLoadingMore = false;
+  List<DiscoverSearchHitDto> _discoverExtraHits = const <DiscoverSearchHitDto>[];
   bool _discoverSearched = false;
   String _busStopQuery = '';
 
@@ -231,8 +250,9 @@ class _PublicCampusServicePageState
         unawaited(_careerCtrl!.load());
       case PublicCampusServiceKind.discover:
         _searchController = TextEditingController();
-        _discoverCtrl = _createDiscoverController('');
+        _discoverCtrl = _createDiscoverController('', _discoverScope);
         unawaited(Future<void>.microtask(_loadMyLoans));
+        unawaited(Future<void>.microtask(_loadDiscoverScopes));
       case PublicCampusServiceKind.bus:
         _busStopSearchController = TextEditingController();
         _busCtrl = SwrController<CampusBusInfoDto>(
@@ -264,23 +284,62 @@ class _PublicCampusServicePageState
 
   SwrController<List<DiscoverSearchHitDto>> _createDiscoverController(
     String query,
+    String scope,
   ) {
     return SwrController<List<DiscoverSearchHitDto>>(
-      loadCache: () => widget.repository.searchDiscoverLibWithPolicy(
-        query: query,
-        policy: ExtraReadPolicy.cacheOnly,
-      ),
-      fetchLive: () async {
-        final res = await widget.repository.searchDiscoverLibWithPolicy(
+      loadCache: () async {
+        final res = await widget.repository.searchDiscoverLibPageWithPolicy(
           query: query,
+          scope: scope,
+          page: 1,
+          policy: ExtraReadPolicy.cacheOnly,
+        );
+        if (res == null) return null;
+        if (mounted) {
+          setState(() {
+            _discoverTotal = res.data.total;
+            _discoverPage = 1;
+            _discoverExtraHits = const <DiscoverSearchHitDto>[];
+          });
+        }
+        return SwrPayload<List<DiscoverSearchHitDto>>(
+          data: res.data.hits,
+          metadata: res.metadata,
+        );
+      },
+      fetchLive: () async {
+        final res = await widget.repository.searchDiscoverLibPageWithPolicy(
+          query: query,
+          scope: scope,
+          page: 1,
           policy: ExtraReadPolicy.refresh,
         );
         if (res == null) {
           throw StateError('未返回水木搜索结果');
         }
-        return res;
+        if (mounted) {
+          setState(() {
+            _discoverTotal = res.data.total;
+            _discoverPage = 1;
+            _discoverExtraHits = const <DiscoverSearchHitDto>[];
+          });
+        }
+        return SwrPayload<List<DiscoverSearchHitDto>>(
+          data: res.data.hits,
+          metadata: res.metadata,
+        );
       },
     );
+  }
+
+  Future<void> _loadDiscoverScopes() async {
+    try {
+      final fetched = await widget.repository.fetchDiscoverLibScopes();
+      if (!mounted || fetched.isEmpty) return;
+      setState(() => _discoverScopes = fetched);
+    } on Object {
+      // Keep built-in Chinese scope labels as fallback.
+    }
   }
 
   void _disposeActiveService() {
@@ -299,6 +358,11 @@ class _PublicCampusServicePageState
     _busStopSearchController?.dispose();
     _busStopSearchController = null;
     _activeDiscoverQuery = '';
+    _activeDiscoverScope = 'default_scope';
+    _discoverPage = 1;
+    _discoverTotal = 0;
+    _discoverLoadingMore = false;
+    _discoverExtraHits = const <DiscoverSearchHitDto>[];
     _discoverSearched = false;
     _busStopQuery = '';
     _myLoansGeneration++;
@@ -467,7 +531,9 @@ class _PublicCampusServicePageState
     final query = _searchController?.text.trim() ?? '';
     if (query.isEmpty) return;
 
-    if (_discoverCtrl != null && _activeDiscoverQuery == query) {
+    if (_discoverCtrl != null &&
+        _activeDiscoverQuery == query &&
+        _activeDiscoverScope == _discoverScope) {
       if (!_discoverSearched) {
         setState(() => _discoverSearched = true);
       }
@@ -476,13 +542,66 @@ class _PublicCampusServicePageState
     }
 
     _discoverCtrl?.dispose();
-    final nextController = _createDiscoverController(query);
+    final nextController = _createDiscoverController(query, _discoverScope);
     setState(() {
       _discoverCtrl = nextController;
       _activeDiscoverQuery = query;
+      _activeDiscoverScope = _discoverScope;
+      _discoverPage = 1;
+      _discoverTotal = 0;
+      _discoverExtraHits = const <DiscoverSearchHitDto>[];
       _discoverSearched = true;
     });
     await nextController.load();
+  }
+
+  Future<void> _showDiscoverBookDetailSheet(
+    BuildContext context,
+    DiscoverSearchHitDto hit,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _DiscoverBookHoldingsSheet(
+        hit: hit,
+        repository: widget.repository,
+      ),
+    );
+  }
+
+  Future<void> _loadMoreDiscoverHits() async {
+    if (_discoverLoadingMore || _activeDiscoverQuery.isEmpty) return;
+    final nextPage = _discoverPage + 1;
+    setState(() => _discoverLoadingMore = true);
+    try {
+      final res = await widget.repository.searchDiscoverLibPageWithPolicy(
+        query: _activeDiscoverQuery,
+        scope: _activeDiscoverScope,
+        page: nextPage,
+        policy: ExtraReadPolicy.refresh,
+      );
+      if (!mounted) return;
+      if (res != null && res.data.hits.isNotEmpty) {
+        setState(() {
+          _discoverPage = nextPage;
+          _discoverTotal = res.data.total > 0 ? res.data.total : _discoverTotal;
+          _discoverExtraHits = [..._discoverExtraHits, ...res.data.hits];
+        });
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        showThudoToast(
+          context,
+          '加载更多失败：${thuKitErrorMessage(error)}',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _discoverLoadingMore = false);
+      }
+    }
   }
 
   @override
@@ -1325,7 +1444,7 @@ class _PublicCampusServicePageState
                       ),
                       const SizedBox(width: 8),
                       _foruiButton(
-          context,
+                        context,
                         variant: FButtonVariant.primary,
                         size: FButtonSizeVariant.sm,
                         onPress: busy
@@ -1334,6 +1453,31 @@ class _PublicCampusServicePageState
                         child: const Text('检索'),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < _discoverScopes.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          _DiscoverScopeChip(
+                            label: _discoverScopes[i].name,
+                            selected: _discoverScope == _discoverScopes[i].code,
+                            onTap: () {
+                              final nextScope = _discoverScopes[i].code;
+                              if (_discoverScope == nextScope) return;
+                              setState(() => _discoverScope = nextScope);
+                              if (_discoverSearched &&
+                                  (_searchController?.text.trim().isNotEmpty ??
+                                      false)) {
+                                unawaited(_runDiscoverSearch());
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1360,63 +1504,59 @@ class _PublicCampusServicePageState
             else if (hits.isEmpty)
               const _ExtraCompactStatus(text: '未找到匹配的馆藏书目')
             else ...[
-              _ExtraSectionSummary(
-                icon: Icons.menu_book_outlined,
-                title: '检索结果',
-                trailing: '${hits.length} 条',
-              ),
-              const SizedBox(height: 8),
-              for (var i = 0; i < hits.length; i++) ...[
-                if (i > 0) const SizedBox(height: 6),
-                ThudoSurface(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  leadingAccentColor: scheme.primary,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              Builder(
+                builder: (context) {
+                  final allHits = [...hits, ..._discoverExtraHits];
+                  final hasMore =
+                      _discoverTotal > 0 && allHits.length < _discoverTotal;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              hits[i].title,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          if (hits[i].materialType.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            ThudoStatusPill(
-                              label: hits[i].materialType,
-                              tone: ThudoStatusTone.neutral,
-                              compact: true,
-                            ),
-                          ],
-                        ],
+                      _ExtraSectionSummary(
+                        icon: Icons.menu_book_outlined,
+                        title: '检索结果',
+                        trailing: _discoverTotal > allHits.length
+                            ? '${allHits.length} / $_discoverTotal 条'
+                            : '${allHits.length} 条',
                       ),
-                      if (hits[i].author.isNotEmpty ||
-                          hits[i].publisher.isNotEmpty ||
-                          hits[i].year.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (hits[i].author.isNotEmpty) hits[i].author,
-                            if (hits[i].publisher.isNotEmpty) hits[i].publisher,
-                            if (hits[i].year.isNotEmpty) hits[i].year,
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(height: 8),
+                      for (var i = 0; i < allHits.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 8),
+                        _DiscoverSearchHitCard(
+                          hit: allHits[i],
+                          onTap: () => unawaited(
+                            _showDiscoverBookDetailSheet(context, allHits[i]),
+                          ),
+                        ),
+                      ],
+                      if (hasMore) ...[
+                        const SizedBox(height: 12),
+                        Center(
+                          child: ThudoButton(
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            mainAxisSize: MainAxisSize.min,
+                            onPress: _discoverLoadingMore
+                                ? null
+                                : () => unawaited(_loadMoreDiscoverHits()),
+                            prefix: _discoverLoadingMore
+                                ? const ThudoActivityIndicator(
+                                    size: 14,
+                                    label: '正在加载更多书目',
+                                  )
+                                : const Icon(Icons.expand_more_rounded, size: 16),
+                            child: Text(
+                              _discoverLoadingMore
+                                  ? '正在加载…'
+                                  : '加载更多（剩余 ${_discoverTotal - allHits.length} 条）',
+                            ),
                           ),
                         ),
                       ],
                     ],
-                  ),
-                ),
-              ],
+                  );
+                },
+              ),
             ],
           ],
         );
@@ -6750,6 +6890,630 @@ class _DynamicDiscoverLibGateway implements _DiscoverLibGateway {
       source: res.source as String,
       status: res.status as String,
       error: res.error as String?,
+    );
+  }
+}
+
+
+String _formatDiscoverMaterialType(String raw) {
+  final lower = raw.trim().toLowerCase();
+  return switch (lower) {
+    'book' || 'books' => '图书',
+    'article' || 'articles' => '文章',
+    'journal' || 'journals' => '期刊',
+    'dissertation' || 'dissertations' => '学位论文',
+    'conference_proceeding' || 'conference_proceedings' => '会议论文',
+    'audio_visual' || 'video' || 'videos' => '视听资料',
+    'reference_entry' => '工具书',
+    'text_resource' => '文本资源',
+    '' => '',
+    _ => raw.trim(),
+  };
+}
+
+class _DiscoverScopeChip extends StatelessWidget {
+  const _DiscoverScopeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: selected
+          ? scheme.primary.withValues(alpha: 0.16)
+          : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.6)
+              : scheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          child: Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiscoverSearchHitCard extends StatelessWidget {
+  const _DiscoverSearchHitCard({
+    required this.hit,
+    required this.onTap,
+  });
+
+  final DiscoverSearchHitDto hit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final typeLabel = _formatDiscoverMaterialType(hit.materialType);
+    final location = hit.displayLocation;
+    final extraHoldingsCount =
+        hit.holdings.length > 1 ? hit.holdings.length - 1 : 0;
+
+    final accentColor = hit.isPhysicalAvailable
+        ? tokens.success
+        : hit.onlineAccess
+        ? scheme.primary
+        : hit.isPhysicalUnavailable
+        ? tokens.warning
+        : scheme.primary;
+
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      leadingAccentColor: accentColor,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      hit.title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 4,
+                    children: [
+                      if (hit.isPhysicalAvailable)
+                        const ThudoStatusPill(
+                          label: '在架',
+                          tone: ThudoStatusTone.success,
+                          compact: true,
+                        )
+                      else if (hit.isPhysicalUnavailable)
+                        const ThudoStatusPill(
+                          label: '不可获取',
+                          tone: ThudoStatusTone.warning,
+                          compact: true,
+                        ),
+                      if (hit.onlineAccess)
+                        const ThudoStatusPill(
+                          label: '在线访问',
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
+                        ),
+                      if (typeLabel.isNotEmpty)
+                        ThudoStatusPill(
+                          label: typeLabel,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              if (hit.author.isNotEmpty ||
+                  hit.publisher.isNotEmpty ||
+                  hit.year.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    if (hit.author.isNotEmpty) hit.author,
+                    if (hit.publisher.isNotEmpty) hit.publisher,
+                    if (hit.year.isNotEmpty) hit.year,
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+              if (location.isNotEmpty || hit.callNumber.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 14,
+                      color: accentColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (location.isNotEmpty)
+                            Text(
+                              location,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          if (hit.callNumber.isNotEmpty)
+                            ThudoStatusPill(
+                              label: hit.callNumber,
+                              tone: ThudoStatusTone.neutral,
+                              compact: true,
+                            ),
+                          if (extraHoldingsCount > 0)
+                            Text(
+                              '等 ${hit.holdings.length} 处馆藏',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ] else ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      '查看馆藏与复本',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiscoverBookHoldingsSheet extends StatefulWidget {
+  const _DiscoverBookHoldingsSheet({
+    required this.hit,
+    required this.repository,
+  });
+
+  final DiscoverSearchHitDto hit;
+  final ThukitExtraServicesRepository repository;
+
+  @override
+  State<_DiscoverBookHoldingsSheet> createState() =>
+      _DiscoverBookHoldingsSheetState();
+}
+
+class _DiscoverBookHoldingsSheetState
+    extends State<_DiscoverBookHoldingsSheet> {
+  AlmaHoldingsReportDto? _report;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadHoldings());
+  }
+
+  Future<void> _loadHoldings({bool forceRefresh = false}) async {
+    final target = widget.hit.almaLookupTarget.trim();
+    if (target.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = null;
+        });
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final res = await widget.repository.fetchDiscoverLibAlmaHoldingsWithPolicy(
+        target,
+        policy: forceRefresh
+            ? ExtraReadPolicy.refresh
+            : ExtraReadPolicy.preferFreshCache,
+      );
+      if (!mounted) return;
+      setState(() {
+        _report = res?.data;
+        _loading = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = thuKitErrorMessage(error);
+      });
+    }
+  }
+
+  Future<void> _copyCallNumber(String callNumber) async {
+    final clean = callNumber.trim();
+    if (clean.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: clean));
+    if (!mounted) return;
+    showThudoToast(context, '已复制索书号：$clean');
+  }
+
+  Future<void> _showShelfMap(String title, String mapUrl) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680, maxHeight: 620),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title.isNotEmpty ? '$title · 馆藏布局图' : '馆藏布局图',
+                        style: Theme.of(dialogContext).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '关闭',
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: Image.network(
+                    mapUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: Text('布局图加载失败')),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final hit = widget.hit;
+    final report = _report;
+    final items = report?.items ?? const <AlmaHoldingCopyDto>[];
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          hit.title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (hit.author.isNotEmpty ||
+                            hit.publisher.isNotEmpty ||
+                            hit.year.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              if (hit.author.isNotEmpty) hit.author,
+                              if (hit.publisher.isNotEmpty) hit.publisher,
+                              if (hit.year.isNotEmpty) hit.year,
+                            ].join(' · '),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  ThudoIconButton(
+                    tooltip: '刷新实时复本',
+                    onPressed: _loading
+                        ? null
+                        : () => unawaited(_loadHoldings(forceRefresh: true)),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (report != null && items.isNotEmpty) ...[
+                    ThudoStatusPill(
+                      label: '共 ${report.totalCopies} 本',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                    ThudoStatusPill(
+                      label: '${report.availableCopies} 本在架',
+                      tone: report.availableCopies > 0
+                          ? ThudoStatusTone.success
+                          : ThudoStatusTone.warning,
+                      compact: true,
+                    ),
+                    if (report.requestsCount > 0)
+                      ThudoStatusPill(
+                        label: '${report.requestsCount} 个预约',
+                        tone: ThudoStatusTone.warning,
+                        compact: true,
+                      ),
+                  ],
+                  if (hit.onlineAccess)
+                    const ThudoStatusPill(
+                      label: '支持在线访问',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                  if (hit.callNumber.isNotEmpty)
+                    InkWell(
+                      onTap: () => unawaited(_copyCallNumber(hit.callNumber)),
+                      borderRadius: BorderRadius.circular(999),
+                      child: ThudoStatusPill(
+                        icon: Icons.copy_rounded,
+                        label: '索书号 ${hit.callNumber}',
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 20),
+                          child: _ExtraCompactStatus(
+                            loading: true,
+                            text: '正在查询各馆藏地实时复本与在架数量…',
+                          ),
+                        )
+                      else if (_error != null && items.isEmpty) ...[
+                        _ExtraCompactError(
+                          text: '实时复本查询失败：$_error',
+                          onRetry: () =>
+                              unawaited(_loadHoldings(forceRefresh: true)),
+                        ),
+                        if (hit.holdings.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          for (final h in hit.holdings) ...[
+                            ThudoSurface(
+                              padding: const EdgeInsets.all(10),
+                              leadingAccentColor: h.isAvailable
+                                  ? tokens.success
+                                  : tokens.warning,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      [
+                                        h.displayLocation,
+                                        if (h.callNumber.isNotEmpty) h.callNumber,
+                                      ].join(' · '),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  ThudoStatusPill(
+                                    label: h.isAvailable ? '在架' : '不可获取',
+                                    tone: h.isAvailable
+                                        ? ThudoStatusTone.success
+                                        : ThudoStatusTone.warning,
+                                    compact: true,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                        ],
+                      ] else if (items.isEmpty)
+                        _ExtraCompactStatus(
+                          text: hit.onlineAccess
+                              ? '该书目为电子资源，无纸本复本记录'
+                              : '未查询到纸本馆藏复本信息',
+                        )
+                      else
+                        for (var i = 0; i < items.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          ThudoSurface(
+                            padding: const EdgeInsets.all(12),
+                            leadingAccentColor:
+                                (items[i].availableCopies ?? 0) > 0
+                                ? tokens.success
+                                : tokens.warning,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        [
+                                          if (items[i].libraryName.isNotEmpty)
+                                            items[i].libraryName,
+                                          if (items[i].locationName.isNotEmpty &&
+                                              items[i].locationName !=
+                                                  items[i].libraryName)
+                                            items[i].locationName,
+                                        ].join(' · '),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                    if (items[i].mapUrl.isNotEmpty) ...[
+                                      const SizedBox(width: 8),
+                                      ThudoButton(
+                                        variant: FButtonVariant.outline,
+                                        size: FButtonSizeVariant.sm,
+                                        mainAxisSize: MainAxisSize.min,
+                                        onPress: () => unawaited(
+                                          _showShelfMap(
+                                            items[i].locationName,
+                                            items[i].mapUrl,
+                                          ),
+                                        ),
+                                        prefix: const Icon(
+                                          Icons.map_outlined,
+                                          size: 14,
+                                        ),
+                                        child: const Text('布局图'),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (items[i].callNumber.isNotEmpty)
+                                      InkWell(
+                                        onTap: () => unawaited(
+                                          _copyCallNumber(items[i].callNumber),
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        child: ThudoStatusPill(
+                                          icon: Icons.copy_rounded,
+                                          label: items[i].callNumber,
+                                          tone: ThudoStatusTone.neutral,
+                                          compact: true,
+                                        ),
+                                      ),
+                                    if (items[i].availabilityText.isNotEmpty)
+                                      ThudoStatusPill(
+                                        label: items[i].availabilityText
+                                            .replaceAll('(', '')
+                                            .replaceAll(')', ''),
+                                        tone:
+                                            (items[i].availableCopies ?? 0) > 0
+                                            ? ThudoStatusTone.success
+                                            : ThudoStatusTone.warning,
+                                        compact: true,
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
