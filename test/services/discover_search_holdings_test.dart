@@ -267,34 +267,171 @@ void main() {
     },
   );
 
-  test('DiscoverSearchHitDto.almaLookupTarget skips bare dedupmrg record IDs', () {
-    const dedupOnly = DiscoverSearchHitDto(
-      recordId: 'dedupmrg1104412866',
-      title: '一说《三体》',
-      author: '',
-      publisher: '',
-      year: '',
-      materialType: 'book',
-      availability: <String>[],
-      callNumber: '',
-      location: '',
-    );
-    expect(dedupOnly.almaLookupTarget, isEmpty);
+  test(
+    'DiscoverSearchHitDto.almaLookupTarget skips bare dedupmrg and CDI record IDs',
+    () {
+      const dedupOnly = DiscoverSearchHitDto(
+        recordId: 'dedupmrg1104412866',
+        title: '一说《三体》',
+        author: '',
+        publisher: '',
+        year: '',
+        materialType: 'book',
+        availability: <String>[],
+        callNumber: '',
+        location: '',
+      );
+      expect(dedupOnly.almaLookupTarget, isEmpty);
+      expect(dedupOnly.hasPhysicalHoldingsLookup, isFalse);
 
-    const withMms = DiscoverSearchHitDto(
-      recordId: 'dedupmrg1104412866',
-      mmsId: '21729479710003966',
-      title: '一说《三体》',
-      author: '',
-      publisher: '',
-      year: '',
-      materialType: 'book',
-      availability: <String>[],
-      callNumber: '',
-      location: '',
+      const cdiArticle = DiscoverSearchHitDto(
+        recordId: 'TN_cdi_cass_nssd_SMXZYJSXYXB2023004016',
+        title: '小说《白夜行》中唐泽雪穗的交往伦理行为探究',
+        author: '王晋茶',
+        publisher: '三门峡职业技术学院',
+        year: '2023',
+        materialType: 'article',
+        onlineAccess: true,
+        availability: <String>['fulltext_linktorsrc'],
+        callNumber: '',
+        location: '',
+      );
+      expect(cdiArticle.almaLookupTarget, isEmpty);
+      expect(cdiArticle.hasPhysicalHoldingsLookup, isFalse);
+
+      const withMms = DiscoverSearchHitDto(
+        recordId: 'dedupmrg1104412866',
+        mmsId: '21729479710003966',
+        title: '一说《三体》',
+        author: '',
+        publisher: '',
+        year: '',
+        materialType: 'book',
+        availability: <String>[],
+        callNumber: '',
+        location: '',
+      );
+      expect(withMms.almaLookupTarget, '21729479710003966');
+      expect(withMms.hasPhysicalHoldingsLookup, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Online-only CDI article skips Alma lookup, shows no error, and renders WebView links',
+    (WidgetTester tester) async {
+      final repo = _OnlineArticleDiscoverRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: PublicCampusServicePage(
+              kind: PublicCampusServiceKind.discover,
+              repository: repo,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.enterText(find.byType(TextField).first, '白夜行');
+      await tester.tap(find.text('检索'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.text('小说《白夜行》中唐泽雪穗的交往伦理行为探究'),
+        findsOneWidget,
+      );
+      expect(find.text('在线访问与详情'), findsOneWidget);
+      expect(find.text('查看馆藏与复本'), findsNothing);
+
+      // Tap online-only article to open detail sheet.
+      await tester.tap(find.text('小说《白夜行》中唐泽雪穗的交往伦理行为探究'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(repo.almaAttempts, 0);
+      expect(find.textContaining('实时复本查询失败'), findsNothing);
+      expect(find.text('国家哲学社会科学文献中心'), findsOneWidget);
+      expect(find.text('水木在线获取（Alma）'), findsOneWidget);
+      expect(find.text('打开'), findsNWidgets(2));
+      expect(find.text('在水木搜索中查看完整详情'), findsOneWidget);
+    },
+  );
+}
+
+class _OnlineArticleDiscoverRepository extends ThukitExtraServicesRepository {
+  _OnlineArticleDiscoverRepository()
+    : super(clientLoader: () => throw UnimplementedError());
+
+  int almaAttempts = 0;
+
+  @override
+  Future<List<DiscoverScopeDto>> fetchDiscoverLibScopes() async => const [
+    DiscoverScopeDto(code: 'default_scope', name: '清华馆藏'),
+  ];
+
+  @override
+  Future<SwrPayload<DiscoverSearchPageDto>?> searchDiscoverLibPageWithPolicy({
+    required String query,
+    String scope = 'default_scope',
+    int page = 1,
+    int pageSize = 20,
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) async {
+    if (policy == ExtraReadPolicy.cacheOnly) return null;
+    return SwrPayload<DiscoverSearchPageDto>(
+      data: const DiscoverSearchPageDto(
+        total: 1,
+        offset: 0,
+        pageSize: 20,
+        hits: [
+          DiscoverSearchHitDto(
+            recordId: 'TN_cdi_cass_nssd_SMXZYJSXYXB2023004016',
+            title: '小说《白夜行》中唐泽雪穗的交往伦理行为探究',
+            author: '王晋茶',
+            publisher: '三门峡职业技术学院',
+            year: '2023',
+            materialType: 'article',
+            onlineAccess: true,
+            onlineUrl:
+                'https://www.ncpssd.cn/Literature/articleinfo?id=SMXZYJSXYXB2023004016',
+            onlineLinks: [
+              DiscoverOnlineLinkDto(
+                label: '国家哲学社会科学文献中心',
+                url:
+                    'https://www.ncpssd.cn/Literature/articleinfo?id=SMXZYJSXYXB2023004016',
+              ),
+              DiscoverOnlineLinkDto(
+                label: '水木在线获取（Alma）',
+                url:
+                    'https://tsinghua.alma.exlibrisgroup.com.cn/view/uresolver/86THU_INST/openurl?svc_dat=viewit&isCDI=true',
+              ),
+            ],
+            detailUrl:
+                'https://discover.lib.tsinghua.edu.cn/primo-explore/fulldisplay?docid=TN_cdi_cass_nssd_SMXZYJSXYXB2023004016&context=PC&vid=86THU&lang=zh_CN',
+            availability: ['fulltext_linktorsrc'],
+          ),
+        ],
+      ),
+      metadata: SwrMetadata(
+        source: SwrDataSource.live,
+        observedAt: DateTime.now(),
+        isStale: false,
+      ),
     );
-    expect(withMms.almaLookupTarget, '21729479710003966');
-  });
+  }
+
+  @override
+  Future<SwrPayload<AlmaHoldingsReportDto>?>
+  fetchDiscoverLibAlmaHoldingsWithPolicy(
+    String mmsIdOrUrl, {
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) async {
+    almaAttempts += 1;
+    throw StateError('Online-only CDI article must not call Alma holdings');
+  }
 }
 
 class _FlakyAlmaDiscoverRepository extends ThukitExtraServicesRepository {

@@ -7110,7 +7110,9 @@ class _DiscoverSearchHitCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text(
-                      '查看馆藏与复本',
+                      hit.onlineAccess && !hit.hasPhysicalHoldingsLookup
+                          ? '在线访问与详情'
+                          : '查看馆藏与复本',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.primary,
                       ),
@@ -7203,6 +7205,17 @@ class _DiscoverBookHoldingsSheetState
     showThudoToast(context, '已复制索书号：$clean');
   }
 
+  Future<void> _openInWebView(String url, {String? subtitle}) async {
+    final clean = url.trim();
+    if (clean.isEmpty) return;
+    await openAuthenticatedWebView(
+      context,
+      title: widget.hit.title,
+      url: clean,
+      subtitle: subtitle,
+    );
+  }
+
   Future<void> _showShelfMap(String title, String mapUrl) async {
     await showDialog<void>(
       context: context,
@@ -7262,6 +7275,9 @@ class _DiscoverBookHoldingsSheetState
     final hit = widget.hit;
     final report = _report;
     final items = report?.items ?? const <AlmaHoldingCopyDto>[];
+    final onlineLinks = hit.effectiveOnlineLinks;
+    final detailUrl = hit.detailUrl.trim();
+    final hasPhysicalLookup = hit.hasPhysicalHoldingsLookup;
 
     return SafeArea(
       child: ConstrainedBox(
@@ -7305,13 +7321,14 @@ class _DiscoverBookHoldingsSheetState
                       ],
                     ),
                   ),
-                  ThudoIconButton(
-                    tooltip: '刷新实时复本',
-                    onPressed: _loading
-                        ? null
-                        : () => unawaited(_loadHoldings(forceRefresh: true)),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                  ),
+                  if (hasPhysicalLookup)
+                    ThudoIconButton(
+                      tooltip: '刷新实时复本',
+                      onPressed: _loading
+                          ? null
+                          : () => unawaited(_loadHoldings(forceRefresh: true)),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                    ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -7364,6 +7381,76 @@ class _DiscoverBookHoldingsSheetState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (onlineLinks.isNotEmpty) ...[
+                        for (var i = 0; i < onlineLinks.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          ThudoSurface(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            leadingAccentColor: scheme.primary,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.public_rounded,
+                                  size: 18,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        onlineLinks[i].label,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        Uri.tryParse(onlineLinks[i].url)
+                                                ?.host ??
+                                            onlineLinks[i].url,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ThudoButton(
+                                  variant: i == 0
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  size: FButtonSizeVariant.sm,
+                                  mainAxisSize: MainAxisSize.min,
+                                  onPress: () => unawaited(
+                                    _openInWebView(
+                                      onlineLinks[i].url,
+                                      subtitle: onlineLinks[i].label,
+                                    ),
+                                  ),
+                                  prefix: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 14,
+                                  ),
+                                  child: const Text('打开'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (hasPhysicalLookup || hit.holdings.isNotEmpty)
+                          const SizedBox(height: 12),
+                      ],
                       if (_loading)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 20),
@@ -7410,13 +7497,14 @@ class _DiscoverBookHoldingsSheetState
                             const SizedBox(height: 6),
                           ],
                         ],
-                      ] else if (items.isEmpty)
-                        _ExtraCompactStatus(
-                          text: hit.onlineAccess
-                              ? '该书目为电子资源，无纸本复本记录'
-                              : '未查询到纸本馆藏复本信息',
-                        )
-                      else
+                      ] else if (items.isEmpty) ...[
+                        if (onlineLinks.isEmpty)
+                          _ExtraCompactStatus(
+                            text: hit.onlineAccess
+                                ? '该条目为在线电子资源，可前往水木搜索详情页获取全文'
+                                : '未查询到纸本馆藏复本信息',
+                          ),
+                      ] else
                         for (var i = 0; i < items.length; i++) ...[
                           if (i > 0) const SizedBox(height: 8),
                           ThudoSurface(
@@ -7506,6 +7594,24 @@ class _DiscoverBookHoldingsSheetState
                             ),
                           ),
                         ],
+                      if (detailUrl.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => unawaited(
+                            _openInWebView(
+                              detailUrl,
+                              subtitle: '水木搜索详情页',
+                            ),
+                          ),
+                          prefix: const Icon(
+                            Icons.open_in_browser_rounded,
+                            size: 16,
+                          ),
+                          child: const Text('在水木搜索中查看完整详情'),
+                        ),
+                      ],
                     ],
                   ),
                 ),

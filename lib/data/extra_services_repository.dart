@@ -123,6 +123,16 @@ class DiscoverHoldingDto {
   }
 }
 
+class DiscoverOnlineLinkDto {
+  const DiscoverOnlineLinkDto({
+    required this.label,
+    required this.url,
+  });
+
+  final String label;
+  final String url;
+}
+
 class DiscoverSearchHitDto {
   const DiscoverSearchHitDto({
     required this.recordId,
@@ -134,6 +144,9 @@ class DiscoverSearchHitDto {
     this.mmsId = '',
     this.getitUrl = '',
     this.onlineAccess = false,
+    this.onlineUrl = '',
+    this.onlineLinks = const <DiscoverOnlineLinkDto>[],
+    this.detailUrl = '',
     this.availability = const <String>[],
     this.callNumber = '',
     this.location = '',
@@ -149,6 +162,9 @@ class DiscoverSearchHitDto {
   final String mmsId;
   final String getitUrl;
   final bool onlineAccess;
+  final String onlineUrl;
+  final List<DiscoverOnlineLinkDto> onlineLinks;
+  final String detailUrl;
   final List<String> availability;
   final String callNumber;
   final String location;
@@ -181,8 +197,30 @@ class DiscoverSearchHitDto {
     if (getitUrl.isNotEmpty) return getitUrl;
     if (mmsId.isNotEmpty) return mmsId;
     final trimmedRecord = recordId.trim();
-    if (trimmedRecord.toLowerCase().startsWith('dedupmrg')) return '';
-    return trimmedRecord;
+    if (trimmedRecord.isEmpty) return '';
+    final normalized = trimmedRecord.toLowerCase();
+    if (normalized.startsWith('dedupmrg') ||
+        normalized.startsWith('tn_') ||
+        normalized.startsWith('cdi_')) {
+      return '';
+    }
+    if (RegExp(r'^(alma|86thu_alma_cn)?\d{8,}$').hasMatch(normalized)) {
+      return trimmedRecord;
+    }
+    return '';
+  }
+
+  bool get hasPhysicalHoldingsLookup => almaLookupTarget.isNotEmpty;
+
+  List<DiscoverOnlineLinkDto> get effectiveOnlineLinks {
+    if (onlineLinks.isNotEmpty) return onlineLinks;
+    final trimmed = onlineUrl.trim();
+    if (trimmed.isNotEmpty) {
+      return <DiscoverOnlineLinkDto>[
+        DiscoverOnlineLinkDto(label: '在线访问全文', url: trimmed),
+      ];
+    }
+    return const <DiscoverOnlineLinkDto>[];
   }
 }
 
@@ -787,11 +825,36 @@ List<DiscoverSearchHitDto> _parseDiscoverHits(Map<String, dynamic> json) {
                 })
                 .toList(growable: false)
             : const <DiscoverHoldingDto>[];
+        final rawOnlineLinks = m['online_links'] ?? m['onlineLinks'];
+        final onlineLinks = rawOnlineLinks is List
+            ? rawOnlineLinks
+                .whereType<Map>()
+                .map((entry) {
+                  final em = Map<String, dynamic>.from(entry);
+                  final url = _str(em['url']);
+                  if (url.isEmpty) return null;
+                  final label = _str(em['label']);
+                  return DiscoverOnlineLinkDto(
+                    label: label.isEmpty ? '在线访问全文' : label,
+                    url: url,
+                  );
+                })
+                .whereType<DiscoverOnlineLinkDto>()
+                .toList(growable: false)
+            : const <DiscoverOnlineLinkDto>[];
+        final onlineUrl = _str(m['online_url'] ?? m['onlineUrl']);
+        final detailUrl = _str(m['detail_url'] ?? m['detailUrl']);
         return DiscoverSearchHitDto(
           recordId: _str(m['recordId'] ?? m['record_id'] ?? m['id']),
           mmsId: _str(m['mms_id'] ?? m['mmsId']),
           getitUrl: _str(m['getit_url'] ?? m['getitUrl']),
-          onlineAccess: m['online_access'] == true || m['onlineAccess'] == true,
+          onlineAccess: m['online_access'] == true ||
+              m['onlineAccess'] == true ||
+              onlineUrl.isNotEmpty ||
+              onlineLinks.isNotEmpty,
+          onlineUrl: onlineUrl,
+          onlineLinks: onlineLinks,
+          detailUrl: detailUrl,
           title: _str(m['title']),
           author: author,
           publisher: _str(m['publisher']),
