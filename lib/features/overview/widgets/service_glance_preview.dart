@@ -38,8 +38,9 @@ import 'package:thukit/thukit.dart' as sdk;
 import 'package:thukit/water.dart' as water;
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
+import '../../../core/swr_resource.dart' show SwrDataSource;
 import '../../../data/extra_services_repository.dart'
-    show extraServicesRepositoryProvider;
+    show DiscoverLoanDto, ExtraReadPolicy, extraServicesRepositoryProvider;
 import '../../../data/laundry_read.dart'
     show laundryMachineHeadline, laundryMachineSummary;
 import '../../../data/money_format.dart' show formatCents;
@@ -253,8 +254,8 @@ ServiceGlanceData? _passiveNativePeerGlance(String serviceId) => switch (service
     generatedAt: '',
   ),
   'extra_discover' => const ServiceGlanceData(
-    headline: '水木馆藏检索',
-    detail: '点击刷新同步检索范围、文献与在借续借',
+    headline: '水木搜索',
+    detail: '点击刷新查看在借图书与到期时间',
     source: 'passive',
     status: 'ok',
     generatedAt: '',
@@ -1507,35 +1508,26 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     });
     try {
       final repo = container.read(extraServicesRepositoryProvider);
-      final scopes = await repo.fetchDiscoverLibScopes();
-      final nowIso = DateTime.now().toUtc().toIso8601String();
-      final names = scopes
-          .take(3)
-          .map((s) => s.name.trim())
-          .where((s) => s.isNotEmpty)
-          .join(' · ');
+      final payload = await repo.fetchDiscoverLibLoansWithPolicy(
+        policy: ExtraReadPolicy.refresh,
+      );
+      final loans = payload?.data ?? const <DiscoverLoanDto>[];
+      final generatedAt =
+          (payload?.metadata.observedAt ?? DateTime.now())
+              .toUtc()
+              .toIso8601String();
+      final source = payload?.metadata.source == SwrDataSource.memoryCache
+          ? 'cache'
+          : 'live';
       ServiceDataSyncBus.instance.notifyUpdated(serviceId);
       if (mounted && generation == _generation) {
         _seenRevision = ServiceDataSyncBus.instance.revisionOf(serviceId);
         _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
         setState(() {
-          _value = ServiceGlanceData(
-            headline: serviceId == 'extra_discover_library_account'
-                ? '图书馆账户就绪'
-                : '${scopes.length} 个检索范围',
-            detail: names.isNotEmpty ? names : '馆藏文献检索与在借图书续借',
-            source: 'live',
-            status: 'ok',
-            generatedAt: nowIso,
-            visualSpec: scopes.isEmpty
-                ? null
-                : GlanceChipsSpec(
-                    chips: scopes
-                        .take(3)
-                        .map((s) => s.name.trim())
-                        .where((s) => s.isNotEmpty)
-                        .toList(),
-                  ),
+          _value = buildDiscoverLoansGlanceData(
+            loans,
+            generatedAt: generatedAt,
+            source: source,
           );
         });
       }
@@ -3466,4 +3458,128 @@ class LaundryBindLocationChip extends StatelessWidget {
       ),
     );
   }
+}
+
+DateTime? _parseDiscoverLoanDueDate(String? rawDueDate) {
+  final raw = rawDueDate?.trim() ?? '';
+  if (raw.isEmpty) return null;
+  final ymdMatch = RegExp(
+    r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})',
+  ).firstMatch(raw);
+  if (ymdMatch != null) {
+    final y = int.tryParse(ymdMatch.group(1)!);
+    final m = int.tryParse(ymdMatch.group(2)!);
+    final d = int.tryParse(ymdMatch.group(3)!);
+    if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return DateTime(y, m, d);
+    }
+  } else if (RegExp(r'^\d{8}$').hasMatch(raw)) {
+    final y = int.tryParse(raw.substring(0, 4));
+    final m = int.tryParse(raw.substring(4, 6));
+    final d = int.tryParse(raw.substring(6, 8));
+    if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return DateTime(y, m, d);
+    }
+  }
+  return null;
+}
+
+String _truncateGlanceBookTitle(String title, {int maxChars = 14}) {
+  final clean = title.trim();
+  if (clean.length <= maxChars) return clean;
+  return '${clean.substring(0, maxChars - 1)}…';
+}
+
+/// Builds the glance card payload for the 水木搜索 / 图书馆借阅 peer card from
+/// active DiscoverLib loans instead of search-scope metadata.
+ServiceGlanceData buildDiscoverLoansGlanceData(
+  List<DiscoverLoanDto> loans, {
+  required String generatedAt,
+  String source = 'live',
+  DateTime? now,
+}) {
+  if (loans.isEmpty) {
+    return ServiceGlanceData(
+      headline: '当前无在借图书',
+      detail: '支持馆藏文献检索与图书续借',
+      source: source,
+      status: 'ok',
+      generatedAt: generatedAt,
+    );
+  }
+
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+
+  final dated = <(DiscoverLoanDto, DateTime)>[];
+  var overdueCount = 0;
+  var renewableCount = 0;
+  for (final loan in loans) {
+    if (loan.renewable) renewableCount++;
+    final due = _parseDiscoverLoanDueDate(loan.dueDate);
+    if (due != null) {
+      dated.add((loan, due));
+      if (due.difference(today).inDays < 0) {
+        overdueCount++;
+      }
+    }
+  }
+  dated.sort((a, b) => a.$2.compareTo(b.$2));
+
+  final nearestLoan = dated.isNotEmpty ? dated.first.$1 : loans.first;
+  final nearestDue = dated.isNotEmpty ? dated.first.$2 : null;
+  final nearestDiff = nearestDue?.difference(today).inDays;
+
+  String? headerChip;
+  if (overdueCount > 1) {
+    headerChip = '已逾期 $overdueCount 本';
+  } else if (nearestDiff != null) {
+    if (nearestDiff < 0) {
+      headerChip = '已逾期 ${-nearestDiff} 天';
+    } else if (nearestDiff == 0) {
+      headerChip = '今日到期';
+    } else if (nearestDiff == 1) {
+      headerChip = '明日到期';
+    } else {
+      headerChip = '$nearestDiff 天后到期';
+    }
+  }
+
+  final chips = <String>[];
+  String? dateLabel;
+  if (nearestDue != null) {
+    final mm = nearestDue.month.toString().padLeft(2, '0');
+    final dd = nearestDue.day.toString().padLeft(2, '0');
+    dateLabel = '$mm-$dd';
+    chips.add('最近 $dateLabel 到期');
+  }
+  if (renewableCount > 0) {
+    chips.add('可续借 $renewableCount 本');
+  }
+  final titleChip = _truncateGlanceBookTitle(nearestLoan.title);
+  if (titleChip.isNotEmpty) {
+    chips.add(titleChip);
+  }
+
+  final detailParts = <String>[
+    if (dateLabel != null && headerChip != null)
+      '最近到期：$dateLabel（$headerChip）'
+    else if (dateLabel != null)
+      '最近到期：$dateLabel',
+    if (nearestLoan.title.trim().isNotEmpty) nearestLoan.title.trim(),
+  ];
+
+  return ServiceGlanceData(
+    headline: '${loans.length} 本在借',
+    detail: detailParts.isNotEmpty ? detailParts.join(' · ') : '点击查看在借图书与续借',
+    source: source,
+    status: 'ok',
+    generatedAt: generatedAt,
+    visualSpec: chips.isEmpty && headerChip == null
+        ? null
+        : GlanceChipsSpec(
+            headerChip: headerChip,
+            chips: chips,
+          ),
+  );
 }

@@ -65,6 +65,28 @@ class DiscoverScopeDto {
   final String name;
 }
 
+class DiscoverLoanDto {
+  const DiscoverLoanDto({
+    required this.loanId,
+    required this.title,
+    this.dueDate,
+    this.dueHour,
+    this.renewable = false,
+    this.renewed,
+    this.loanStatus,
+    this.location,
+  });
+
+  final String loanId;
+  final String title;
+  final String? dueDate;
+  final String? dueHour;
+  final bool renewable;
+  final bool? renewed;
+  final String? loanStatus;
+  final String? location;
+}
+
 class DiscoverSearchHitDto {
   const DiscoverSearchHitDto({
     required this.recordId,
@@ -283,6 +305,47 @@ class ThukitExtraServicesRepository {
         )
         .where((s) => s.code.isNotEmpty)
         .toList(growable: false);
+  }
+
+  Future<SwrPayload<List<DiscoverLoanDto>>?> fetchDiscoverLibLoansWithPolicy({
+    ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
+  }) => _readWithPolicy<List<DiscoverLoanDto>>(
+    cacheKey: 'discover_loans',
+    policy: policy,
+    fetchLive: (client) async {
+      final map = await ThuKitFailure.guard(
+        () => client.discoverLib.loans(),
+      );
+      final rawLoans = map['loans'] ?? map['items'] ?? const [];
+      if (rawLoans is! List<dynamic>) return const <DiscoverLoanDto>[];
+      final loans = <DiscoverLoanDto>[];
+      for (final m in rawLoans.whereType<Map<String, dynamic>>()) {
+        final dueDate = _str(m['due_date'] ?? m['dueDate']);
+        final dueHour = _str(m['due_hour'] ?? m['dueHour']);
+        final loanStatus = _str(m['loan_status'] ?? m['loanStatus']);
+        final location = _str(m['location']);
+        loans.add(
+          DiscoverLoanDto(
+            loanId: _str(m['loan_id'] ?? m['loanId'] ?? m['id']),
+            title: _str(m['title']),
+            dueDate: dueDate.isEmpty ? null : dueDate,
+            dueHour: dueHour.isEmpty ? null : dueHour,
+            renewable: m['renewable'] == true,
+            renewed: m['renewed'] is bool ? m['renewed'] as bool : null,
+            loanStatus: loanStatus.isEmpty ? null : loanStatus,
+            location: location.isEmpty ? null : location,
+          ),
+        );
+      }
+      return loans;
+    },
+  );
+
+  Future<List<DiscoverLoanDto>> fetchDiscoverLibLoans() async {
+    final res = await fetchDiscoverLibLoansWithPolicy(
+      policy: ExtraReadPolicy.refresh,
+    );
+    return res?.data ?? const <DiscoverLoanDto>[];
   }
 
   Future<SwrPayload<List<DiscoverSearchHitDto>>?> searchDiscoverLibWithPolicy({
