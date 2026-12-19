@@ -482,7 +482,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ExtraCampusServicesPage(repository: widget.repository),
+        builder: (_) => PublicCampusServicePage(kind: PublicCampusServiceKind.libraryTraffic, repository: widget.repository),
       ),
     );
   }

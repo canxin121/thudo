@@ -14,6 +14,9 @@ import '../public_campus/ecollection_page.dart';
 import '../public_campus/hospital_medicine_page.dart';
 import '../public_campus/phonebook_page.dart';
 import 'extra_campus_services_page.dart';
+import '../academic_extra/academic_extra_page.dart' show GraduationPage, StudentStatusPage;
+import '../finance/finance_page.dart' show ComprehensiveFinancePage;
+import 'teaching_study_room_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/student_capabilities_controller.dart';
 import 'peer_service_registry.dart';
@@ -1227,6 +1230,7 @@ const Set<String> _nativeDuplicatedPortalIds = <String>{
   'bank_account',
   'payment_info',
   'dorm_electricity_purchase',
+  'seminar_room_booking',
 };
 
 class _InfoPortalEnhancedEntry {
@@ -1268,7 +1272,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     icon: Icons.mark_email_unread_outlined,
     categories: const {ServiceCategory.administration, ServiceCategory.campus},
     keywords: const ['消息', '站内消息', '通知', '工作台', '信息门户', 'messages'],
-    pageBuilder: (_) => const InfoWorkbenchPage(initialTabIndex: 1),
+    pageBuilder: (_) => const InfoMessagesPage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'events',
@@ -1289,7 +1293,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
       ServiceCategory.administration,
     },
     keywords: const ['院系', '通讯录', '服务导引', '办公电话', '部门', 'directory'],
-    pageBuilder: (_) => const InfoPortalDirectoryPage(initialTabIndex: 1),
+    pageBuilder: (_) => const InfoDepartmentGuidePage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'portal-search',
@@ -1302,7 +1306,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
       ServiceCategory.connectivity,
     },
     keywords: const ['全站检索', '全站搜索', '搜索', '信息门户', 'search'],
-    pageBuilder: (_) => const InfoPortalDirectoryPage(initialTabIndex: 2),
+    pageBuilder: (_) => const InfoPortalSearchPage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'service-hall',
@@ -1392,29 +1396,74 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
     pageBuilder: (_) => const EcollectionPage(),
   ),
   _InfoPortalEnhancedEntry(
-    id: 'campus-extras',
+    id: 'student-status',
     keyPrefix: 'public-campus-',
-    title: '校园扩展查询',
-    subtitle: '校外电子资源、规章制度、教学楼教室、档案去向',
-    icon: Icons.travel_explore_outlined,
-    categories: const {
-      ServiceCategory.campus,
-      ServiceCategory.academics,
-      ServiceCategory.administration,
-    },
-    keywords: const [
-      '校园扩展',
-      '校园综合服务',
-      '校外电子资源',
-      '规章制度',
-      '教学楼',
-      '教室',
-      '档案去向',
-      'campusExtras',
-    ],
-    pageBuilder: (_) => const PublicCampusServicePage(
-      kind: PublicCampusServiceKind.campusExtras,
-    ),
+    title: '学籍与教务',
+    subtitle: '学籍信息、四六级准考证、已修成绩与开放办公时间',
+    icon: Icons.badge_outlined,
+    categories: const {ServiceCategory.academics, ServiceCategory.administration},
+    keywords: const ['学籍', '教务', '四六级', '准考证', '证件照', '办公时间', 'zhjw'],
+    pageBuilder: (_) => const StudentStatusPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'thesis-graduation',
+    keyPrefix: 'public-campus-',
+    title: '论文与毕业',
+    subtitle: '论文送审、答辩信息、毕业预申请与离校手续进度',
+    icon: Icons.school_outlined,
+    categories: const {ServiceCategory.academics, ServiceCategory.administration},
+    keywords: const ['论文', '送审', '答辩', '毕业', '离校', '预申请', 'bylx'],
+    pageBuilder: (_) => const GraduationPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'comprehensive-finance',
+    keyPrefix: 'public-campus-',
+    title: '综合财务',
+    subtitle: '学费、住宿费、绑定银行卡、助学金与医保只读查询',
+    icon: Icons.account_balance_wallet_outlined,
+    categories: const {ServiceCategory.administration, ServiceCategory.life},
+    keywords: const ['综合财务', '学费', '住宿费', '银行账号', '助学金', '医保', '财务'],
+    pageBuilder: (_) => const ComprehensiveFinancePage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'teaching-study-room',
+    keyPrefix: 'public-campus-',
+    title: '教学楼研讨间',
+    subtitle: '教学楼研讨间余量查询与预约记录',
+    icon: Icons.meeting_room_outlined,
+    categories: const {ServiceCategory.academics, ServiceCategory.campus},
+    keywords: const ['教学楼', '研讨间', '预约', '自习室', 'study room'],
+    pageBuilder: (_) => const TeachingStudyRoomPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'off-campus-eresources',
+    keyPrefix: 'public-campus-',
+    title: '校外电子资源',
+    subtitle: 'CARSI / WebVPN 校外访问图书馆电子资源指引',
+    icon: Icons.public_rounded,
+    categories: const {ServiceCategory.library, ServiceCategory.connectivity},
+    keywords: const ['校外', '电子资源', 'CARSI', 'WebVPN', '图书馆', '文献'],
+    pageBuilder: (_) => const OffCampusEresourcesPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'campus-rules',
+    keyPrefix: 'public-campus-',
+    title: '清华大学规章制度',
+    subtitle: '校内规章制度与文件目录检索',
+    icon: Icons.gavel_rounded,
+    categories: const {ServiceCategory.administration, ServiceCategory.campus},
+    keywords: const ['规章制度', '校规', '制度', '文件', 'regulations'],
+    pageBuilder: (_) => const CampusRulesPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'campus-archive',
+    keyPrefix: 'public-campus-',
+    title: '档案去向查询',
+    subtitle: '个人人事档案状态与转递去向查询',
+    icon: Icons.folder_shared_outlined,
+    categories: const {ServiceCategory.administration, ServiceCategory.campus},
+    keywords: const ['档案', '人事档案', '档案去向', '毕业档案', 'archive'],
+    pageBuilder: (_) => const CampusArchivePage(),
   ),
 ];
 

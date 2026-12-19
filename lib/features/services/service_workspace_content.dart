@@ -8769,12 +8769,34 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_directorySource != null && _directoryStatus != null)
-                _WorkspaceProvenanceNotice(
-                  source: _directorySource!,
-                  status: _directoryStatus!,
-                  prefix: '教室楼栋',
-                ),
+              Row(
+                children: [
+                  if (_directorySource != null && _directoryStatus != null)
+                    Expanded(
+                      child: _WorkspaceProvenanceNotice(
+                        source: _directorySource!,
+                        status: _directoryStatus!,
+                        prefix: '教室楼栋',
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  const SizedBox(width: 8),
+                  ThudoButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    prefix: const Icon(Icons.assignment_outlined, size: 16),
+                    onPress: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ClassroomApplicationsPage(),
+                        ),
+                      );
+                    },
+                    child: const Text('我的教室借用'),
+                  ),
+                ],
+              ),
               ThudoEqualRow(
                 spacing: 10,
                 runSpacing: 10,

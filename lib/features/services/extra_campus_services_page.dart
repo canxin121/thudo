@@ -5589,9 +5589,94 @@ class _CareerJobPostDetailDialogState
 /// - `regulationsIndex` (清华大学规章制度检索)
 /// - `teachingBuildingRoomsOverview` (教学楼研讨间概览)
 /// - `archiveDestinationOverview` (人事档案去向查询)
+/// Focused topic for [CampusExtrasOverviewSection] when rendered as a
+/// standalone atomic page instead of a bundled overview.
+enum CampusExtrasTopic {
+  offCampusEresources,
+  regulations,
+  studyRooms,
+  archive,
+}
+
+/// Standalone atomic page for Tsinghua University regulations search (`清华大学规章制度`).
+class CampusRulesPage extends StatelessWidget {
+  const CampusRulesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoPageScaffold(
+      title: const Text('清华大学规章制度'),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: const SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 32),
+              child: CampusExtrasOverviewSection(
+                topic: CampusExtrasTopic.regulations,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Standalone atomic page for personnel archive destination query (`档案去向查询`).
+class CampusArchivePage extends StatelessWidget {
+  const CampusArchivePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoPageScaffold(
+      title: const Text('档案去向查询'),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: const SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 32),
+              child: CampusExtrasOverviewSection(
+                topic: CampusExtrasTopic.archive,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Standalone atomic page for off-campus e-resources access guide (`校外电子资源`).
+class OffCampusEresourcesPage extends StatelessWidget {
+  const OffCampusEresourcesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoPageScaffold(
+      title: const Text('校外电子资源'),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: const SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 32),
+              child: CampusExtrasOverviewSection(
+                topic: CampusExtrasTopic.offCampusEresources,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class CampusExtrasOverviewSection extends ConsumerStatefulWidget {
   const CampusExtrasOverviewSection({
     super.key,
+    this.topic,
     this.offCampusEresourcesLoader,
     this.regulationsIndexLoader,
     this.teachingBuildingRoomsLoader,
@@ -5599,6 +5684,7 @@ class CampusExtrasOverviewSection extends ConsumerStatefulWidget {
     this.onOpenUrl,
   });
 
+  final CampusExtrasTopic? topic;
   final Future<Map<String, dynamic>> Function()? offCampusEresourcesLoader;
   final Future<Map<String, dynamic>> Function()? regulationsIndexLoader;
   final Future<Map<String, dynamic>> Function()? teachingBuildingRoomsLoader;
@@ -5634,11 +5720,14 @@ class CampusExtrasOverviewSectionState
     unawaited(refresh());
   }
 
+  bool _includes(CampusExtrasTopic t) =>
+      widget.topic == null || widget.topic == t;
+
   Future<void> refresh() => Future.wait<void>([
-    _loadEresources(),
-    _loadRegulations(),
-    _loadStudyRooms(),
-    _loadArchive(),
+    if (_includes(CampusExtrasTopic.offCampusEresources)) _loadEresources(),
+    if (_includes(CampusExtrasTopic.regulations)) _loadRegulations(),
+    if (_includes(CampusExtrasTopic.studyRooms)) _loadStudyRooms(),
+    if (_includes(CampusExtrasTopic.archive)) _loadArchive(),
   ]);
 
   Future<void> _loadEresources() async {
@@ -5787,9 +5876,8 @@ class CampusExtrasOverviewSectionState
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    final cards = <Widget>[
+      if (_includes(CampusExtrasTopic.offCampusEresources))
         _buildExtrasCard(
           context,
           cardKey: const Key('campus_extras_eresources_card'),
@@ -5801,7 +5889,7 @@ class CampusExtrasOverviewSectionState
           onRetry: _loadEresources,
           child: _buildEresourcesContent(context, _eresources),
         ),
-        const SizedBox(height: 12),
+      if (_includes(CampusExtrasTopic.regulations))
         _buildExtrasCard(
           context,
           cardKey: const Key('campus_extras_regulations_card'),
@@ -5813,7 +5901,7 @@ class CampusExtrasOverviewSectionState
           onRetry: _loadRegulations,
           child: _buildRegulationsContent(context, _regulations),
         ),
-        const SizedBox(height: 12),
+      if (_includes(CampusExtrasTopic.studyRooms))
         _buildExtrasCard(
           context,
           cardKey: const Key('campus_extras_study_rooms_card'),
@@ -5825,7 +5913,7 @@ class CampusExtrasOverviewSectionState
           onRetry: _loadStudyRooms,
           child: _buildStudyRoomsContent(context, _studyRooms),
         ),
-        const SizedBox(height: 12),
+      if (_includes(CampusExtrasTopic.archive))
         _buildExtrasCard(
           context,
           cardKey: const Key('campus_extras_archive_card'),
@@ -5837,6 +5925,14 @@ class CampusExtrasOverviewSectionState
           onRetry: _loadArchive,
           child: _buildArchiveContent(context, _archive),
         ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < cards.length; i++) ...[
+          if (i > 0) const SizedBox(height: 12),
+          cards[i],
+        ],
       ],
     );
   }

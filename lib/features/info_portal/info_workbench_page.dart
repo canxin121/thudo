@@ -114,6 +114,38 @@ Future<void> _launchResolvedAppWebView(
   );
 }
 
+/// Standalone atomic page for Tsinghua Info Portal inbox messages (`门户站内消息`).
+/// Loads only portal messages without pulling unrelated workbench todos, apps,
+/// or calendar feeds.
+class InfoMessagesPage extends ConsumerWidget {
+  const InfoMessagesPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ThudoPageScaffold(
+      title: const Text('门户站内消息'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新消息',
+          onPressed: () => ref.invalidate(infoPortalMessagesProvider),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: const SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 32),
+              child: _MessagesSection(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class InfoWorkbenchPage extends ConsumerStatefulWidget {
   const InfoWorkbenchPage({super.key, this.initialTabIndex = 0});
 

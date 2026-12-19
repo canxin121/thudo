@@ -13,6 +13,7 @@ import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
 
 import '../../data/thukit_failure.dart';
 import '../../state/thukit_academic_extra_controller.dart';
+import '../campus_life_extra/campus_life_extra_page.dart' show HistoryEvaluationsPage;
 import '../../state/student_capabilities_controller.dart';
 import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
@@ -77,10 +78,60 @@ class AssessmentPage extends ConsumerWidget {
     return _AcademicStandaloneScaffold(
       title: '课程评教',
       showRefresh: true,
+      extraActions: [
+        ThudoIconButton(
+          tooltip: '历史评教',
+          icon: const Icon(Icons.history_edu_outlined),
+          onPressed: () {
+            Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => const HistoryEvaluationsPage(),
+              ),
+            );
+          },
+        ),
+      ],
       onRefresh: isLoading
           ? null
           : () => ref.invalidate(assessmentListProvider),
       child: const _AssessmentTab(),
+    );
+  }
+}
+
+/// Standalone atomic page for student status, CET ticket, and ZHJW academic records (`学籍与教务`).
+class StudentStatusPage extends ConsumerWidget {
+  const StudentStatusPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _AcademicStandaloneScaffold(
+      title: '学籍与教务',
+      showRefresh: true,
+      onRefresh: () {
+        ref.invalidate(zhjwAllCompletedGradesProvider);
+        ref.invalidate(zhjwStudentStatusInfoProvider);
+        ref.invalidate(zhjwOpenOfficeHoursProvider);
+        ref.invalidate(zhjwCetTicketInfoProvider);
+      },
+      child: const _ZhjwAcademicServicesTab(),
+    );
+  }
+}
+
+/// Standalone atomic page for thesis review, defense, and graduation clearance (`论文与毕业`).
+class GraduationPage extends ConsumerWidget {
+  const GraduationPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _AcademicStandaloneScaffold(
+      title: '论文与毕业',
+      showRefresh: true,
+      onRefresh: () {
+        ref.invalidate(zhjwGraduationClearanceStatusProvider);
+      },
+      child: const _ZhjwThesisGraduationTab(),
     );
   }
 }

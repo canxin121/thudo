@@ -120,6 +120,20 @@ class InvoicesPage extends ConsumerWidget {
   }
 }
 
+/// Standalone atomic page for read-only comprehensive finance queries (`综合财务`).
+class ComprehensiveFinancePage extends ConsumerWidget {
+  const ComprehensiveFinancePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ThudoPageScaffold(
+      title: const Text('综合财务'),
+      actions: const [_FinanceQuickActionsMenuButton()],
+      child: const _BankExtendedQueriesTab(),
+    );
+  }
+}
+
 typedef FinancePaymentWebViewOpener =
     Future<void> Function(
       BuildContext context, {

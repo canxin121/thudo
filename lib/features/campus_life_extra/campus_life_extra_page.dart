@@ -228,6 +228,60 @@ class _DormWaterPageState extends ConsumerState<DormWaterPage> {
   }
 }
 
+/// Standalone atomic page for personal classroom booking applications (`教室借用`).
+class ClassroomApplicationsPage extends ConsumerWidget {
+  const ClassroomApplicationsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ThudoPageScaffold(
+      title: const Text('教室借用记录'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新',
+          onPressed: () => ref.invalidate(classroomMyApplicationsProvider),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1440),
+            child: const _ClassroomApplicationsTab(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Standalone atomic page for historical teaching evaluations (`历史评教`).
+class HistoryEvaluationsPage extends ConsumerWidget {
+  const HistoryEvaluationsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ThudoPageScaffold(
+      title: const Text('历史评教'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新',
+          onPressed: () => ref.invalidate(assessmentHistoryEvaluationsProvider),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1440),
+            child: const _HistoryEvaluationsTab(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class CampusLifeExtraPage extends ConsumerStatefulWidget {
   const CampusLifeExtraPage({super.key, this.initialTabIndex = 0});
 

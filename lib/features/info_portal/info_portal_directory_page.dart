@@ -67,11 +67,41 @@ final _portalCommonAppsByCategoryProvider = FutureProvider.autoDispose
       return infoPortal.commonAppsByCategory(trimmed);
     }, retry: (_, _) => null);
 
+/// Standalone atomic page for Department Services & Phone Directory (`院系服务与电话`).
+class InfoDepartmentGuidePage extends StatelessWidget {
+  const InfoDepartmentGuidePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const InfoPortalDirectoryPage(
+    initialTabIndex: 1,
+    standaloneTitle: '院系服务与电话',
+  );
+}
+
+/// Standalone atomic page for Info Portal Unified Search (`信息门户全站检索`).
+class InfoPortalSearchPage extends StatelessWidget {
+  const InfoPortalSearchPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const InfoPortalDirectoryPage(
+    initialTabIndex: 2,
+    standaloneTitle: '信息门户全站检索',
+  );
+}
+
 /// INFO Portal App Directory & Department Service Phonebook page.
 class InfoPortalDirectoryPage extends ConsumerStatefulWidget {
-  const InfoPortalDirectoryPage({super.key, this.initialTabIndex = 0});
+  const InfoPortalDirectoryPage({
+    super.key,
+    this.initialTabIndex = 0,
+    this.standaloneTitle,
+  });
 
   final int initialTabIndex;
+
+  /// When non-null, renders as a focused single-purpose atomic page without
+  /// the 3-way tab switcher bar.
+  final String? standaloneTitle;
 
   @override
   ConsumerState<InfoPortalDirectoryPage> createState() =>
@@ -424,8 +454,9 @@ class _InfoPortalDirectoryPageState
 
   @override
   Widget build(BuildContext context) {
+    final isStandalone = widget.standaloneTitle != null;
     return ThudoPageScaffold(
-      title: const Text('信息门户导航与黄页'),
+      title: Text(widget.standaloneTitle ?? '信息门户导航与黄页'),
       actions: [
         ThudoIconButton(
           tooltip: '刷新',
@@ -435,7 +466,8 @@ class _InfoPortalDirectoryPageState
       ],
       child: Column(
         children: [
-          Center(
+          if (!isStandalone)
+            Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1440),
               child: Padding(

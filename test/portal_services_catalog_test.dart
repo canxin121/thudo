@@ -260,6 +260,7 @@ void main() {
           'bank_account',
           'payment_info',
           'dorm_electricity_purchase',
+          'seminar_room_booking',
         ]) {
           expect(
             find.byKey(ValueKey<String>('portal-service-$hiddenPortalId')),
@@ -285,7 +286,7 @@ void main() {
           find.byKey(const ValueKey<String>('portal-service-visitor_registration')),
           findsNothing,
         );
-        expect(find.text('展开其余 35 项'), findsOneWidget);
+        expect(find.text('展开其余 34 项'), findsOneWidget);
 
         // Filter by top-level 教学教务 (academics)
         await tester.tap(
@@ -392,8 +393,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('展开其余 35 项'));
-        await tester.tap(find.text('展开其余 35 项'));
+        await tester.ensureVisible(find.text('展开其余 34 项'));
+        await tester.tap(find.text('展开其余 34 项'));
         await tester.pumpAndSettle();
 
         expect(find.text('收起部分入口'), findsOneWidget);

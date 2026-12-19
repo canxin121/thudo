@@ -514,8 +514,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('信息门户工作台'), findsOneWidget);
-        expect(find.text('门户站内消息'), findsOneWidget);
+        // Opens standalone atomic InfoMessagesPage (no bundled workbench shell).
+        expect(find.text('信息门户工作台'), findsNothing);
+        expect(find.text('门户站内消息'), findsWidgets);
       },
     );
   });

@@ -25,6 +25,7 @@ import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
 import 'data/extra_services_repository.dart';
 import 'features/auth/dormitory_onboarding_page.dart';
+import 'features/campus_life_extra/campus_life_extra_page.dart' show ClassroomApplicationsPage;
 import 'features/auth/login_page.dart';
 import 'features/auth/second_factor_page.dart';
 import 'features/auth/session_lifecycle_observer.dart';
