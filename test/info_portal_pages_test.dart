@@ -483,7 +483,7 @@ void main() {
           find.byKey(
             const ValueKey<String>('info-portal-enhanced-portal-messages'),
           ),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey<String>('info-portal-enhanced-events')),
@@ -499,24 +499,24 @@ void main() {
           find.byKey(
             const ValueKey<String>('info-portal-enhanced-portal-search'),
           ),
-          findsOneWidget,
+          findsNothing,
         );
 
         await tester.ensureVisible(
           find.byKey(
-            const ValueKey<String>('info-portal-enhanced-portal-messages'),
+            const ValueKey<String>('info-portal-enhanced-department-guide'),
           ),
         );
         await tester.tap(
           find.byKey(
-            const ValueKey<String>('info-portal-enhanced-portal-messages'),
+            const ValueKey<String>('info-portal-enhanced-department-guide'),
           ),
         );
         await tester.pumpAndSettle();
 
-        // Opens standalone atomic InfoMessagesPage (no bundled workbench shell).
+        // Opens standalone atomic InfoDepartmentGuidePage (no bundled workbench shell).
         expect(find.text('信息门户工作台'), findsNothing);
-        expect(find.text('门户站内消息'), findsWidgets);
+        expect(find.text('院系服务与电话'), findsWidgets);
       },
     );
   });

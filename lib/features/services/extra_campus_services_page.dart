@@ -38,7 +38,7 @@ enum PublicCampusServiceKind {
     PublicCampusServiceKind.cloud => '清华云盘',
     PublicCampusServiceKind.hall => '新清华学堂',
     PublicCampusServiceKind.career => '就业宣讲与招聘',
-    PublicCampusServiceKind.discover => '水木搜索',
+    PublicCampusServiceKind.discover => '图书与电子资源',
     PublicCampusServiceKind.bus => '校园班车',
     PublicCampusServiceKind.campusExtras => '校园综合服务',
   };
@@ -129,6 +129,7 @@ class _PublicCampusServicePageState
   bool _discoverLoadingMore = false;
   List<DiscoverSearchHitDto> _discoverExtraHits = const <DiscoverSearchHitDto>[];
   bool _discoverSearched = false;
+  int _discoverSectionIndex = 0;
   String _busStopQuery = '';
 
   _DiscoverLibLoansResult? _myLoansResult;
@@ -666,7 +667,7 @@ class _PublicCampusServicePageState
     PublicCampusServiceKind.cloud => _buildCloudBody(context),
     PublicCampusServiceKind.hall => _buildHallBody(context),
     PublicCampusServiceKind.career => _buildCareerBody(context),
-    PublicCampusServiceKind.discover => _buildDiscoverBody(context),
+    PublicCampusServiceKind.discover => _buildDiscoverAndEresourcesBody(context),
     PublicCampusServiceKind.bus => _buildBusBody(context),
     PublicCampusServiceKind.campusExtras => CampusExtrasOverviewSection(
       key: _campusExtrasKey,
@@ -1385,6 +1386,49 @@ class _PublicCampusServicePageState
               ? const ThudoActivityIndicator(size: 14, label: '正在续借')
               : const Text('续借'),
         ),
+      ],
+    );
+  }
+
+  Widget _buildDiscoverAndEresourcesBody(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ThudoFilterPill(
+              label: '水木搜索',
+              icon: Icons.manage_search_rounded,
+              selected: _discoverSectionIndex == 0,
+              expand: false,
+              onPressed: () {
+                if (_discoverSectionIndex != 0) {
+                  setState(() => _discoverSectionIndex = 0);
+                }
+              },
+            ),
+            ThudoFilterPill(
+              label: '校外电子资源',
+              icon: Icons.public_rounded,
+              selected: _discoverSectionIndex == 1,
+              expand: false,
+              onPressed: () {
+                if (_discoverSectionIndex != 1) {
+                  setState(() => _discoverSectionIndex = 1);
+                }
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (_discoverSectionIndex == 0)
+          _buildDiscoverBody(context)
+        else
+          const CampusExtrasOverviewSection(
+            topic: CampusExtrasTopic.offCampusEresources,
+          ),
       ],
     );
   }

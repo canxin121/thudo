@@ -221,9 +221,9 @@ ThudoApp (lib/app.dart)
 | `cloud`（清华云盘） | 云盘快捷启动、服务器状态与配额信息、个人/群组资料库浏览器 | `>= 600px` 顶部 2 列分栏（启动操作 + 服务器信息），下方内嵌 **`CloudLibrariesBrowserCard`**（跨库搜索、目录树浏览、上传冲突确认弹窗、临时下载链接弹窗、触发 `CloudSyncDialog` 与 **`CloudShareLinksDialog`** `580×400`） |
 | `hall`（新清华学堂 / 大礼堂演出） | 演出海报、日期、场馆、票价与开票状态 | 撕页日期卡片列表 → 点击打开 **`_HallEventDetailDialog`**（宽 `600px`，海报 + 状态胶囊 + 温馨提示 + 清洗后 HTML 简介） |
 | `career`（就业中心宣讲与招聘） | 近期宣讲会时间/地点/企业 + 招聘职位列表与**招聘信息分类精选** | 上部宣讲会列表 + **`CareerJobPostTabsSection`**（接入 `client.career.jobPostTabs` 分类标签切换）→ 点击职位调用 `client.career.jobPostDetail` 打开职位详情弹窗 |
-| `discover`（水木搜索 / 图书馆借阅） | 馆藏与电子文献检索（支持中文馆藏位置、索书号、检索范围胶囊与分页）、当前借阅列表（支持一键续借） | 结果卡（`_DiscoverSearchHitCard`）点击打开 **`_DiscoverBookHoldingsSheet`**（免登录实时 Alma 纸本复本/在架/预约数查询、在线资源 WebView 直达卡片、水木完整详情 WebView 入口）；点击「查看布局图」进入全屏双指/滚轮/按钮缩放查看器 **`_DiscoverShelfMapViewerPage`**（最高 `8.0x`、双击 `100% <-> 280%`、白色画布底与 WebView 兜底）；账户入口打开 **`DiscoverLibraryAccountDialog`** |
+| `discover`（图书与电子资源：水木搜索 + 校外电子资源） | 馆藏与电子文献检索（支持中文馆藏位置、索书号、检索范围胶囊与分页）、当前借阅列表（支持一键续借） | 结果卡（`_DiscoverSearchHitCard`）点击打开 **`_DiscoverBookHoldingsSheet`**（免登录实时 Alma 纸本复本/在架/预约数查询、在线资源 WebView 直达卡片、水木完整详情 WebView 入口）；点击「查看布局图」进入全屏双指/滚轮/按钮缩放查看器 **`_DiscoverShelfMapViewerPage`**（最高 `8.0x`、双击 `100% <-> 280%`、白色画布底与 WebView 兜底）；账户入口打开 **`DiscoverLibraryAccountDialog`** |
 | `bus`（校园巴士） | 首末班运营时间、各线路站点进度与最新停运/调整公告 | 运营时间概览 + `_ShuttleRouteStopBar` 横向站点条 + 公告列表 |
-| **原子校园扩展单页** | 拆分为 4 个独立原子页：`TeachingStudyRoomPage`（教学楼研讨间）、`OffCampusEresourcesPage`（校外电子资源）、`CampusRulesPage`（清华大学规章制度）、`CampusArchivePage`（档案去向查询） | 各页面仅加载自身单一接口，直接在 `ServiceCatalogPage` 统一网格中按分类与搜索直达 |
+| **原子校园扩展单页** | 独立展示 `CampusRulesPage`（清华大学规章制度）与 `CampusArchivePage`（档案去向查询）；`TeachingStudyRoomPage` 内嵌于「空闲教室」工作区页签，`OffCampusEresourcesPage` 内嵌于「图书与电子资源」页签 | 按业务域归类，直接在 `ServiceCatalogPage` 统一网格中按分类与搜索直达 |
 
 ### 4.2 选课直读、水木图书馆账户、雨课堂与清华邮箱
 
@@ -255,8 +255,7 @@ ThudoApp (lib/app.dart)
 2. **`PhysicalExamPage`（体测成绩）**：`68px` 总分 `ThudoProgressRing` + 宽屏 2 列 `ThudoCardGrid` 展示各体测单项成绩与达标进度条。
 3. **`AssessmentPage`（教学评估）**：宽屏 2 列 `ThudoCardGrid` 展示待评/已评课程，顶栏提供「历史评教」入口直达 `HistoryEvaluationsPage`；点击未评课程打开 **`_AssessmentFormDialog`**（含星级/分值 `_ScorePicker` 与主观评价输入，直接提交评教）。
 4. **`CourseScoreLookupPage`（课程成绩查询）**：双模式切换（按课程/按学期）快速检索历史成绩明细。
-5. **`StudentStatusPage`（学籍与教务）**：宽屏（`>= 960px`）默认展开卡片列表，覆盖 6 项 ZHJW 端点：`allCompletedGrades`（全部已修成绩）、`studentStatusInfo`（学籍信息）、`openOfficeHours`（开放办公时间）、`cetTicketInfo`（四六级准考证）、`majorTrainingPlan`（专业培养方案）与 **`studentPhotoBytes`（学生证件照，隐私门控按需加载**——默认隐藏且不拉取，仅在用户显式点击后加载）。
-6. **`GraduationPage`（论文与毕业）**：宽屏（`>= 960px`）默认展开，覆盖 4 项 BYLX/毕业端点：`thesisReviewStatus`（论文送审状态）、`thesisDefenseInfo`（论文答辩信息）、`graduationPreApplyStatus`（毕业预申请状态）与 `graduationClearanceStatus`（毕业离校手续进度）。
+5. **`StudentStatusAndGraduationPage`（学籍与毕业）**：双页签统一页面，整合「学籍与教务」（6 项 ZHJW 端点：全部已修成绩、学籍信息、开放办公时间、四六级准考证、专业培养方案与按需加载的证件照）与「论文与毕业」（4 项 BYLX/毕业端点：论文送审、论文答辩、毕业预申请与离校手续进度）。
 
 ### 5.3 校园生活扩展独立原子页（`lib/features/campus_life_extra/campus_life_extra_page.dart`）
 
@@ -286,7 +285,7 @@ ThudoApp (lib/app.dart)
 
 ### 6.2 财务中心（`lib/features/finance/finance_page.dart`）
 
-- **4 个独立原子页**：**`GraduateIncomePage`**（研究生补助）、**`BankLedgerPage`**（银行与基金会代发）、**`InvoicesPage`**（电子发票）与 **`ComprehensiveFinancePage`**（综合财务），版心 `1440`，右上角 `财务直达` 下拉菜单收纳财务外链，宽屏采用 2 列 `ThudoCardGrid`。
+- **统一财务入口 `FinancePage`（财务与奖助）**与独立 **`InvoicesPage`（电子发票）**：`FinancePage` 整合研究生补助（本科生自动隐藏）、银行与基金会代发、电子发票与综合财务四页签，版心 `1440`，右上角 `财务直达` 下拉菜单收纳财务外链，宽屏采用 2 列 `ThudoCardGrid`。
 - **各 Tab 展示内容与排版**：
   1. **研究生补助（`_GraduateIncomeTab`）**：时间范围筛选胶囊（`近一年` / `<今年>` / `<去年>`）+ 3 项汇总 KPI 卡（`实发合计` / `扣税合计` / `发放笔数`）+ **`_MonthlyStackedBarPainter` 月度补助发放趋势堆叠柱状图**（应发/扣税/实发）+ `_GraduateIncomeCard` 明细卡片列表。
   2. **银行缴费（`_BankLedgerTab`）**：流水笔数与金额汇总 + `_BankReceiptCard` 银行缴费回单卡片列表。

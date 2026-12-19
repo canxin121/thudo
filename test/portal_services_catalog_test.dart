@@ -187,7 +187,8 @@ void main() {
       // Existing native peer contracts remain intact, and dashboard-pinnable
       // options match Rust's 29-service ExperiencePreferencesDto allowlist.
       expect(allPeerServices, hasLength(22));
-      expect(allDashboardServiceLabels, hasLength(25));
+      expect(allDashboardServiceLabels, hasLength(24));
+      expect(allDashboardServiceLabels.containsKey('finance_graduate_income'), isFalse);
       expect(allDashboardServiceLabels.containsKey('usereg'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_course_selection'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_yuketang'), isFalse);
@@ -206,6 +207,7 @@ void main() {
         );
       }
       expect(canonicalCatalogServiceId('usereg'), 'tunet');
+      expect(canonicalCatalogServiceId('finance_graduate_income'), 'finance_bank_ledger');
       expect(canonicalCatalogServiceId('sports_my_records'), 'sports_availability');
       expect(canonicalCatalogServiceId('extra_discover_library_account'), 'extra_discover');
       expect(canonicalCatalogServiceId('extra_library_traffic'), 'library');

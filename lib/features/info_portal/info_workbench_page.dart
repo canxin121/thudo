@@ -118,10 +118,26 @@ Future<void> _launchResolvedAppWebView(
 /// Loads only portal messages without pulling unrelated workbench todos, apps,
 /// or calendar feeds.
 class InfoMessagesPage extends ConsumerWidget {
-  const InfoMessagesPage({super.key});
+  const InfoMessagesPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final content = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: SingleChildScrollView(
+          padding: embedded
+              ? const EdgeInsets.fromLTRB(4, 6, 4, 24)
+              : const EdgeInsets.fromLTRB(20, 14, 20, 32),
+          child: const _MessagesSection(),
+        ),
+      ),
+    );
+    if (embedded) {
+      return content;
+    }
     return ThudoPageScaffold(
       title: const Text('门户站内消息'),
       actions: [
@@ -131,17 +147,7 @@ class InfoMessagesPage extends ConsumerWidget {
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
-            child: const SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 32),
-              child: _MessagesSection(),
-            ),
-          ),
-        ),
-      ),
+      child: SafeArea(child: content),
     );
   }
 }

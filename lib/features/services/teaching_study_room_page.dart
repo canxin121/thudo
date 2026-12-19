@@ -409,6 +409,7 @@ class TeachingStudyRoomPage extends ConsumerStatefulWidget {
     this.initialBuildingName,
     this.initialTabIndex = 0,
     this.nowProvider,
+    this.embedded = false,
   });
 
   /// Optional gateway override for widget/unit tests.
@@ -422,6 +423,9 @@ class TeachingStudyRoomPage extends ConsumerStatefulWidget {
 
   /// Optional clock override for deterministic tests.
   final DateTime Function()? nowProvider;
+
+  /// When true, renders without its own page scaffold for embedding in tabs.
+  final bool embedded;
 
   @override
   ConsumerState<TeachingStudyRoomPage> createState() =>
@@ -1405,6 +1409,61 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
         _loadingHistory ||
         _submitting;
 
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.embedded)
+          Row(
+            children: [
+              Expanded(child: _buildTabBar(theme)),
+              const SizedBox(width: 8),
+              ThudoIconButton(
+                tooltip: '刷新',
+                onPressed: isBusy ? null : () => unawaited(_refreshCurrentTab()),
+                icon: const Icon(Icons.refresh_outlined),
+              ),
+              FButton(
+                variant: FButtonVariant.secondary,
+                size: FButtonSizeVariant.sm,
+                onPress: _openWebView,
+                prefix: const Icon(Icons.open_in_browser_outlined, size: 15),
+                child: const Text('打开网页'),
+              ),
+            ],
+          )
+        else
+          _buildTabBar(theme),
+        const SizedBox(height: 14),
+        Expanded(
+          child: switch (_tabIndex) {
+            0 => _buildAvailabilityTab(theme),
+            1 => _buildReservationsListTab(
+              theme: theme,
+              loading: _loadingMyReservations,
+              error: _myReservationsError,
+              items: _myReservations,
+              emptyText: '当前暂无进行中的教学楼研讨间预约',
+              onRetry: () => unawaited(_loadMyReservations()),
+              allowCancel: true,
+            ),
+            _ => _buildReservationsListTab(
+              theme: theme,
+              loading: _loadingHistory,
+              error: _historyError,
+              items: _historyReservations,
+              emptyText: '暂无教学楼研讨间历史预约记录',
+              onRetry: () => unawaited(_loadHistoryReservations()),
+              allowCancel: false,
+            ),
+          },
+        ),
+      ],
+    );
+
+    if (widget.embedded) {
+      return body;
+    }
+
     return ThudoPageScaffold(
       title: const Text('教学楼研讨间'),
       actions: [
@@ -1425,36 +1484,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildTabBar(theme),
-              const SizedBox(height: 14),
-              Expanded(
-                child: switch (_tabIndex) {
-                  0 => _buildAvailabilityTab(theme),
-                  1 => _buildReservationsListTab(
-                    theme: theme,
-                    loading: _loadingMyReservations,
-                    error: _myReservationsError,
-                    items: _myReservations,
-                    emptyText: '当前暂无进行中的教学楼研讨间预约',
-                    onRetry: () => unawaited(_loadMyReservations()),
-                    allowCancel: true,
-                  ),
-                  _ => _buildReservationsListTab(
-                    theme: theme,
-                    loading: _loadingHistory,
-                    error: _historyError,
-                    items: _historyReservations,
-                    emptyText: '暂无教学楼研讨间历史预约记录',
-                    onRetry: () => unawaited(_loadHistoryReservations()),
-                    allowCancel: false,
-                  ),
-                },
-              ),
-            ],
-          ),
+          child: body,
         ),
       ),
     );

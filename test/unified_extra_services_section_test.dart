@@ -58,7 +58,7 @@ void main() {
     test('registers all 23 peer services and all 28 dashboard labels', () {
       expect(allPeerServices, hasLength(22));
       expect(peerServiceById.length, 22);
-      expect(allDashboardServiceLabels.length, 25);
+      expect(allDashboardServiceLabels.length, 24);
 
       const expectedPeerIds = {
         'laundry',
@@ -137,7 +137,7 @@ void main() {
         // 2 core + 24 peer - 3 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`, `extra_library_traffic` covered by
         // core `library`) = 20 ServiceCards.
-        expect(find.byType(ServiceCard), findsNWidgets(20));
+        expect(find.byType(ServiceCard), findsNWidgets(19));
         expect(find.text('网络学堂'), findsOneWidget);
         expect(find.text('体育场馆'), findsOneWidget);
         expect(find.text('我的体育预约'), findsNothing);
@@ -193,7 +193,7 @@ void main() {
         expect(find.text('图书馆'), findsWidgets);
         expect(find.text('教参检索'), findsOneWidget);
         expect(find.text('图书馆研讨间'), findsNothing);
-        expect(find.text('水木搜索'), findsOneWidget);
+        expect(find.text('图书与电子资源'), findsOneWidget);
         expect(find.text('水木图书馆'), findsNothing);
         expect(find.text('图书馆馆情'), findsNothing);
         expect(find.text('宿舍订水'), findsNothing);
@@ -239,7 +239,7 @@ void main() {
         // 24 peer - 2 deduplicated (`sports_my_records`,
         // `extra_discover_library_account`); `extra_library_traffic` remains
         // available when core `library` failed to load.
-        expect(find.byType(ServiceCard), findsNWidgets(19));
+        expect(find.byType(ServiceCard), findsNWidgets(18));
         expect(find.text('我的体育预约'), findsNothing);
         expect(find.text('水木图书馆'), findsNothing);
         expect(find.text('图书馆馆情'), findsOneWidget);

@@ -80,12 +80,15 @@ class InfoDepartmentGuidePage extends StatelessWidget {
 
 /// Standalone atomic page for Info Portal Unified Search (`信息门户全站检索`).
 class InfoPortalSearchPage extends StatelessWidget {
-  const InfoPortalSearchPage({super.key});
+  const InfoPortalSearchPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
-  Widget build(BuildContext context) => const InfoPortalDirectoryPage(
+  Widget build(BuildContext context) => InfoPortalDirectoryPage(
     initialTabIndex: 2,
     standaloneTitle: '信息门户全站检索',
+    embedded: embedded,
   );
 }
 
@@ -95,6 +98,7 @@ class InfoPortalDirectoryPage extends ConsumerStatefulWidget {
     super.key,
     this.initialTabIndex = 0,
     this.standaloneTitle,
+    this.embedded = false,
   });
 
   final int initialTabIndex;
@@ -102,6 +106,9 @@ class InfoPortalDirectoryPage extends ConsumerStatefulWidget {
   /// When non-null, renders as a focused single-purpose atomic page without
   /// the 3-way tab switcher bar.
   final String? standaloneTitle;
+
+  /// When true, renders without its own page scaffold for embedding in tabs.
+  final bool embedded;
 
   @override
   ConsumerState<InfoPortalDirectoryPage> createState() =>
@@ -455,16 +462,7 @@ class _InfoPortalDirectoryPageState
   @override
   Widget build(BuildContext context) {
     final isStandalone = widget.standaloneTitle != null;
-    return ThudoPageScaffold(
-      title: Text(widget.standaloneTitle ?? '信息门户导航与黄页'),
-      actions: [
-        ThudoIconButton(
-          tooltip: '刷新',
-          onPressed: _refreshAll,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-      child: Column(
+    final body = Column(
         children: [
           if (!isStandalone)
             Center(
@@ -525,7 +523,20 @@ class _InfoPortalDirectoryPageState
             },
           ),
         ],
-      ),
+      );
+    if (widget.embedded) {
+      return body;
+    }
+    return ThudoPageScaffold(
+      title: Text(widget.standaloneTitle ?? '信息门户导航与黄页'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新',
+          onPressed: _refreshAll,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: body,
     );
   }
 

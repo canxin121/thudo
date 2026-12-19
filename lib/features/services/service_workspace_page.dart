@@ -88,6 +88,18 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   ],
   'info': [
     ServiceFeature('read_announcements', '校园资讯', Icons.newspaper_outlined),
+    ServiceFeature(
+      'read_portal_messages',
+      '站内消息',
+      Icons.mark_email_unread_outlined,
+      requiredAnyCapabilities: ['read_announcements'],
+    ),
+    ServiceFeature(
+      'search_portal',
+      '全站检索',
+      Icons.manage_search_rounded,
+      requiredAnyCapabilities: ['read_announcements'],
+    ),
   ],
   'library': [
     ServiceFeature('read_library_seats', '座位查询', Icons.event_seat_outlined),
@@ -105,6 +117,12 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
       'read_classroom_availability',
       '空闲教室',
       Icons.meeting_room_outlined,
+    ),
+    ServiceFeature(
+      'read_teaching_study_rooms',
+      '教学楼研讨间',
+      Icons.groups_outlined,
+      requiredAnyCapabilities: ['read_classroom_availability'],
     ),
   ],
   'electricity': [

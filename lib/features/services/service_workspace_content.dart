@@ -408,6 +408,12 @@ Widget _workspaceFeature(
       changed: changed,
     );
   }
+  if (service.id == 'info' && key == 'read_portal_messages') {
+    return const InfoMessagesPage(embedded: true);
+  }
+  if (service.id == 'info' && key == 'search_portal') {
+    return const InfoPortalSearchPage(embedded: true);
+  }
   if (service.id == 'info' && gateway is ThuKitWorkspaceAdapter) {
     if (gateway is ThuKitWorkspaceAdapter) {
       return WorkspaceInfoNewsView(
@@ -421,6 +427,9 @@ Widget _workspaceFeature(
       onSessionExpired: recover,
       onRequestError: error,
     );
+  }
+  if (service.id == 'classroom' && key == 'read_teaching_study_rooms') {
+    return const TeachingStudyRoomPage(embedded: true);
   }
   if (service.id == 'classroom' && gateway is ThuKitWorkspaceAdapter) {
     return WorkspaceClassroomView(

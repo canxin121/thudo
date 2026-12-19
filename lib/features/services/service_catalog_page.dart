@@ -9,14 +9,12 @@ import 'package:thudo/data/service_catalog_repository.dart';
 import '../info_portal/info_events_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
 import '../info_portal/info_service_hall_page.dart';
-import '../info_portal/info_workbench_page.dart';
 import '../public_campus/ecollection_page.dart';
 import '../public_campus/hospital_medicine_page.dart';
 import '../public_campus/phonebook_page.dart';
 import 'extra_campus_services_page.dart';
-import '../academic_extra/academic_extra_page.dart' show GraduationPage, StudentStatusPage;
-import '../finance/finance_page.dart' show ComprehensiveFinancePage;
-import 'teaching_study_room_page.dart';
+import '../academic_extra/academic_extra_page.dart'
+    show StudentStatusAndGraduationPage;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/student_capabilities_controller.dart';
 import 'peer_service_registry.dart';
@@ -268,6 +266,64 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
             ),
           );
         }
+        continue;
+      }
+      if (service.id == 'info' && seenIds.add('info')) {
+        merged.add(
+          ServiceItem(
+            id: service.id,
+            title: '信息门户',
+            summary: '浏览校园公告资讯、站内消息与信息门户全站检索',
+            category: service.category,
+            icon: service.icon,
+            customIcon: service.customIcon,
+            keywords: <String>{
+              ...service.keywords,
+              '信息门户',
+              '校园资讯',
+              '站内消息',
+              '消息',
+              '全站检索',
+              '全站搜索',
+              '搜索',
+            }.toList(growable: false),
+            status: service.status,
+            statusLabel: service.statusLabel,
+            availability: service.availability,
+            authenticationSource: service.authenticationSource,
+            capabilities: service.capabilities,
+            capabilityMetadata: service.capabilityMetadata,
+          ),
+        );
+        continue;
+      }
+      if (service.id == 'classroom' && seenIds.add('classroom')) {
+        merged.add(
+          ServiceItem(
+            id: service.id,
+            title: service.title,
+            summary: '查看空闲教室、教学楼研讨间与借用申请',
+            category: service.category,
+            icon: service.icon,
+            customIcon: service.customIcon,
+            keywords: <String>{
+              ...service.keywords,
+              '空教室',
+              '空闲教室',
+              '教学楼',
+              '研讨间',
+              '自习室',
+              '借用',
+              'study room',
+            }.toList(growable: false),
+            status: service.status,
+            statusLabel: service.statusLabel,
+            availability: service.availability,
+            authenticationSource: service.authenticationSource,
+            capabilities: service.capabilities,
+            capabilityMetadata: service.capabilityMetadata,
+          ),
+        );
         continue;
       }
       if (seenIds.add(service.id)) {
@@ -1317,15 +1373,6 @@ class _InfoPortalEnhancedEntry {
 
 final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
   _InfoPortalEnhancedEntry(
-    id: 'portal-messages',
-    title: '门户站内消息',
-    subtitle: '查看信息门户未读与历史站内通知消息',
-    icon: Icons.mark_email_unread_outlined,
-    categories: const {ServiceCategory.administration, ServiceCategory.campus},
-    keywords: const ['消息', '站内消息', '通知', '工作台', '信息门户', 'messages'],
-    pageBuilder: (_) => const InfoMessagesPage(),
-  ),
-  _InfoPortalEnhancedEntry(
     id: 'events',
     title: '活动日程',
     subtitle: '校园活动日程、讲座与答辩收藏',
@@ -1345,19 +1392,6 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     },
     keywords: const ['院系', '通讯录', '服务导引', '办公电话', '部门', 'directory'],
     pageBuilder: (_) => const InfoDepartmentGuidePage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'portal-search',
-    title: '信息门户全站检索',
-    subtitle: '跨新闻、活动、应用与个人事项一站式检索',
-    icon: Icons.manage_search_rounded,
-    categories: const {
-      ServiceCategory.campus,
-      ServiceCategory.administration,
-      ServiceCategory.connectivity,
-    },
-    keywords: const ['全站检索', '全站搜索', '搜索', '信息门户', 'search'],
-    pageBuilder: (_) => const InfoPortalSearchPage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'service-hall',
@@ -1449,52 +1483,27 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   _InfoPortalEnhancedEntry(
     id: 'student-status',
     keyPrefix: 'public-campus-',
-    title: '学籍与教务',
-    subtitle: '学籍信息、四六级准考证、已修成绩与开放办公时间',
+    title: '学籍与毕业',
+    subtitle: '学籍信息、四六级准考证、论文送审、答辩与毕业离校进度',
     icon: Icons.badge_outlined,
     categories: const {ServiceCategory.academics, ServiceCategory.administration},
-    keywords: const ['学籍', '教务', '四六级', '准考证', '证件照', '办公时间', 'zhjw'],
-    pageBuilder: (_) => const StudentStatusPage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'thesis-graduation',
-    keyPrefix: 'public-campus-',
-    title: '论文与毕业',
-    subtitle: '论文送审、答辩信息、毕业预申请与离校手续进度',
-    icon: Icons.school_outlined,
-    categories: const {ServiceCategory.academics, ServiceCategory.administration},
-    keywords: const ['论文', '送审', '答辩', '毕业', '离校', '预申请', 'bylx'],
-    pageBuilder: (_) => const GraduationPage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'comprehensive-finance',
-    keyPrefix: 'public-campus-',
-    title: '综合财务',
-    subtitle: '学费、住宿费、绑定银行卡、助学金与医保只读查询',
-    icon: Icons.account_balance_wallet_outlined,
-    categories: const {ServiceCategory.administration, ServiceCategory.life},
-    keywords: const ['综合财务', '学费', '住宿费', '银行账号', '助学金', '医保', '财务'],
-    pageBuilder: (_) => const ComprehensiveFinancePage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'teaching-study-room',
-    keyPrefix: 'public-campus-',
-    title: '教学楼研讨间',
-    subtitle: '教学楼研讨间余量查询与预约记录',
-    icon: Icons.meeting_room_outlined,
-    categories: const {ServiceCategory.academics, ServiceCategory.campus},
-    keywords: const ['教学楼', '研讨间', '预约', '自习室', 'study room'],
-    pageBuilder: (_) => const TeachingStudyRoomPage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'off-campus-eresources',
-    keyPrefix: 'public-campus-',
-    title: '校外电子资源',
-    subtitle: 'CARSI / WebVPN 校外访问图书馆电子资源指引',
-    icon: Icons.public_rounded,
-    categories: const {ServiceCategory.library, ServiceCategory.connectivity},
-    keywords: const ['校外', '电子资源', 'CARSI', 'WebVPN', '图书馆', '文献'],
-    pageBuilder: (_) => const OffCampusEresourcesPage(),
+    keywords: const [
+      '学籍',
+      '教务',
+      '四六级',
+      '准考证',
+      '证件照',
+      '办公时间',
+      '论文',
+      '送审',
+      '答辩',
+      '毕业',
+      '离校',
+      '预申请',
+      'zhjw',
+      'bylx',
+    ],
+    pageBuilder: (_) => const StudentStatusAndGraduationPage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'campus-rules',

@@ -119,6 +119,77 @@ class StudentStatusPage extends ConsumerWidget {
   }
 }
 
+/// Unified two-tab page combining student status (`学籍与教务`) and thesis/graduation (`论文与毕业`).
+class StudentStatusAndGraduationPage extends ConsumerStatefulWidget {
+  const StudentStatusAndGraduationPage({
+    super.key,
+    this.initialTabIndex = 0,
+  });
+
+  final int initialTabIndex;
+
+  @override
+  ConsumerState<StudentStatusAndGraduationPage> createState() =>
+      _StudentStatusAndGraduationPageState();
+}
+
+class _StudentStatusAndGraduationPageState
+    extends ConsumerState<StudentStatusAndGraduationPage> {
+  late int _tabIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabIndex = widget.initialTabIndex.clamp(0, 1).toInt();
+  }
+
+  void _refreshActive() {
+    if (_tabIndex == 0) {
+      ref.invalidate(zhjwAllCompletedGradesProvider);
+      ref.invalidate(zhjwStudentStatusInfoProvider);
+      ref.invalidate(zhjwOpenOfficeHoursProvider);
+      ref.invalidate(zhjwCetTicketInfoProvider);
+    } else {
+      ref.invalidate(zhjwGraduationClearanceStatusProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoPageScaffold(
+      title: const Text('学籍与毕业'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新',
+          onPressed: _refreshActive,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1440),
+            child: ThudoTabs(
+              index: _tabIndex,
+              onChanged: (i) => setState(() => _tabIndex = i),
+              tabs: const [
+                ThudoTabItem(
+                  label: '学籍与教务',
+                  child: _ZhjwAcademicServicesTab(),
+                ),
+                ThudoTabItem(
+                  label: '论文与毕业',
+                  child: _ZhjwThesisGraduationTab(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Standalone atomic page for thesis review, defense, and graduation clearance (`论文与毕业`).
 class GraduationPage extends ConsumerWidget {
   const GraduationPage({super.key});

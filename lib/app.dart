@@ -45,6 +45,11 @@ import 'features/schedule/semester_schedule_page.dart';
 import 'features/overview/overview_data.dart';
 import 'features/overview/widgets/campus_todos.dart';
 import 'features/services/peer_service_registry.dart';
+import 'features/info_portal/info_portal_directory_page.dart'
+    show InfoPortalSearchPage;
+import 'features/info_portal/info_workbench_page.dart' show InfoMessagesPage;
+import 'features/services/teaching_study_room_page.dart'
+    show TeachingStudyRoomPage;
 import 'features/services/yuketang_read_page.dart';
 import 'features/services/service_models.dart';
 import 'features/services/service_workspace_page.dart';
