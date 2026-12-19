@@ -176,11 +176,11 @@ ThudoApp (lib/app.dart)
 
 ### 3.1 服务中心目录（Tab 3 · 单级唯一分类 + 零分区标题流式画布）
 
-- **路径与类名**：`lib/features/services/service_catalog_page.dart`（`ServiceCatalogPage`）、注册表 `lib/features/services/peer_service_registry.dart`（10 核心服务 + 23 独立原生服务 + 70 信息门户 WebView 入口，按原生覆盖自动去重）
+- **路径与类名**：`lib/features/services/service_catalog_page.dart`（`ServiceCatalogPage`）、注册表 `lib/features/services/peer_service_registry.dart`（10 核心服务 + 22 独立原生服务 + 69 信息门户 WebView 入口，按原生覆盖自动去重；首页「校园服务」严格为其可见子集）
 - **扁平化单层排版（零嵌套子分类、零技术泄露标签）**：
   1. **顶栏工具区**：全局实时搜索框 + `_RecentlyUsedStrip`（克制中性色 `surfaceSubtle` 胶囊条，最多 6 项）+ **唯一一级分类栏** `ServiceCategoryFilter`（`全部 / 学习 / 校园 / 网络 / 图书馆 / 教务 / 生活`），统一联动整页全部条目。
   2. **实时概况流（`_LiveGlanceGrid`）**：高信息密度实时状态卡片（`ServiceGlancePreview`），存在核心「图书馆」卡时自动去重隐藏重复的「图书馆馆情」；无多余分区标题。
-  3. **统一 4 列服务网格（`_UnifiedServiceTilesGrid`）**：紧接实时卡片下方（`12px` 间距），将全部非实时原生服务、信息门户原生增强入口、公共校园入口（含「校内办事与后勤公告」）以及 59 项信息门户免登录直达无缝合并于同一网格中（零技术标签，外链仅在右侧保留 `14px` `open_in_new` 图标）；「水木搜索」统一承载馆藏检索、在线文献直达与我的图书馆账户；未筛选时底部保留单个 `展开其余 N 项` 折叠条，筛选或搜索时直接全量展开。
+  3. **统一 4 列服务网格（`_UnifiedServiceTilesGrid`）**：紧接实时卡片下方（`12px` 间距），将全部非实时原生服务、信息门户原生增强入口、公共校园入口（含「校内办事与后勤公告」）以及 47 项信息门户免登录直达无缝合并于同一网格中（零技术标签，外链仅在右侧保留 `14px` `open_in_new` 图标）；「水木搜索」统一承载馆藏检索、在线文献直达与我的图书馆账户；未筛选时底部保留单个 `展开其余 N 项` 折叠条，筛选或搜索时直接全量展开。
 
 ### 3.2 9 大核心服务工作台（`ServiceWorkspacePage`）
 

@@ -187,14 +187,26 @@ void main() {
       // Existing native peer contracts remain intact, and dashboard-pinnable
       // options match Rust's 29-service ExperiencePreferencesDto allowlist.
       expect(allPeerServices, hasLength(22));
-      expect(allDashboardServiceLabels, hasLength(28));
+      expect(allDashboardServiceLabels, hasLength(26));
       expect(allDashboardServiceLabels.containsKey('academic_course_selection'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_yuketang'), isFalse);
       expect(allDashboardServiceLabels.containsKey('campus_mail'), isFalse);
+      expect(allDashboardServiceLabels.containsKey('sports_my_records'), isFalse);
+      expect(allDashboardServiceLabels.containsKey('extra_library_traffic'), isFalse);
       expect(
         allDashboardServiceLabels.containsKey('extra_discover_library_account'),
         isFalse,
       );
+      for (final option in allDashboardServiceOptions) {
+        expect(
+          hiddenCatalogServiceIds.contains(option.id),
+          isFalse,
+          reason: 'Home pinnable option ${option.id} must be visible in Service Catalog',
+        );
+      }
+      expect(canonicalCatalogServiceId('sports_my_records'), 'sports_availability');
+      expect(canonicalCatalogServiceId('extra_discover_library_account'), 'extra_discover');
+      expect(canonicalCatalogServiceId('extra_library_traffic'), 'library');
     });
   });
 
@@ -233,18 +245,28 @@ void main() {
         expect(find.byKey(const ValueKey<String>('portal-group-finance')), findsNothing);
 
         // Native-duplicated portal shortcuts are hidden from catalog render.
-        expect(
-          find.byKey(const ValueKey<String>('portal-service-grad_course_selection')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey<String>('portal-service-undergrad_course_selection')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey<String>('portal-service-campus_mailbox')),
-          findsNothing,
-        );
+        for (final hiddenPortalId in const [
+          'grad_course_selection',
+          'undergrad_course_selection',
+          'campus_mailbox',
+          'student_status',
+          'cet_admission_ticket',
+          'personal_study_plan',
+          'graduation_clearance',
+          'grad_funding_awards',
+          'stipend_query',
+          'finance_platform',
+          'dorm_fee',
+          'bank_account',
+          'payment_info',
+          'dorm_electricity_purchase',
+        ]) {
+          expect(
+            find.byKey(ValueKey<String>('portal-service-$hiddenPortalId')),
+            findsNothing,
+            reason: '$hiddenPortalId is covered natively and must be hidden',
+          );
+        }
 
         // Initial collapsed state renders the first 12 deduplicated portal entries.
         expect(
@@ -257,9 +279,13 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey<String>('portal-service-online_payment')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-visitor_registration')),
           findsNothing,
         );
-        expect(find.text('展开其余 46 项'), findsOneWidget);
+        expect(find.text('展开其余 35 项'), findsOneWidget);
 
         // Filter by top-level 教学教务 (academics)
         await tester.tap(
@@ -366,8 +392,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('展开其余 46 项'));
-        await tester.tap(find.text('展开其余 46 项'));
+        await tester.ensureVisible(find.text('展开其余 35 项'));
+        await tester.tap(find.text('展开其余 35 项'));
         await tester.pumpAndSettle();
 
         expect(find.text('收起部分入口'), findsOneWidget);

@@ -1034,12 +1034,29 @@ class _CampusServicesSectionState extends State<CampusServicesSection> {
   List<String> _effectiveOrder() {
     final source =
         _draftPinnedIds ?? _optimisticPinnedIds ?? widget.pinnedServiceIds;
-    if (source.isNotEmpty) {
-      return [...source];
+    final rawIds = source.isNotEmpty
+        ? source
+        : (widget.catalogServices ?? const <ServiceItem>[])
+              .map((item) => item.id)
+              .toList();
+    final availableIds = <String>{
+      for (final s in widget.catalogServices ?? const <ServiceItem>[]) s.id,
+      for (final s in widget.peerServices) s.id,
+      if (widget.showLaundry && widget.onLaundryTap != null) 'laundry',
+    };
+    final normalized = <String>[];
+    final seen = <String>{};
+    for (final rawId in rawIds) {
+      final mapped = canonicalCatalogServiceId(rawId);
+      final resolved = (mapped != rawId &&
+              (availableIds.isEmpty || availableIds.contains(mapped)))
+          ? mapped
+          : rawId;
+      if (seen.add(resolved)) {
+        normalized.add(resolved);
+      }
     }
-    return (widget.catalogServices ?? const <ServiceItem>[])
-        .map((item) => item.id)
-        .toList();
+    return normalized;
   }
 
   void _enterEditMode() {

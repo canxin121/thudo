@@ -22,14 +22,6 @@ import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
 import 'widgets/service_state_views.dart';
 
-/// Peer services intentionally hidden from the Service Catalog grid because
-/// their capabilities are already integrated into a primary service entry.
-const Set<String> _hiddenCatalogServiceIds = <String>{
-  'sports_my_records',
-  'extra_discover_library_account',
-  'academic_yuketang',
-};
-
 class ServiceCatalogPage extends StatefulWidget {
   const ServiceCatalogPage({
     super.key,
@@ -234,7 +226,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
       // - `extra_library_traffic` duplicates real-time headcount on `library`.
       // - `sports_my_records` is already a tab inside `SportsPage`.
       // - `extra_discover_library_account` is integrated inside `extra_discover`.
-      if (_hiddenCatalogServiceIds.contains(rawService.id)) continue;
+      if (hiddenCatalogServiceIds.contains(rawService.id)) continue;
       if (rawService.id == 'extra_library_traffic' && hasLibraryCard) continue;
       final service = rawService.id == 'sports_availability'
           ? ServiceItem(
@@ -1217,6 +1209,10 @@ const Set<String> _nativeDuplicatedPortalIds = <String>{
   'undergrad_course_selection',
   'course_assessment',
   'major_curriculum_plan',
+  'personal_study_plan',
+  'student_status',
+  'cet_admission_ticket',
+  'graduation_clearance',
   'rain_classroom',
   'campus_mailbox',
   'campus_cloud_drive',
@@ -1224,6 +1220,13 @@ const Set<String> _nativeDuplicatedPortalIds = <String>{
   'phone_directory',
   'campus_card_service',
   'work_study',
+  'grad_funding_awards',
+  'stipend_query',
+  'finance_platform',
+  'dorm_fee',
+  'bank_account',
+  'payment_info',
+  'dorm_electricity_purchase',
 };
 
 class _InfoPortalEnhancedEntry {

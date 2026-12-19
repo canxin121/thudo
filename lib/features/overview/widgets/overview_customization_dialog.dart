@@ -34,7 +34,8 @@ List<DashboardServiceOption> resolveDashboardServiceOptions({
   };
   return List<DashboardServiceOption>.unmodifiable([
     for (final base in allDashboardServiceOptions)
-      if (liveById[base.id] case final live?)
+      if (!hiddenCatalogServiceIds.contains(base.id))
+        if (liveById[base.id] case final live?)
         DashboardServiceOption(
           id: base.id,
           title: serviceDisplayTitleById(

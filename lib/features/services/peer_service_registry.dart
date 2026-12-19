@@ -192,6 +192,26 @@ const List<DashboardServiceOption> coreDashboardServiceOptions = [
   ),
 ];
 
+/// Peer services intentionally hidden from the Service Catalog and Home picker
+/// because their capabilities are integrated into a primary service entry.
+const Set<String> hiddenCatalogServiceIds = <String>{
+  'sports_my_records',
+  'extra_discover_library_account',
+  'academic_yuketang',
+};
+
+/// Canonical Service Catalog ID mapping for deduplicated legacy pinned IDs so
+/// Home pinned cards are always a strict subset of visible Service Catalog cards.
+const Map<String, String> canonicalCatalogServiceIdAliases = <String, String>{
+  'sports_my_records': 'sports_availability',
+  'extra_discover_library_account': 'extra_discover',
+  'extra_library_traffic': 'library',
+};
+
+/// Resolves a legacy or deduplicated service ID to its canonical Service Catalog ID.
+String canonicalCatalogServiceId(String id) =>
+    canonicalCatalogServiceIdAliases[id] ?? id;
+
 /// All 20 peer-level campus services matching Rust `experience.rs` pinned IDs.
 const List<PeerServiceSpec> allPeerServices = [
   PeerServiceSpec(
@@ -230,6 +250,7 @@ const List<PeerServiceSpec> allPeerServices = [
     summary: '查看已预约场馆与核销记录',
     icon: Icons.event_available_outlined,
     keywords: ['体育', '预约记录', '我的预约', '场馆', '核销', 'sports'],
+    supportsDashboardPin: false,
   ),
   PeerServiceSpec(
     id: 'finance_graduate_income',
@@ -331,6 +352,7 @@ const List<PeerServiceSpec> allPeerServices = [
     summary: '实时查看图书馆在馆人数与空余座位',
     icon: Icons.groups_outlined,
     keywords: ['图书馆', '馆情', '在馆人数', '座位', '流量', 'library', 'traffic'],
+    supportsDashboardPin: false,
     supportsSwrGlance: true,
     glanceCapability: 'read_library_traffic',
     extraTabIndex: 0,
@@ -437,7 +459,8 @@ final List<DashboardServiceOption> allDashboardServiceOptions =
     List<DashboardServiceOption>.unmodifiable([
       ...coreDashboardServiceOptions,
       for (final spec in allPeerServices)
-        if (spec.supportsDashboardPin)
+        if (spec.supportsDashboardPin &&
+            !hiddenCatalogServiceIds.contains(spec.id))
           DashboardServiceOption(
             id: spec.id,
             title: spec.title,
