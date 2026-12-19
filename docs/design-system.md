@@ -12,7 +12,7 @@
 | **语义色阶（Semantic Tone）** | `brand`（清华紫主色）、`success`（翡翠绿：空闲/在线/正常）、`warning`（琥珀黄：临期/偏低/部分忙碌）、`danger`（绯红：逾期/退回/低额预警 `<¥20` 或 `<¥10`/考试当日）、`info`（钴蓝：未读/进行中）、`neutral`（石板灰：缓存/次要元数据） | 全量 `ThudoStatusPill`、左竖条、进度环、小组件主题 |
 | **深色模式色阶** | Dark Editorial Utility 低眩光深色表面层次（`surfaceBase` / `surfaceElevated` / `surfaceSunken`），保持卡片边界清晰与高信息可读性 | 全应用深色主题 |
 | **数字排版（Numeric Type）** | 金额（`¥XX.XX`）、倒计时、GPA、学分、余量比（`A / B`）、周次、时间段统一启用 `FontFeature.tabularFigures()`，避免刷新抖动 | Hero 倒计时、16 张 Glance、财务/教务/体育 KPI、原生小组件 |
-| **表面层级（Elevation L0–L3）** | **L0** 焦点/实时 Bento 主卡（`radius 16`）；**L1** 标准业务卡（`radius 14`，`ThudoSurface` 默认态）；**L2** 增强入口卡（`radius 12`，淡底色强调）；**L3** Ghost Card 轻目录卡（`radius 10`，1px 发丝边框 + 极淡底） | 首页概览、服务大厅 L0–L3 分层、二级详情页 |
+| **表面层级（Elevation L0–L3）** | **L0** 焦点/实时 Bento 主卡（`radius 16`）；**L1** 标准业务卡（`radius 14`，`ThudoSurface` 默认态）；**L2** 强调入口卡（`radius 12`，淡底色强调）；**L3** Ghost Card 轻目录卡（`radius 10`，1px 发丝边框 + 极淡底） | 首页概览、服务大厅、二级详情页 |
 | **满行等宽布局原语** | `ThudoEqualRow`（同行胶囊/按钮均分满行）、`ThudoFilterPill(expand: true)`、`ThudoDialog.actions` 满行等宽、`ThudoTabs(scrollable: false)`、统一 `ThudoPageScaffold` 内容宽度上限 | 全站筛选条、操作栏、弹窗按钮与 Tab 栏 |
 
 ## 2. 共享视觉与可视化原语
@@ -21,7 +21,7 @@
 
 | 原语名称 | 职责与核心形态 | 典型使用场景 |
 | :--- | :--- | :--- |
-| **`ThudoStatusPill`** | 统一状态胶囊：`tone`（6 语义色）、`size`（`xs`/`sm`）、可选前置 `icon` 或 `ThudoPulseDot`、可选 `onTap` | 新鲜度徽章、紧急度/逾期、低额预警、考试/重要/网页版/原生标签 |
+| **`ThudoStatusPill`** | 统一状态胶囊：`tone`（6 语义色）、`size`（`xs`/`sm`）、可选前置 `icon` 或 `ThudoPulseDot`、可选 `onTap` | 新鲜度徽章（相对缓存时间）、紧急度/逾期、低额预警、考试/重要状态标签 |
 | **`ThudoArcGauge`** | 220° 半圆弧形仪表盘（内置 `TweenAnimationBuilder` 弧度入场动画） | 教务 GPA 仪表盘、Glance 教务微缩版、体育信用分 |
 | **`ThudoProgressRing`** | 圆形进度环（内置入场扫动动画） | 学期进度、图书馆馆情空座率、体育信用分环、体测总分 |
 | **`ThudoSegmentedBar`** | 多段水平比例条（内置宽度平滑补间） | 洗衣机状态分布、成绩分档、培养方案学分、财务占比、三源待办占比 |
@@ -73,11 +73,9 @@
   - **骨架屏仅限无数据冷启动**：仅在首次无任何本地缓存且无旧数据时展示页面匹配骨架屏；Riverpod `AsyncValue.when` 统一开启 `skipLoadingOnRefresh: true, skipLoadingOnReload: true`，杜绝「已有缓存又被刷新态盖回骨架/转圈」及「顶部 `RefreshIndicator` + 页面居中转圈」双重加载。
   - **跨实体切换例外**：仅当用户显式切换到另一实体/周期（如切换学期、切换楼栋、切换场馆日期）且新目标数据尚未到达时，才允许使用轻度 `ThudoStaleOverlay`（默认 `0.86`，不阻断交互）配合顶部 `ThudoFixedProgressSlot` 提示旧目标数据即将替换。
 
-## 5. 16 张 Glance 卡片微可视化与服务大厅 L0–L3 分层
+## 5. Glance 卡片微可视化与服务大厅布局层次
 
 | 层级 | 对应内容 | 视觉与布局规范 |
 | :--- | :--- | :--- |
-| **L0 · 实时 Bento 区** | 16 张支持 Glance 的服务（9 核心 + 7 对等） | 响应式 Bento 网格，由 `GlanceVisualSpec` 驱动专属微图（`DotMatrix` / `ArcGauge` / `ProgressRing` / `SegmentedBar` / `MetricSparkline` / `HeadlineTicker` / `StatusPulse` / `EventDate` / `ActionRequired`）；低电费/低余额 `< ¥20`、网络自助 `< ¥10` 自动触发红警态 |
-| **L1 · 原生功能快捷区** | 体育、财务、学习、校园与图书馆对等静态快捷卡 | 紧凑多列卡片，单行核心说明 + 简洁动作入口 |
-| **L2 · 信息门户增强区** | 原生门户工作台、活动日程、应用导航与通讯录等 | `原生` `ThudoStatusPill` 标识，淡底色横向特征卡 |
-| **L3 · 免登录 WebView Ghost-Card 目录** | 信息门户及校园系统免登录直达项 | 1px 发丝边框极淡底紧凑芯片，原生重复入口标注 `网页版` 灰胶囊 + 外链微图标 |
+| **实时概况区（`_LiveGlanceGrid`）** | 支持实时摘要的核心与对等服务卡片 | 响应式 Bento 网格，由 `GlanceVisualSpec` 驱动专属微图（`DotMatrix` / `ArcGauge` / `ProgressRing` / `SegmentedBar` / `MetricSparkline` / `HeadlineTicker` / `StatusPulse` / `EventDate` / `ActionRequired`）；低电费/低余额 `< ¥20`、网络自助 `< ¥10` 自动触发红警态；缓存状态统一展示相对更新时间，刷新周期可在设置中按类自定义 TTL |
+| **统一服务网格（`_UnifiedServiceTilesGrid`）** | 非实时原生服务、信息门户原生增强入口、公共校园入口与信息门户免登录直达 | 单级唯一分类（`ServiceCategoryFilter`）+ 零分区标题的统一 4 列紧凑卡片网格；零技术徽章，网页直达项仅在右侧展示克制的 `open_in_new` 外链图标 |

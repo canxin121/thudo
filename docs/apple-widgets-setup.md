@@ -1,11 +1,11 @@
-# THUdo Apple WidgetKit Setup Guide (iOS & macOS — v2)
+# THUdo Apple WidgetKit Setup Guide (iOS & macOS)
 
 All SwiftUI WidgetKit sources, `Info.plist`, and `.entitlements` files are self-contained and mirrored 1:1 under `ios/ThudoWidgets/` and `macos/ThudoWidgets/`. Both `macos/Runner.xcodeproj/project.pbxproj` and `ios/Runner.xcodeproj/project.pbxproj` already have the `ThudoWidgets` App Extension target (`io.github.canxin121.thudo.ThudoWidgets`), `Embed Foundation Extensions` build phase (`Contents/PlugIns/ThudoWidgets.appex` / `PlugIns/ThudoWidgets.appex`), and App Group entitlements wired out of the box.
 
-## Shared Contract (v2)
+## Shared Contract
 
 - **App Group ID**: `group.io.github.canxin121.thudo`
-- **UserDefaults Key**: `thudo_widget_snapshot_v1` (supports `version: 2` and gracefully decodes `version: 1` with default `ThudoWidgetConfig`)
+- **UserDefaults Key**: `thudo_widget_snapshot_v1` (JSON snapshot payload with `ThudoWidgetConfig` customization settings)
 - **URL Scheme**: `thudo` (already configured in `ios/Runner/Info.plist` and `macos/Runner/Info.plist`)
 - **Open Deep Link Format**: `thudo://widget/open?target=<target>&widgetsKit=1` (e.g. `exam`, `calendar`, `schedule`, `todos`, `laundry`, `tunet`)
 - **Refresh Deep Link Format**: `thudo://widget/refresh?scope=<target>&widgetsKit=1`
@@ -28,7 +28,7 @@ All SwiftUI WidgetKit sources, `Info.plist`, and `.entitlements` files are self-
 
 ### Swift Source File List (13 files, identical in `ios/ThudoWidgets/` & `macos/ThudoWidgets/`)
 
-1. `ThudoWidgetSnapshot.swift` — v2 snapshot & `ThudoWidgetConfig` model, local term-progress calculator, `ThudoRefreshWidgetIntent`, and smart `ThudoTimelineBuilder`
+1. `ThudoWidgetSnapshot.swift` — snapshot & `ThudoWidgetConfig` model, local term-progress calculator, `ThudoRefreshWidgetIntent`, and smart `ThudoTimelineBuilder`
 2. `ThudoWidgetTheme.swift` — 5 theme styles (incl. Tsinghua Purple gradient & high-contrast), 5 accent presets, density metrics, progress ring, bar gauge, slot bar, sparkline, dot strip, countdown pill, course timeline row & shared UI primitives
 3. `ThudoWidgetsBundle.swift` — `@main` `WidgetBundle` registering all 10 widgets
 4. `ThudoScheduleWidget.swift`
@@ -73,5 +73,5 @@ All SwiftUI WidgetKit sources, `Info.plist`, and `.entitlements` files are self-
 
 ## Verification
 
-- Run `Runner` on iOS Simulator / device or macOS, sign in to THUdo so it writes the v2 `thudo_widget_snapshot_v1` payload to the shared App Group, then add any of the 10 widgets from the Home Screen, Lock Screen (iOS 16+), or macOS Desktop Widget Gallery.
+- Run `Runner` on iOS Simulator / device or macOS, sign in to THUdo so it writes the `thudo_widget_snapshot_v1` payload to the shared App Group, then add any of the 10 widgets from the Home Screen, Lock Screen (iOS 16+), or macOS Desktop Widget Gallery.
 - Tap any widget card or `ThudoQuickLaunchWidget` tile to verify deep-link routing (`thudo://widget/open?target=<target>&widgetsKit=1`) opens the corresponding tab in THUdo.
