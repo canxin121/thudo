@@ -164,8 +164,59 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     final merged = <ServiceItem>[];
     final seenIds = <String>{};
     final peerIds = <String>{};
+    final useregCore = coreServices
+        .where((item) => item.id == 'usereg')
+        .firstOrNull;
+    final hasTunetCore = coreServices.any((item) => item.id == 'tunet');
 
     for (final service in coreServices) {
+      if (service.id == 'usereg' && hasTunetCore) {
+        continue;
+      }
+      if (service.id == 'tunet' || (service.id == 'usereg' && !hasTunetCore)) {
+        if (seenIds.add('tunet')) {
+          final mergedCapabilities = <String>{
+            ...service.capabilities,
+            ...?useregCore?.capabilities,
+          }.toList(growable: false);
+          final mergedKeywords = <String>{
+            ...service.keywords,
+            ...?useregCore?.keywords,
+            '校园网',
+            '网络自助',
+            '上网',
+            '认证',
+            'wifi',
+            '流量',
+            '在线设备',
+            '计费',
+            '网费',
+            'tunet',
+            'usereg',
+          }.toList(growable: false);
+          final mergedMetadata = <ServiceCapabilityMetadata>[
+            ...service.capabilityMetadata,
+            ...?useregCore?.capabilityMetadata,
+          ];
+          merged.add(
+            ServiceItem(
+              id: 'tunet',
+              title: '校园网',
+              summary: '校园网认证连接、账户余额、流量与在线终端管理',
+              category: ServiceCategory.connectivity,
+              icon: ServiceIcon.wifi,
+              keywords: mergedKeywords,
+              status: service.status,
+              statusLabel: service.statusLabel,
+              availability: service.availability,
+              authenticationSource: service.authenticationSource,
+              capabilities: mergedCapabilities,
+              capabilityMetadata: mergedMetadata,
+            ),
+          );
+        }
+        continue;
+      }
       if (service.id == 'registrar') {
         final caps = service.capabilities;
         final gradeCaps = <String>[

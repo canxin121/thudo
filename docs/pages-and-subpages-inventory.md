@@ -192,7 +192,7 @@ ThudoApp (lib/app.dart)
 | **1. 网络学堂** | 单页工作台 `_WorkspaceCourses`（宽屏 `>= 920px` 为 Master-Detail 双栏） | 共有学期提至页头只显示一次；左栏 `320px` 高密度课程列表（3px 主题色条 + 紧凑搜索）；右栏全高内联 `作业 / 公告 / 资料 / 讨论` 四合一工作区（窄屏回退紧凑卡片网格） | 窄屏打开 4 大网络学堂子页；校历/学期迁至 Tab 1 课表顶栏 |
 | **2. 宿舍电费** | `_WorkspaceElectricityOverview` | `ElectricityMeterGauge`（270° 拟物电表弧形仪表：剩余电量/金额/状态）+ `ElectricityPaymentTrend`（购电与消耗趋势图）+ 历史购电明细 | 宿舍修改弹窗、WebView 在线购电与报修 |
 | **3. 校园卡** | `_WorkspaceCampusCardOverview` | 余额主指标 + 6 项账户核心信息（卡号、状态、挂失等）+ 日期区间选择器（最长 31 天）+ `CampusCardBalanceTrend` 余额曲线 + 分类收支流水列表 | WebView 充值/门禁授权 |
-| **4. 校园网 Usereg** | `_WorkspaceUseregOverview` | 账户余额 + 3 项核心流量指标 + `ThudoPulseDot` 在线设备列表（单台一键下线）+ 9 项账户详情字段 | 设备下线二次确认弹窗、`UseregLoginPage` |
+| **4. 校园网（TUNet & Usereg）** | `_TunetStatusDialog` + `_WorkspaceUseregOverview` | 双页签统一工作区：「门户连接」展示当前 TUNet 在线状态/IP/流量/时长与一键下线；「网络自助」展示账户余额、3 项核心流量指标、`ThudoPulseDot` 在线设备列表（单台一键下线）与 9 项账户详情字段 | TUNet/Usereg 登录弹窗、设备下线二次确认弹窗、`UseregLoginPage` |
 | **5. 教务成绩与考试** | `_WorkspaceRegistrarOverview` + `AllExamsPage`（`lib/features/registrar/all_exams_page.dart`） | 成绩工作台展示成绩搜索/排序与 3 项 GPA/学分 KPI 卡片；`考试安排` 入口直接呈现统一考试页 `AllExamsPage`（自动合并多考场条目 + `UnifiedExamCard` 倒计时） | 教务成绩/课表/考试弹窗、免登录 WebView |
 | **6. 图书馆座位** | `WorkspaceLibrarySeatView` + `LibrarySeatBrowser`（`library_seat_browser.dart`） | `_LibrarySemiGaugePainter`（180° 馆区在馆/空闲半圆仪表）+ 馆区/楼层/区域筛选 + 实时座位网格（状态色块） | 选座确认操作弹窗、`_LibraryMyReservationsDialog`（我的预约 + 取消确认弹窗） |
 | **7. 信息门户资讯** | `WorkspaceInfoNewsView` | 3 个子视图 Tab（全部通知 / 我的收藏 / 我的订阅）+ 搜索与分类 | 资讯正文详情弹窗、`_AddInfoSubscriptionDialog`、删除订阅确认弹窗 |

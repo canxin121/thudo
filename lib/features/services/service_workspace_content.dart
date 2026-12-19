@@ -13,6 +13,10 @@ Widget _buildCampusWorkspace(
           (serviceId == 'registrar' && initialFeature == 'read_exams'))) {
     return const AllExamsPage(title: '考试安排');
   }
+  if (serviceId == 'usereg') {
+    serviceId = 'tunet';
+    initialFeature ??= 'manage_online_devices';
+  }
   final catalogRepo = ref.read(serviceCatalogRepositoryProvider);
   final resolvedInitial =
       initialService ??
@@ -118,6 +122,12 @@ Future<void> _connectWorkspace(
   final context = ThudoApp._navigatorKey.currentContext;
   if (context == null) return;
   if (service.id == 'tunet') {
+    if (feature == 'manage_online_devices' ||
+        feature == 'read_network_balance' ||
+        feature == 'read_network_account') {
+      await const ThudoApp()._showUseregLoginDialog(context, ref);
+      return;
+    }
     await const ThudoApp()._showTunetLoginDialog(context, ref);
     return;
   }
@@ -459,7 +469,13 @@ Widget _workspaceFeature(
     final glanceGateway = gateway is HomepageGlanceRuntimeGateway
         ? gateway as HomepageGlanceRuntimeGateway
         : null;
-    if (service.id == 'tunet') {
+    final isUseregFeature =
+        service.id == 'usereg' ||
+        (service.id == 'tunet' &&
+            (feature.key == 'manage_online_devices' ||
+                feature.key == 'read_network_balance' ||
+                feature.key == 'read_network_account'));
+    if (service.id == 'tunet' && !isUseregFeature) {
       final tunetView = _TunetStatusDialog(
         runtimeFuture: Future.value(gateway),
         allowDisconnect: service.capabilities.contains('disconnect_network'),
@@ -481,7 +497,7 @@ Widget _workspaceFeature(
       }
       return tunetView;
     }
-    if (service.id == 'usereg') {
+    if (isUseregFeature) {
       final capabilities = service.capabilities.toSet();
       var initialUsername = '';
       try {
@@ -493,13 +509,21 @@ Widget _workspaceFeature(
       } on Object {
         // Tests without a ProviderScope fall back to empty initialUsername.
       }
+      final hasExplicitUseregCaps =
+          capabilities.contains('manage_online_devices') ||
+          capabilities.contains('read_network_balance') ||
+          capabilities.contains('read_network_account');
+      final allowAllUsereg = service.id == 'tunet' && !hasExplicitUseregCaps;
       return _WorkspaceUseregOverview(
         gateway: gateway,
         glanceGateway: glanceGateway,
         initialUsername: initialUsername,
-        canManageDevices: capabilities.contains('manage_online_devices'),
-        canReadBalance: capabilities.contains('read_network_balance'),
-        canReadAccount: capabilities.contains('read_network_account'),
+        canManageDevices:
+            allowAllUsereg || capabilities.contains('manage_online_devices'),
+        canReadBalance:
+            allowAllUsereg || capabilities.contains('read_network_balance'),
+        canReadAccount:
+            allowAllUsereg || capabilities.contains('read_network_account'),
         recover: recover,
         changed: changed,
       );

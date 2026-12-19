@@ -187,7 +187,8 @@ void main() {
       // Existing native peer contracts remain intact, and dashboard-pinnable
       // options match Rust's 29-service ExperiencePreferencesDto allowlist.
       expect(allPeerServices, hasLength(22));
-      expect(allDashboardServiceLabels, hasLength(26));
+      expect(allDashboardServiceLabels, hasLength(25));
+      expect(allDashboardServiceLabels.containsKey('usereg'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_course_selection'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_yuketang'), isFalse);
       expect(allDashboardServiceLabels.containsKey('campus_mail'), isFalse);
@@ -204,6 +205,7 @@ void main() {
           reason: 'Home pinnable option ${option.id} must be visible in Service Catalog',
         );
       }
+      expect(canonicalCatalogServiceId('usereg'), 'tunet');
       expect(canonicalCatalogServiceId('sports_my_records'), 'sports_availability');
       expect(canonicalCatalogServiceId('extra_discover_library_account'), 'extra_discover');
       expect(canonicalCatalogServiceId('extra_library_traffic'), 'library');

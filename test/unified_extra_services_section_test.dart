@@ -58,7 +58,7 @@ void main() {
     test('registers all 23 peer services and all 28 dashboard labels', () {
       expect(allPeerServices, hasLength(22));
       expect(peerServiceById.length, 22);
-      expect(allDashboardServiceLabels.length, 26);
+      expect(allDashboardServiceLabels.length, 25);
 
       const expectedPeerIds = {
         'laundry',

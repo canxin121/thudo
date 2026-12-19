@@ -175,26 +175,31 @@ const List<DashboardServiceOption> coreDashboardServiceOptions = [
     keywords: ['电费', '宿舍电费', '电量', '缴费', 'electricity'],
   ),
   DashboardServiceOption(
-    id: 'usereg',
-    title: '网络自助',
-    category: ServiceCategory.connectivity,
-    summary: '查看校园网账户余额与在线终端',
-    icon: Icons.router_outlined,
-    keywords: ['网络自助', '流量', '在线设备', '计费', 'usereg'],
-  ),
-  DashboardServiceOption(
     id: 'tunet',
     title: '校园网',
     category: ServiceCategory.connectivity,
-    summary: '查看当前校园网认证连接状态',
+    summary: '校园网认证连接、账户余额、流量与在线终端管理',
     icon: Icons.wifi_outlined,
-    keywords: ['校园网', '上网', '认证', 'wifi', 'tunet'],
+    keywords: [
+      '校园网',
+      '网络自助',
+      '上网',
+      '认证',
+      'wifi',
+      '流量',
+      '在线设备',
+      '计费',
+      '网费',
+      'tunet',
+      'usereg',
+    ],
   ),
 ];
 
 /// Peer services intentionally hidden from the Service Catalog and Home picker
 /// because their capabilities are integrated into a primary service entry.
 const Set<String> hiddenCatalogServiceIds = <String>{
+  'usereg',
   'sports_my_records',
   'extra_discover_library_account',
   'academic_yuketang',
@@ -203,6 +208,7 @@ const Set<String> hiddenCatalogServiceIds = <String>{
 /// Canonical Service Catalog ID mapping for deduplicated legacy pinned IDs so
 /// Home pinned cards are always a strict subset of visible Service Catalog cards.
 const Map<String, String> canonicalCatalogServiceIdAliases = <String, String>{
+  'usereg': 'tunet',
   'sports_my_records': 'sports_availability',
   'extra_discover_library_account': 'extra_discover',
   'extra_library_traffic': 'library',

@@ -131,7 +131,18 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
     ),
   ],
   'tunet': [
-    ServiceFeature('read_network_status', 'TUNet 门户状态', Icons.wifi_outlined),
+    ServiceFeature('read_network_status', '门户连接', Icons.wifi_outlined),
+    ServiceFeature(
+      'manage_online_devices',
+      '网络自助',
+      Icons.devices_outlined,
+      requiredAnyCapabilities: [
+        'read_network_status',
+        'manage_online_devices',
+        'read_network_balance',
+        'read_network_account',
+      ],
+    ),
   ],
 };
 
@@ -145,7 +156,7 @@ String? serviceWorkspaceFeatureKey(String serviceId, String? feature) =>
       ('electricity', 'read_electricity_history') =>
         'read_electricity_remainder',
       ('campus_card', 'read_card_transactions') => 'read_card_balance',
-      ('usereg', 'read_network_balance' || 'read_network_account') =>
+      ('tunet' || 'usereg', 'read_network_balance' || 'read_network_account') =>
         'manage_online_devices',
       ('registrar', 'read_exams') => 'read_exams',
       _ => feature,
@@ -303,6 +314,37 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           .toList();
       if (matches.length == 1) {
         resolved = matches.single;
+        if (widget.serviceId == 'tunet') {
+          final useregMatch = items
+              .where((item) => item.id == 'usereg')
+              .firstOrNull;
+          resolved = ServiceItem(
+            id: 'tunet',
+            title: '校园网',
+            summary: '校园网认证连接、账户余额、流量与在线终端管理',
+            category: resolved.category,
+            icon: resolved.icon,
+            customIcon: resolved.customIcon,
+            keywords: <String>{
+              ...resolved.keywords,
+              ...?useregMatch?.keywords,
+              '校园网',
+              '网络自助',
+            }.toList(growable: false),
+            status: resolved.status,
+            statusLabel: resolved.statusLabel,
+            availability: resolved.availability,
+            authenticationSource: resolved.authenticationSource,
+            capabilities: <String>{
+              ...resolved.capabilities,
+              ...?useregMatch?.capabilities,
+            }.toList(growable: false),
+            capabilityMetadata: <ServiceCapabilityMetadata>[
+              ...resolved.capabilityMetadata,
+              ...?useregMatch?.capabilityMetadata,
+            ],
+          );
+        }
       } else if (widget.serviceId == 'grades' || widget.serviceId == 'exams') {
         final regMatches = items.where((item) => item.id == 'registrar').toList();
         if (regMatches.length == 1) {
