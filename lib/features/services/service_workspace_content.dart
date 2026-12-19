@@ -167,6 +167,16 @@ class _WorkspaceRuntime extends StatelessWidget {
   );
 }
 
+@visibleForTesting
+Widget buildWorkspaceFeatureForTest(
+  BuildContext context,
+  ThuKitWorkspaceAdapter gateway,
+  ServiceItem service,
+  ServiceFeature feature,
+  VoidCallback recover,
+  VoidCallback changed,
+) => _workspaceFeature(context, gateway, service, feature, recover, changed);
+
 Widget _workspaceFeature(
   BuildContext context,
   ThuKitWorkspaceAdapter gateway,
@@ -363,11 +373,9 @@ Widget _workspaceFeature(
       );
     }
   }
-  if (service.id == 'registrar' && gateway is RegistrarRuntimeGateway) {
+  if (service.id == 'registrar') {
     final capabilities = service.capabilities.toSet();
-    final repository = RegistrarReadRepository(
-      gateway: gateway as RegistrarRuntimeGateway,
-    );
+    final repository = RegistrarReadRepository(gateway: gateway);
     return _WorkspaceRegistrarOverview(
       repository: repository,
       canReadGrades: capabilities.contains('read_grades'),
@@ -4717,54 +4725,67 @@ class _WorkspaceRegistrarOverviewState
       return widgets;
     }
 
-    final semesters =
-        report.courses.map((row) => row.semester).toSet().toList()..sort();
+    final allCourses = List<dynamic>.from(report.courses as Iterable<dynamic>);
+    final semesters = <String>{
+      for (final row in allCourses) row.semester as String,
+    }.toList()..sort();
     final activeSemester =
         _selectedSemester != null && semesters.contains(_selectedSemester)
         ? _selectedSemester
         : null;
-    final rows = report.courses
-        .where(
-          (row) =>
-              (activeSemester == null || row.semester == activeSemester) &&
-              row.courseName.toLowerCase().contains(_gradeQuery.toLowerCase()),
-        )
-        .toList();
+    final normalizedQuery = _gradeQuery.toLowerCase();
+    final rows = <dynamic>[
+      for (final row in allCourses)
+        if ((activeSemester == null || row.semester == activeSemester) &&
+            (row.courseName as String).toLowerCase().contains(normalizedQuery))
+          row,
+    ];
     switch (_gradeSortBy) {
       case 'gpa':
         rows.sort((a, b) {
-          final gpCmp = (b.gradePoint ?? -1).compareTo(a.gradePoint ?? -1);
+          final aGp = (a.gradePoint as num?)?.toDouble() ?? -1.0;
+          final bGp = (b.gradePoint as num?)?.toDouble() ?? -1.0;
+          final gpCmp = bGp.compareTo(aGp);
           if (gpCmp != 0) return gpCmp;
-          return b.credit.compareTo(a.credit);
+          return (b.credit as num).compareTo(a.credit as num);
         });
       case 'credit':
         rows.sort((a, b) {
-          final crCmp = b.credit.compareTo(a.credit);
+          final crCmp = (b.credit as num).compareTo(a.credit as num);
           if (crCmp != 0) return crCmp;
-          return (b.gradePoint ?? -1).compareTo(a.gradePoint ?? -1);
+          final aGp = (a.gradePoint as num?)?.toDouble() ?? -1.0;
+          final bGp = (b.gradePoint as num?)?.toDouble() ?? -1.0;
+          return bGp.compareTo(aGp);
         });
       default:
         rows.sort((a, b) {
-          final semCmp = b.semester.compareTo(a.semester);
+          final semCmp = (b.semester as String).compareTo(a.semester as String);
           if (semCmp != 0) return semCmp;
-          return a.courseName.compareTo(b.courseName);
+          return (a.courseName as String).compareTo(b.courseName as String);
         });
     }
-    final weightedGraded = rows
-        .where((row) => row.gradePoint != null && row.credit > 0)
-        .toList();
+    final weightedGraded = <dynamic>[
+      for (final row in rows)
+        if (row.gradePoint != null && (row.credit as num) > 0) row,
+    ];
     final weightedCredits = weightedGraded.fold<double>(
       0,
-      (sum, row) => sum + row.credit,
+      (sum, row) => sum + (row.credit as num).toDouble(),
     );
     final average = weightedCredits > 0
         ? weightedGraded.fold<double>(
                 0,
-                (sum, row) => sum + row.gradePoint! * row.credit,
+                (sum, row) =>
+                    sum +
+                    (row.gradePoint as num).toDouble() *
+                        (row.credit as num).toDouble(),
               ) /
               weightedCredits
         : null;
-    final credits = rows.fold<double>(0, (sum, row) => sum + row.credit);
+    final credits = rows.fold<double>(
+      0,
+      (sum, row) => sum + (row.credit as num).toDouble(),
+    );
 
     widgets.addAll([
       _WorkspaceSectionHeader(

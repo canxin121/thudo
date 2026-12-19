@@ -133,7 +133,11 @@ class _FakeLearnRead implements ThuKitLearnRead {
       throw UnimplementedError(invocation.memberName.toString());
 }
 
-Widget _host(_FakeLearnRead read, {VoidCallback? onSessionExpired}) =>
+Widget _host(
+  _FakeLearnRead read, {
+  Object? course,
+  VoidCallback? onSessionExpired,
+}) =>
     ProviderScope(
       overrides: [thuKitLearnReadProvider.overrideWith((ref) async => read)],
       child: MaterialApp(
@@ -143,7 +147,7 @@ Widget _host(_FakeLearnRead read, {VoidCallback? onSessionExpired}) =>
           platform: .macOS,
           child: Scaffold(
             body: LearnCourseDiscussionsDialog(
-              course: _course,
+              course: course ?? _course,
               onSessionExpired: onSessionExpired ?? () {},
             ),
           ),
@@ -361,4 +365,29 @@ void main() {
     );
     expect(find.text('请问半边数据结构需要自己实现还是可以用库？'), findsOneWidget);
   });
+
+  testWidgets(
+    'Discussion detail falls back to course title when sdk.LearnCourse code is blank',
+    (tester) async {
+      final read = _FakeLearnRead();
+      const blankCodeCourse = sdk.LearnCourse(
+        reference: _courseRef,
+        title: '数字几何处理',
+        code: '   ',
+      );
+      await tester.pumpWidget(_host(read, course: blankCodeCourse));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('本周讨论'));
+      await tester.pumpAndSettle();
+
+      expect(read.detailCalls, hasLength(1));
+      expect(read.detailCalls.single.courseId, '数字几何处理');
+      expect(read.detailCalls.single.selector, 'topic-1');
+      expect(
+        find.text('请各位同学在周五前提交数字几何处理第一次实验思路。'),
+        findsOneWidget,
+      );
+    },
+  );
 }

@@ -33,12 +33,35 @@ abstract class YuketangQrLoginService {
   Future<extra_sdk.YuketangLoginStatus> checkLoginStatus();
 }
 
+/// Abstraction over [extra_sdk.YuketangClient]'s read endpoints (injectable for tests).
+abstract class YuketangReadDataSource {
+  Future<Map<String, dynamic>> userInfo();
+
+  Future<List<Map<String, dynamic>>> courses();
+
+  Future<Map<String, dynamic>> learnLogs({
+    required BigInt classroomId,
+    required int page,
+    required int offset,
+  });
+
+  Future<Map<String, dynamic>> cardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  });
+
+  Future<Map<String, dynamic>> presentation(BigInt presentationId);
+
+  Future<Map<String, dynamic>> replayInfo(BigInt lessonId);
+}
+
 class YuketangReadPage extends ConsumerStatefulWidget {
   const YuketangReadPage({
     super.key,
     this.gateway,
     this.embedded = false,
     this.qrLoginService,
+    this.dataSource,
     this.qrPollInterval = const Duration(milliseconds: 500),
   });
 
@@ -52,6 +75,9 @@ class YuketangReadPage extends ConsumerStatefulWidget {
 
   /// Optional override for QR code login and session status checks (e.g. tests).
   final YuketangQrLoginService? qrLoginService;
+
+  /// Optional override for Yuketang read endpoints (e.g. tests).
+  final YuketangReadDataSource? dataSource;
 
   /// Delay between consecutive QR login polls while pending.
   final Duration qrPollInterval;
@@ -75,7 +101,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   bool _loadingMoreActivities = false;
   String? _activitiesError;
   List<_YuketangActivity> _activities = const [];
-  int _activitiesPage = 1;
+  int _activitiesPage = 0;
   bool _hasMoreActivities = false;
   BigInt _totalActivities = BigInt.zero;
   final TextEditingController _activitySearchController =
@@ -123,7 +149,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       _loadingMoreActivities = false;
       _activitiesError = null;
       _activities = const [];
-      _activitiesPage = 1;
+      _activitiesPage = 0;
       _hasMoreActivities = false;
       _totalActivities = BigInt.zero;
       _activitySearchQuery = '';
@@ -205,6 +231,10 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   }
 
   Future<_YuketangSdkAdapter> _resolveGateway() async {
+    final injected = widget.dataSource;
+    if (injected != null) {
+      return _YuketangSdkAdapter.fromDataSource(injected);
+    }
     final client = await ref.read(thuKitClientProvider.future);
     return _YuketangSdkAdapter(client.yuketang);
   }
@@ -333,13 +363,15 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       _loadingActivities = true;
       _loadingMoreActivities = false;
       _activitiesError = null;
-      _activitiesPage = 1;
+      _activities = const [];
+      _activitiesPage = 0;
       _hasMoreActivities = false;
       _totalActivities = BigInt.zero;
       _activitySearchQuery = '';
       _activityKindFilter = 'all';
     });
-    await _fetchActivities(course: course, page: 1, append: false);
+    // Yuketang's /v2/api/web/logs/learn/{classroom_id} endpoint is 0-indexed.
+    await _fetchActivities(course: course, page: 0, append: false);
   }
 
   Future<void> _loadMoreActivities() async {
@@ -383,12 +415,17 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       setState(() {
         _loadingActivities = false;
         _loadingMoreActivities = false;
-        _activities = append
+        final nextActivities = append
             ? <_YuketangActivity>[..._activities, ...res.activities]
             : res.activities;
+        _activities = nextActivities;
         _activitiesPage = res.page;
         _hasMoreActivities = res.hasMore;
-        _totalActivities = res.total;
+        _totalActivities = !res.hasMore
+            ? (res.total > BigInt.from(nextActivities.length)
+                  ? res.total
+                  : BigInt.from(nextActivities.length))
+            : res.total;
         _activitiesError = _normalizeError(res.error);
       });
     } on Object catch (e) {
@@ -1521,7 +1558,21 @@ class _YuketangActivityDetailDialogState
       return;
     }
     final kind = widget.activity.kind.toLowerCase();
+    final rawType = widget.activity.rawType;
     final linkedId = _parsePositiveBigInt(widget.activity.coursewareId);
+    // MOOC online study packages (type 15), MOOC online exams (type 20), and
+    // announcements (type 5 / 9) do not back slide-card detail endpoints.
+    if (rawType == 15 ||
+        rawType == 20 ||
+        kind == 'announcement' ||
+        kind == 'other') {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
     try {
       if (kind == 'replay' || kind == 'lesson') {
         final res = await gw.loadYuketangReplayInfo(
@@ -1610,6 +1661,12 @@ class _YuketangActivityDetailDialogState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final videoUrl = _replay?.videoUrl;
+    final courseWebUrl =
+        'https://pro.yuketang.cn/v2/web/studentLog/${widget.activity.classroomId}';
+    final createdAtText = (widget.activity.createdAt ?? '').trim();
+    final deadlineText = (widget.activity.deadline ?? '').trim();
+    final isSummaryOnly =
+        _replay == null && _presentation == null && _card == null;
 
     final viewport = MediaQuery.sizeOf(context);
     final dialogWidth = (viewport.width - 48).clamp(320.0, 640.0);
@@ -1676,6 +1733,31 @@ class _YuketangActivityDetailDialogState
                     if (_presentation != null)
                       ..._buildPresentationContent(theme, _presentation!),
                     if (_card != null) ..._buildCardContent(theme, _card!),
+                    if (isSummaryOnly) ...[
+                      if (createdAtText.isNotEmpty)
+                        Text(
+                          '发布时间：$createdAtText',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      if (deadlineText.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '截止时间：$deadlineText',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Text(
+                        '该项为线上学习、测验或课程公告内容，请点击下方按钮在雨课堂网页中查看或作答。',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1693,7 +1775,7 @@ class _YuketangActivityDetailDialogState
           context,
           variant: FButtonVariant.secondary,
           size: FButtonSizeVariant.sm,
-          onPress: () => widget.onOpenWebView(videoUrl),
+          onPress: () => widget.onOpenWebView(videoUrl ?? courseWebUrl),
           prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
           child: const Text('在 WebView 中打开'),
         ),
@@ -2675,31 +2757,97 @@ class _YuketangQrLoginDialogState extends State<YuketangQrLoginDialog> {
   }
 }
 
-class _YuketangSdkAdapter implements YuketangQrLoginService {
-  const _YuketangSdkAdapter(this._client);
+class _YuketangClientDataSource implements YuketangReadDataSource {
+  const _YuketangClientDataSource(this._client);
 
   final extra_sdk.YuketangClient _client;
+
+  @override
+  Future<Map<String, dynamic>> userInfo() =>
+      ThuKitFailure.guard(_client.userInfo);
+
+  @override
+  Future<List<Map<String, dynamic>>> courses() =>
+      ThuKitFailure.guard(_client.courses);
+
+  @override
+  Future<Map<String, dynamic>> learnLogs({
+    required BigInt classroomId,
+    required int page,
+    required int offset,
+  }) => ThuKitFailure.guard(
+    () => _client.learnLogs(
+      classroomId: classroomId,
+      page: page,
+      offset: offset,
+    ),
+  );
+
+  @override
+  Future<Map<String, dynamic>> cardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  }) => ThuKitFailure.guard(
+    () => _client.cardDetail(classroomId: classroomId, cardId: cardId),
+  );
+
+  @override
+  Future<Map<String, dynamic>> presentation(BigInt presentationId) =>
+      ThuKitFailure.guard(() => _client.presentation(presentationId));
+
+  @override
+  Future<Map<String, dynamic>> replayInfo(BigInt lessonId) =>
+      ThuKitFailure.guard(() => _client.replayInfo(lessonId));
+}
+
+class _YuketangSdkAdapter implements YuketangQrLoginService {
+  _YuketangSdkAdapter(extra_sdk.YuketangClient client)
+    : _client = client,
+      _source = _YuketangClientDataSource(client);
+
+  const _YuketangSdkAdapter.fromDataSource(YuketangReadDataSource source)
+    : _client = null,
+      _source = source;
+
+  final extra_sdk.YuketangClient? _client;
+  final YuketangReadDataSource _source;
 
   String get _now => DateTime.now().toUtc().toIso8601String();
 
   @override
-  Future<extra_sdk.YuketangQrLoginSession> startQrLogin() =>
-      ThuKitFailure.guard(_client.startQrLogin);
+  Future<extra_sdk.YuketangQrLoginSession> startQrLogin() {
+    final client = _client;
+    if (client == null) {
+      throw StateError('QR login requires a live YuketangClient');
+    }
+    return ThuKitFailure.guard(client.startQrLogin);
+  }
 
   @override
   Future<extra_sdk.YuketangQrLoginPoll> pollQrLogin({
     required String token,
     int timeoutSecs = 10,
-  }) => ThuKitFailure.guard(
-    () => _client.pollQrLogin(token: token, timeoutSecs: timeoutSecs),
-  );
+  }) {
+    final client = _client;
+    if (client == null) {
+      throw StateError('QR login requires a live YuketangClient');
+    }
+    return ThuKitFailure.guard(
+      () => client.pollQrLogin(token: token, timeoutSecs: timeoutSecs),
+    );
+  }
 
   @override
-  Future<extra_sdk.YuketangLoginStatus> checkLoginStatus() =>
-      ThuKitFailure.guard(_client.checkLoginStatus);
+  Future<extra_sdk.YuketangLoginStatus> checkLoginStatus() {
+    final client = _client;
+    if (client == null) {
+      throw StateError('Login status check requires a live YuketangClient');
+    }
+    return ThuKitFailure.guard(client.checkLoginStatus);
+  }
 
   Future<_YuketangUserInfoResult> loadYuketangUserInfo() async {
-    final map = await ThuKitFailure.guard(_client.userInfo);
+    final map = await _source.userInfo();
     return _YuketangUserInfoResult(
       user: _YuketangUserInfo(
         userId: _ykBigInt(map['user_id'] ?? map['userId'] ?? map['id']),
@@ -2716,7 +2864,7 @@ class _YuketangSdkAdapter implements YuketangQrLoginService {
   }
 
   Future<_YuketangCoursesResult> loadYuketangCourses() async {
-    final list = await ThuKitFailure.guard(_client.courses);
+    final list = await _source.courses();
     final courses = list
         .map(
           (map) => _YuketangCourse(
@@ -2746,12 +2894,10 @@ class _YuketangSdkAdapter implements YuketangQrLoginService {
     required int page,
     required int offset,
   }) async {
-    final map = await ThuKitFailure.guard(
-      () => _client.learnLogs(
-        classroomId: classroomId,
-        page: page,
-        offset: offset,
-      ),
+    final map = await _source.learnLogs(
+      classroomId: classroomId,
+      page: page,
+      offset: offset,
     );
     final rawItems = map['activities'] ?? map['results'] ?? map['list'] ?? const [];
     final activities = <_YuketangActivity>[];
@@ -2778,12 +2924,17 @@ class _YuketangSdkAdapter implements YuketangQrLoginService {
         );
       }
     }
+    final hasMore = map['has_more'] == true || map['hasMore'] == true;
+    final rawTotal = _ykBigInt(map['total']);
+    final total = rawTotal > BigInt.zero
+        ? rawTotal
+        : (hasMore ? BigInt.zero : BigInt.from(activities.length));
     return _YuketangActivitiesResult(
       classroomId: classroomId,
       page: _ykIntOrNull(map['page']) ?? page,
       offset: _ykIntOrNull(map['offset']) ?? offset,
-      total: _ykBigInt(map['total'], BigInt.from(activities.length)),
-      hasMore: map['has_more'] == true || map['hasMore'] == true,
+      total: total,
+      hasMore: hasMore,
       activities: activities,
       generatedAt: _now,
       source: 'live',
@@ -2795,8 +2946,9 @@ class _YuketangSdkAdapter implements YuketangQrLoginService {
     required BigInt classroomId,
     required BigInt cardId,
   }) async {
-    final map = await ThuKitFailure.guard(
-      () => _client.cardDetail(classroomId: classroomId, cardId: cardId),
+    final map = await _source.cardDetail(
+      classroomId: classroomId,
+      cardId: cardId,
     );
     final slides = _parseYkSlides(map['slides']);
     return _YuketangCardDetailResult(
@@ -2819,9 +2971,7 @@ class _YuketangSdkAdapter implements YuketangQrLoginService {
 
   Future<_YuketangPresentationDetailResult>
   loadYuketangPresentationDetail({required BigInt presentationId}) async {
-    final map = await ThuKitFailure.guard(
-      () => _client.presentation(presentationId),
-    );
+    final map = await _source.presentation(presentationId);
     final slides = _parseYkSlides(map['slides']);
     return _YuketangPresentationDetailResult(
       presentation: _YuketangPresentationDetail(
@@ -2847,7 +2997,7 @@ class _YuketangSdkAdapter implements YuketangQrLoginService {
   Future<_YuketangReplayInfoResult> loadYuketangReplayInfo({
     required BigInt lessonId,
   }) async {
-    final map = await ThuKitFailure.guard(() => _client.replayInfo(lessonId));
+    final map = await _source.replayInfo(lessonId);
     return _YuketangReplayInfoResult(
       replay: _YuketangReplayInfo(
         lessonId: _ykBigInt(map['lesson_id'] ?? map['lessonId'], lessonId),

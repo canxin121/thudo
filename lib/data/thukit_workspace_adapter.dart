@@ -23,11 +23,17 @@ export 'thukit_workspace_models.dart';
 /// `ClassroomBuildingReference`, etc.) to the workspace UI views in `app.dart`
 /// and `service_workspace_content.dart` with zero legacy FRB/FFI code.
 class ThuKitWorkspaceAdapter
-    implements SwrGlanceRuntimeGateway, CampusCardVerificationGateway {
-  ThuKitWorkspaceAdapter(this.client) : _glance = ServiceGlanceService(client);
+    implements
+        SwrGlanceRuntimeGateway,
+        CampusCardVerificationGateway,
+        RegistrarRuntimeGateway {
+  ThuKitWorkspaceAdapter(this.client)
+    : _glance = ServiceGlanceService(client),
+      _registrar = ThuKitRegistrarGateway(client);
 
   final sdk.ThuKitClient client;
   final ServiceGlanceService _glance;
+  final ThuKitRegistrarGateway _registrar;
 
   // Opaque reference registries keyed by synthetic UI IDs.
   final Map<BigInt, sdk.LibraryReference> _libraryRefs =
@@ -340,6 +346,15 @@ class ThuKitWorkspaceAdapter
 
   // --- Registrar / Schedule ---
 
+  @override
+  Future<RegistrarGradeReportModel> loadRegistrarGrades({
+    sdk.GradeSource? source,
+  }) => _registrar.loadRegistrarGrades(source: source);
+
+  @override
+  Future<RegistrarExamReportModel> loadRegistrarUndergraduateExams() =>
+      _registrar.loadRegistrarUndergraduateExams();
+
   Future<SemesterScheduleModel> loadSemesterScheduleWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
@@ -374,9 +389,7 @@ class ThuKitWorkspaceAdapter
     if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
       return cached;
     }
-    final result = await ThuKitRegistrarGateway(
-      client,
-    ).loadRegistrarUndergraduateExams();
+    final result = await loadRegistrarUndergraduateExams();
     _cachedRegistrarExams = result;
     return result;
   }

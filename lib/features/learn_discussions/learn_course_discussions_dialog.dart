@@ -21,8 +21,10 @@ enum _DiscussionSortMode { latestReply, latestPublished, mostReplies }
 ({String id, String title, String? code, sdk.LearnCourseReference? reference})
 _extractDiscussionCourseMeta(Object course) {
   if (course is sdk.LearnCourse) {
+    final codeTrim = course.code?.trim();
+    final titleTrim = course.title.trim();
     return (
-      id: course.code ?? course.title,
+      id: (codeTrim != null && codeTrim.isNotEmpty) ? codeTrim : titleTrim,
       title: course.title,
       code: course.code,
       reference: course.reference,
@@ -36,11 +38,16 @@ _extractDiscussionCourseMeta(Object course) {
       return null;
     }
   }
-  final id = tryStr(() => raw.courseId as String?) ?? '';
+  final rawId = (tryStr(() => raw.courseId as String?) ?? '').trim();
   final title = tryStr(() => raw.title as String?) ?? '';
   final code = tryStr(() => raw.courseCode as String?) ??
       tryStr(() => raw.code as String?);
-  return (id: id, title: title, code: code, reference: null);
+  final codeTrim = code?.trim() ?? '';
+  final titleTrim = title.trim();
+  final effectiveId = rawId.isNotEmpty
+      ? rawId
+      : (codeTrim.isNotEmpty ? codeTrim : titleTrim);
+  return (id: effectiveId, title: title, code: code, reference: null);
 }
 
 String _discussionKey(sdk.LearnCourseDiscussion item) {

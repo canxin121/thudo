@@ -12,6 +12,7 @@ import 'package:thukit/water.dart' as water;
 
 import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
 import '../../data/app_storage_layout.dart';
+import '../../data/campus_clock.dart' show campusWallTime;
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
 import '../../state/thukit_info_portal_controller.dart';
@@ -906,7 +907,7 @@ Future<bool?> showLibraryRoomCancelDialog(
 
 /// Embeddable study room booking view (catalog + live availability + booking
 /// dialog, and optionally partitioned booking records).
-class LibraryRoomBookingView extends ConsumerWidget {
+class LibraryRoomBookingView extends ConsumerStatefulWidget {
   const LibraryRoomBookingView({
     super.key,
     this.showRecords = true,
@@ -917,11 +918,29 @@ class LibraryRoomBookingView extends ConsumerWidget {
   final DateTime? now;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibraryRoomBookingView> createState() =>
+      _LibraryRoomBookingViewState();
+}
+
+class _LibraryRoomBookingViewState
+    extends ConsumerState<LibraryRoomBookingView> {
+  int _selectedDayOffset = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final recordsAsync = ref.watch(libraryRoomRecordsProvider);
     final catalogAsync = ref.watch(libraryRoomCatalogProvider);
     final accountInfoAsync = ref.watch(libraryRoomAccountInfoProvider);
     final textTheme = Theme.of(context).textTheme;
+
+    final wallNow = campusWallTime(widget.now ?? DateTime.now());
+    final today = DateTime(wallNow.year, wallNow.month, wallNow.day);
+    final selectedDate = today.add(Duration(days: _selectedDayOffset));
+    final dateOptions = <({int offset, String label})>[
+      (offset: 0, label: '今天'),
+      (offset: 1, label: '明天'),
+      (offset: 2, label: '后天'),
+    ];
 
     return Center(
       child: ConstrainedBox(
@@ -957,7 +976,7 @@ class LibraryRoomBookingView extends ConsumerWidget {
                 const _LibraryRoomBindEmailCard(),
                 const SizedBox(height: 14),
               ],
-              if (showRecords) ...[
+              if (widget.showRecords) ...[
                 Text('我的预约记录', style: textTheme.titleMedium),
                 const SizedBox(height: 10),
                 recordsAsync.when(
@@ -978,7 +997,7 @@ class LibraryRoomBookingView extends ConsumerWidget {
                     }
                     return LibraryRoomReservationRecordsList(
                       records: records,
-                      now: now,
+                      now: widget.now,
                       onCancel: (record) async {
                         final cancelled = await showLibraryRoomCancelDialog(
                           context,
@@ -998,18 +1017,42 @@ class LibraryRoomBookingView extends ConsumerWidget {
                 ),
                 const SizedBox(height: 18),
               ],
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text('可预约研讨间目录', style: textTheme.titleMedium),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('可预约研讨间目录', style: textTheme.titleMedium),
+                      if (catalogAsync.value != null) ...[
+                        const SizedBox(width: 8),
+                        ThudoStatusPill(
+                          icon: Icons.meeting_room_outlined,
+                          label: '共 ${catalogAsync.value!.roomCount} 间',
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
+                        ),
+                      ],
+                    ],
                   ),
-                  if (catalogAsync.value != null)
-                    ThudoStatusPill(
-                      icon: Icons.meeting_room_outlined,
-                      label: '共 ${catalogAsync.value!.roomCount} 间',
-                      tone: ThudoStatusTone.primary,
-                      compact: true,
-                    ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final opt in dateOptions)
+                        ThudoFilterPill(
+                          key: ValueKey('library-room-catalog-day-${opt.offset}'),
+                          label: opt.label,
+                          selected: _selectedDayOffset == opt.offset,
+                          expand: false,
+                          onPressed: () =>
+                              setState(() => _selectedDayOffset = opt.offset),
+                        ),
+                    ],
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -1029,13 +1072,13 @@ class LibraryRoomBookingView extends ConsumerWidget {
                       subtitle: '下拉可刷新开放情况。',
                     );
                   }
-                  final activeRecords = recordsAsync.value ?? const [];
                   return Column(
                     children: [
                       for (final kind in catalog.kinds) ...[
                         _LibraryRoomKindCard(
                           kind: kind,
-                          records: activeRecords,
+                          selectedDate: selectedDate,
+                          now: widget.now,
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -1051,13 +1094,305 @@ class LibraryRoomBookingView extends ConsumerWidget {
   }
 }
 
-int? _parseHhMmToMinutes(String raw) {
-  final parts = raw.trim().split(':');
-  if (parts.length < 2) return null;
-  final hour = int.tryParse(parts[0]);
-  final minute = int.tryParse(parts[1]);
+/// Parses CAB time strings in `HH:MM`, `HH:MM:SS`, `YYYY-MM-DD HH:MM:SS`,
+/// `YYYY/MM/DD HH:MM`, or ISO-8601 `YYYY-MM-DDTHH:MM:SS` format into minutes
+/// since midnight (`0..1440`).
+int? parseCabTimeToMinutes(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final match = RegExp(r'(?:^|[\sT])(\d{1,2}):(\d{2})(?::\d{2})?$')
+      .firstMatch(trimmed);
+  if (match == null) return null;
+  final hour = int.tryParse(match.group(1)!);
+  final minute = int.tryParse(match.group(2)!);
   if (hour == null || minute == null) return null;
+  if (hour < 0 || hour > 24 || minute < 0 || minute >= 60) return null;
+  if (hour == 24 && minute > 0) return null;
   return hour * 60 + minute;
+}
+
+/// Formats minutes since midnight (`0..1440`) as `HH:MM`.
+String formatMinutesAsHhMm(int totalMinutes) {
+  final clamped = totalMinutes.clamp(0, 24 * 60);
+  final hh = (clamped ~/ 60).toString().padLeft(2, '0');
+  final mm = (clamped % 60).toString().padLeft(2, '0');
+  return '$hh:$mm';
+}
+
+String _formatYyyyMmDd(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// Live availability status for a study room on a specific date.
+enum LibraryRoomSlotState {
+  loading,
+  error,
+  closed,
+  available,
+  full,
+  endedToday,
+}
+
+/// Half-open minute range `[startMinutes, endMinutes)` within a day.
+class LibraryRoomTimeRange {
+  const LibraryRoomTimeRange(this.startMinutes, this.endMinutes);
+
+  final int startMinutes;
+  final int endMinutes;
+
+  int get durationMinutes => endMinutes - startMinutes;
+
+  String format() =>
+      '${formatMinutesAsHhMm(startMinutes)}–${formatMinutesAsHhMm(endMinutes)}';
+
+  @override
+  bool operator ==(Object other) =>
+      other is LibraryRoomTimeRange &&
+      other.startMinutes == startMinutes &&
+      other.endMinutes == endMinutes;
+
+  @override
+  int get hashCode => Object.hash(startMinutes, endMinutes);
+
+  @override
+  String toString() => 'LibraryRoomTimeRange(${format()})';
+}
+
+/// Computed real-time availability summary for one study room on one date.
+class LibraryRoomAvailabilitySummary {
+  const LibraryRoomAvailabilitySummary({
+    required this.state,
+    required this.openStartMinutes,
+    required this.openEndMinutes,
+    required this.effectiveStartMinutes,
+    required this.minReserveMinutes,
+    required this.maxReserveMinutes,
+    required this.occupiedRanges,
+    required this.freeRanges,
+    required this.segments,
+  });
+
+  final LibraryRoomSlotState state;
+  final int? openStartMinutes;
+  final int? openEndMinutes;
+  final int? effectiveStartMinutes;
+  final int minReserveMinutes;
+  final int? maxReserveMinutes;
+  final List<LibraryRoomTimeRange> occupiedRanges;
+  final List<LibraryRoomTimeRange> freeRanges;
+  final List<bool> segments;
+
+  bool get hasAvailable => state == LibraryRoomSlotState.available;
+
+  String get openStartLabel => openStartMinutes != null
+      ? formatMinutesAsHhMm(openStartMinutes!)
+      : '--:--';
+
+  String get openEndLabel =>
+      openEndMinutes != null ? formatMinutesAsHhMm(openEndMinutes!) : '--:--';
+
+  /// Returns `true` iff `[beginMin, endMin)` is open, not in the past, does
+  /// not overlap any existing reservation, and satisfies min/max duration.
+  bool isRangeBookable(int beginMin, int endMin) {
+    if (openStartMinutes == null || openEndMinutes == null) return false;
+    final duration = endMin - beginMin;
+    if (duration < minReserveMinutes) return false;
+    if (maxReserveMinutes != null &&
+        maxReserveMinutes! > 0 &&
+        duration > maxReserveMinutes!) {
+      return false;
+    }
+    for (final free in freeRanges) {
+      if (beginMin >= free.startMinutes && endMin <= free.endMinutes) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+/// Computes real-time room availability from CAB's `GET /ic-web/reserve` data.
+///
+/// Never fabricates availability when live data is loading, failed, or absent.
+/// Respects actual `openStart`/`openEnd`, Beijing current time (past slots
+/// today), active reservations (ignoring finished/cancelled `status & 128`),
+/// and `minReserveMinutes`.
+LibraryRoomAvailabilitySummary evaluateLibraryRoomAvailability({
+  required library_room.LibraryRoom room,
+  required library_room.LibraryRoomAvailability? liveAvailability,
+  required bool isLoading,
+  required bool hasError,
+  required DateTime selectedDate,
+  DateTime? now,
+}) {
+  final fallbackMin = room.minReserveMinutes.toInt();
+  final baseMin = fallbackMin > 0 ? fallbackMin : 30;
+
+  if (liveAvailability == null) {
+    final state = isLoading
+        ? LibraryRoomSlotState.loading
+        : hasError
+        ? LibraryRoomSlotState.error
+        : LibraryRoomSlotState.closed;
+    return LibraryRoomAvailabilitySummary(
+      state: state,
+      openStartMinutes: null,
+      openEndMinutes: null,
+      effectiveStartMinutes: null,
+      minReserveMinutes: baseMin,
+      maxReserveMinutes: null,
+      occupiedRanges: const [],
+      freeRanges: const [],
+      segments: List<bool>.filled(14, false, growable: false),
+    );
+  }
+
+  final openStart = liveAvailability.openStart != null
+      ? parseCabTimeToMinutes(liveAvailability.openStart!)
+      : null;
+  final openEnd = liveAvailability.openEnd != null
+      ? parseCabTimeToMinutes(liveAvailability.openEnd!)
+      : null;
+
+  final liveMin = liveAvailability.minReserveMinutes?.toInt();
+  final minReserveMinutes =
+      (liveMin != null && liveMin > 0) ? liveMin : baseMin;
+  final liveMax = liveAvailability.maxReserveMinutes?.toInt();
+  final maxReserveMinutes = (liveMax != null && liveMax > 0) ? liveMax : null;
+
+  if (openStart == null || openEnd == null || openEnd <= openStart) {
+    return LibraryRoomAvailabilitySummary(
+      state: LibraryRoomSlotState.closed,
+      openStartMinutes: null,
+      openEndMinutes: null,
+      effectiveStartMinutes: null,
+      minReserveMinutes: minReserveMinutes,
+      maxReserveMinutes: maxReserveMinutes,
+      occupiedRanges: const [],
+      freeRanges: const [],
+      segments: List<bool>.filled(14, false, growable: false),
+    );
+  }
+
+  final wallNow = campusWallTime(now ?? DateTime.now());
+  final today = DateTime(wallNow.year, wallNow.month, wallNow.day);
+  final targetDay = DateTime(
+    selectedDate.year,
+    selectedDate.month,
+    selectedDate.day,
+  );
+
+  final int effectiveStart;
+  if (targetDay.isBefore(today)) {
+    effectiveStart = openEnd;
+  } else if (targetDay.isAtSameMomentAs(today)) {
+    final nowMinutes = wallNow.hour * 60 + wallNow.minute;
+    effectiveStart = nowMinutes > openStart
+        ? (nowMinutes < openEnd ? nowMinutes : openEnd)
+        : openStart;
+  } else {
+    effectiveStart = openStart;
+  }
+
+  // Parse and merge occupied reservation/closed intervals clipped to [openStart, openEnd].
+  final rawOccupied = <LibraryRoomTimeRange>[];
+  for (final slot in liveAvailability.reservations) {
+    final st = slot.status?.toInt();
+    // Positive statuses with bit 128 set are finished/cancelled in CAB.
+    if (st != null && st > 0 && (st & 128) > 0) {
+      continue;
+    }
+    final begin = parseCabTimeToMinutes(slot.beginTime);
+    final end = parseCabTimeToMinutes(slot.endTime);
+    if (begin == null || end == null || end <= begin) continue;
+    final clippedStart = begin < openStart ? openStart : begin;
+    final clippedEnd = end > openEnd ? openEnd : end;
+    if (clippedEnd > clippedStart) {
+      rawOccupied.add(LibraryRoomTimeRange(clippedStart, clippedEnd));
+    }
+  }
+  rawOccupied.sort((a, b) {
+    final cmp = a.startMinutes.compareTo(b.startMinutes);
+    return cmp != 0 ? cmp : a.endMinutes.compareTo(b.endMinutes);
+  });
+
+  final occupied = <LibraryRoomTimeRange>[];
+  for (final item in rawOccupied) {
+    if (occupied.isEmpty || item.startMinutes > occupied.last.endMinutes) {
+      occupied.add(item);
+    } else if (item.endMinutes > occupied.last.endMinutes) {
+      occupied[occupied.length - 1] = LibraryRoomTimeRange(
+        occupied.last.startMinutes,
+        item.endMinutes,
+      );
+    }
+  }
+
+  // Subtract occupied intervals from [effectiveStart, openEnd] and keep
+  // contiguous windows at least `minReserveMinutes` long.
+  final freeRanges = <LibraryRoomTimeRange>[];
+  if (effectiveStart < openEnd) {
+    var cursor = effectiveStart;
+    for (final occ in occupied) {
+      if (occ.endMinutes <= cursor) continue;
+      if (occ.startMinutes > cursor) {
+        final gapEnd = occ.startMinutes < openEnd ? occ.startMinutes : openEnd;
+        if (gapEnd - cursor >= minReserveMinutes) {
+          freeRanges.add(LibraryRoomTimeRange(cursor, gapEnd));
+        }
+      }
+      if (occ.endMinutes > cursor) {
+        cursor = occ.endMinutes;
+      }
+      if (cursor >= openEnd) break;
+    }
+    if (cursor < openEnd && openEnd - cursor >= minReserveMinutes) {
+      freeRanges.add(LibraryRoomTimeRange(cursor, openEnd));
+    }
+  }
+
+  // Build 30-minute visual timeline segments across [openStart, openEnd].
+  const stepMinutes = 30;
+  final segments = <bool>[];
+  for (var segStart = openStart; segStart < openEnd; segStart += stepMinutes) {
+    final segEnd =
+        (segStart + stepMinutes) < openEnd ? (segStart + stepMinutes) : openEnd;
+    final segLen = segEnd - segStart;
+    final requiredOverlap = segLen >= 30 ? 15 : segLen;
+    var segAvailable = false;
+    for (final free in freeRanges) {
+      final overlapStart =
+          segStart > free.startMinutes ? segStart : free.startMinutes;
+      final overlapEnd = segEnd < free.endMinutes ? segEnd : free.endMinutes;
+      if (overlapEnd - overlapStart >= requiredOverlap) {
+        segAvailable = true;
+        break;
+      }
+    }
+    segments.add(segAvailable);
+  }
+
+  final LibraryRoomSlotState state;
+  if (freeRanges.isNotEmpty) {
+    state = LibraryRoomSlotState.available;
+  } else if (effectiveStart >= openEnd) {
+    state = LibraryRoomSlotState.endedToday;
+  } else {
+    state = LibraryRoomSlotState.full;
+  }
+
+  return LibraryRoomAvailabilitySummary(
+    state: state,
+    openStartMinutes: openStart,
+    openEndMinutes: openEnd,
+    effectiveStartMinutes: effectiveStart,
+    minReserveMinutes: minReserveMinutes,
+    maxReserveMinutes: maxReserveMinutes,
+    occupiedRanges: List.unmodifiable(occupied),
+    freeRanges: List.unmodifiable(freeRanges),
+    segments: List.unmodifiable(segments),
+  );
 }
 
 String? _extractFloorTag(String roomName, String kindName) {
@@ -1070,11 +1405,13 @@ String? _extractFloorTag(String roomName, String kindName) {
 class _LibraryRoomKindCard extends ConsumerWidget {
   const _LibraryRoomKindCard({
     required this.kind,
-    this.records = const [],
+    required this.selectedDate,
+    this.now,
   });
 
   final library_room.LibraryRoomKind kind;
-  final List<library_room.LibraryRoomRecord> records;
+  final DateTime selectedDate;
+  final DateTime? now;
 
   Future<void> _openNativeReserve(
     BuildContext context,
@@ -1087,6 +1424,8 @@ class _LibraryRoomKindCard extends ConsumerWidget {
       builder: (_) => _LibraryRoomReserveDialog(
         kind: kind,
         initialRoom: initialRoom,
+        initialDate: selectedDate,
+        now: now,
       ),
     );
     if (reserved == true) {
@@ -1097,45 +1436,6 @@ class _LibraryRoomKindCard extends ConsumerWidget {
         );
       }
     }
-  }
-
-  List<bool> _roomSlotAvailability(
-    library_room.LibraryRoom room,
-    library_room.LibraryRoomAvailability? liveAvailability,
-  ) {
-    // 7 two-hour blocks spanning 08:00 - 22:00.
-    const slotCount = 7;
-    const startHour = 8;
-    const blockMinutes = 120;
-    if (liveAvailability != null) {
-      return List<bool>.generate(slotCount, (index) {
-        final slotStart = startHour * 60 + index * blockMinutes;
-        final slotEnd = slotStart + blockMinutes;
-        for (final slot in liveAvailability.reservations) {
-          final begin = _parseHhMmToMinutes(slot.beginTime);
-          final end = _parseHhMmToMinutes(slot.endTime);
-          if (begin != null && end != null && begin < slotEnd && end > slotStart) {
-            return false;
-          }
-        }
-        return true;
-      }, growable: false);
-    }
-    final matchingRecords = records.where(
-      (r) => r.deviceName.trim() == room.name.trim(),
-    );
-    return List<bool>.generate(slotCount, (index) {
-      final slotStart = startHour * 60 + index * blockMinutes;
-      final slotEnd = slotStart + blockMinutes;
-      for (final record in matchingRecords) {
-        final begin = _parseHhMmToMinutes(record.beginTime);
-        final end = _parseHhMmToMinutes(record.endTime);
-        if (begin != null && end != null && begin < slotEnd && end > slotStart) {
-          return false;
-        }
-      }
-      return true;
-    }, growable: false);
   }
 
   @override
@@ -1150,22 +1450,21 @@ class _LibraryRoomKindCard extends ConsumerWidget {
       alpha: isDark ? 0.45 : 0.65,
     );
     final kindFloor = _extractFloorTag('', kind.kindName);
-    final now = DateTime.now();
-    final todayKey =
-        '${now.year.toString().padLeft(4, '0')}-'
-        '${now.month.toString().padLeft(2, '0')}-'
-        '${now.day.toString().padLeft(2, '0')}';
-    final availabilityAsync = ref.watch(
-      libraryRoomAvailabilityProvider((
-        resvDate: todayKey,
-        kindId: kind.kindId,
-        deviceId: null,
-      )),
+    final dateKey = _formatYyyyMmDd(selectedDate);
+    final query = (
+      resvDate: dateKey,
+      kindId: kind.kindId,
+      deviceId: null,
     );
+    final availabilityAsync = ref.watch(libraryRoomAvailabilityProvider(query));
     final availabilityByDevice = <BigInt, library_room.LibraryRoomAvailability>{
       for (final item in availabilityAsync.value ?? const [])
         item.deviceId: item,
     };
+    final isAvailabilityLoading =
+        availabilityAsync.isLoading && !availabilityAsync.hasValue;
+    final hasAvailabilityError =
+        availabilityAsync.hasError && !availabilityAsync.hasValue;
 
     return ThudoSurface(
       leadingAccentColor: tokens.success,
@@ -1196,6 +1495,16 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                   label: kindFloor,
                   tone: ThudoStatusTone.neutral,
                   compact: true,
+                ),
+              if (hasAvailabilityError)
+                _foruiButton(
+                  context,
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () =>
+                      ref.invalidate(libraryRoomAvailabilityProvider(query)),
+                  prefix: const Icon(Icons.refresh_rounded, size: 14),
+                  child: const Text('重试余量'),
                 ),
             ],
           ),
@@ -1228,6 +1537,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                   onClosed: () {
                     ref.invalidate(libraryRoomRecordsProvider);
                     ref.invalidate(libraryRoomCatalogProvider);
+                    ref.invalidate(libraryRoomAvailabilityProvider);
                   },
                 ),
                 prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
@@ -1254,10 +1564,56 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                   for (final room in kind.rooms)
                     Builder(
                       builder: (context) {
-                        final slots = _roomSlotAvailability(room, availabilityByDevice[room.deviceId]);
-                        final availableCount = slots.where((ok) => ok).length;
-                        final hasAvailable = availableCount > 0;
+                        final summary = evaluateLibraryRoomAvailability(
+                          room: room,
+                          liveAvailability: availabilityByDevice[room.deviceId],
+                          isLoading: isAvailabilityLoading,
+                          hasError: hasAvailabilityError,
+                          selectedDate: selectedDate,
+                          now: now,
+                        );
+                        final hasAvailable = summary.hasAvailable;
                         final roomFloor = _extractFloorTag(room.name, '');
+                        final (pillIcon, pillLabel, pillTone) =
+                            switch (summary.state) {
+                              LibraryRoomSlotState.available => (
+                                Icons.check_circle_rounded,
+                                '可预约',
+                                ThudoStatusTone.success,
+                              ),
+                              LibraryRoomSlotState.loading => (
+                                Icons.schedule_rounded,
+                                '查询中…',
+                                ThudoStatusTone.neutral,
+                              ),
+                              LibraryRoomSlotState.error => (
+                                Icons.cloud_off_outlined,
+                                '暂不可查',
+                                ThudoStatusTone.neutral,
+                              ),
+                              LibraryRoomSlotState.closed => (
+                                Icons.block_outlined,
+                                '暂未开放',
+                                ThudoStatusTone.neutral,
+                              ),
+                              LibraryRoomSlotState.endedToday => (
+                                Icons.nightlight_outlined,
+                                '今日已结束',
+                                ThudoStatusTone.neutral,
+                              ),
+                              LibraryRoomSlotState.full => (
+                                Icons.event_busy_outlined,
+                                '已约满',
+                                ThudoStatusTone.neutral,
+                              ),
+                            };
+                        final centerCaption = switch (summary.state) {
+                          LibraryRoomSlotState.loading => '正在查询实时余量…',
+                          LibraryRoomSlotState.error => '实时余量获取失败',
+                          LibraryRoomSlotState.closed => '当日暂未开放',
+                          _ =>
+                            '${summary.openStartLabel}–${summary.openEndLabel}',
+                        };
 
                         return SizedBox(
                           width: cardWidth,
@@ -1293,13 +1649,9 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                     ),
                                     const SizedBox(width: 6),
                                     ThudoStatusPill(
-                                      icon: hasAvailable
-                                          ? Icons.check_circle_rounded
-                                          : Icons.event_busy_outlined,
-                                      label: hasAvailable ? '可预约' : '已约满',
-                                      tone: hasAvailable
-                                          ? ThudoStatusTone.success
-                                          : ThudoStatusTone.neutral,
+                                      icon: pillIcon,
+                                      label: pillLabel,
+                                      tone: pillTone,
                                       compact: true,
                                     ),
                                   ],
@@ -1307,10 +1659,10 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                 const SizedBox(height: 8),
                                 ThudoSegmentedBar(
                                   height: 6,
-                                  gap: 2,
+                                  gap: 1.5,
                                   borderRadius: 3,
                                   segments: [
-                                    for (final available in slots)
+                                    for (final available in summary.segments)
                                       ThudoSegment(
                                         value: 1,
                                         color: available
@@ -1325,7 +1677,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      '08:00',
+                                      summary.openStartLabel,
                                       style: textTheme.labelSmall?.copyWith(
                                         color: colors.muted,
                                         fontSize: 10,
@@ -1335,7 +1687,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                       ),
                                     ),
                                     Text(
-                                      '08:00–22:00',
+                                      centerCaption,
                                       style: textTheme.labelSmall?.copyWith(
                                         color: colors.muted,
                                         fontSize: 10,
@@ -1345,7 +1697,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                       ),
                                     ),
                                     Text(
-                                      '22:00',
+                                      summary.openEndLabel,
                                       style: textTheme.labelSmall?.copyWith(
                                         color: colors.muted,
                                         fontSize: 10,
@@ -1371,7 +1723,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                     ThudoStatusPill(
                                       icon: Icons.timelapse_rounded,
                                       label:
-                                          '最短预约 ${room.minReserveMinutes} 分钟',
+                                          '最短预约 ${summary.minReserveMinutes} 分钟',
                                       tone: ThudoStatusTone.neutral,
                                       compact: true,
                                     ),
@@ -2334,10 +2686,14 @@ class _LibraryRoomReserveDialog extends ConsumerStatefulWidget {
   const _LibraryRoomReserveDialog({
     required this.kind,
     this.initialRoom,
+    this.initialDate,
+    this.now,
   });
 
   final library_room.LibraryRoomKind kind;
   final library_room.LibraryRoom? initialRoom;
+  final DateTime? initialDate;
+  final DateTime? now;
 
   @override
   ConsumerState<_LibraryRoomReserveDialog> createState() =>
@@ -2346,42 +2702,13 @@ class _LibraryRoomReserveDialog extends ConsumerStatefulWidget {
 
 class _LibraryRoomReserveDialogState
     extends ConsumerState<_LibraryRoomReserveDialog> {
-  static const List<String> _timeSlots = <String>[
-    '08:00',
-    '08:30',
-    '09:00',
-    '09:30',
-    '10:00',
-    '10:30',
-    '11:00',
-    '11:30',
-    '12:00',
-    '12:30',
-    '13:00',
-    '13:30',
-    '14:00',
-    '14:30',
-    '15:00',
-    '15:30',
-    '16:00',
-    '16:30',
-    '17:00',
-    '17:30',
-    '18:00',
-    '18:30',
-    '19:00',
-    '19:30',
-    '20:00',
-    '20:30',
-    '21:00',
-    '21:30',
-    '22:00',
-  ];
+  static const int _slotStepMinutes = 30;
 
   late library_room.LibraryRoom _selectedRoom;
   late DateTime _selectedDate;
   late String _beginTime;
   late String _endTime;
+  String? _lastAutoPickedKey;
   late final TextEditingController _topicController;
   late final TextEditingController _applicantAccNoController;
   late final TextEditingController _memberAccNosController;
@@ -2391,12 +2718,17 @@ class _LibraryRoomReserveDialogState
   var _submitting = false;
   String? _errorText;
 
+  DateTime get _wallNow => campusWallTime(widget.now ?? DateTime.now());
+
+  DateTime get _today =>
+      DateTime(_wallNow.year, _wallNow.month, _wallNow.day);
+
   @override
   void initState() {
     super.initState();
     _selectedRoom = widget.initialRoom ?? widget.kind.rooms.first;
-    final now = DateTime.now();
-    _selectedDate = DateTime(now.year, now.month, now.day);
+    final initDate = widget.initialDate ?? _today;
+    _selectedDate = DateTime(initDate.year, initDate.month, initDate.day);
     _beginTime = '14:00';
     _endTime = '16:00';
     _topicController = TextEditingController(text: '小组讨论');
@@ -2417,7 +2749,8 @@ class _LibraryRoomReserveDialogState
       // Fall back to saved accNo if CAB account info is not yet available.
     }
     final saved = await _CampusLifeExtraPrefs.loadAccNo();
-    final effective = cabAccNo ?? (saved != null && saved.isNotEmpty ? saved : null);
+    final effective =
+        cabAccNo ?? (saved != null && saved.isNotEmpty ? saved : null);
     if (!mounted || effective == null) return;
     setState(() {
       _hasRememberedAccNo = true;
@@ -2427,18 +2760,140 @@ class _LibraryRoomReserveDialogState
     });
   }
 
-  String _minutesToSlot(int totalMinutes) {
-    final clamped = totalMinutes.clamp(8 * 60, 22 * 60);
-    final hh = (clamped ~/ 60).toString().padLeft(2, '0');
-    final mm = (clamped % 60).toString().padLeft(2, '0');
-    final formatted = '$hh:$mm';
-    return _timeSlots.contains(formatted) ? formatted : _timeSlots.last;
+  List<String> _buildTimeSlots(LibraryRoomAvailabilitySummary summary) {
+    final startMin = summary.openStartMinutes ?? 8 * 60;
+    final endMin = summary.openEndMinutes ?? 22 * 60;
+    final slots = <String>[];
+    for (var m = startMin; m <= endMin; m += _slotStepMinutes) {
+      slots.add(formatMinutesAsHhMm(m));
+    }
+    final endLabel = formatMinutesAsHhMm(endMin);
+    if (slots.isEmpty || slots.last != endLabel) {
+      slots.add(endLabel);
+    }
+    return slots;
   }
 
-  void _applyDurationHours(int hours) {
-    final startMin = _slotMinutes(_beginTime);
-    final targetEnd = _minutesToSlot(startMin + hours * 60);
-    setState(() => _endTime = targetEnd);
+  ({String begin, String end})? _firstBookableSlot(
+    LibraryRoomAvailabilitySummary summary,
+    List<String> slots,
+  ) {
+    if (summary.freeRanges.isEmpty) return null;
+    final minDur = summary.minReserveMinutes;
+    final maxDur = summary.maxReserveMinutes;
+    for (final free in summary.freeRanges) {
+      // Snap start up to the next 30-minute grid slot inside this free range.
+      final snappedStart =
+          ((free.startMinutes + _slotStepMinutes - 1) ~/ _slotStepMinutes) *
+          _slotStepMinutes;
+      final candidateStart =
+          snappedStart >= free.startMinutes ? snappedStart : free.startMinutes;
+      if (candidateStart + minDur > free.endMinutes) {
+        // Free range is large enough, but only on off-grid start.
+        if (free.endMinutes - free.startMinutes >= minDur) {
+          var targetEnd = free.startMinutes + (minDur < 120 ? 120 : minDur);
+          if (maxDur != null && targetEnd - free.startMinutes > maxDur) {
+            targetEnd = free.startMinutes + maxDur;
+          }
+          if (targetEnd > free.endMinutes) targetEnd = free.endMinutes;
+          return (
+            begin: formatMinutesAsHhMm(free.startMinutes),
+            end: formatMinutesAsHhMm(targetEnd),
+          );
+        }
+        continue;
+      }
+      var preferredEnd = candidateStart + (minDur < 120 ? 120 : minDur);
+      if (maxDur != null && preferredEnd - candidateStart > maxDur) {
+        preferredEnd = candidateStart + maxDur;
+      }
+      if (preferredEnd > free.endMinutes) {
+        preferredEnd =
+            (free.endMinutes ~/ _slotStepMinutes) * _slotStepMinutes;
+        if (preferredEnd - candidateStart < minDur) {
+          preferredEnd = free.endMinutes;
+        }
+      }
+      if (preferredEnd - candidateStart >= minDur) {
+        return (
+          begin: formatMinutesAsHhMm(candidateStart),
+          end: formatMinutesAsHhMm(preferredEnd),
+        );
+      }
+    }
+    return null;
+  }
+
+  void _maybeAutoPickSlot(
+    LibraryRoomAvailabilitySummary summary,
+    List<String> slots,
+    String dateText,
+  ) {
+    if (summary.state == LibraryRoomSlotState.loading ||
+        summary.state == LibraryRoomSlotState.error) {
+      return;
+    }
+    final key = '${_selectedRoom.deviceId}@$dateText@${summary.state.name}';
+    if (_lastAutoPickedKey == key) return;
+    _lastAutoPickedKey = key;
+
+    final currentBegin = parseCabTimeToMinutes(_beginTime);
+    final currentEnd = parseCabTimeToMinutes(_endTime);
+    if (currentBegin != null &&
+        currentEnd != null &&
+        summary.isRangeBookable(currentBegin, currentEnd)) {
+      return;
+    }
+    final suggested = _firstBookableSlot(summary, slots);
+    if (suggested != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _beginTime = suggested.begin;
+          _endTime = suggested.end;
+          _errorText = null;
+        });
+      });
+    } else if (slots.length >= 2 &&
+        (!slots.contains(_beginTime) || !slots.contains(_endTime))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _beginTime = slots.first;
+          _endTime = slots.last;
+        });
+      });
+    }
+  }
+
+  String _minutesToSlot(
+    int totalMinutes,
+    List<String> slots,
+    int openStart,
+    int openEnd,
+  ) {
+    final clamped = totalMinutes.clamp(openStart, openEnd);
+    final formatted = formatMinutesAsHhMm(clamped);
+    return slots.contains(formatted) ? formatted : slots.last;
+  }
+
+  void _applyDurationHours(
+    int hours,
+    List<String> slots,
+    int openStart,
+    int openEnd,
+  ) {
+    final startMin = parseCabTimeToMinutes(_beginTime) ?? openStart;
+    final targetEnd = _minutesToSlot(
+      startMin + hours * 60,
+      slots,
+      openStart,
+      openEnd,
+    );
+    setState(() {
+      _endTime = targetEnd;
+      _errorText = null;
+    });
   }
 
   @override
@@ -2450,20 +2905,10 @@ class _LibraryRoomReserveDialogState
     super.dispose();
   }
 
-  String _formatDate(DateTime date) {
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    return '${date.year}-$month-$day';
-  }
-
-  int _slotMinutes(String hhmm) {
-    final parts = hhmm.split(':');
-    return int.parse(parts[0]) * 60 + int.parse(parts[1]);
-  }
+  String _formatDate(DateTime date) => _formatYyyyMmDd(date);
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _today;
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate.isBefore(today) ? today : _selectedDate,
@@ -2471,17 +2916,33 @@ class _LibraryRoomReserveDialogState
       lastDate: today.add(const Duration(days: 14)),
     );
     if (picked != null && mounted) {
-      setState(() => _selectedDate = picked);
+      setState(() {
+        _selectedDate = picked;
+        _lastAutoPickedKey = null;
+        _errorText = null;
+      });
     }
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit(
+    LibraryRoomAvailabilitySummary summary,
+    library_room.LibraryRoomAvailability? liveAvailability,
+  ) async {
     if (_submitting) return;
     final topic = _topicController.text.trim();
     if (topic.isEmpty) {
       setState(() => _errorText = '请填写预约主题');
       return;
     }
+    if (summary.state == LibraryRoomSlotState.closed) {
+      setState(() => _errorText = '该研讨间当日暂未开放预约');
+      return;
+    }
+    if (summary.state == LibraryRoomSlotState.endedToday) {
+      setState(() => _errorText = '该研讨间今日开放时段已结束，请选择其他日期');
+      return;
+    }
+
     final applicantText = _applicantAccNoController.text.trim();
     BigInt? applicantAccNo;
     if (applicantText.isNotEmpty) {
@@ -2492,18 +2953,51 @@ class _LibraryRoomReserveDialogState
       }
       applicantAccNo = parsed;
     }
-    final durationMinutes = _slotMinutes(_endTime) - _slotMinutes(_beginTime);
-    if (durationMinutes <= 0) {
+
+    final beginMin = parseCabTimeToMinutes(_beginTime);
+    final endMin = parseCabTimeToMinutes(_endTime);
+    if (beginMin == null || endMin == null || endMin <= beginMin) {
       setState(() => _errorText = '结束时间需晚于开始时间');
       return;
     }
-    if (_selectedRoom.minReserveMinutes > BigInt.zero &&
-        BigInt.from(durationMinutes) < _selectedRoom.minReserveMinutes) {
+    final durationMinutes = endMin - beginMin;
+    if (durationMinutes < summary.minReserveMinutes) {
       setState(
         () => _errorText =
-            '该研讨间最短预约时长为 ${_selectedRoom.minReserveMinutes} 分钟',
+            '该研讨间最短预约时长为 ${summary.minReserveMinutes} 分钟',
       );
       return;
+    }
+    if (summary.maxReserveMinutes != null &&
+        durationMinutes > summary.maxReserveMinutes!) {
+      setState(
+        () => _errorText =
+            '该研讨间最长预约时长为 ${summary.maxReserveMinutes} 分钟',
+      );
+      return;
+    }
+    if (summary.openStartMinutes != null && summary.openEndMinutes != null) {
+      if (beginMin < summary.openStartMinutes! ||
+          endMin > summary.openEndMinutes!) {
+        setState(
+          () => _errorText =
+              '预约时间需在开放时段 ${summary.openStartLabel}–${summary.openEndLabel} 内',
+        );
+        return;
+      }
+      if (summary.effectiveStartMinutes != null &&
+          beginMin < summary.effectiveStartMinutes!) {
+        setState(() => _errorText = '不能预约已过去的时段，请选择晚于当前的时间');
+        return;
+      }
+      for (final occ in summary.occupiedRanges) {
+        if (beginMin < occ.endMinutes && endMin > occ.startMinutes) {
+          setState(
+            () => _errorText = '所选时段与已有预约（${occ.format()}）冲突，请重新选择',
+          );
+          return;
+        }
+      }
     }
 
     final memberAccNos = <BigInt>[];
@@ -2520,6 +3014,23 @@ class _LibraryRoomReserveDialogState
       }
     }
 
+    final minUsers = liveAvailability?.minUsers;
+    if (minUsers != null && minUsers > 1) {
+      final uniqueParticipants = <BigInt>{
+        ...memberAccNos,
+        ?applicantAccNo,
+      };
+      final effectiveCount = uniqueParticipants.isEmpty
+          ? 1
+          : uniqueParticipants.length;
+      if (effectiveCount < minUsers) {
+        setState(
+          () => _errorText = '该研讨间至少需要 $minUsers 人参与，请补充参与成员账号编号',
+        );
+        return;
+      }
+    }
+
     setState(() {
       _submitting = true;
       _errorText = null;
@@ -2533,6 +3044,8 @@ class _LibraryRoomReserveDialogState
         return trimmed.split(':').length == 2 ? '$trimmed:00' : trimmed;
       }
 
+      final isGroup =
+          memberAccNos.length > 1 || (liveAvailability?.minUsers ?? 1) > 1;
       await ref.read(libraryRoomActionsProvider).bookRoom(
         deviceId: _selectedRoom.deviceId,
         applicantAccNo: applicantAccNo,
@@ -2541,6 +3054,7 @@ class _LibraryRoomReserveDialogState
         topic: topic,
         memo: memo.isEmpty ? null : memo,
         memberAccNos: memberAccNos,
+        memberKind: isGroup ? 2 : 1,
       );
       if (applicantText.isNotEmpty) {
         await _CampusLifeExtraPrefs.saveAccNo(applicantText);
@@ -2559,15 +3073,53 @@ class _LibraryRoomReserveDialogState
   @override
   Widget build(BuildContext context) {
     final dateText = _formatDate(_selectedDate);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _today;
     final quickDates = <({String keyId, String label, DateTime date})>[
       (keyId: 'today', label: '今天', date: today),
       (keyId: 'tomorrow', label: '明天', date: today.add(const Duration(days: 1))),
       (keyId: 'day-after', label: '后天', date: today.add(const Duration(days: 2))),
     ];
+    final availQuery = (
+      resvDate: dateText,
+      kindId: widget.kind.kindId,
+      deviceId: null,
+    );
+    final availabilityAsync =
+        ref.watch(libraryRoomAvailabilityProvider(availQuery));
+    library_room.LibraryRoomAvailability? liveAvailability;
+    for (final item in availabilityAsync.value ?? const []) {
+      if (item.deviceId == _selectedRoom.deviceId) {
+        liveAvailability = item;
+        break;
+      }
+    }
+    final summary = evaluateLibraryRoomAvailability(
+      room: _selectedRoom,
+      liveAvailability: liveAvailability,
+      isLoading: availabilityAsync.isLoading && !availabilityAsync.hasValue,
+      hasError: availabilityAsync.hasError && !availabilityAsync.hasValue,
+      selectedDate: _selectedDate,
+      now: widget.now,
+    );
+    final slots = _buildTimeSlots(summary);
+    _maybeAutoPickSlot(summary, slots, dateText);
+
+    final openStart = summary.openStartMinutes ?? 8 * 60;
+    final openEnd = summary.openEndMinutes ?? 22 * 60;
+    final effectiveBegin = slots.contains(_beginTime) ? _beginTime : slots.first;
+    final effectiveEnd = slots.contains(_endTime) ? _endTime : slots.last;
+    final effectiveBeginMin = parseCabTimeToMinutes(effectiveBegin) ?? openStart;
+    final effectiveEndMin = parseCabTimeToMinutes(effectiveEnd) ?? openEnd;
+
     final dialogWidth =
         (MediaQuery.sizeOf(context).width * 0.72).clamp(400.0, 500.0);
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final canSubmit = !_submitting &&
+        summary.state != LibraryRoomSlotState.closed &&
+        summary.state != LibraryRoomSlotState.endedToday;
+
     return ThudoDialog(
       title: Text('原生预约 · ${widget.kind.kindName}'),
       body: SizedBox(
@@ -2592,7 +3144,11 @@ class _LibraryRoomReserveDialogState
                     ? null
                     : (value) {
                         if (value != null) {
-                          setState(() => _selectedRoom = value);
+                          setState(() {
+                            _selectedRoom = value;
+                            _lastAutoPickedKey = null;
+                            _errorText = null;
+                          });
                         }
                       },
               ),
@@ -2623,9 +3179,7 @@ class _LibraryRoomReserveDialogState
               const SizedBox(height: 8),
               Text(
                 '快捷日期',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: ThudoColors.of(context).muted,
-                ),
+                style: textTheme.labelMedium?.copyWith(color: colors.muted),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -2641,16 +3195,99 @@ class _LibraryRoomReserveDialogState
                       expand: false,
                       onPressed: _submitting
                           ? null
-                          : () => setState(() => _selectedDate = option.date),
+                          : () => setState(() {
+                              _selectedDate = option.date;
+                              _lastAutoPickedKey = null;
+                              _errorText = null;
+                            }),
                     ),
                 ],
               ),
               const SizedBox(height: 12),
+              ThudoSurface(
+                key: const ValueKey('library-room-reserve-availability-banner'),
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          summary.hasAvailable
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.info_outline_rounded,
+                          size: 16,
+                          color: summary.hasAvailable
+                              ? tokens.success
+                              : colors.muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            switch (summary.state) {
+                              LibraryRoomSlotState.loading =>
+                                '正在查询该研讨间 $dateText 实时占用情况…',
+                              LibraryRoomSlotState.error =>
+                                '实时占用查询失败，提交时仍由系统校验',
+                              LibraryRoomSlotState.closed =>
+                                '该研讨间 $dateText 暂未开放预约',
+                              LibraryRoomSlotState.endedToday =>
+                                '开放时段 ${summary.openStartLabel}–${summary.openEndLabel} · 今日已结束',
+                              LibraryRoomSlotState.full =>
+                                '开放时段 ${summary.openStartLabel}–${summary.openEndLabel} · 当日已约满',
+                              LibraryRoomSlotState.available =>
+                                '开放时段 ${summary.openStartLabel}–${summary.openEndLabel}'
+                                '${summary.maxReserveMinutes != null ? ' · 最长 ${summary.maxReserveMinutes} 分钟' : ''}'
+                                '${(liveAvailability?.minUsers ?? 0) > 1 ? ' · 至少 ${liveAvailability!.minUsers} 人' : ''}',
+                            },
+                            style: textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (summary.state == LibraryRoomSlotState.error)
+                          _foruiButton(
+                            context,
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => ref.invalidate(
+                              libraryRoomAvailabilityProvider(availQuery),
+                            ),
+                            child: const Text('重试'),
+                          ),
+                      ],
+                    ),
+                    if (summary.freeRanges.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '可约时段：${summary.freeRanges.map((r) => r.format()).join('、')}',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: tokens.success,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                    if (summary.occupiedRanges.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '已被占用：${summary.occupiedRanges.map((r) => r.format()).join('、')}',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: colors.muted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               Text(
                 '快捷时长',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: ThudoColors.of(context).muted,
-                ),
+                style: textTheme.labelMedium?.copyWith(color: colors.muted),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -2658,17 +3295,23 @@ class _LibraryRoomReserveDialogState
                 runSpacing: 6,
                 children: [
                   for (final hours in const [1, 2, 3])
-                    ThudoFilterPill(
-                      key: ValueKey('library-room-duration-${hours}h'),
-                      label: '$hours 小时',
-                      selected:
-                          _slotMinutes(_endTime) - _slotMinutes(_beginTime) ==
-                          hours * 60,
-                      expand: false,
-                      onPressed: _submitting
-                          ? null
-                          : () => _applyDurationHours(hours),
-                    ),
+                    if (summary.maxReserveMinutes == null ||
+                        hours * 60 <= summary.maxReserveMinutes!)
+                      ThudoFilterPill(
+                        key: ValueKey('library-room-duration-${hours}h'),
+                        label: '$hours 小时',
+                        selected:
+                            effectiveEndMin - effectiveBeginMin == hours * 60,
+                        expand: false,
+                        onPressed: _submitting
+                            ? null
+                            : () => _applyDurationHours(
+                                hours,
+                                slots,
+                                openStart,
+                                openEnd,
+                              ),
+                      ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -2678,10 +3321,10 @@ class _LibraryRoomReserveDialogState
                     child: ThudoSelect<String>(
                       key: const ValueKey('library-room-reserve-begin'),
                       label: '开始时间',
-                      value: _beginTime,
+                      value: effectiveBegin,
                       enabled: !_submitting,
                       options: [
-                        for (final slot in _timeSlots)
+                        for (final slot in slots)
                           ThudoSelectOption(value: slot, label: slot),
                       ],
                       onChanged: _submitting
@@ -2689,14 +3332,22 @@ class _LibraryRoomReserveDialogState
                           : (value) {
                               if (value != null) {
                                 final prevDuration =
-                                    (_slotMinutes(_endTime) -
-                                            _slotMinutes(_beginTime))
-                                        .clamp(60, 180);
+                                    (effectiveEndMin - effectiveBeginMin)
+                                        .clamp(
+                                          summary.minReserveMinutes,
+                                          summary.maxReserveMinutes ?? 180,
+                                        );
+                                final nextStart =
+                                    parseCabTimeToMinutes(value) ?? openStart;
                                 setState(() {
                                   _beginTime = value;
                                   _endTime = _minutesToSlot(
-                                    _slotMinutes(value) + prevDuration,
+                                    nextStart + prevDuration,
+                                    slots,
+                                    openStart,
+                                    openEnd,
                                   );
+                                  _errorText = null;
                                 });
                               }
                             },
@@ -2707,17 +3358,20 @@ class _LibraryRoomReserveDialogState
                     child: ThudoSelect<String>(
                       key: const ValueKey('library-room-reserve-end'),
                       label: '结束时间',
-                      value: _endTime,
+                      value: effectiveEnd,
                       enabled: !_submitting,
                       options: [
-                        for (final slot in _timeSlots)
+                        for (final slot in slots)
                           ThudoSelectOption(value: slot, label: slot),
                       ],
                       onChanged: _submitting
                           ? null
                           : (value) {
                               if (value != null) {
-                                setState(() => _endTime = value);
+                                setState(() {
+                                  _endTime = value;
+                                  _errorText = null;
+                                });
                               }
                             },
                     ),
@@ -2745,13 +3399,13 @@ class _LibraryRoomReserveDialogState
                       Icon(
                         Icons.verified_user_outlined,
                         size: 16,
-                        color: ThudoColors.of(context).primary,
+                        color: colors.primary,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           '已自动回填申请人账号编号：${_applicantAccNoController.text.trim()}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          style: textTheme.bodySmall,
                         ),
                       ),
                       _foruiButton(
@@ -2778,9 +3432,7 @@ class _LibraryRoomReserveDialogState
                 const SizedBox(height: 4),
                 Text(
                   '提示：可在图书馆研讨间系统个人中心查看纯数字账号编号，提交后下次将自动回填。',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: ThudoColors.of(context).muted,
-                  ),
+                  style: textTheme.labelSmall?.copyWith(color: colors.muted),
                 ),
               ],
               const SizedBox(height: 12),
@@ -2818,7 +3470,7 @@ class _LibraryRoomReserveDialogState
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-                    onPress: _submitting ? null : () => Navigator.of(context).pop(false),
+          onPress: _submitting ? null : () => Navigator.of(context).pop(false),
           child: const Text('取消'),
         ),
         ThudoButton(
@@ -2826,7 +3478,7 @@ class _LibraryRoomReserveDialogState
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
           loading: _submitting,
-          onPress: _submitting ? null : _submit,
+          onPress: canSubmit ? () => _submit(summary, liveAvailability) : null,
           child: const Text('提交预约'),
         ),
       ],
