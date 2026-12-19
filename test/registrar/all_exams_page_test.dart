@@ -500,5 +500,42 @@ void main() {
         expect(find.byKey(AllExamsPage.refreshIconKey), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'supports custom 考试安排 title for unified single-page entry',
+      (tester) async {
+        final fakeRead = _FakeRegistrarRead(
+          onExams: () async => provenance.ReadResult<sdk.ExamReport>(
+            data: sdk.ExamReport(
+              stage: sdk.AcademicStage.undergraduate,
+              exams: const [],
+            ),
+            metadata: _meta(observedAt: now),
+          ),
+          onSchedule: () async => provenance.ReadResult<sdk.SemesterSchedule>(
+            data: sdk.SemesterSchedule(
+              semester: '2026-2027-1',
+              stage: sdk.AcademicStage.undergraduate,
+              firstDay: '2026-09-14',
+              lastDay: '2027-01-17',
+              weekCount: 16,
+              currentWeek: 14,
+              events: const [],
+            ),
+            metadata: _meta(observedAt: now),
+          ),
+        );
+
+        await _pumpAllExams(
+          tester,
+          fakeRead: fakeRead,
+          child: AllExamsPage(now: now, title: '考试安排'),
+        );
+
+        expect(find.text('考试安排'), findsOneWidget);
+        expect(find.byType(AllExamsView), findsOneWidget);
+        expect(find.text('查看全部考试'), findsNothing);
+      },
+    );
   });
 }

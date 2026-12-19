@@ -8,6 +8,11 @@ Widget _buildCampusWorkspace(
   String? initialFeature,
   bool embedded = false,
 }) {
+  if (!embedded &&
+      (serviceId == 'exams' ||
+          (serviceId == 'registrar' && initialFeature == 'read_exams'))) {
+    return const AllExamsPage(title: '考试安排');
+  }
   final catalogRepo = ref.read(serviceCatalogRepositoryProvider);
   final resolvedInitial =
       initialService ??
@@ -378,9 +383,10 @@ Widget _workspaceFeature(
       service.id == 'registrar') {
     final capabilities = service.capabilities.toSet();
     final repository = RegistrarReadRepository(gateway: gateway);
-    final isExamsOnly =
-        service.id == 'exams' ||
-        (service.id == 'registrar' && key == 'read_exams');
+    if (service.id == 'exams') {
+      return const AllExamsView();
+    }
+    final isExamsOnly = service.id == 'registrar' && key == 'read_exams';
     final isGradesOnly =
         service.id == 'grades' ||
         (service.id == 'registrar' && key == 'read_grades');

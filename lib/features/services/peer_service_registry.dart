@@ -7,7 +7,7 @@ import 'package:thudo/core/webview/campus_webview_registry.dart';
 
 import 'package:thudo/features/academic_extra/academic_extra_page.dart';
 export 'package:thudo/features/registrar/all_exams_page.dart'
-    show AllExamsPage;
+    show AllExamsPage, AllExamsView;
 import 'package:thudo/features/campus_life_extra/campus_life_extra_page.dart';
 import 'package:thudo/features/finance/finance_page.dart';
 import 'package:thudo/features/sports/sports_page.dart';

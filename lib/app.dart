@@ -1998,23 +1998,12 @@ class ThudoApp extends ConsumerWidget {
     WidgetRef ref,
     ServiceItem service,
   ) async {
-    final repository = await _readRegistrarRepository(ref);
-    if (repository == null || !context.mounted) {
+    if (!context.mounted) {
       return;
     }
-    final selectedSemester = ref.read(appSettingsProvider).selectedSemester;
     await showServicePage<void>(
       context: context,
-      builder: (_) => RegistrarExamsActionDialog(
-        repository: repository,
-        initialSemester: selectedSemester,
-        onSemesterChanged: (_) => unawaited(
-          ref.read(overviewProvider.notifier).refresh(force: false),
-        ),
-        onSessionExpired: () =>
-            unawaited(_connectServiceSession(context, ref, service)),
-        onError: (_) => _synchronizeServiceSession(ref),
-      ),
+      builder: (_) => const AllExamsPage(title: '考试安排'),
     );
   }
 

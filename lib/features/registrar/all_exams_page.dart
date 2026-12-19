@@ -594,7 +594,12 @@ Future<void> refreshAllExams(WidgetRef ref) async {
 
 /// Standalone full-screen Exam Viewer page.
 class AllExamsPage extends ConsumerWidget {
-  const AllExamsPage({super.key, this.onBack, this.now});
+  const AllExamsPage({
+    super.key,
+    this.onBack,
+    this.now,
+    this.title = '全部考试',
+  });
 
   static const refreshButtonKey = ValueKey('all-exams-refresh-button');
   static const refreshLoadingKey = ValueKey('all-exams-refresh-loading');
@@ -605,6 +610,9 @@ class AllExamsPage extends ConsumerWidget {
   /// Optional wall-clock override for deterministic tests.
   final DateTime? now;
 
+  /// AppBar title. Defaults to '全部考试'; service entry passes '考试安排'.
+  final String title;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final examsAsync = ref.watch(thuKitExamsProvider);
@@ -612,7 +620,7 @@ class AllExamsPage extends ConsumerWidget {
     final isRefreshing = examsAsync.isLoading || scheduleAsync.isLoading;
 
     return ThudoPageScaffold(
-      title: const Text('全部考试'),
+      title: Text(title),
       onBack: onBack,
       maxWidth: ThudoBreakpoints.maxContentWidth,
       actions: [
