@@ -327,9 +327,51 @@ List<UnifiedExamItem> aggregateUnifiedExams({
         extractExamSeat(rawSchedule) ??
         extractExamSeat(exam.category);
 
-    byKey.putIfAbsent(
-      key,
-      () => UnifiedExamItem(
+    final existingRegistrar = byKey[key];
+    if (existingRegistrar != null) {
+      final mergedLocation = _mergeExamLocations(
+        existingRegistrar.location,
+        location,
+      );
+      final mergedSeat = existingRegistrar.seat ?? seat;
+      final mergedInstructor = _mergeOptionalExamField(
+        existingRegistrar.instructor,
+        exam.instructor,
+      );
+      byKey[key] = UnifiedExamItem(
+        id: existingRegistrar.id,
+        courseName: existingRegistrar.courseName,
+        courseCode: existingRegistrar.courseCode.isNotEmpty
+            ? existingRegistrar.courseCode
+            : exam.courseCode.trim(),
+        courseSequence: existingRegistrar.courseSequence.isNotEmpty
+            ? existingRegistrar.courseSequence
+            : exam.courseSequence.trim(),
+        year: existingRegistrar.year,
+        month: existingRegistrar.month,
+        day: existingRegistrar.day,
+        weekdayLabel: existingRegistrar.weekdayLabel,
+        timeRange: existingRegistrar.timeRange,
+        scheduleLabel: existingRegistrar.scheduleLabel,
+        location: mergedLocation,
+        seat: mergedSeat,
+        instructor: mergedInstructor,
+        department: existingRegistrar.department ??
+            (exam.department?.trim().isNotEmpty == true
+                ? exam.department!.trim()
+                : null),
+        category: existingRegistrar.category ??
+            (exam.category?.trim().isNotEmpty == true
+                ? exam.category!.trim()
+                : null),
+        headcount: existingRegistrar.headcount ?? exam.headcount,
+        startWall: existingRegistrar.startWall,
+        endWall: existingRegistrar.endWall,
+        source: existingRegistrar.source,
+        metadata: existingRegistrar.metadata,
+      );
+    } else {
+      byKey[key] = UnifiedExamItem(
         id: key,
         courseName: name,
         courseCode: exam.courseCode.trim(),
@@ -356,8 +398,8 @@ List<UnifiedExamItem> aggregateUnifiedExams({
         endWall: endWall,
         source: UnifiedExamSource.registrar,
         metadata: registrarMeta,
-      ),
-    );
+      );
+    }
   }
 
   // 2. Semester schedule exam events (graduate students & schedule-only exams).
@@ -428,9 +470,7 @@ List<UnifiedExamItem> aggregateUnifiedExams({
 
     final existing = byKey[key];
     if (existing != null) {
-      final mergedLocation = existing.location.isNotEmpty
-          ? existing.location
-          : location;
+      final mergedLocation = _mergeExamLocations(existing.location, location);
       final mergedSeat = existing.seat ?? seat;
       final mergedTimeRange =
           (!existing.timeRange.contains('-') && timeRange.contains('-'))
@@ -1323,4 +1363,24 @@ Widget _allExamsButton(
     data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
     child: button,
   );
+}
+
+String _mergeExamLocations(String first, String second) {
+  final parts = <String>[];
+  final seen = <String>{};
+  for (final raw in [first, second]) {
+    for (final piece in raw.split(RegExp(r'\s*/\s*'))) {
+      final trimmed = piece.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        parts.add(trimmed);
+      }
+    }
+  }
+  parts.sort();
+  return parts.join(' / ');
+}
+
+String? _mergeOptionalExamField(String? first, String? second) {
+  final merged = _mergeExamLocations(first ?? '', second ?? '');
+  return merged.isEmpty ? null : merged;
 }

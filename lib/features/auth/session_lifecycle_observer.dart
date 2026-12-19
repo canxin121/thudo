@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/service_glance_service.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_auth_controller.dart';
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 
 /// Foreground events request Rust-owned session reconciliation. This widget
@@ -37,6 +38,8 @@ class _SessionLifecycleObserverState
   ProviderSubscription<AsyncValue<CampusAuthState>>? _authSubscription;
   String? _syncedUsername;
   int _profileSyncGeneration = 0;
+  DateTime? _lastYuketangKeepAliveAt;
+  static const Duration _yuketangKeepAliveInterval = Duration(hours: 6);
 
   void _clearServiceGlanceCache() {
     // ignore: deprecated_member_use
@@ -70,6 +73,7 @@ class _SessionLifecycleObserverState
           }
           _syncedUsername = null;
           _profileSyncGeneration++;
+          _lastYuketangKeepAliveAt = null;
           return;
         }
         if (switchedAccount) {
@@ -90,6 +94,7 @@ class _SessionLifecycleObserverState
             ),
           ),
         );
+        _scheduleYuketangKeepAlive();
       },
       fireImmediately: true,
     );
@@ -162,7 +167,39 @@ class _SessionLifecycleObserverState
       // reconciliation is still pending. The auth controller shares that
       // operation; skipping this callback would leave it marked backgrounded.
       unawaited(widget.onResume().catchError((Object _) {}));
+      if (ref.read(campusAuthProvider).value?.isAuthenticated == true) {
+        _scheduleYuketangKeepAlive();
+      }
     }
+  }
+
+  /// Best-effort throttled keep-alive for persisted Hetang Yuketang sessions.
+  ///
+  /// When the user has no Yuketang cookie in the shared transport jar,
+  /// `checkLoginStatus()` returns immediately with zero network requests. When
+  /// a persisted `sessionid` exists, touching `/v2/api/web/userinfo` every
+  /// 6+ hours extends Django's sliding TTL and persists any rotated
+  /// `Set-Cookie: sessionid=...` back to private disk storage.
+  void _scheduleYuketangKeepAlive() {
+    final now = DateTime.now();
+    final last = _lastYuketangKeepAliveAt;
+    if (last != null && now.difference(last) < _yuketangKeepAliveInterval) {
+      return;
+    }
+    _lastYuketangKeepAliveAt = now;
+    unawaited(
+      Future<void>.microtask(() async {
+        try {
+          // ignore: deprecated_member_use
+          if (!mounted || !ref.exists(thuKitClientProvider)) return;
+          final client = await ref.read(thuKitClientProvider.future);
+          if (!mounted) return;
+          await client.yuketang.checkLoginStatus();
+        } on Object {
+          // Best-effort keep-alive: never surface errors or block foreground UX.
+        }
+      }),
+    );
   }
 
   @override

@@ -324,7 +324,7 @@ class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
   ) {
     final data = result.data;
     final provenance = _sdkProvenance(result.metadata);
-    final exams = data.exams
+    final rawExams = data.exams
         .map(
           (exam) => RegistrarExamModel(
             courseCode: exam.courseCode,
@@ -352,6 +352,7 @@ class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
           ),
         )
         .toList(growable: false);
+    final exams = mergeDuplicateRegistrarExams(rawExams);
     return RegistrarExamReportModel(
       stage: switch (data.stage) {
         sdk.AcademicStage.undergraduate => 'undergraduate',
@@ -1094,4 +1095,84 @@ void _requireNonNegativeFinite(double value, String message) {
       message,
     );
   }
+}
+
+/// Merges multi-room exam rows that refer to the exact same course and exam
+/// slot (e.g. graduate calendar returning one row per classroom) into a single
+/// [RegistrarExamModel] with distinct locations joined by `' / '`.
+List<RegistrarExamModel> mergeDuplicateRegistrarExams(
+  List<RegistrarExamModel> exams,
+) {
+  if (exams.length <= 1) return exams;
+  final merged = <RegistrarExamModel>[];
+  final indexByKey = <String, int>{};
+
+  for (final exam in exams) {
+    final key = [
+      exam.courseName.trim().toLowerCase(),
+      exam.courseCode.trim().toLowerCase(),
+      '${exam.examMonth}-${exam.examDay}',
+      exam.scheduleRaw.trim().toLowerCase(),
+    ].join('|');
+    final existingIdx = indexByKey[key];
+    if (existingIdx == null) {
+      indexByKey[key] = merged.length;
+      merged.add(exam);
+      continue;
+    }
+    final existing = merged[existingIdx];
+    merged[existingIdx] = RegistrarExamModel(
+      courseCode: existing.courseCode.isNotEmpty
+          ? existing.courseCode
+          : exam.courseCode,
+      courseSequence: existing.courseSequence.isNotEmpty
+          ? existing.courseSequence
+          : exam.courseSequence,
+      courseName: existing.courseName,
+      examMonth: existing.examMonth > 0 ? existing.examMonth : exam.examMonth,
+      examDay: existing.examDay > 0 ? existing.examDay : exam.examDay,
+      examWeekday: existing.examWeekday.isNotEmpty
+          ? existing.examWeekday
+          : exam.examWeekday,
+      examSession: existing.examSession.isNotEmpty
+          ? existing.examSession
+          : exam.examSession,
+      scheduleRaw: existing.scheduleRaw.isNotEmpty
+          ? existing.scheduleRaw
+          : exam.scheduleRaw,
+      location: _mergeExamFieldValues(existing.location, exam.location),
+      department: (existing.department?.trim().isNotEmpty ?? false)
+          ? existing.department
+          : exam.department,
+      category: (existing.category?.trim().isNotEmpty ?? false)
+          ? existing.category
+          : exam.category,
+      instructor: _mergeOptionalExamFieldValues(
+        existing.instructor,
+        exam.instructor,
+      ),
+      headcount: existing.headcount ?? exam.headcount,
+    );
+  }
+  return List<RegistrarExamModel>.unmodifiable(merged);
+}
+
+String _mergeExamFieldValues(String first, String second) {
+  final parts = <String>[];
+  final seen = <String>{};
+  for (final raw in [first, second]) {
+    for (final piece in raw.split(RegExp(r'\s*/\s*'))) {
+      final trimmed = piece.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        parts.add(trimmed);
+      }
+    }
+  }
+  parts.sort();
+  return parts.join(' / ');
+}
+
+String? _mergeOptionalExamFieldValues(String? first, String? second) {
+  final merged = _mergeExamFieldValues(first ?? '', second ?? '');
+  return merged.isEmpty ? null : merged;
 }
