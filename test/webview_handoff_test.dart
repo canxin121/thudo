@@ -92,18 +92,46 @@ void main() {
       AppWebViewBridge.instance.registerSessionLoader((_) async {
         loaderCalled = true;
         return const CampusWebViewSession(
-          targetUrl: 'https://pro.yuketang.cn/',
+          targetUrl: 'https://example.com/',
           authenticated: true,
+        );
+      });
+
+      final session = await AppWebViewBridge.instance.prepareSession(
+        'https://example.com/',
+      );
+      expect(loaderCalled, isFalse);
+      expect(session.authenticated, isFalse);
+      expect(session.cookies, isEmpty);
+      expect(session.note, contains('外部站点'));
+    });
+
+    test('prepareSession routes pro.yuketang.cn through session loader for Yuketang cookie injection', () async {
+      var loaderCalled = false;
+      AppWebViewBridge.instance.registerSessionLoader((url) async {
+        loaderCalled = true;
+        return CampusWebViewSession(
+          targetUrl: url,
+          authenticated: true,
+          cookies: const [
+            CampusWebViewCookie(
+              name: 'sessionid',
+              value: 'yt-sess',
+              domain: 'pro.yuketang.cn',
+              path: '/',
+              secure: true,
+              httpOnly: true,
+            ),
+          ],
         );
       });
 
       final session = await AppWebViewBridge.instance.prepareSession(
         'https://pro.yuketang.cn/',
       );
-      expect(loaderCalled, isFalse);
-      expect(session.authenticated, isFalse);
-      expect(session.cookies, isEmpty);
-      expect(session.note, contains('外部站点'));
+      expect(loaderCalled, isTrue);
+      expect(session.authenticated, isTrue);
+      expect(session.cookies.single.name, 'sessionid');
     });
   });
 

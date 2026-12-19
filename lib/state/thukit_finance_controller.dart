@@ -88,6 +88,67 @@ String formatFinanceCents(BigInt? cents, {String empty = '—'}) {
 
 /// Formats a [DateTime] as an 8-digit `YYYYMMDD` query bound required by
 /// `BankClient.graduateIncome`.
+
+/// Extracts `(year, month)` from common finance date strings (`YYYY-MM-DD`,
+/// `YYYY/MM/DD`, `YYYYMMDD`, `YYYY-MM`, `YYYYMM`, `YYYY年MM月`).
+({int year, int month})? parseFinanceYearMonth(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  final sepMatch = RegExp(r'(20\d{2})[-/.年](\d{1,2})').firstMatch(s);
+  if (sepMatch != null) {
+    final year = int.tryParse(sepMatch.group(1)!);
+    final month = int.tryParse(sepMatch.group(2)!);
+    if (year != null && month != null && month >= 1 && month <= 12) {
+      return (year: year, month: month);
+    }
+  }
+  final compactMatch = RegExp(r'(20\d{2})(\d{2})').firstMatch(s);
+  if (compactMatch != null) {
+    final year = int.tryParse(compactMatch.group(1)!);
+    final month = int.tryParse(compactMatch.group(2)!);
+    if (year != null && month != null && month >= 1 && month <= 12) {
+      return (year: year, month: month);
+    }
+  }
+  return null;
+}
+
+/// Computes current-month and current-year totals (in cents) for a graduate
+/// income page.
+({BigInt monthCents, BigInt yearCents, int monthCount, int yearCount})
+summarizeGraduateIncomeByPeriod(
+  bank_sdk.GraduateIncomePage page, {
+  DateTime? now,
+}) {
+  final refDate = now ?? campusWallTime(DateTime.now());
+  var monthCents = BigInt.zero;
+  var yearCents = BigInt.zero;
+  var monthCount = 0;
+  var yearCount = 0;
+  for (final record in page.records) {
+    final cents = record.afterTaxCents ?? record.beforeTaxCents;
+    if (cents == null) continue;
+    final ym =
+        parseFinanceYearMonth(record.date) ??
+        parseFinanceYearMonth(record.yearMonth);
+    if (ym == null) continue;
+    if (ym.year == refDate.year) {
+      yearCents += cents;
+      yearCount++;
+      if (ym.month == refDate.month) {
+        monthCents += cents;
+        monthCount++;
+      }
+    }
+  }
+  return (
+    monthCents: monthCents,
+    yearCents: yearCents,
+    monthCount: monthCount,
+    yearCount: yearCount,
+  );
+}
+
 String formatFinanceDateParam(DateTime date) {
   final year = date.year.toString().padLeft(4, '0');
   final month = date.month.toString().padLeft(2, '0');
@@ -360,6 +421,41 @@ class BankCombinedLedgerSnapshot {
     scan(main, '银行代发');
     scan(foundation, '基金会代发');
     return best;
+  }
+
+  ({BigInt monthCents, BigInt yearCents, int monthCount, int yearCount})
+  summarizeByPeriod({DateTime? now}) {
+    final refDate = now ?? campusWallTime(DateTime.now());
+    var monthCents = BigInt.zero;
+    var yearCents = BigInt.zero;
+    var monthCount = 0;
+    var yearCount = 0;
+    for (final result in [?main, ?foundation]) {
+      for (final section in result.data.months) {
+        for (final receipt in section.receipts) {
+          final cents = receipt.actualCents ?? receipt.totalCents;
+          if (cents == null) continue;
+          final ym =
+              parseFinanceYearMonth(receipt.time) ??
+              parseFinanceYearMonth(section.month);
+          if (ym == null) continue;
+          if (ym.year == refDate.year) {
+            yearCents += cents;
+            yearCount++;
+            if (ym.month == refDate.month) {
+              monthCents += cents;
+              monthCount++;
+            }
+          }
+        }
+      }
+    }
+    return (
+      monthCents: monthCents,
+      yearCents: yearCents,
+      monthCount: monthCount,
+      yearCount: yearCount,
+    );
   }
 
   ReadMetadata? get metadata => main?.metadata ?? foundation?.metadata;

@@ -1,3 +1,4 @@
+import 'package:thudo/features/services/service_catalog_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -215,8 +216,10 @@ void main() {
       expect(find.text('此功能暂未开放'), findsNothing);
       expect(find.text('当前没有可用的数据入口，请稍后再试。'), findsNothing);
       expect(find.text('高等数值分析'), findsOneWidget);
-      expect(find.text('矩阵论'), findsOneWidget);
       expect(registrarApi.gradeCalls, greaterThanOrEqualTo(1));
+      await tester.tap(find.text('考试安排'));
+      await tester.pumpAndSettle();
+      expect(find.text('矩阵论'), findsOneWidget);
       expect(registrarApi.examCalls, greaterThanOrEqualTo(1));
     },
   );
@@ -344,4 +347,50 @@ void main() {
       }
     },
   );
+
+
+  group('Split grades and exams cards & routes (#1)', () {
+    test('serviceWorkspaceFeatures defines separate grades and exams workspaces', () {
+      expect(serviceWorkspaceFeatures.containsKey('grades'), isTrue);
+      expect(serviceWorkspaceFeatures.containsKey('exams'), isTrue);
+      expect(serviceWorkspaceFeatures['grades']!.single.key, 'read_grades');
+      expect(serviceWorkspaceFeatures['exams']!.single.key, 'read_exams');
+    });
+
+    test('serviceActionRouteFor and serviceRefreshRouteFor route grades and exams independently', () {
+      expect(
+        serviceActionRouteFor('grades', 'read_grades'),
+        CampusServiceActionRoute.grades,
+      );
+      expect(
+        serviceActionRouteFor('exams', 'read_exams'),
+        CampusServiceActionRoute.exams,
+      );
+      expect(serviceRefreshRouteFor('grades'), CampusServiceActionRoute.grades);
+      expect(serviceRefreshRouteFor('exams'), CampusServiceActionRoute.exams);
+    });
+
+    testWidgets('ServiceCatalogPage splits registrar into 考试成绩 and 考试安排 cards', (tester) async {
+      final registrar = const ServiceItem(
+        id: 'registrar',
+        title: '教务',
+        category: ServiceCategory.academics,
+        icon: ServiceIcon.grade,
+        status: ServiceStatus.available,
+        availability: 'available',
+        capabilities: ['refresh', 'read_grades', 'read_exams'],
+      );
+      await tester.pumpWidget(
+        _host(
+          ServiceCatalogPage(
+            state: ServiceCatalogState.ready([registrar]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('考试成绩'), findsOneWidget);
+      expect(find.text('考试安排'), findsOneWidget);
+    });
+  });
 }

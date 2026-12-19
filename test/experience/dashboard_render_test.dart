@@ -112,13 +112,15 @@ void main() {
         headline: switch (id) {
           'learn' => '4 门课程',
           'campus_card' => '¥36.80',
-          'registrar' => '2 门课程成绩',
+          'registrar' || 'grades' => '2 门课程成绩',
+          'exams' => '暂无考试安排',
           _ => '¥52.60',
         },
         detail: switch (id) {
           'learn' => '线性代数 · 程序设计',
           'campus_card' => '校园卡余额',
-          'registrar' => '本科 · 平均绩点 3.50',
+          'registrar' || 'grades' => '本科 · 平均绩点 3.50',
+          'exams' => '当前学期暂无考试',
           _ => '宿舍电费余额',
         },
         source: 'cache',
@@ -181,7 +183,7 @@ void main() {
       await tester.tap(find.text('服务').last);
       await tester.pumpAndSettle();
       expect(find.text('校园服务'), findsOneWidget);
-      expect(find.byType(ServiceCard), findsNWidgets(4));
+      expect(find.byType(ServiceCard), findsNWidgets(5));
       expect(find.text('¥36.80'), findsOneWidget);
       expect(find.text('4 门课程'), findsOneWidget);
       expect(find.text('2 门课程成绩'), findsOneWidget);

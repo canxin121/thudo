@@ -63,9 +63,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   bool _onlyBookable = false;
   bool _recordsExpanded = true;
   bool _creditExpanded = true;
-  bool _historyExpanded = true;
-  late String _historyYear;
-  int _historyPageNum = 1;
   late final TextEditingController _gymIdController;
   late final TextEditingController _itemIdController;
 
@@ -75,7 +72,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     _mobileSummaryExpanded = widget.initialTabIndex == 1;
     final now = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
-    _historyYear = now.year.toString();
     final initialPreset = defaultSportsVenuePresets.first;
     _gymId = initialPreset.gymId;
     _itemId = initialPreset.itemId;
@@ -101,14 +97,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  List<String> get _historyYearOptions {
-    final currentYear = _baseDay.year;
-    return [
-      currentYear.toString(),
-      (currentYear - 1).toString(),
-      (currentYear - 2).toString(),
-    ];
-  }
 
   static String _venueKey(String gymId, String itemId) => '$gymId:$itemId';
 
@@ -157,14 +145,10 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     });
   }
 
-  SportsVenueHistoryQuery get _historyQuery =>
-      (year: _historyYear, pageNum: _historyPageNum);
-
   Future<void> _refreshAll() async {
     final query = _currentQuery;
     ref.invalidate(sportsResourcesProvider(query));
     ref.invalidate(sportsVenueCreditProvider);
-    ref.invalidate(sportsVenueHistoryProvider(_historyQuery));
     await Future.wait<void>([
       ref.read(sportsRecordsProvider.notifier).refresh(),
       () async {
@@ -250,92 +234,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     }
   }
 
-  Future<void> _cancelVenueHistoryRecord(sdk.VenueHistoryRecord record) async {
-    final confirmed = await showThudoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ThudoDialog(
-        key: const ValueKey('sports-venue-cancel-dialog'),
-        title: const Text('取消新系统场馆预约'),
-        body: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '确认取消以下场馆预约吗？取消后将释放该时段。',
-              style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
-                color: ThudoColors.of(dialogContext).muted,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              record.title.isNotEmpty ? record.title : record.sceneName,
-              style: Theme.of(dialogContext).textTheme.titleSmall,
-            ),
-            if (record.resvTime.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                record.resvTime,
-                style: Theme.of(dialogContext).textTheme.bodySmall,
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          _foruiButton(
-            dialogContext,
-            variant: FButtonVariant.ghost,
-            onPress: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('暂不取消'),
-          ),
-          _foruiButton(
-            dialogContext,
-            key: const ValueKey('sports-venue-cancel-confirm'),
-            variant: FButtonVariant.destructive,
-            onPress: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('确认取消'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    try {
-      final receipt = await ref
-          .read(sportsV2ActionsProvider)
-          .venueCancelReserve(record.resvUuid);
-      if (!mounted) return;
-      final normalizedOutcome = receipt.outcome
-          .trim()
-          .toLowerCase()
-          .replaceAll('_', '');
-      final (message, isError, shouldRefresh) = switch (normalizedOutcome) {
-        'accepted' || 'success' || 'ok' => ('已取消场馆预约', false, true),
-        'refused' || 'rejected' => (
-          '取消场馆预约被拒绝，请确认是否已超过可取消时限',
-          true,
-          false,
-        ),
-        'loginrequired' => ('取消预约需要重新登录，请刷新会话后重试', true, false),
-        'unrecognized' || 'unknown' => (
-          '取消结果未识别，请刷新预约记录核实状态',
-          true,
-          true,
-        ),
-        '' => ('已提交场馆预约取消请求', false, true),
-        _ => (
-          '已提交场馆预约取消请求：${receipt.outcome.trim()}',
-          false,
-          true,
-        ),
-      };
-      if (shouldRefresh) {
-        ref.invalidate(sportsVenueHistoryProvider(_historyQuery));
-      }
-      showThudoToast(context, message, isError: isError);
-    } on Object catch (error) {
-      if (!mounted) return;
-      showThudoToast(context, sportsFailureMessage(error), isError: true);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -343,7 +241,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     final resourcesAsync = ref.watch(sportsResourcesProvider(query));
     final recordsAsync = ref.watch(sportsRecordsProvider);
     final creditAsync = ref.watch(sportsVenueCreditProvider);
-    final historyAsync = ref.watch(sportsVenueHistoryProvider(_historyQuery));
+    const AsyncValue<List<sdk.VenueHistoryRecord>?> historyAsync = AsyncData(null);
 
     return ThudoPageScaffold(
       title: const Text('体育场馆预约'),
@@ -555,25 +453,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
               setState(() => _creditExpanded = !_creditExpanded),
           onRefresh: () => ref.invalidate(sportsVenueCreditProvider),
         ),
-        _SportsHistorySection(
-          selectedYear: _historyYear,
-          pageNum: _historyPageNum,
-          yearOptions: _historyYearOptions,
-          historyAsync: historyAsync,
-          expanded: _historyExpanded,
-          onToggleExpanded: () =>
-              setState(() => _historyExpanded = !_historyExpanded),
-          onSelectYear: (year) => setState(() {
-            _historyYear = year;
-            _historyPageNum = 1;
-          }),
-          onChangePage: (page) => setState(() {
-            _historyPageNum = page;
-          }),
-          onRefresh: () =>
-              ref.invalidate(sportsVenueHistoryProvider(_historyQuery)),
-          onCancelVenueReserve: _cancelVenueHistoryRecord,
-        ),
+
       ],
     );
   }
@@ -2321,353 +2201,6 @@ class _SportsCreditRecordRow extends StatelessWidget {
     );
   }
 }
-
-class _SportsHistorySection extends StatelessWidget {
-  const _SportsHistorySection({
-    required this.selectedYear,
-    required this.pageNum,
-    required this.yearOptions,
-    required this.historyAsync,
-    required this.expanded,
-    required this.onToggleExpanded,
-    required this.onSelectYear,
-    required this.onChangePage,
-    required this.onRefresh,
-    this.onCancelVenueReserve,
-  });
-
-  final String selectedYear;
-  final int pageNum;
-  final List<String> yearOptions;
-  final AsyncValue<List<sdk.VenueHistoryRecord>?> historyAsync;
-  final ValueChanged<sdk.VenueHistoryRecord>? onCancelVenueReserve;
-  final bool expanded;
-  final VoidCallback onToggleExpanded;
-  final ValueChanged<String> onSelectYear;
-  final ValueChanged<int> onChangePage;
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = ThudoColors.of(context);
-
-    // Hide cleanly when the runtime does not expose P3 sports endpoints.
-    if (historyAsync.hasValue && historyAsync.value == null) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        key: const ValueKey('sports-history-section'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.history_rounded, size: 18, color: colors.primary),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  '新系统场馆历史预约',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colors.ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (historyAsync.value case final data?) ...[
-                const SizedBox(width: 8),
-                _StatusBadge(
-                  label: '${data.length} 条',
-                  foreground: colors.primary,
-                  background: colors.primarySoft,
-                ),
-              ],
-              const SizedBox(width: 4),
-              ThudoIconButton(
-                key: const ValueKey('sports-history-refresh'),
-                tooltip: '刷新历史预约',
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-              ),
-              _foruiButton(
-                context,
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                onPress: onToggleExpanded,
-                prefix: ThudoExpandChevron(expanded: expanded, size: 16),
-                child: Text(expanded ? '收起' : '展开'),
-              ),
-            ],
-          ),
-          ThudoCollapsibleSection(
-            expanded: expanded,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final year in yearOptions)
-                        ThudoFilterPill(
-                          key: ValueKey<String>('sports-history-year-$year'),
-                          label: '$year 年',
-                          selected: year == selectedYear,
-                          expand: false,
-                          onPressed: () => onSelectYear(year),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ThudoFixedProgressSlot(
-                    active: historyAsync.isLoading && historyAsync.hasValue,
-                  ),
-                  const SizedBox(height: 4),
-                  historyAsync.when(
-                    skipLoadingOnRefresh: true,
-                    skipLoadingOnReload: true,
-                    loading: () =>
-                        const ThudoListSkeleton(itemCount: 3, dense: true),
-                    error: (error, _) => ThudoSurface(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.error_outline_rounded,
-                            size: 20,
-                            color: colors.danger,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '历史预约读取失败',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: colors.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  sportsFailureMessage(error),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _foruiButton(
-                            context,
-                            key: const ValueKey('sports-history-retry'),
-                            variant: FButtonVariant.outline,
-                            onPress: onRefresh,
-                            child: const Text('重试'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    data: (records) {
-                      if (records == null) return const SizedBox.shrink();
-                      if (records.isEmpty) {
-                        return ThudoSurface(
-                          tone: ThudoSurfaceTone.subtle,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          child: Text(
-                            '$selectedYear 年暂无新系统场馆历史预约记录',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.muted,
-                            ),
-                          ),
-                        );
-                      }
-                      const pageSize = 20;
-                      final hasNextPage = records.length >= pageSize;
-                      return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < records.length; i++) ...[
-                              if (i > 0) const SizedBox(height: 8),
-                              _SportsHistoryRecordCard(
-                                record: records[i],
-                                onCancel: onCancelVenueReserve,
-                              ),
-                            ],
-                            if (pageNum > 1 || hasNextPage) ...[
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _foruiButton(
-                                    context,
-                                    key: const ValueKey(
-                                      'sports-history-prev-page',
-                                    ),
-                                    variant: FButtonVariant.outline,
-                                    onPress: pageNum > 1
-                                        ? () => onChangePage(pageNum - 1)
-                                        : null,
-                                    prefix: const Icon(
-                                      Icons.chevron_left_rounded,
-                                      size: 16,
-                                    ),
-                                    child: const Text('上一页'),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    '第 $pageNum 页',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.muted,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  _foruiButton(
-                                    context,
-                                    key: const ValueKey(
-                                      'sports-history-next-page',
-                                    ),
-                                    variant: FButtonVariant.outline,
-                                    onPress: hasNextPage
-                                        ? () => onChangePage(pageNum + 1)
-                                        : null,
-                                    child: const Text('下一页'),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SportsHistoryRecordCard extends StatelessWidget {
-  const _SportsHistoryRecordCard({required this.record, this.onCancel});
-
-  final sdk.VenueHistoryRecord record;
-  final ValueChanged<sdk.VenueHistoryRecord>? onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = ThudoColors.of(context);
-    final title = record.title.trim().isNotEmpty
-        ? record.title.trim()
-        : record.sceneName.trim().isNotEmpty
-        ? record.sceneName.trim()
-        : '体育场馆预约';
-    final siteText = record.siteNames
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .join('、');
-    final locationParts = <String>[
-      if (record.sceneName.trim().isNotEmpty &&
-          record.sceneName.trim() != title)
-        record.sceneName.trim(),
-      if (siteText.isNotEmpty) siteText,
-    ];
-    final statusText = record.status.trim().isEmpty
-        ? '已记录'
-        : record.status.trim();
-    final isPositive =
-        statusText.contains('完成') ||
-        statusText.contains('成功') ||
-        statusText.contains('已预约') ||
-        statusText.contains('已支付');
-    final isPending = statusText.contains('待');
-
-    return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: colors.ink,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _StatusBadge(
-                      label: statusText,
-                      foreground: isPositive
-                          ? colors.primary
-                          : isPending
-                          ? colors.amber
-                          : colors.muted,
-                      background: isPositive
-                          ? colors.primarySoft
-                          : isPending
-                          ? colors.amberSoft
-                          : colors.surfaceSubtle,
-                    ),
-                    if (isPending &&
-                        record.resvUuid.trim().isNotEmpty &&
-                        onCancel != null) ...[
-                      const SizedBox(width: 6),
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        onPress: () => onCancel!(record),
-                        child: const Text('取消预约'),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  [
-                    if (locationParts.isNotEmpty) locationParts.join(' · '),
-                    if (record.resvTime.trim().isNotEmpty)
-                      record.resvTime.trim(),
-                  ].join(' · '),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 
 class _SportsPeriodCatalogEntry {
   const _SportsPeriodCatalogEntry({

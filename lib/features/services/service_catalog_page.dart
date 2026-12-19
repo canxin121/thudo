@@ -171,6 +171,59 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     final peerIds = <String>{};
 
     for (final service in coreServices) {
+      if (service.id == 'registrar') {
+        final caps = service.capabilities;
+        final gradeCaps = <String>[
+          if (caps.contains('read_grades')) 'read_grades',
+          if (caps.contains('refresh')) 'refresh',
+        ];
+        final examCaps = <String>[
+          if (caps.contains('read_exams')) 'read_exams',
+          if (caps.contains('refresh')) 'refresh',
+        ];
+        if (seenIds.add('grades')) {
+          merged.add(
+            ServiceItem(
+              id: 'grades',
+              title: '考试成绩',
+              summary: '查询课程成绩、绩点与中英文成绩单',
+              category: ServiceCategory.academics,
+              icon: ServiceIcon.grade,
+              keywords: const [
+                '教务', '成绩', '考试成绩', '绩点', 'gpa', '成绩单', 'grades', 'registrar',
+              ],
+              status: service.status,
+              statusLabel: service.statusLabel,
+              availability: service.availability,
+              authenticationSource: service.authenticationSource,
+              capabilities: gradeCaps.isEmpty ? const ['read_grades', 'refresh'] : gradeCaps,
+              capabilityMetadata: service.capabilityMetadata,
+            ),
+          );
+        }
+        if (seenIds.add('exams')) {
+          merged.add(
+            ServiceItem(
+              id: 'exams',
+              title: '考试安排',
+              summary: '查看考试日程、倒计时与考场座位',
+              category: ServiceCategory.academics,
+              icon: ServiceIcon.calendar,
+              customIcon: Icons.event_note_outlined,
+              keywords: const [
+                '教务', '考试', '考试安排', '考场', '座位', '倒计时', 'exams', 'registrar',
+              ],
+              status: service.status,
+              statusLabel: service.statusLabel,
+              availability: service.availability,
+              authenticationSource: service.authenticationSource,
+              capabilities: examCaps.isEmpty ? const ['read_exams', 'refresh'] : examCaps,
+              capabilityMetadata: service.capabilityMetadata,
+            ),
+          );
+        }
+        continue;
+      }
       if (seenIds.add(service.id)) {
         merged.add(service);
       }

@@ -188,6 +188,20 @@ class CampusWebViewService {
     _debugCookieInjector = null;
   }
 
+  static bool _isYuketangUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      return false;
+    }
+    final scheme = uri.scheme.toLowerCase();
+    final host = uri.host.toLowerCase();
+    if (host.startsWith('.') || host.endsWith('.') || host.contains('..')) {
+      return false;
+    }
+    return scheme == 'https' &&
+        (host == 'yuketang.cn' || host.endsWith('.yuketang.cn'));
+  }
+
   static bool _isTsinghuaCampusUrl(String rawUrl) {
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
@@ -227,7 +241,8 @@ class CampusWebViewService {
     final parsed = Uri.tryParse(targetUrl.trim());
     if (parsed != null &&
         (parsed.scheme == 'https' || parsed.scheme == 'http') &&
-        !_isTsinghuaCampusUrl(targetUrl)) {
+        !_isTsinghuaCampusUrl(targetUrl) &&
+        !_isYuketangUrl(targetUrl)) {
       return CampusWebViewSession.unauthenticated(
         targetUrl,
         note: '外部站点 · 未注入清华校园登录态',

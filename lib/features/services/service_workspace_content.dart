@@ -373,13 +373,21 @@ Widget _workspaceFeature(
       );
     }
   }
-  if (service.id == 'registrar') {
+  if (service.id == 'grades' ||
+      service.id == 'exams' ||
+      service.id == 'registrar') {
     final capabilities = service.capabilities.toSet();
     final repository = RegistrarReadRepository(gateway: gateway);
+    final isExamsOnly =
+        service.id == 'exams' ||
+        (service.id == 'registrar' && key == 'read_exams');
+    final isGradesOnly =
+        service.id == 'grades' ||
+        (service.id == 'registrar' && key == 'read_grades');
     return _WorkspaceRegistrarOverview(
       repository: repository,
-      canReadGrades: capabilities.contains('read_grades'),
-      canReadExams: capabilities.contains('read_exams'),
+      canReadGrades: !isExamsOnly && capabilities.contains('read_grades'),
+      canReadExams: !isGradesOnly && capabilities.contains('read_exams'),
       recover: recover,
       changed: changed,
     );
@@ -2996,28 +3004,36 @@ class _WorkspaceCampusCardOverviewState
     CampusCardTransactionReport report,
   ) {
     final query = _merchantQuery.trim().toLowerCase();
-    final filtered = report.transactions.where((item) {
-      final amount = BigInt.tryParse(item.amountCents.toString()) ?? BigInt.zero;
-      if (_txTypeFilter == 'expense' && !amount.isNegative) return false;
-      if (_txTypeFilter == 'income' && amount.isNegative) return false;
-      if (query.isEmpty) return true;
-      final merchant = (item.merchantName ?? '').toLowerCase();
-      final txName = item.transactionName.toLowerCase();
-      final address = item.merchantAddress.toLowerCase();
-      final summary = item.summary.toLowerCase();
-      return merchant.contains(query) ||
-          txName.contains(query) ||
-          address.contains(query) ||
-          summary.contains(query);
-    }).toList(growable: false);
+    final allSignedAmounts = normalizeCampusCardSignedAmounts(report.transactions);
+    final filtered = <CampusCardTransaction>[];
+    final filteredSignedAmounts = <BigInt>[];
+    for (var i = 0; i < report.transactions.length; i++) {
+      final item = report.transactions[i];
+      final amount = allSignedAmounts[i];
+      if (_txTypeFilter == 'expense' && !amount.isNegative) continue;
+      if (_txTypeFilter == 'income' && !(amount > BigInt.zero)) continue;
+      if (query.isNotEmpty) {
+        final merchant = (item.merchantName ?? '').toLowerCase();
+        final txName = item.transactionName.toLowerCase();
+        final address = item.merchantAddress.toLowerCase();
+        final summary = item.summary.toLowerCase();
+        if (!merchant.contains(query) &&
+            !txName.contains(query) &&
+            !address.contains(query) &&
+            !summary.contains(query)) {
+          continue;
+        }
+      }
+      filtered.add(item);
+      filteredSignedAmounts.add(amount);
+    }
 
     var expenseTotal = BigInt.zero;
     var incomeTotal = BigInt.zero;
-    for (final item in filtered) {
-      final amount = BigInt.tryParse(item.amountCents.toString()) ?? BigInt.zero;
+    for (final amount in filteredSignedAmounts) {
       if (amount.isNegative) {
         expenseTotal += -amount;
-      } else {
+      } else if (amount > BigInt.zero) {
         incomeTotal += amount;
       }
     }
@@ -3101,6 +3117,7 @@ class _WorkspaceCampusCardOverviewState
       ..._buildCampusCardTransactionWidgets(
         context,
         CampusCardTransactionReport(transactions: filtered),
+        precomputedSignedAmounts: filteredSignedAmounts,
       ),
     ];
   }
@@ -5279,7 +5296,7 @@ Future<void> _openLearnCourseLink(
 
 Future<void> _openTodayCourseLink(WidgetRef ref, Course course) async {
   if (course.isExam) {
-    await _openCampusWorkspace(ref, 'registrar', initialFeature: 'read_exams');
+    await _openCampusWorkspace(ref, 'exams', initialFeature: 'read_exams');
     return;
   }
   await _openLearnCourseLink(

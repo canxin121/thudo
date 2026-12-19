@@ -558,6 +558,8 @@ CampusServiceActionRoute serviceActionRouteFor(
       (serviceId == 'identity' ||
           serviceId == 'learn' ||
           serviceId == 'registrar' ||
+          serviceId == 'grades' ||
+          serviceId == 'exams' ||
           serviceId == 'info' ||
           serviceId == 'classroom' ||
           serviceId == 'electricity' ||
@@ -569,6 +571,8 @@ CampusServiceActionRoute serviceActionRouteFor(
       (serviceId == 'identity' ||
           serviceId == 'learn' ||
           serviceId == 'registrar' ||
+          serviceId == 'grades' ||
+          serviceId == 'exams' ||
           serviceId == 'info' ||
           serviceId == 'classroom' ||
           serviceId == 'electricity' ||
@@ -584,6 +588,8 @@ CampusServiceActionRoute serviceActionRouteFor(
     (
       'learn' ||
           'registrar' ||
+          'grades' ||
+          'exams' ||
           'info' ||
           'classroom' ||
           'electricity' ||
@@ -595,6 +601,8 @@ CampusServiceActionRoute serviceActionRouteFor(
     (
       'learn' ||
           'registrar' ||
+          'grades' ||
+          'exams' ||
           'info' ||
           'classroom' ||
           'electricity' ||
@@ -611,8 +619,8 @@ CampusServiceActionRoute serviceActionRouteFor(
     ('learn', 'read_school_calendar') =>
       CampusServiceActionRoute.schoolCalendar,
     ('learn', 'read_schedule') => CampusServiceActionRoute.overview,
-    ('registrar', 'read_grades') => CampusServiceActionRoute.grades,
-    ('registrar', 'read_exams') => CampusServiceActionRoute.exams,
+    ('registrar' || 'grades', 'read_grades') => CampusServiceActionRoute.grades,
+    ('registrar' || 'exams', 'read_exams') => CampusServiceActionRoute.exams,
     ('learn', 'read_announcements') =>
       CampusServiceActionRoute.learnAnnouncements,
     ('info', 'read_announcements') => CampusServiceActionRoute.infoNews,
@@ -649,7 +657,8 @@ CampusServiceActionRoute serviceActionRouteFor(
 CampusServiceActionRoute serviceRefreshRouteFor(String serviceId) {
   return switch (serviceId) {
     'learn' => CampusServiceActionRoute.learnCourses,
-    'registrar' => CampusServiceActionRoute.grades,
+    'registrar' || 'grades' => CampusServiceActionRoute.grades,
+    'exams' => CampusServiceActionRoute.exams,
     'info' => CampusServiceActionRoute.infoNews,
     'classroom' => CampusServiceActionRoute.classroom,
     'electricity' => CampusServiceActionRoute.electricityRemainder,
@@ -1045,7 +1054,7 @@ class ThudoApp extends ConsumerWidget {
                 !ref.read(thosPendingProvider).isLoading) {
               unawaited(ref.read(thosPendingProvider.notifier).refresh());
             }
-          } else if (normalized == 'registrar' || normalized == 'grades') {
+          } else if (normalized == 'registrar' || normalized == 'grades' || normalized == 'exams') {
             ref.invalidate(overviewSemesterScheduleProvider);
           }
         }
@@ -1238,7 +1247,7 @@ class ThudoApp extends ConsumerWidget {
         unawaited(
           _openCampusWorkspace(
             ref,
-            'registrar',
+            'exams',
             initialFeature: 'read_exams',
           ),
         );

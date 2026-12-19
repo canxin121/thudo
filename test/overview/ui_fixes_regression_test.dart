@@ -219,9 +219,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('3 笔'), findsOneWidget);
-      expect(find.textContaining('4500.00'), findsOneWidget);
-      expect(find.textContaining('助研津贴'), findsOneWidget);
+      expect(find.textContaining('本月'), findsOneWidget);
+      expect(find.textContaining('今年 ¥4,500.00'), findsOneWidget);
+      expect(find.textContaining('共 3 笔'), findsOneWidget);
     },
   );
 
@@ -305,9 +305,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('2 笔'), findsOneWidget);
-      expect(find.textContaining('6200.00'), findsOneWidget);
-      expect(find.textContaining('卓越奖学金'), findsOneWidget);
+      expect(find.textContaining('本月'), findsOneWidget);
+      expect(find.textContaining('今年 ¥6,200.00'), findsOneWidget);
+      expect(find.textContaining('共 2 笔'), findsOneWidget);
     },
   );
 

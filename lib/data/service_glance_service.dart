@@ -163,12 +163,32 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'registrar':
+      case 'grades':
         final res = await _client.registrar.grades();
         final grades = res.data.courses;
         final credits = grades.fold<double>(0, (sum, g) => sum + g.credit);
         return ServiceGlanceData(
-          headline: '${grades.length} 门课程成绩',
+          headline: grades.isEmpty ? '暂无成绩' : '${grades.length} 门课程成绩',
           detail: '累计学分 ${credits.toStringAsFixed(1)}',
+          source: _sourceLabel(res.metadata),
+          status: 'ok',
+          generatedAt: _timestamp(res.metadata),
+        );
+
+      case 'exams':
+        final res = await _client.registrar.exams();
+        final exams = res.data.exams;
+        final first = exams.isNotEmpty ? exams.first : null;
+        return ServiceGlanceData(
+          headline: exams.isEmpty ? '暂无考试安排' : '${exams.length} 场考试安排',
+          detail: first == null
+              ? '当前学期暂无已公布考场'
+              : [
+                  first.courseName.trim(),
+                  if (first.month > 0 && first.day > 0) '${first.month}/${first.day}',
+                  if (first.scheduleLabel.trim().isNotEmpty) first.scheduleLabel.trim(),
+                  if (first.location.trim().isNotEmpty) first.location.trim(),
+                ].where((e) => e.isNotEmpty).join(' · '),
           source: _sourceLabel(res.metadata),
           status: 'ok',
           generatedAt: _timestamp(res.metadata),

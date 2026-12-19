@@ -56,12 +56,34 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
       requiredAnyCapabilities: ['read_courses', 'read_announcements'],
     ),
   ],
+  'grades': [
+    ServiceFeature(
+      'read_grades',
+      '考试成绩',
+      Icons.school_outlined,
+      requiredAnyCapabilities: ['read_grades'],
+    ),
+  ],
+  'exams': [
+    ServiceFeature(
+      'read_exams',
+      '考试安排',
+      Icons.event_note_outlined,
+      requiredAnyCapabilities: ['read_exams'],
+    ),
+  ],
   'registrar': [
     ServiceFeature(
       'read_grades',
-      '教务系统',
+      '考试成绩',
       Icons.school_outlined,
-      requiredAnyCapabilities: ['read_grades', 'read_exams'],
+      requiredAnyCapabilities: ['read_grades'],
+    ),
+    ServiceFeature(
+      'read_exams',
+      '考试安排',
+      Icons.event_note_outlined,
+      requiredAnyCapabilities: ['read_exams'],
     ),
   ],
   'info': [
@@ -125,7 +147,7 @@ String? serviceWorkspaceFeatureKey(String serviceId, String? feature) =>
       ('campus_card', 'read_card_transactions') => 'read_card_balance',
       ('usereg', 'read_network_balance' || 'read_network_account') =>
         'manage_online_devices',
-      ('registrar', 'read_exams') => 'read_grades',
+      ('registrar', 'read_exams') => 'read_exams',
       _ => feature,
     };
 
@@ -275,11 +297,41 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     try {
       final items = await widget.loadCatalog();
       if (!mounted || generation != _generation) return;
+      ServiceItem? resolved;
       final matches = items
           .where((item) => item.id == widget.serviceId)
           .toList();
-      if (matches.length != 1) throw StateError('服务目录未确认此功能');
-      final latest = matches.single;
+      if (matches.length == 1) {
+        resolved = matches.single;
+      } else if (widget.serviceId == 'grades' || widget.serviceId == 'exams') {
+        final regMatches = items.where((item) => item.id == 'registrar').toList();
+        if (regMatches.length == 1) {
+          final reg = regMatches.single;
+          final isGrades = widget.serviceId == 'grades';
+          final cap = isGrades ? 'read_grades' : 'read_exams';
+          resolved = ServiceItem(
+            id: widget.serviceId,
+            title: isGrades ? '考试成绩' : '考试安排',
+            summary: isGrades
+                ? '查询课程成绩、绩点与中英文成绩单'
+                : '查看考试日程、倒计时与考场座位',
+            category: ServiceCategory.academics,
+            icon: isGrades ? ServiceIcon.grade : ServiceIcon.calendar,
+            customIcon: isGrades ? null : Icons.event_note_outlined,
+            status: reg.status,
+            statusLabel: reg.statusLabel,
+            availability: reg.availability,
+            authenticationSource: reg.authenticationSource,
+            capabilities: [
+              if (reg.capabilities.contains(cap)) cap,
+              if (reg.capabilities.contains('refresh')) 'refresh',
+            ],
+            capabilityMetadata: reg.capabilityMetadata,
+          );
+        }
+      }
+      if (resolved == null) throw StateError('服务目录未确认此功能');
+      final ServiceItem latest = resolved;
       final selectedFeature = _features
           .where((item) => item.key == _selected)
           .firstOrNull;

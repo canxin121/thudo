@@ -2797,14 +2797,40 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     }).toList();
   }
 
+  bool _isPlaceholderMailText(String text) {
+    final compact = text.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    if (compact.isEmpty) return true;
+    return compact == '请使用html模式阅读' ||
+        compact == '请使用html方式阅读' ||
+        compact == '请使用html格式阅读' ||
+        compact == '请用html模式阅读' ||
+        compact == '请切换至html模式阅读' ||
+        compact == 'pleaseviewthisemailinhtmlmode' ||
+        compact == 'pleaseusehtmlmodetoread' ||
+        (compact.length <= 48 && compact.contains('请使用html模式阅读'));
+  }
+
+  String _resolveMailSender(_MailMessageDetail detail) {
+    final direct = detail.from.trim();
+    if (direct.isNotEmpty) return direct;
+    for (final msg in _messages) {
+      if (msg.id == detail.id && msg.from.trim().isNotEmpty) {
+        return msg.from.trim();
+      }
+    }
+
+    return '未知发件人';
+  }
+
   String _resolveMailBody(_MailMessageDetail detail) {
     final text = (detail.textBody ?? '').trim();
-    if (text.isNotEmpty) return text;
+    if (text.isNotEmpty && !_isPlaceholderMailText(text)) return text;
     final html = (detail.htmlBody ?? '').trim();
     if (html.isNotEmpty) {
       final cleaned = cleanHtmlToReadableText(html);
       if (cleaned.isNotEmpty) return cleaned;
     }
+    if (text.isNotEmpty) return text;
     return '(无正文内容)';
   }
 
@@ -3532,7 +3558,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildSenderMonogramAvatar(context, from: detail.from, size: 38),
+              _buildSenderMonogramAvatar(context, from: _resolveMailSender(detail), size: 38),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -3562,7 +3588,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '发件人：${detail.from}',
+                      '发件人：${_resolveMailSender(detail)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(

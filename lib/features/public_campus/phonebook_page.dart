@@ -521,10 +521,31 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
         });
         return;
       }
+      var resolvedEntries = directEntries;
+      if (resolvedEntries.isEmpty) {
+        try {
+          final aliasHits = await _callSearchByAlias(unit.name);
+          if (!mounted || generation != _detailRequestGeneration) return;
+          if (aliasHits.isNotEmpty) {
+            final exactOrMatching = aliasHits.where((e) {
+              final one = e.oneCompanyName?.trim() ?? '';
+              final alias = e.companyAlias?.trim() ?? '';
+              return one == unit.name ||
+                  one.contains(unit.name) ||
+                  alias.contains(unit.name);
+            }).toList();
+            resolvedEntries = exactOrMatching.isNotEmpty
+                ? exactOrMatching
+                : aliasHits;
+          }
+        } on Object {
+          // Best-effort alias fallback; keep empty if alias search also fails.
+        }
+      }
       setState(() {
         _subUnits = subUnits;
         _groupedAllSubUnitEntries = const [];
-        _entries = directEntries;
+        _entries = resolvedEntries;
         _showingAllEntriesForTopUnit = true;
         _loadingDetail = false;
         _detailError = null;

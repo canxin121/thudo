@@ -187,7 +187,7 @@ void main() {
       // Existing native peer contracts remain intact, and dashboard-pinnable
       // options match Rust's 29-service ExperiencePreferencesDto allowlist.
       expect(allPeerServices, hasLength(22));
-      expect(allDashboardServiceLabels, hasLength(27));
+      expect(allDashboardServiceLabels, hasLength(28));
       expect(allDashboardServiceLabels.containsKey('academic_course_selection'), isFalse);
       expect(allDashboardServiceLabels.containsKey('academic_yuketang'), isFalse);
       expect(allDashboardServiceLabels.containsKey('campus_mail'), isFalse);
@@ -657,7 +657,7 @@ void main() {
               peerServices: buildPeerServiceItems(),
               onServiceTap: (_) {},
               previewBuilder: (context, service) {
-                if (const {'learn', 'registrar', 'info', 'classroom'}
+                if (const {'learn', 'registrar', 'grades', 'exams', 'info', 'classroom'}
                     .contains(service.id)) {
                   return _MockGlancePreview(
                     headline: service.id == 'info'
@@ -677,22 +677,22 @@ void main() {
         expect(tester.takeException(), isNull);
 
         final learnCard = find.byKey(const ValueKey('learn'));
-        final registrarCard = find.byKey(const ValueKey('registrar'));
+        final gradesCard = find.byKey(const ValueKey('grades'));
+        final examsCard = find.byKey(const ValueKey('exams'));
         final infoCard = find.byKey(const ValueKey('info'));
-        final classroomCard = find.byKey(const ValueKey('classroom'));
 
         final learnRect = tester.getRect(learnCard);
-        final registrarRect = tester.getRect(registrarCard);
+        final gradesRect = tester.getRect(gradesCard);
+        final examsRect = tester.getRect(examsCard);
         final infoRect = tester.getRect(infoCard);
-        final classroomRect = tester.getRect(classroomCard);
 
-        // Row 1: learn & registrar side by side (2 columns)
-        expect(learnRect.top, closeTo(registrarRect.top, 0.5));
-        expect(registrarRect.left, greaterThan(learnRect.right));
-        // Row 2: info & classroom side by side below row 1
-        expect(infoRect.top, greaterThan(learnRect.bottom));
-        expect(infoRect.top, closeTo(classroomRect.top, 0.5));
-        expect(classroomRect.left, greaterThan(infoRect.right));
+        // Row 1: learn & grades side by side (2 columns)
+        expect(learnRect.top, closeTo(gradesRect.top, 0.5));
+        expect(gradesRect.left, greaterThan(learnRect.right));
+        // Row 2: exams & info side by side below row 1
+        expect(examsRect.top, greaterThan(learnRect.bottom));
+        expect(examsRect.top, closeTo(infoRect.top, 0.5));
+        expect(infoRect.left, greaterThan(examsRect.right));
         // Compact mode enabled on narrow 2-column cards
         expect(tester.widget<ServiceCard>(learnCard).compact, isTrue);
 
@@ -766,13 +766,13 @@ void main() {
         expect(tester.takeException(), isNull);
 
         final learnRect = tester.getRect(find.byKey(const ValueKey('learn')));
-        final registrarRect = tester.getRect(find.byKey(const ValueKey('registrar')));
+        final gradesRect = tester.getRect(find.byKey(const ValueKey('grades')));
+        final examsRect = tester.getRect(find.byKey(const ValueKey('exams')));
         final infoRect = tester.getRect(find.byKey(const ValueKey('info')));
-        final classroomRect = tester.getRect(find.byKey(const ValueKey('classroom')));
 
-        expect(learnRect.top, closeTo(registrarRect.top, 0.5));
+        expect(learnRect.top, closeTo(gradesRect.top, 0.5));
+        expect(learnRect.top, closeTo(examsRect.top, 0.5));
         expect(learnRect.top, closeTo(infoRect.top, 0.5));
-        expect(learnRect.top, closeTo(classroomRect.top, 0.5));
         expect(
           tester.widget<ServiceCard>(find.byKey(const ValueKey('learn'))).compact,
           isFalse,

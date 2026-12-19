@@ -39,6 +39,8 @@ const serviceCatalogAdvertisedCapabilityMatrix = <String, List<String>>{
     'read_announcements',
   ],
   'registrar': ['refresh', 'read_grades', 'read_exams'],
+  'grades': ['refresh', 'read_grades'],
+  'exams': ['refresh', 'read_exams'],
   'info': ['refresh', 'read_announcements'],
   'classroom': ['refresh', 'read_classroom_availability'],
   'electricity': [
@@ -92,6 +94,14 @@ const serviceCatalogCapabilityPresentationMatrix =
       'registrar': {
         'refresh': ['action', 'identity_and_service_session'],
         'read_grades': ['read', 'identity_and_service_session'],
+        'read_exams': ['read', 'identity_and_service_session'],
+      },
+      'grades': {
+        'refresh': ['action', 'identity_and_service_session'],
+        'read_grades': ['read', 'identity_and_service_session'],
+      },
+      'exams': {
+        'refresh': ['action', 'identity_and_service_session'],
         'read_exams': ['read', 'identity_and_service_session'],
       },
       'info': {
@@ -149,6 +159,14 @@ const serviceCatalogCapabilityProofMatrix = <String, Map<String, String>>{
     'read_grades': 'registrar_grades_session',
     'read_exams': 'registrar_exam_session',
   },
+  'grades': {
+    'refresh': 'registrar_service_session',
+    'read_grades': 'registrar_grades_session',
+  },
+  'exams': {
+    'refresh': 'registrar_service_session',
+    'read_exams': 'registrar_exam_session',
+  },
   'info': {
     'refresh': 'info_service_session',
     'read_announcements': 'info_service_session',
@@ -203,6 +221,14 @@ const serviceCatalogCapabilityRouteMatrix = <String, Map<String, String>>{
   'registrar': {
     'refresh': 'refresh',
     'read_grades': 'grades',
+    'read_exams': 'exams',
+  },
+  'grades': {
+    'refresh': 'refresh',
+    'read_grades': 'grades',
+  },
+  'exams': {
+    'refresh': 'refresh',
     'read_exams': 'exams',
   },
   'info': {'refresh': 'refresh', 'read_announcements': 'info_news'},

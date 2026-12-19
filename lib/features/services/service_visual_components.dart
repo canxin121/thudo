@@ -333,6 +333,89 @@ class _WorkspaceRecordCard extends StatelessWidget {
   return (Icons.credit_card_outlined, scheme.primary);
 }
 
+
+/// Normalizes signed transaction amounts (in cents) for a campus card ledger.
+///
+/// Pass 1 uses adjacent `postBalanceCents` deltas as ground truth (supporting
+/// both newest-first and oldest-first chronological orders).
+/// Pass 2 falls back to keyword heuristics for boundary/single rows where
+/// upstream returned a positive magnitude for a clear consumption record.
+List<BigInt> normalizeCampusCardSignedAmounts(
+  List<CampusCardTransaction> transactions,
+) {
+  final n = transactions.length;
+  final rawAmounts = List<BigInt>.generate(
+    n,
+    (i) => BigInt.tryParse(transactions[i].amountCents.toString()) ?? BigInt.zero,
+  );
+  final balances = List<BigInt?>.generate(
+    n,
+    (i) => BigInt.tryParse(transactions[i].postBalanceCents.toString()),
+  );
+  final resolved = List<bool>.filled(n, false);
+  final result = List<BigInt>.from(rawAmounts);
+
+  var isNewestFirst = true;
+  if (n >= 2) {
+    final firstTime = transactions.first.occurredAt.trim();
+    final lastTime = transactions.last.occurredAt.trim();
+    if (firstTime.isNotEmpty && lastTime.isNotEmpty && firstTime != lastTime) {
+      isNewestFirst = firstTime.compareTo(lastTime) >= 0;
+    }
+  }
+
+  for (var i = 0; i < n; i++) {
+    final prevIdx = isNewestFirst ? i + 1 : i - 1;
+    if (prevIdx < 0 || prevIdx >= n) continue;
+    final curBal = balances[i];
+    final prevBal = balances[prevIdx];
+    final mag = rawAmounts[i].abs();
+    if (curBal == null || prevBal == null || mag == BigInt.zero) continue;
+    final delta = curBal - prevBal;
+    if (delta.abs() == mag) {
+      result[i] = delta;
+      resolved[i] = true;
+    }
+  }
+
+  const creditKeywords = <String>[
+    '充值', '补助', '补贴', '退款', '退费', '冲正', '领款', '转入',
+    '奖学金', '助学金', '发放', '圈存', '存入', '代发', '银行转', '微信充', '支付宝充',
+  ];
+  const debitKeywords = <String>[
+    '消费', '水控', 'pos', '实体卡', '小吃', '餐饮', '超市', '食堂',
+    '淋浴', '洗衣', '打印', '门禁', '乘车', '理发', '校医院', '饮水',
+    '快餐', '风味', '冷饮', '面', '水果', '扣款', '支出', '缴费', '购电', '刷卡',
+  ];
+
+  for (var i = 0; i < n; i++) {
+    if (resolved[i] || result[i] <= BigInt.zero) continue;
+    final item = transactions[i];
+    final text = [
+      item.transactionName,
+      item.merchantName ?? '',
+      item.merchantAddress,
+      item.summary,
+    ].join(' ').toLowerCase();
+    if (creditKeywords.any(text.contains)) continue;
+    if (debitKeywords.any(text.contains)) {
+      result[i] = -result[i];
+    }
+  }
+
+  return result;
+}
+
+String formatCampusCardSignedCents(BigInt amount) {
+  if (amount.isNegative) {
+    return '-${_formatCents(-amount)}';
+  }
+  if (amount > BigInt.zero) {
+    return '+${_formatCents(amount)}';
+  }
+  return _formatCents(BigInt.zero);
+}
+
 class _WorkspaceTransactionReport extends StatelessWidget {
   const _WorkspaceTransactionReport({
     required this.report,
@@ -351,9 +434,10 @@ class _WorkspaceTransactionReport extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final transactions = report.transactions;
-    final total = transactions.fold<BigInt>(
+    final signedAmounts = normalizeCampusCardSignedAmounts(transactions);
+    final total = signedAmounts.fold<BigInt>(
       BigInt.zero,
-      (sum, item) => sum + BigInt.tryParse(item.amountCents.toString())!,
+      (sum, amt) => sum + amt,
     );
     final latestBalance = transactions.isEmpty
         ? null
@@ -424,7 +508,8 @@ class _WorkspaceTransactionReport extends StatelessWidget {
             message: '所选日期内没有交易',
           );
         }
-        final item = transactions[index - recordOffset];
+        final txIndex = index - recordOffset;
+        final item = transactions[txIndex];
         final merchant = item.merchantName?.trim();
         final title = merchant == null || merchant.isEmpty
             ? item.transactionName
@@ -435,9 +520,9 @@ class _WorkspaceTransactionReport extends StatelessWidget {
           if (item.summary.trim().isNotEmpty) item.summary.trim(),
           if (address.isNotEmpty) address,
         ].join(' · ');
-        final amount = BigInt.tryParse(item.amountCents.toString());
-        final isIncome = amount != null && !amount.isNegative;
-        final color = amount != null && amount.isNegative
+        final amount = signedAmounts[txIndex];
+        final isIncome = amount > BigInt.zero;
+        final color = amount.isNegative
             ? Theme.of(context).colorScheme.error
             : ThudoThemeExtension.of(context).success;
         final (categoryIcon, categoryColor) = _campusCardCategoryVisual(
@@ -451,7 +536,7 @@ class _WorkspaceTransactionReport extends StatelessWidget {
           iconColor: categoryColor,
           title: title,
           subtitle: details,
-          trailing: _formatCents(item.amountCents),
+          trailing: formatCampusCardSignedCents(amount),
           trailingColor: color,
           badge: _WorkspaceStatusPill(
             label: '余额 ${_formatCents(item.postBalanceCents)}',
@@ -1852,12 +1937,18 @@ class _CompactFactItem extends StatelessWidget {
 
 List<Widget> _buildCampusCardTransactionWidgets(
   BuildContext context,
-  CampusCardTransactionReport report,
-) {
+  CampusCardTransactionReport report, {
+  List<BigInt>? precomputedSignedAmounts,
+}) {
   final transactions = report.transactions;
-  final total = transactions.fold<BigInt>(
+  final signedAmounts =
+      (precomputedSignedAmounts != null &&
+          precomputedSignedAmounts.length == transactions.length)
+      ? precomputedSignedAmounts
+      : normalizeCampusCardSignedAmounts(transactions);
+  final total = signedAmounts.fold<BigInt>(
     BigInt.zero,
-    (sum, item) => sum + BigInt.tryParse(item.amountCents.toString())!,
+    (sum, amt) => sum + amt,
   );
   final latestBalance = transactions.isEmpty
       ? null
@@ -1927,9 +2018,9 @@ List<Widget> _buildCampusCardTransactionWidgets(
               if (item.summary.trim().isNotEmpty) item.summary.trim(),
               if (address.isNotEmpty) address,
             ].join(' · ');
-            final amount = BigInt.tryParse(item.amountCents.toString());
-            final isIncome = amount != null && !amount.isNegative;
-            final color = amount != null && amount.isNegative
+            final amount = signedAmounts[i];
+            final isIncome = amount > BigInt.zero;
+            final color = amount.isNegative
                 ? Theme.of(context).colorScheme.error
                 : ThudoThemeExtension.of(context).success;
             final (categoryIcon, categoryColor) = _campusCardCategoryVisual(
@@ -1943,7 +2034,7 @@ List<Widget> _buildCampusCardTransactionWidgets(
               iconColor: categoryColor,
               title: title,
               subtitle: details,
-              trailing: _formatCents(item.amountCents),
+              trailing: formatCampusCardSignedCents(amount),
               trailingColor: color,
               badge: _WorkspaceStatusPill(
                 label: '余额 ${_formatCents(item.postBalanceCents)}',
