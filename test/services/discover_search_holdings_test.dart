@@ -215,6 +215,20 @@ void main() {
       expect(find.text('2 本在架'), findsOneWidget);
       expect(find.text('1 个预约'), findsOneWidget);
       expect(find.text('布局图'), findsOneWidget);
+
+      // Tap shelf map button: opens full-screen zoomable viewer with zoom controls
+      await tester.tap(find.text('布局图'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.byTooltip('放大'), findsOneWidget);
+      expect(find.byTooltip('缩小'), findsOneWidget);
+      expect(find.byTooltip('在 WebView 中打开'), findsOneWidget);
+
+      // Tap zoom in button -> updates zoom scale display
+      await tester.tap(find.byTooltip('放大'));
+      await tester.pump();
+      expect(find.text('150%'), findsOneWidget);
     },
   );
 

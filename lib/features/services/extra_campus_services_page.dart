@@ -7217,51 +7217,14 @@ class _DiscoverBookHoldingsSheetState
   }
 
   Future<void> _showShelfMap(String title, String mapUrl) async {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680, maxHeight: 620),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title.isNotEmpty ? '$title · 馆藏布局图' : '馆藏布局图',
-                        style: Theme.of(dialogContext).textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: InteractiveViewer(
-                  minScale: 0.8,
-                  maxScale: 4.0,
-                  child: Image.network(
-                    mapUrl,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: Text('布局图加载失败')),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
+    final cleanUrl = mapUrl.trim();
+    if (cleanUrl.isEmpty) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _DiscoverShelfMapViewerPage(
+          title: title.isNotEmpty ? '$title · 馆藏布局图' : '馆藏布局图',
+          mapUrl: cleanUrl,
         ),
       ),
     );
@@ -7619,6 +7582,273 @@ class _DiscoverBookHoldingsSheetState
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DiscoverShelfMapViewerPage extends StatefulWidget {
+  const _DiscoverShelfMapViewerPage({
+    required this.title,
+    required this.mapUrl,
+  });
+
+  final String title;
+  final String mapUrl;
+
+  @override
+  State<_DiscoverShelfMapViewerPage> createState() =>
+      _DiscoverShelfMapViewerPageState();
+}
+
+class _DiscoverShelfMapViewerPageState
+    extends State<_DiscoverShelfMapViewerPage> {
+  final TransformationController _transformCtrl = TransformationController();
+  Offset? _doubleTapLocalPosition;
+  double _currentScale = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _transformCtrl.addListener(_onTransformChanged);
+  }
+
+  @override
+  void dispose() {
+    _transformCtrl.removeListener(_onTransformChanged);
+    _transformCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onTransformChanged() {
+    final scale = _transformCtrl.value.getMaxScaleOnAxis();
+    if ((scale - _currentScale).abs() >= 0.02 && mounted) {
+      setState(() => _currentScale = scale);
+    }
+  }
+
+  void _setScale(double targetScale, {Size? viewportSize, Offset? focalPoint}) {
+    final clamped = targetScale.clamp(0.5, 8.0);
+    if ((clamped - 1.0).abs() < 0.01) {
+      _transformCtrl.value = Matrix4.identity();
+      return;
+    }
+    final size = viewportSize ?? MediaQuery.sizeOf(context);
+    final anchor = focalPoint ?? Offset(size.width / 2, size.height / 2);
+    final tx = anchor.dx * (1 - clamped);
+    final ty = anchor.dy * (1 - clamped);
+    _transformCtrl.value = Matrix4.identity()
+      ..translateByDouble(tx, ty, 0, 1)
+      ..scaleByDouble(clamped, clamped, 1, 1);
+  }
+
+  void _handleDoubleTap(Size viewportSize) {
+    if (_currentScale > 1.25) {
+      _setScale(1.0, viewportSize: viewportSize);
+    } else {
+      _setScale(
+        2.8,
+        viewportSize: viewportSize,
+        focalPoint: _doubleTapLocalPosition,
+      );
+    }
+  }
+
+  Future<void> _openInWebView() async {
+    await openAuthenticatedWebView(
+      context,
+      title: widget.title,
+      url: widget.mapUrl,
+      subtitle: '馆藏布局图',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black87,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: Text(
+          widget.title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          IconButton(
+            tooltip: '在 WebView 中打开',
+            onPressed: () => unawaited(_openInWebView()),
+            icon: const Icon(Icons.open_in_new_rounded, size: 20),
+          ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportSize = constraints.biggest;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  onDoubleTapDown: (details) =>
+                      _doubleTapLocalPosition = details.localPosition,
+                  onDoubleTap: () => _handleDoubleTap(viewportSize),
+                  child: InteractiveViewer(
+                    transformationController: _transformCtrl,
+                    minScale: 0.5,
+                    maxScale: 8.0,
+                    boundaryMargin: const EdgeInsets.all(240),
+                    child: SizedBox(
+                      width: viewportSize.width,
+                      height: viewportSize.height,
+                      child: Center(
+                        child: Container(
+                          color: Colors.white,
+                          child: Image.network(
+                            widget.mapUrl,
+                            width: viewportSize.width,
+                            height: viewportSize.height,
+                            fit: BoxFit.contain,
+                            loadingBuilder: (context, child, loadingProgress) {
+                              if (loadingProgress == null) return child;
+                              final expected =
+                                  loadingProgress.expectedTotalBytes;
+                              final loaded =
+                                  loadingProgress.cumulativeBytesLoaded;
+                              return SizedBox(
+                                width: viewportSize.width,
+                                height: viewportSize.height,
+                                child: ColoredBox(
+                                  color: Colors.black,
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      value: expected != null && expected > 0
+                                          ? loaded / expected
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                            errorBuilder: (_, _, _) => ColoredBox(
+                              color: Colors.black,
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.broken_image_outlined,
+                                        color: Colors.white70,
+                                        size: 40,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      const Text(
+                                        '布局图加载失败',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      ThudoButton(
+                                        variant: FButtonVariant.outline,
+                                        size: FButtonSizeVariant.sm,
+                                        mainAxisSize: MainAxisSize.min,
+                                        onPress: () =>
+                                            unawaited(_openInWebView()),
+                                        prefix: const Icon(
+                                          Icons.open_in_new_rounded,
+                                          size: 14,
+                                        ),
+                                        child: const Text('在 WebView 中打开'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 20,
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surface.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: '缩小',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _setScale(
+                              _currentScale / 1.5,
+                              viewportSize: viewportSize,
+                            ),
+                            icon: const Icon(Icons.zoom_out_rounded, size: 20),
+                          ),
+                          InkWell(
+                            onTap: () =>
+                                _setScale(1.0, viewportSize: viewportSize),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                '${(_currentScale * 100).round()}%',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '放大',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _setScale(
+                              _currentScale * 1.5,
+                              viewportSize: viewportSize,
+                            ),
+                            icon: const Icon(Icons.zoom_in_rounded, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
