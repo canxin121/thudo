@@ -7,6 +7,7 @@ export 'design_system/thudo_spacing.dart';
 export 'design_system/thudo_theme.dart';
 export 'design_system/thudo_theme_extension.dart';
 export 'design_system/thudo_typography.dart';
+export 'widgets/thudo_file_browser.dart';
 export 'widgets/thudo_responsive.dart';
 export 'widgets/thudo_section_header.dart';
 export 'widgets/thudo_skeleton.dart';

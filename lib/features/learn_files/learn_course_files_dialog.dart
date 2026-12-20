@@ -858,18 +858,42 @@ class _LearnCourseFilesDialogState
                             : '当前已读取资料中无此分类',
                       ),
                     )
-                  : SingleChildScrollView(
-                      child: ThudoCardGrid(
-                        minCardWidth: 300,
-                        maxColumns: 3,
-                        gap: 10,
-                        equalHeights: true,
-                        perRowHeights: true,
-                        children: [
-                          for (final file in _visibleFiles)
-                            _buildFileCard(context, file),
-                        ],
-                      ),
+                  : ThudoFileBrowser(
+                      viewModeKeyPrefix: 'learn_files_browser',
+                      initialViewMode: ThudoFileBrowserViewMode.cards,
+                      cardMinWidth: 300,
+                      cardMaxColumns: 3,
+                      items: [
+                        for (final file in _visibleFiles)
+                          _toFileBrowserItem(context, file),
+                      ],
+                      batchActions: [
+                        ThudoFileBatchAction(
+                          label: '复制文件名',
+                          icon: Icons.copy_rounded,
+                          onPressed: (selected) {
+                            final text = selected.map((e) => e.name).join('\n');
+                            unawaited(Clipboard.setData(ClipboardData(text: text)));
+                            setState(() {
+                              _downloadNotice = '已复制 ${selected.length} 个文件名';
+                              _downloadError = null;
+                            });
+                          },
+                        ),
+                      ],
+                      cardBuilder: (
+                        context,
+                        item,
+                        selected,
+                        selectionMode,
+                        toggleSelect,
+                        openQuickLook,
+                      ) {
+                        final match = _visibleFiles.firstWhere(
+                          (f) => _fileKey(f) == item.id,
+                        );
+                        return _buildFileCard(context, match);
+                      },
                     ),
             ),
           ),
@@ -919,6 +943,63 @@ class _LearnCourseFilesDialogState
     if (ext.startsWith('.')) ext = ext.substring(1);
     if (ext.isEmpty || ext.length > 6) return null;
     return ext.toUpperCase();
+  }
+
+  ThudoFileItem _toFileBrowserItem(
+    BuildContext context,
+    sdk.LearnCourseFile file,
+  ) {
+    final visual = learnFileVisualStyle(
+      file.suggestedFilename,
+      fileType: file.fileType,
+    );
+    final formattedSize = formatLearnFileSizeLabel(file.sizeLabel);
+    final extTag = _fileExtensionTag(file);
+    final isNew = _isRecentUnreadFile(file);
+    final isDownloading = _downloadingFileId == _fileKey(file);
+    return ThudoFileItem(
+      id: _fileKey(file),
+      name: file.title,
+      icon: visual.icon,
+      accentColor: visual.color,
+      subtitle: file.description,
+      description: file.description,
+      extensionLabel: extTag,
+      sizeLabel: formattedSize,
+      dateLabel: file.uploadedAtLabel,
+      dateSortKey: file.uploadedAtLabel,
+      badgeLabel: isNew ? '新' : null,
+      badgeTone: ThudoStatusTone.info,
+      highlighted: isNew,
+      metadataRows: [
+        if (file.suggestedFilename.trim().isNotEmpty)
+          ThudoFileMetadataRow(
+            label: '建议文件名',
+            value: file.suggestedFilename.trim(),
+          ),
+        if (_courseTitle.trim().isNotEmpty)
+          ThudoFileMetadataRow(label: '所属课程', value: _courseTitle.trim()),
+      ],
+      trailing: ThudoIconButton(
+        tooltip: isDownloading ? '正在保存…' : '保存文件',
+        onPressed: _downloadingFileId != null
+            ? null
+            : () => unawaited(_download(file)),
+        icon: isDownloading
+            ? const ThudoActivityIndicator(size: 14, label: '正在保存')
+            : const Icon(Icons.download_rounded, size: 16),
+      ),
+      quickLookActions: (ctx, close) => TextButton.icon(
+        icon: const Icon(Icons.download_rounded, size: 16),
+        label: const Text('下载保存'),
+        onPressed: _downloadingFileId != null
+            ? null
+            : () {
+                close();
+                unawaited(_download(file));
+              },
+      ),
+    );
   }
 
   Widget _buildFileCard(BuildContext context, sdk.LearnCourseFile file) {

@@ -1755,118 +1755,237 @@ class CloudLibrariesBrowserCardState
                 ),
               )
             else
-              Column(
-                children: [
-                  for (var i = 0; i < _entries.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 8),
-                    Builder(
-                      builder: (context) {
-                        final entry = _entries[i];
-                        final isDir = entry.entryType == 'dir';
-                        final accent = _cloudFileAccentColor(
-                          context,
-                          entry.name,
-                          isDir: isDir,
-                        );
-                        final modifierName = (entry.modifierName ?? '').trim();
-                        return ThudoSurface(
-                          tone: ThudoSurfaceTone.subtle,
-                          radius: 12,
-                          leadingAccentColor: accent,
-                          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                          onTap: isDir
-                              ? () {
-                                  final next = _currentPath == '/'
-                                      ? '/${entry.name}'
-                                      : '$_currentPath/${entry.name}';
-                                  unawaited(_openDir(_selectedRepo!, next));
-                                }
-                              : null,
-                          child: Row(
-                            children: [
-                              _buildIconBadge(
-                                context,
-                                icon: _cloudFileIcon(entry.name, isDir: isDir),
-                                accentColor: accent,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      entry.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    if (isDir ||
-                                        entry.size != null ||
-                                        modifierName.isNotEmpty) ...[
-                                      const SizedBox(height: 5),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          if (isDir)
-                                            const ThudoStatusPill(
-                                              icon: Icons.folder_outlined,
-                                              label: '文件夹',
-                                              tone: ThudoStatusTone.warning,
-                                              compact: true,
-                                            ),
-                                          if (entry.size != null)
-                                            ThudoStatusPill(
-                                              icon: Icons.data_usage_rounded,
-                                              label: _formatBytes(entry.size!),
-                                              tone: ThudoStatusTone.neutral,
-                                              compact: true,
-                                            ),
-                                          if (modifierName.isNotEmpty)
-                                            Text(
-                                              modifierName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.bodySmall
-                                                  ?.copyWith(
-                                                    color:
-                                                        scheme.onSurfaceVariant,
-                                                  ),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              if (isDir)
-                                Icon(
-                                  Icons.chevron_right,
-                                  size: 18,
-                                  color: scheme.onSurfaceVariant,
-                                )
-                              else
-                                _buildDownloadButton(
-                                  repoId: _selectedRepo!.id,
-                                  path: _currentPath == '/'
-                                      ? '/${entry.name}'
-                                      : '$_currentPath/${entry.name}',
-                                  fileName: entry.name,
-                                ),
-                            ],
+              ThudoFileBrowser(
+                viewModeKeyPrefix: 'cloud_entries_browser',
+                initialViewMode: ThudoFileBrowserViewMode.list,
+                shrinkWrap: true,
+                foldersFirst: true,
+                cardMinWidth: 300,
+                cardMaxColumns: 3,
+                batchActions: [
+                  ThudoFileBatchAction(
+                    label: '复制文件名',
+                    icon: Icons.copy_rounded,
+                    onPressed: (selected) {
+                      final text = selected.map((e) => e.name).join('\n');
+                      unawaited(Clipboard.setData(ClipboardData(text: text)));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('已复制 ${selected.length} 项名称'),
+                            duration: const Duration(seconds: 2),
                           ),
                         );
-                      },
-                    ),
-                  ],
+                      }
+                    },
+                  ),
                 ],
+                items: [
+                  for (final entry in _entries)
+                    () {
+                      final isDir = entry.entryType == 'dir';
+                      final fullPath = _currentPath == '/'
+                          ? '/${entry.name}'
+                          : '$_currentPath/${entry.name}';
+                      final accent = _cloudFileAccentColor(
+                        context,
+                        entry.name,
+                        isDir: isDir,
+                      );
+                      final modifierName = (entry.modifierName ?? '').trim();
+                      final dot = entry.name.lastIndexOf('.');
+                      final ext = !isDir && dot >= 0 && dot + 1 < entry.name.length
+                          ? entry.name.substring(dot + 1).toUpperCase()
+                          : null;
+                      return ThudoFileItem(
+                        id: '${_selectedRepo!.id}:$fullPath',
+                        name: entry.name,
+                        icon: _cloudFileIcon(entry.name, isDir: isDir),
+                        accentColor: accent,
+                        isDir: isDir,
+                        sizeBytes: entry.size?.toInt(),
+                        sizeLabel: entry.size != null
+                            ? _formatBytes(entry.size!)
+                            : null,
+                        extensionLabel: ext,
+                        subtitle: modifierName.isNotEmpty ? modifierName : null,
+                        metadataRows: [
+                          ThudoFileMetadataRow(label: '路径', value: fullPath),
+                          if (modifierName.isNotEmpty)
+                            ThudoFileMetadataRow(
+                              label: '修改者',
+                              value: modifierName,
+                            ),
+                        ],
+                        onOpen: isDir
+                            ? () => unawaited(_openDir(_selectedRepo!, fullPath))
+                            : null,
+                        trailing: isDir
+                            ? Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                                color: scheme.onSurfaceVariant,
+                              )
+                            : _buildDownloadButton(
+                                repoId: _selectedRepo!.id,
+                                path: fullPath,
+                                fileName: entry.name,
+                              ),
+                        quickLookActions: isDir
+                            ? (ctx, close) => TextButton.icon(
+                                icon: const Icon(
+                                  Icons.folder_open_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('打开文件夹'),
+                                onPressed: () {
+                                  close();
+                                  unawaited(_openDir(_selectedRepo!, fullPath));
+                                },
+                              )
+                            : (ctx, close) => TextButton.icon(
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('下载保存'),
+                                onPressed: () {
+                                  close();
+                                  unawaited(
+                                    _downloadFile(
+                                      repoId: _selectedRepo!.id,
+                                      path: fullPath,
+                                      fileName: entry.name,
+                                    ),
+                                  );
+                                },
+                              ),
+                      );
+                    }(),
+                ],
+                cardBuilder: (
+                  context,
+                  item,
+                  selected,
+                  selectionMode,
+                  toggleSelect,
+                  openQuickLook,
+                ) {
+                  final entry = _entries.firstWhere(
+                    (e) =>
+                        '${_selectedRepo!.id}:${_currentPath == '/' ? '/${e.name}' : '$_currentPath/${e.name}'}' ==
+                        item.id,
+                  );
+                  final isDir = entry.entryType == 'dir';
+                  final accent = _cloudFileAccentColor(
+                    context,
+                    entry.name,
+                    isDir: isDir,
+                  );
+                  final modifierName = (entry.modifierName ?? '').trim();
+                  return ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    radius: 12,
+                    leadingAccentColor: accent,
+                    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                    onTap: selectionMode
+                        ? toggleSelect
+                        : isDir
+                        ? () {
+                            final next = _currentPath == '/'
+                                ? '/${entry.name}'
+                                : '$_currentPath/${entry.name}';
+                            unawaited(_openDir(_selectedRepo!, next));
+                          }
+                        : openQuickLook,
+                    child: Row(
+                      children: [
+                        if (selectionMode) ...[
+                          Checkbox(
+                            value: selected,
+                            onChanged: (_) => toggleSelect(),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        _buildIconBadge(
+                          context,
+                          icon: _cloudFileIcon(entry.name, isDir: isDir),
+                          accentColor: accent,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                entry.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (isDir ||
+                                  entry.size != null ||
+                                  modifierName.isNotEmpty) ...[
+                                const SizedBox(height: 5),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment:
+                                      WrapCrossAlignment.center,
+                                  children: [
+                                    if (isDir)
+                                      const ThudoStatusPill(
+                                        icon: Icons.folder_outlined,
+                                        label: '文件夹',
+                                        tone: ThudoStatusTone.warning,
+                                        compact: true,
+                                      ),
+                                    if (entry.size != null)
+                                      ThudoStatusPill(
+                                        icon: Icons.data_usage_rounded,
+                                        label: _formatBytes(entry.size!),
+                                        tone: ThudoStatusTone.neutral,
+                                        compact: true,
+                                      ),
+                                    if (modifierName.isNotEmpty)
+                                      Text(
+                                        modifierName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (isDir)
+                          Icon(
+                            Icons.chevron_right,
+                            size: 18,
+                            color: scheme.onSurfaceVariant,
+                          )
+                        else
+                          _buildDownloadButton(
+                            repoId: _selectedRepo!.id,
+                            path: _currentPath == '/'
+                                ? '/${entry.name}'
+                                : '$_currentPath/${entry.name}',
+                            fileName: entry.name,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
           ],
         ],
