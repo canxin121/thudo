@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'thudo_responsive.dart';
@@ -56,6 +57,7 @@ class ThudoFileItem {
     this.onOpen,
     this.trailing,
     this.quickLookActions,
+    this.previewBuilder,
   });
 
   final String id;
@@ -78,6 +80,10 @@ class ThudoFileItem {
   final Widget? trailing;
   final Widget Function(BuildContext context, VoidCallback close)?
   quickLookActions;
+
+  /// Optional custom content preview rendered inside the Quick Look hero area
+  /// (e.g. image thumbnail, text excerpt, or PDF page preview).
+  final Widget Function(BuildContext context)? previewBuilder;
 }
 
 /// Batch action shown when one or more items are selected.
@@ -1116,7 +1122,20 @@ class _ThudoFileQuickLookDialogState extends State<_ThudoFileQuickLookDialog> {
     final hasPrev = _index > 0;
     final hasNext = _index + 1 < widget.items.length;
 
-    return AlertDialog(
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        if (hasPrev)
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+              setState(() => _index--),
+        if (hasNext)
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+              setState(() => _index++),
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).pop(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
       contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
@@ -1168,16 +1187,26 @@ class _ThudoFileQuickLookDialogState extends State<_ThudoFileQuickLookDialog> {
                 ),
                 child: Column(
                   children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: item.accentColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(18),
+                    if (item.previewBuilder != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: item.previewBuilder!(context),
+                      )
+                    else
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: item.accentColor.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          item.icon,
+                          size: 36,
+                          color: item.accentColor,
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      child: Icon(item.icon, size: 36, color: item.accentColor),
-                    ),
                     const SizedBox(height: 12),
                     SelectableText(
                       item.name,
@@ -1262,6 +1291,8 @@ class _ThudoFileQuickLookDialogState extends State<_ThudoFileQuickLookDialog> {
           child: const Text('关闭'),
         ),
       ],
+        ),
+      ),
     );
   }
 }
