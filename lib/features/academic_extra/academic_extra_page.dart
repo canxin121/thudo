@@ -942,8 +942,8 @@ class _ProgramCourseSetCard extends StatelessWidget {
                     if (constraints.maxWidth >= 680 &&
                         displayedCourses.length >= 2) {
                       return ThudoCardGrid(
-                        minCardWidth: 320,
-                        maxColumns: 2,
+                        minCardWidth: 290,
+                        maxColumns: 3,
                         gap: 12,
                         equalHeights: false,
                         children: [
@@ -1318,8 +1318,8 @@ class _PhysicalExamView extends StatelessWidget {
             ),
           ),
           ThudoCardGrid(
-            minCardWidth: 360,
-            maxColumns: 2,
+            minCardWidth: 300,
+            maxColumns: 3,
             gap: 10,
             equalHeights: false,
             children: [
@@ -1620,8 +1620,8 @@ class _AssessmentListViewState extends ConsumerState<_AssessmentListView> {
           )
         else
           ThudoCardGrid(
-            minCardWidth: 360,
-            maxColumns: 2,
+            minCardWidth: 300,
+            maxColumns: 3,
             gap: 10,
             equalHeights: true,
             children: [

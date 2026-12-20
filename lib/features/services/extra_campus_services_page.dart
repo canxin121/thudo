@@ -850,9 +850,15 @@ class _PublicCampusServicePageState
                 trailing: '${events.length} 场演出',
               ),
               const SizedBox(height: 8),
-              for (var i = 0; i < events.length; i++) ...[
-                if (i > 0) const SizedBox(height: 6),
-                ThudoSurface(
+              ThudoCardGrid(
+                minCardWidth: 320,
+                maxColumns: 3,
+                gap: 10,
+                equalHeights: true,
+                perRowHeights: true,
+                children: [
+                  for (var i = 0; i < events.length; i++)
+                    ThudoSurface(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 9,
@@ -941,7 +947,8 @@ class _PublicCampusServicePageState
                     ],
                   ),
                 ),
-              ],
+                ],
+              ),
             ],
           ],
         );
@@ -1564,15 +1571,25 @@ class _PublicCampusServicePageState
                             : '${allHits.length} 条',
                       ),
                       const SizedBox(height: 8),
-                      for (var i = 0; i < allHits.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 8),
-                        _DiscoverSearchHitCard(
-                          hit: allHits[i],
-                          onTap: () => unawaited(
-                            _showDiscoverBookDetailSheet(context, allHits[i]),
-                          ),
-                        ),
-                      ],
+                      ThudoCardGrid(
+                        minCardWidth: 360,
+                        maxColumns: 2,
+                        gap: 10,
+                        equalHeights: true,
+                        perRowHeights: true,
+                        children: [
+                          for (var i = 0; i < allHits.length; i++)
+                            _DiscoverSearchHitCard(
+                              hit: allHits[i],
+                              onTap: () => unawaited(
+                                _showDiscoverBookDetailSheet(
+                                  context,
+                                  allHits[i],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       if (hasMore) ...[
                         const SizedBox(height: 12),
                         Center(

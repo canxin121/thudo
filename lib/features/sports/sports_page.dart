@@ -405,8 +405,8 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                           : KeyedSubtree(
                               key: const ValueKey('sports-view-mode-list'),
                               child: ThudoCardGrid(
-                                minCardWidth: 272,
-                                maxColumns: 3,
+                                minCardWidth: 240,
+                                maxColumns: 4,
                                 gap: 8,
                                 equalHeights: true,
                                 children: [

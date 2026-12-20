@@ -481,8 +481,8 @@ class _GraduateIncomeBody extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         ThudoCardGrid(
-          minCardWidth: 380,
-          maxColumns: 2,
+          minCardWidth: 300,
+          maxColumns: 3,
           gap: 10,
           equalHeights: false,
           children: [
@@ -859,8 +859,8 @@ class _BankLedgerBody extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: ThudoCardGrid(
-              minCardWidth: 380,
-              maxColumns: 2,
+              minCardWidth: 300,
+              maxColumns: 3,
               gap: 10,
               equalHeights: false,
               children: [
@@ -1422,8 +1422,8 @@ class _InvoiceListBody extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         ThudoCardGrid(
-          minCardWidth: 380,
-          maxColumns: 2,
+          minCardWidth: 300,
+          maxColumns: 3,
           gap: 10,
           equalHeights: false,
           children: [

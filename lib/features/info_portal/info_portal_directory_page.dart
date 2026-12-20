@@ -1404,9 +1404,9 @@ class _InfoPortalDirectoryPageState
                   )
                 else
                   ThudoCardGrid(
-                    minCardWidth: 420,
-                    maxColumns: 2,
-                    gap: 12,
+                    minCardWidth: 310,
+                    maxColumns: 3,
+                    gap: 10,
                     equalHeights: false,
                     children: [
                       for (final unit in filteredUnits)
