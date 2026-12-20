@@ -565,11 +565,17 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
                         ),
                       ),
                     )
-                  : ListView.separated(
-                itemCount: _links.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final link = _links[index];
+                  : SingleChildScrollView(
+                child: ThudoCardGrid(
+                  minCardWidth: 320,
+                  maxColumns: 3,
+                  gap: 10,
+                  equalHeights: true,
+                  perRowHeights: true,
+                  children: [
+                    for (final link in _links)
+                      Builder(
+                        builder: (context) {
                   final tokens = ThudoThemeExtension.of(context);
                   final name = (link.objName ?? '').trim().isNotEmpty
                       ? link.objName!.trim()
@@ -680,7 +686,10 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
                       ],
                     ),
                   );
-                },
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
           ],

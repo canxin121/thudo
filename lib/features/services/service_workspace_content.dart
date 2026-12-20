@@ -6899,14 +6899,21 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                       )
                     : subscriptionPage.empty
                     ? const Center(child: Text('本页没有订阅新闻'))
-                    : ListView.separated(
+                    : SingleChildScrollView(
                         key: const ValueKey<String>(
                           'info-subscription-feed-list',
                         ),
-                        itemCount: subscriptionPage.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (_, index) =>
-                            _buildNewsItemRow(subscriptionPage.items[index]),
+                        child: ThudoCardGrid(
+                          minCardWidth: 320,
+                          maxColumns: 3,
+                          gap: 10,
+                          equalHeights: true,
+                          perRowHeights: true,
+                          children: [
+                            for (final item in subscriptionPage.items)
+                              _buildNewsItemRow(item),
+                          ],
+                        ),
                       )
               : _view == _InfoNewsView.favorites
               ? (_isBusy && favorites == null)
@@ -6924,12 +6931,19 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                       )
                     : favorites.empty
                     ? const Center(child: Text('暂无收藏新闻'))
-                    : ListView.separated(
+                    : SingleChildScrollView(
                         key: const ValueKey<String>('info-favorites-list'),
-                        itemCount: favorites.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (_, index) =>
-                            _buildNewsItemRow(favorites.items[index]),
+                        child: ThudoCardGrid(
+                          minCardWidth: 320,
+                          maxColumns: 3,
+                          gap: 10,
+                          equalHeights: true,
+                          perRowHeights: true,
+                          children: [
+                            for (final item in favorites.items)
+                              _buildNewsItemRow(item),
+                          ],
+                        ),
                       )
               : (_isBusy && subscriptions == null)
               ? const SingleChildScrollView(
@@ -6946,12 +6960,18 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                 )
               : subscriptions.rules.isEmpty
               ? const Center(child: Text('暂无新闻订阅规则'))
-              : ListView.separated(
+              : SingleChildScrollView(
                   key: const ValueKey<String>('info-subscriptions-list'),
-                  itemCount: subscriptions.rules.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
-                  itemBuilder: (_, index) {
-                    final rule = subscriptions.rules[index];
+                  child: ThudoCardGrid(
+                    minCardWidth: 320,
+                    maxColumns: 3,
+                    gap: 10,
+                    equalHeights: true,
+                    perRowHeights: true,
+                    children: [
+                      for (final rule in subscriptions.rules)
+                        Builder(
+                          builder: (context) {
                     final descriptions = [
                       if (rule.channels.isNotEmpty)
                         '栏目：${rule.channels.join('、')}',
@@ -7036,7 +7056,10 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                         ],
                       ),
                     );
-                  },
+                          },
+                        ),
+                    ],
+                  ),
                 ),
         ),
       ],
@@ -7236,12 +7259,19 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                       )
                     : page.empty
                     ? const Center(child: Text('本页没有新闻'))
-                    : ListView.separated(
+                    : SingleChildScrollView(
                         key: const ValueKey<String>('info-news-list'),
-                        itemCount: page.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (_, index) =>
-                            _buildNewsItemRow(page.items[index]),
+                        child: ThudoCardGrid(
+                          minCardWidth: 320,
+                          maxColumns: 3,
+                          gap: 10,
+                          equalHeights: true,
+                          perRowHeights: true,
+                          children: [
+                            for (final item in page.items)
+                              _buildNewsItemRow(item),
+                          ],
+                        ),
                       ),
               ),
               if (page != null && (_pageNumber > 1 || !page.empty)) ...[

@@ -492,24 +492,33 @@ class _WorkspaceTransactionReport extends StatelessWidget {
       ],
     );
     final hasTrend = trendPoints.length >= 2;
-    final recordOffset = hasTrend ? 2 : 1;
-    return ListView.separated(
-      itemCount:
-          recordOffset + (transactions.isEmpty ? 1 : transactions.length),
-      separatorBuilder: (_, _) => const SizedBox(height: 14),
-      itemBuilder: (_, index) {
-        if (index == 0) return summary;
-        if (hasTrend && index == 1) {
-          return CampusCardBalanceTrend(points: trendPoints);
-        }
-        if (transactions.isEmpty) {
-          return const ServiceActionEmptyView(
-            title: '该日期范围没有交易',
-            message: '所选日期内没有交易',
-          );
-        }
-        final txIndex = index - recordOffset;
-        final item = transactions[txIndex];
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          summary,
+          if (hasTrend) ...[
+            const SizedBox(height: 10),
+            CampusCardBalanceTrend(points: trendPoints),
+          ],
+          const SizedBox(height: 10),
+          if (transactions.isEmpty)
+            const ServiceActionEmptyView(
+              title: '该日期范围没有交易',
+              message: '所选日期内没有交易',
+            )
+          else
+            ThudoCardGrid(
+              minCardWidth: 320,
+              maxColumns: 3,
+              gap: 10,
+              equalHeights: true,
+              perRowHeights: true,
+              children: [
+                for (var txIndex = 0; txIndex < transactions.length; txIndex++)
+                  Builder(
+                    builder: (context) {
+                      final item = transactions[txIndex];
         final merchant = item.merchantName?.trim();
         final title = merchant == null || merchant.isEmpty
             ? item.transactionName
@@ -543,7 +552,12 @@ class _WorkspaceTransactionReport extends StatelessWidget {
             icon: Icons.account_balance_wallet_outlined,
           ),
         );
-      },
+                    },
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -631,14 +645,24 @@ class _WorkspaceElectricityHistory extends StatelessWidget {
         Expanded(
           child: records.isEmpty
               ? const ServiceActionEmptyView(title: '暂无缴费记录', message: '暂无缴费记录')
-              : ListView.separated(
-                  itemCount: records.length + (trend == null ? 0 : 1),
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
-                  itemBuilder: (_, index) {
-                    if (trend != null && index == 0) {
-                      return trend;
-                    }
-                    final record = records[index - (trend == null ? 0 : 1)];
+              : SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (trend != null) ...[
+                        trend,
+                        const SizedBox(height: 10),
+                      ],
+                      ThudoCardGrid(
+                        minCardWidth: 300,
+                        maxColumns: 3,
+                        gap: 10,
+                        equalHeights: true,
+                        perRowHeights: true,
+                        children: [
+                          for (final record in records)
+                            Builder(
+                              builder: (context) {
                     final source = record.sourceColumns
                         .map((value) => value.trim())
                         .where((value) => value.isNotEmpty)
@@ -660,7 +684,12 @@ class _WorkspaceElectricityHistory extends StatelessWidget {
                             : Icons.info_outline,
                       ),
                     );
-                  },
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
         ),
       ],
