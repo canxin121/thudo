@@ -151,6 +151,7 @@ class ServiceCard extends StatefulWidget {
 
 class _ServiceCardState extends State<ServiceCard> {
   final ValueNotifier<bool> _warningNotifier = ValueNotifier<bool>(false);
+  bool _hovered = false;
 
   @override
   void didUpdateWidget(covariant ServiceCard oldWidget) {
@@ -224,7 +225,7 @@ class _ServiceCardState extends State<ServiceCard> {
                 width: compact ? 28 : 30,
                 height: compact ? 28 : 30,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
+                  color: accent.withValues(alpha: 0.10),
                   borderRadius: ThudoRadius.small,
                 ),
                 alignment: Alignment.center,
@@ -296,7 +297,7 @@ class _ServiceCardState extends State<ServiceCard> {
                     width: compact ? 24 : 28,
                     height: compact ? 24 : 28,
                     decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
+                      color: accent.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(compact ? 7 : 8),
                     ),
                     alignment: Alignment.center,
@@ -479,22 +480,36 @@ class _ServiceCardState extends State<ServiceCard> {
           } else if (hasWarning) {
             borderColor = theme.colorScheme.error.withValues(alpha: 0.55);
             borderWidth = 1.2;
-          } else {
-            borderColor = tokens.border.withValues(alpha: isLight ? 0.75 : 0.90);
+          } else if (_hovered && widget.onTap != null) {
+            borderColor = accent.withValues(alpha: isLight ? 0.42 : 0.55);
             borderWidth = 1.0;
+          } else {
+            borderColor = tokens.border.withValues(alpha: isLight ? 0.36 : 0.48);
+            borderWidth = 0.75;
           }
-          return AnimatedContainer(
-            duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
-            curve: ThudoMotion.standard,
-            decoration: BoxDecoration(
-              borderRadius: ThudoRadius.large,
-              border: Border.all(color: borderColor, width: borderWidth),
-            ),
-            child: ThudoSurface(
-              onTap: editMode ? null : widget.onTap,
-              border: BorderSide.none,
-              padding: EdgeInsets.all(compact ? 10 : 12),
-              child: child!,
+          return MouseRegion(
+            cursor: !editMode && widget.onTap != null
+                ? SystemMouseCursors.click
+                : MouseCursor.defer,
+            onEnter: (_) {
+              if (!_hovered) setState(() => _hovered = true);
+            },
+            onExit: (_) {
+              if (_hovered) setState(() => _hovered = false);
+            },
+            child: AnimatedContainer(
+              duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+              curve: ThudoMotion.standard,
+              decoration: BoxDecoration(
+                borderRadius: ThudoRadius.large,
+                border: Border.all(color: borderColor, width: borderWidth),
+              ),
+              child: ThudoSurface(
+                onTap: editMode ? null : widget.onTap,
+                border: BorderSide.none,
+                padding: EdgeInsets.all(compact ? 10 : 12),
+                child: child!,
+              ),
             ),
           );
         },
