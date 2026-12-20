@@ -1313,11 +1313,18 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
         ),
       );
     }
-    return ListView.separated(
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final item = items[index];
+    return SingleChildScrollView(
+      child: ThudoCardGrid(
+        minCardWidth: 320,
+        maxColumns: 3,
+        gap: 10,
+        equalHeights: true,
+        perRowHeights: true,
+        children: [
+          for (var index = 0; index < items.length; index++)
+            Builder(
+              builder: (context) {
+                final item = items[index];
         return ThudoSurface(
           key: Key('teaching_study_room_res_${item.uuid}'),
           tone: ThudoSurfaceTone.subtle,
@@ -1395,7 +1402,10 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
             ],
           ),
         );
-      },
+              },
+            ),
+        ],
+      ),
     );
   }
 

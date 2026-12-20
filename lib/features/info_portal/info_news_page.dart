@@ -568,12 +568,19 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                         ),
                       ],
                     )
-                  : ListView.separated(
+                  : SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) =>
-                            _buildArticleCard(filtered[index], index),
+                        child: ThudoCardGrid(
+                          minCardWidth: 320,
+                          maxColumns: 3,
+                          gap: 10,
+                          equalHeights: true,
+                          perRowHeights: true,
+                          children: [
+                            for (var index = 0; index < filtered.length; index++)
+                              _buildArticleCard(filtered[index], index),
+                          ],
+                        ),
                       ),
             ),
           ],
@@ -631,12 +638,19 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     ],
                   );
                 }
-                return ListView.separated(
+                return SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: articles.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) =>
-                        _buildArticleCard(articles[index], index),
+                    child: ThudoCardGrid(
+                      minCardWidth: 320,
+                      maxColumns: 3,
+                      gap: 10,
+                      equalHeights: true,
+                      perRowHeights: true,
+                      children: [
+                        for (var index = 0; index < articles.length; index++)
+                          _buildArticleCard(articles[index], index),
+                      ],
+                    ),
                   );
               },
             ),
@@ -695,12 +709,19 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     ],
                   );
                 }
-                return ListView.separated(
+                return SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: rules.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final rule = rules[index];
+                    child: ThudoCardGrid(
+                      minCardWidth: 320,
+                      maxColumns: 3,
+                      gap: 10,
+                      equalHeights: true,
+                      perRowHeights: true,
+                      children: [
+                        for (var index = 0; index < rules.length; index++)
+                          Builder(
+                            builder: (context) {
+                              final rule = rules[index];
             final busy = _busySubscriptionHashes.contains(
               identityHashCode(rule.reference),
             );
@@ -789,7 +810,10 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   ),
                 );
               },
-            );
+            ),
+                      ],
+                    ),
+                  );
               },
             ),
           ),

@@ -526,24 +526,31 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                       ),
                     ),
                   )
-                : ListView.separated(
+                : SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final isCollected = collectedIds.contains(item.id);
-                      return _ServiceRow(
-                        item: item,
-                        canCollect: !isSyntheticThosId(item.id),
-                        isCollected: isCollected,
-                        collectBusy: _togglingCollect.contains(item.id),
-                        onToggleCollect: () => _toggleCollect(item, isCollected),
-                        onOpen: _openingServiceId != null
-                            ? null
-                            : () => _openServiceForm(context, item),
-                      );
-                    },
+                    child: ThudoCardGrid(
+                      minCardWidth: 300,
+                      maxColumns: 3,
+                      gap: 10,
+                      equalHeights: true,
+                      perRowHeights: true,
+                      children: [
+                        for (final item in items)
+                          _ServiceRow(
+                            item: item,
+                            canCollect: !isSyntheticThosId(item.id),
+                            isCollected: collectedIds.contains(item.id),
+                            collectBusy: _togglingCollect.contains(item.id),
+                            onToggleCollect: () => _toggleCollect(
+                              item,
+                              collectedIds.contains(item.id),
+                            ),
+                            onOpen: _openingServiceId != null
+                                ? null
+                                : () => _openServiceForm(context, item),
+                          ),
+                      ],
+                    ),
                   ),
           ),
         ),
