@@ -1733,7 +1733,7 @@ class _StatusCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

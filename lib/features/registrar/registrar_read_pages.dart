@@ -1813,11 +1813,11 @@ class RegistrarUnsupportedPage extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(16),
             child: ThudoSurface(
               radius: 18,
               leadingAccentColor: theme.colorScheme.primary,
-              padding: const EdgeInsets.fromLTRB(28, 26, 26, 26),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [

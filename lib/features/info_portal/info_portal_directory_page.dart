@@ -566,14 +566,14 @@ class _InfoPortalDirectoryPageState
                   skipLoadingOnReload: true,
                   loading: () => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: const [
                       ThudoListSkeleton(itemCount: 6, showLeadingAccent: true),
                     ],
                   ),
                   error: (error, _) => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: [
                       _DirectoryErrorCard(
                         message: infoPortalFailureMessage(error),
@@ -711,7 +711,7 @@ class _InfoPortalDirectoryPageState
                 (serverAppSize != null && shownAppsCount < serverAppSize);
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
               children: [
                 ThudoSurface(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -1168,14 +1168,14 @@ class _InfoPortalDirectoryPageState
                   skipLoadingOnReload: true,
                   loading: () => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: const [
                       ThudoListSkeleton(itemCount: 6, showLeadingAccent: true),
                     ],
                   ),
                   error: (error, _) => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: [
                       _DirectoryErrorCard(
                         message: infoPortalFailureMessage(error),
@@ -1202,7 +1202,7 @@ class _InfoPortalDirectoryPageState
 
                     return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
                         children: [
                 ThudoSurface(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -1442,7 +1442,7 @@ class _InfoPortalDirectoryPageState
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
           children: [
             ThudoSurface(
               padding: const EdgeInsets.all(14),
@@ -2203,7 +2203,7 @@ class _DirectoryStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         children: [
           if (loading)
@@ -2241,7 +2241,7 @@ class _DirectoryErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoSurface(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           const Icon(Icons.cloud_off_outlined, size: 30),

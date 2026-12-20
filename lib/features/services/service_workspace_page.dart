@@ -770,11 +770,11 @@ class _WorkspaceConnectionCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: ThudoSurface(
-            padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -802,7 +802,7 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 12),
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 112),

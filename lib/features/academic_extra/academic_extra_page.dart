@@ -351,7 +351,7 @@ class _ProgramCompletionTab extends ConsumerWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         children: [
           ThudoFixedProgressSlot(
             active: asyncCompletion.isLoading && asyncCompletion.hasValue,
@@ -1060,7 +1060,7 @@ class _PhysicalExamTab extends ConsumerWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         children: [
           ThudoFixedProgressSlot(
             active: asyncReport.isLoading && asyncReport.hasValue,
@@ -1451,7 +1451,7 @@ class _AssessmentTab extends ConsumerWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         children: [
           ThudoFixedProgressSlot(
             active: asyncList.isLoading && asyncList.hasValue,
@@ -2099,7 +2099,7 @@ class _EmptyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         children: [
           Icon(icon, size: 34, color: colors.muted),
@@ -2129,7 +2129,7 @@ class _ErrorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         children: [
           Icon(Icons.error_outline_rounded, size: 34, color: colors.danger),
@@ -2363,7 +2363,7 @@ class _GraduateProgressAndSelfPrintPageState
         onRefresh: _onPullRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
           children: [
             ThudoSurface(
               tone: ThudoSurfaceTone.subtle,
@@ -2431,7 +2431,7 @@ class _GraduateProgressAndSelfPrintPageState
               data: (overview) =>
                   _GraduateProgressSections(overview: overview),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 12),
             Text(
               '英文成绩单',
               style: textTheme.titleMedium?.copyWith(
@@ -3014,7 +3014,7 @@ class _ZhjwAcademicServicesTab extends ConsumerWidget {
 
     return ListView(
       key: const ValueKey('zhjw-academic-services-list'),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       children: [
         if (visibleCards.isEmpty)
           const ThudoEmptyStateCard(
@@ -3060,7 +3060,7 @@ class _ZhjwThesisGraduationTab extends ConsumerWidget {
 
     return ListView(
       key: const ValueKey('zhjw-thesis-graduation-list'),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       children: [
         if (visibleCards.isEmpty)
           const ThudoEmptyStateCard(

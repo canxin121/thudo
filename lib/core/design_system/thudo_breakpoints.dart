@@ -28,16 +28,16 @@ abstract final class ThudoBreakpoints {
   static EdgeInsets pagePadding(double width) {
     return switch (fromWidth(width)) {
       ThudoWindowSize.compact => const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
+        horizontal: 12,
+        vertical: 10,
       ),
       ThudoWindowSize.medium => const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 20,
+        horizontal: 16,
+        vertical: 12,
       ),
       ThudoWindowSize.expanded => const EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: 20,
+        horizontal: 18,
+        vertical: 12,
       ),
     };
   }

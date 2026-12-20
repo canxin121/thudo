@@ -403,7 +403,7 @@ class _ReservesTab extends ConsumerWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
           children: [
             ThudoSurface(
               padding: const EdgeInsets.all(16),
@@ -1017,7 +1017,7 @@ class _LibraryRoomBookingViewState
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             children: [
               ThudoFixedProgressSlot(
                 active:
@@ -1856,7 +1856,7 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
           children: [
             Wrap(
               spacing: 8,
@@ -2483,7 +2483,7 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           Icon(icon, size: 30, color: colors.muted),
@@ -2517,7 +2517,7 @@ class _ErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ThudoSurface(
-    padding: const EdgeInsets.all(22),
+    padding: const EdgeInsets.all(14),
     child: Column(
             children: [
         const Icon(Icons.cloud_off_outlined, size: 30),
@@ -3598,7 +3598,7 @@ class _ClassroomApplicationsTab extends ConsumerWidget {
           child: ListView(
             key: const ValueKey('campus-life-classroom-applications-list'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             children: [
               Row(
                 children: [
@@ -3782,7 +3782,7 @@ class _HistoryEvaluationsTab extends ConsumerWidget {
           child: ListView(
             key: const ValueKey('campus-life-history-evaluations-list'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             children: [
               Row(
                 children: [

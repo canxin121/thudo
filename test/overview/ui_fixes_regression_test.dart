@@ -230,7 +230,7 @@ void main() {
     (tester) async {
       expect(
         peerServiceById['finance_bank_ledger']?.title,
-        '银行与基金会代发',
+        '财务与奖助',
       );
 
       final gateway = _FakeFinanceGateway(

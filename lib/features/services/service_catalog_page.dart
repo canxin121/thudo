@@ -538,26 +538,41 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (wide)
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 420,
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 380,
+                                    ),
+                                    child: searchField,
                                   ),
-                                  child: searchField,
-                                ),
+                                  if (query.isEmpty &&
+                                      selectedCategory == null &&
+                                      recentServices.isNotEmpty) ...[
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: _RecentlyUsedStrip(
+                                        services: recentServices,
+                                        tapHandlerFor: (service) =>
+                                            _tapHandlerFor(service, peerIds),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               )
-                            else
+                            else ...[
                               searchField,
-                            if (query.isEmpty &&
-                                selectedCategory == null &&
-                                recentServices.isNotEmpty) ...[
-                              const SizedBox(height: ThudoSpacing.sm),
-                              _RecentlyUsedStrip(
-                                services: recentServices,
-                                tapHandlerFor: (service) =>
-                                    _tapHandlerFor(service, peerIds),
-                              ),
+                              if (query.isEmpty &&
+                                  selectedCategory == null &&
+                                  recentServices.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                _RecentlyUsedStrip(
+                                  services: recentServices,
+                                  tapHandlerFor: (service) =>
+                                      _tapHandlerFor(service, peerIds),
+                                ),
+                              ],
                             ],
                             if (categories.isNotEmpty) ...[
                               const SizedBox(height: ThudoSpacing.sm),
@@ -1037,7 +1052,7 @@ class _LiveGlanceGrid extends StatelessWidget {
             : MediaQuery.sizeOf(context).width;
         final allowTwoColumns = maxWidth >= 280;
         final isNarrow = maxWidth < 560;
-        final gap = isNarrow ? 10.0 : serviceCardGridGap;
+        final gap = isNarrow ? 8.0 : 12.0;
         final columns = ((maxWidth + gap) / (240 + gap))
             .floor()
             .clamp(allowTwoColumns ? 2 : 1, 4)
@@ -1138,24 +1153,24 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
                   ? constraints.maxWidth
                   : MediaQuery.sizeOf(context).width;
               final allowTwoColumns = maxWidth >= 280;
-              final gap = ThudoSpacing.sm;
+              const gap = 10.0;
               final visibleCount =
                   widget.services.length +
                   widget.enhancedEntries.length +
                   visiblePortalEntries.length;
-              final columns = ((maxWidth + gap) / (230 + gap))
+              final columns = ((maxWidth + gap) / (205 + gap))
                   .floor()
-                  .clamp(allowTwoColumns ? 2 : 1, 4)
+                  .clamp(allowTwoColumns ? 2 : 1, 5)
                   .clamp(1, visibleCount == 0 ? 1 : visibleCount);
               final estimatedCardWidth = columns <= 1
                   ? maxWidth
                   : (maxWidth - gap * (columns - 1)) / columns;
-              final compact = estimatedCardWidth < 210;
+              final compact = estimatedCardWidth < 200;
 
               return ThudoCardGrid(
-                minCardWidth: 230,
+                minCardWidth: 205,
                 minColumns: allowTwoColumns ? 2 : 1,
-                maxColumns: 4,
+                maxColumns: 5,
                 gap: gap,
                 equalHeights: true,
                 perRowHeights: true,
@@ -1246,10 +1261,10 @@ class _CompactNativeBentoTile extends StatelessWidget {
       child: ThudoSurface(
         onTap: onTap,
         padding: compact
-            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 7)
             : const EdgeInsets.symmetric(
-                horizontal: ThudoSpacing.md,
-                vertical: 10,
+                horizontal: 12,
+                vertical: 8,
               ),
         borderRadius: ThudoRadius.medium,
         child: Row(
@@ -1257,8 +1272,8 @@ class _CompactNativeBentoTile extends StatelessWidget {
             _DomainIconBadge(
               icon: icon,
               accent: accent,
-              size: compact ? 28 : 34,
-              iconSize: compact ? 15 : 17,
+              size: compact ? 28 : 30,
+              iconSize: compact ? 15 : 16,
             ),
             SizedBox(width: compact ? 8 : 10),
             Expanded(

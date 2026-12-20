@@ -12,26 +12,26 @@ abstract final class ThudoSpacing {
   static const double xxxl = unit * 12;
 
   static const EdgeInsets screen = EdgeInsets.symmetric(
-    horizontal: lg,
-    vertical: xl,
+    horizontal: md,
+    vertical: md,
   );
   static const EdgeInsets compactScreen = EdgeInsets.symmetric(
-    horizontal: md,
-    vertical: lg,
+    horizontal: sm,
+    vertical: sm,
   );
-  static const EdgeInsets card = EdgeInsets.all(lg);
-  static const EdgeInsets compactCard = EdgeInsets.all(md);
+  static const EdgeInsets card = EdgeInsets.all(md);
+  static const EdgeInsets compactCard = EdgeInsets.all(sm);
   static const EdgeInsets listItem = EdgeInsets.symmetric(
-    horizontal: lg,
-    vertical: md,
+    horizontal: md,
+    vertical: 10,
   );
   static const EdgeInsets input = EdgeInsets.symmetric(
-    horizontal: lg,
-    vertical: md,
+    horizontal: md,
+    vertical: sm,
   );
   static const EdgeInsets button = EdgeInsets.symmetric(
-    horizontal: lg,
-    vertical: sm,
+    horizontal: md,
+    vertical: 10,
   );
 }
 

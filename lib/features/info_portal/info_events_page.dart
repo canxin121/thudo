@@ -775,7 +775,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
               onRefresh: () => _loadEvents(reset: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
                 children: [
                   ThudoFixedProgressSlot(
                     active: _loading && _groups.isNotEmpty,
@@ -2472,7 +2472,7 @@ class _EventsStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         children: [
           Icon(icon, size: 30, color: colors.muted),
@@ -2512,7 +2512,7 @@ class _EventsErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoSurface(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           const Icon(Icons.cloud_off_outlined, size: 30),

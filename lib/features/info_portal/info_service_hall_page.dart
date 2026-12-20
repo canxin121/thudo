@@ -480,7 +480,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             onRefresh: () => _loadServiceList(reset: true),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
               children: [
                 ThudoFixedProgressSlot(
                   active: _loadingList && _items.isNotEmpty,
@@ -1157,14 +1157,14 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   skipLoadingOnReload: true,
                   loading: () => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: const [
                       ThudoListSkeleton(itemCount: 5, showLeadingAccent: true),
                     ],
                   ),
                   error: (error, _) => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: [
                       _ServiceHallErrorCard(
                         message: infoPortalFailureMessage(error),
@@ -1176,7 +1176,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     if (items.isEmpty) {
                       return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                         children: [
                           _ServiceHallStatusCard(
                             icon: Icons.inbox_outlined,
@@ -1188,7 +1188,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             }
             return ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
                 itemCount: items.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
@@ -1547,7 +1547,7 @@ class _ServiceHallStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         children: [
           Icon(icon, size: 30, color: colors.muted),
@@ -1582,7 +1582,7 @@ class _ServiceHallErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoSurface(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           const Icon(Icons.cloud_off_outlined, size: 30),

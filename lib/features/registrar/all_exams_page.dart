@@ -1301,7 +1301,7 @@ class _AllExamsErrorState extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: ThudoSurface(
             radius: 14,
             leadingAccentColor: tokens.danger,

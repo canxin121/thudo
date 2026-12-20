@@ -2710,7 +2710,7 @@ class _FinanceEmptyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         children: [
           Icon(icon, size: 34, color: colors.muted),
@@ -2749,7 +2749,7 @@ class _FinanceErrorView extends StatelessWidget {
     return _FinanceScrollFrame(
       children: [
         ThudoSurface(
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(14),
           child: Column(
             children: [
               const Icon(Icons.cloud_off_outlined, size: 30),

@@ -433,7 +433,7 @@ class OverviewLoadingView extends StatelessWidget {
                   ],
                 ],
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 16),
               if (narrow)
                 const Column(
                   children: [
@@ -451,7 +451,7 @@ class OverviewLoadingView extends StatelessWidget {
                     Expanded(flex: 5, child: _LoadingPanel()),
                   ],
                 ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 16),
               const ThudoSkeletonBox(width: 116, height: 24),
               const SizedBox(height: 14),
               const Wrap(
@@ -479,7 +479,7 @@ class _LoadingPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 230,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: ThudoColors.of(context).surface,
         borderRadius: BorderRadius.circular(ThudoMetrics.cardRadius),
@@ -489,7 +489,7 @@ class _LoadingPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ThudoSkeletonBox(width: 112, height: 22),
-          SizedBox(height: 25),
+          SizedBox(height: 14),
           ThudoSkeletonBox(height: 48),
           SizedBox(height: 12),
           ThudoSkeletonBox(height: 48),

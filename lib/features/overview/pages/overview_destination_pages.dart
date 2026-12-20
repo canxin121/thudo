@@ -118,7 +118,7 @@ class SchedulePage extends StatelessWidget {
         leadingAccentColor: status == OverviewSectionStatus.error
             ? ThudoColors.of(context).danger
             : ThudoColors.of(context).primary,
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -847,7 +847,7 @@ class _DestinationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       child: core.ThudoContent(
         maxWidth: ThudoMetrics.pageMaxWidth,
         padding: EdgeInsets.zero,
@@ -862,7 +862,7 @@ class _DestinationPage extends StatelessWidget {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
             child,
           ],
         ),

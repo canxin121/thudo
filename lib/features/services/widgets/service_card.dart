@@ -4,7 +4,7 @@ import 'package:thudo/core/core.dart';
 
 import '../service_models.dart';
 
-const double serviceCardGridGap = ThudoSpacing.lg;
+const double serviceCardGridGap = 12.0;
 
 const laundryServiceItem = ServiceItem(
   id: 'laundry',
@@ -212,17 +212,17 @@ class _ServiceCardState extends State<ServiceCard> {
         child: ThudoSurface(
           onTap: widget.onTap,
           padding: compact
-              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 7)
               : const EdgeInsets.symmetric(
-                  horizontal: ThudoSpacing.md,
-                  vertical: 10,
+                  horizontal: 12,
+                  vertical: 8,
                 ),
           borderRadius: ThudoRadius.medium,
           child: Row(
             children: [
               Container(
-                width: compact ? 28 : 34,
-                height: compact ? 28 : 34,
+                width: compact ? 28 : 30,
+                height: compact ? 28 : 30,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: ThudoRadius.small,

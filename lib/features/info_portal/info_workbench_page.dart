@@ -533,7 +533,7 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
           constraints: const BoxConstraints(maxWidth: 1440),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
