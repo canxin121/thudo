@@ -803,7 +803,7 @@ class _QueryControlsCard extends StatelessWidget {
                   color: colors.surfaceSubtle,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: colors.border.withValues(alpha: 0.7),
+                    color: colors.border.withValues(alpha: 0.38),
                   ),
                 ),
                 child: Text(

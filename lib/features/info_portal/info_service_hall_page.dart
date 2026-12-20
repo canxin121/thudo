@@ -1248,7 +1248,7 @@ class _ServiceHallStatsBar extends StatelessWidget {
           Container(
             width: 1,
             height: 16,
-            color: colors.border.withValues(alpha: 0.7),
+            color: colors.border.withValues(alpha: 0.38),
           ),
           Expanded(
             child: _StatMetricTile(
@@ -1260,7 +1260,7 @@ class _ServiceHallStatsBar extends StatelessWidget {
           Container(
             width: 1,
             height: 16,
-            color: colors.border.withValues(alpha: 0.7),
+            color: colors.border.withValues(alpha: 0.38),
           ),
           Expanded(
             child: _StatMetricTile(
@@ -1777,7 +1777,7 @@ class _WindowBadgeChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceSubtle,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colors.border.withValues(alpha: 0.9)),
+        border: Border.all(color: colors.border.withValues(alpha: 0.40)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

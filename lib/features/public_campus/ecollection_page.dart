@@ -942,7 +942,7 @@ class _LetterCapsule extends StatelessWidget {
             border: Border.all(
               color: selected
                   ? colors.primary
-                  : colors.border.withValues(alpha: 0.85),
+                  : colors.border.withValues(alpha: 0.40),
               width: 0.75,
             ),
           ),

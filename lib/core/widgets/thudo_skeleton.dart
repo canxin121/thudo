@@ -280,7 +280,7 @@ class _SkeletonSurfaceCard extends StatelessWidget {
     final tokens = ThudoThemeExtension.of(context);
     final isLight = theme.brightness == Brightness.light;
     final bg = tokens.surfaceRaised;
-    final borderColor = tokens.border.withValues(alpha: isLight ? 0.65 : 0.85);
+    final borderColor = tokens.border.withValues(alpha: isLight ? 0.36 : 0.48);
     return Container(
       padding: padding,
       decoration: BoxDecoration(

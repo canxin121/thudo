@@ -32,7 +32,7 @@ class ServiceStatusBadge extends StatelessWidget {
         : Colors.transparent;
     final borderColor = isUnavailable
         ? foreground.withValues(alpha: 0.42)
-        : tokens.border.withValues(alpha: 0.78);
+        : tokens.border.withValues(alpha: 0.36);
     final duration = ThudoMotion.durationOf(context, ThudoMotion.fast);
 
     return AnimatedContainer(

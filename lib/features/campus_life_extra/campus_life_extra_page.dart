@@ -673,7 +673,7 @@ class _ReserveBookCard extends StatelessWidget {
                       color: tokens.surfaceSubtle,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: colors.border.withValues(alpha: 0.65),
+                        color: colors.border.withValues(alpha: 0.38),
                       ),
                     ),
                     child: Column(
@@ -2024,7 +2024,7 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                           color: tokens.surfaceSubtle,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: colors.border.withValues(alpha: 0.7),
+                            color: colors.border.withValues(alpha: 0.38),
                           ),
                         ),
                         child: Column(
@@ -2066,7 +2066,7 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                               child: Divider(
                                 height: 1,
                                 thickness: 0.6,
-                                color: colors.border.withValues(alpha: 0.65),
+                                color: colors.border.withValues(alpha: 0.38),
                               ),
                             ),
                             Row(
@@ -2275,7 +2275,7 @@ class _WaterOrderingGuideCard extends StatelessWidget {
                     color: colors.surfaceSubtle,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: colors.border.withValues(alpha: 0.65),
+                      color: colors.border.withValues(alpha: 0.38),
                     ),
                   ),
                   child: Row(

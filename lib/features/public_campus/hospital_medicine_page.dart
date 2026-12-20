@@ -509,7 +509,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(999),
                             side: BorderSide(
-                              color: colors.border.withValues(alpha: 0.85),
+                              color: colors.border.withValues(alpha: 0.40),
                               width: 0.75,
                             ),
                           ),

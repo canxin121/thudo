@@ -583,7 +583,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
                 color: tokens.surfaceSunken,
                 borderRadius: ThudoRadius.medium,
                 border: Border.all(
-                  color: colors.border.withValues(alpha: 0.9),
+                  color: colors.border.withValues(alpha: 0.40),
                 ),
               ),
               clipBehavior: Clip.antiAlias,

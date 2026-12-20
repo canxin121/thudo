@@ -2700,7 +2700,7 @@ class _XjgOfficeCard extends StatelessWidget {
         color: colors.surfaceSubtle,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: colors.border.withValues(alpha: 0.7),
+          color: colors.border.withValues(alpha: 0.38),
           width: 0.75,
         ),
       ),
@@ -2911,7 +2911,7 @@ class _XjgServiceItemCard extends StatelessWidget {
         color: colors.surfaceSubtle,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: colors.border.withValues(alpha: 0.7),
+          color: colors.border.withValues(alpha: 0.38),
           width: 0.75,
         ),
       ),
@@ -3262,7 +3262,7 @@ class _PhonebookEntryCard extends StatelessWidget {
                 color: colors.surfaceSubtle,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: colors.border.withValues(alpha: 0.7),
+                  color: colors.border.withValues(alpha: 0.38),
                   width: 0.75,
                 ),
               ),

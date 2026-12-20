@@ -1646,7 +1646,7 @@ class _EventItemCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(
                     top: BorderSide(
-                      color: colors.border.withValues(alpha: 0.7),
+                      color: colors.border.withValues(alpha: 0.38),
                       width: 0.75,
                     ),
                   ),
