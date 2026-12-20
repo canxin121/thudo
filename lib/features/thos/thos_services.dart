@@ -601,7 +601,7 @@ class _ServiceRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
       radius: 14,
       leadingAccentColor: statusColor,
-      leadingAccentWidth: 3.5,
+      leadingAccentWidth: 2.5,
       child: Row(
         children: [
           Container(

@@ -2360,7 +2360,7 @@ class _RegistrarExamCourseLookupDialogState
             if (report.exams.isEmpty)
               ThudoSurface(
                 leadingAccentColor: cs.outlineVariant,
-                leadingAccentWidth: 3.5,
+                leadingAccentWidth: 2.5,
                 padding: const EdgeInsets.all(14),
                 child: Text(
                   '未查询到该课程的考试安排',
@@ -2381,7 +2381,7 @@ class _RegistrarExamCourseLookupDialogState
                         '${exam.month}月${exam.day}日（$weekdayText）';
                     return ThudoSurface(
                       leadingAccentColor: cs.primary,
-                      leadingAccentWidth: 3.5,
+                      leadingAccentWidth: 2.5,
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,

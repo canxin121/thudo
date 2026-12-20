@@ -2810,7 +2810,7 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
         ThudoSurface(
           tone: ThudoSurfaceTone.subtle,
           leadingAccentColor: colors.primary,
-          leadingAccentWidth: 3.5,
+          leadingAccentWidth: 2.5,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Wrap(
             spacing: 10,
@@ -2845,7 +2845,7 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
           const SizedBox(height: 10),
           ThudoSurface(
             leadingAccentColor: colors.primary,
-            leadingAccentWidth: 3.5,
+            leadingAccentWidth: 2.5,
             padding: EdgeInsets.zero,
             child: Column(
               children: [
@@ -3123,7 +3123,7 @@ class _ZhjwExpandableCardState extends ConsumerState<_ZhjwExpandableCard> {
 
     return ThudoSurface(
       leadingAccentColor: colors.primary,
-      leadingAccentWidth: 3.5,
+      leadingAccentWidth: 2.5,
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

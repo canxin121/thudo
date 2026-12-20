@@ -606,7 +606,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
     return ThudoSurface(
       key: const ValueKey<String>('learn-calendar-ics-export-bar'),
       leadingAccentColor: _isError ? tokens.danger : scheme.primary,
-      leadingAccentWidth: 3.5,
+      leadingAccentWidth: 2.5,
       padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

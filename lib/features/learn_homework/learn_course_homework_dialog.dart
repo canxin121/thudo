@@ -863,7 +863,7 @@ class _LearnCourseHomeworkDialogState
       key: ValueKey(_homeworkKey(item)),
       onTap: item.detailAvailable ? () => _openDetail(item) : null,
       leadingAccentColor: stateStyle.accent,
-      leadingAccentWidth: isHighContrast ? 4.5 : 3.0,
+      leadingAccentWidth: isHighContrast ? 3.0 : 2.5,
       padding: const EdgeInsets.fromLTRB(13, 9, 12, 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,

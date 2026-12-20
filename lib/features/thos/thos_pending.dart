@@ -329,7 +329,7 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
         padding: EdgeInsets.zero,
         radius: 14,
         leadingAccentColor: accent,
-        leadingAccentWidth: 3.5,
+        leadingAccentWidth: 2.5,
         child: Theme(
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(

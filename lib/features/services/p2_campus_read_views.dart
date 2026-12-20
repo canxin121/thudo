@@ -3514,7 +3514,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
               : msg.flagged
               ? tokens.warning
               : null,
-          leadingAccentWidth: isSelected ? 4.0 : 3.0,
+          leadingAccentWidth: isSelected ? 3.0 : 2.5,
           padding: splitMode
               ? const EdgeInsets.fromLTRB(11, 8, 6, 8)
               : const EdgeInsets.fromLTRB(14, 10, 8, 10),

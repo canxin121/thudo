@@ -903,7 +903,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         leadingAccentColor: selected
                             ? accentColor
                             : accentColor.withValues(alpha: 0.30),
-                        leadingAccentWidth: selected ? 4.0 : 3.0,
+                        leadingAccentWidth: selected ? 3.0 : 2.5,
                         padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
                         onTap: () => unawaited(_selectCourse(course)),
                         child: Column(
