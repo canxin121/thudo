@@ -819,13 +819,18 @@ class _LearnCourseHomeworkDialogState
                       ],
                     ),
                   )
-                : ListView.separated(
-                    itemCount: visible.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) {
-                      final item = visible[index];
-                      return _buildHomeworkCard(context, item);
-                    },
+                : SingleChildScrollView(
+                    child: ThudoCardGrid(
+                      minCardWidth: 320,
+                      maxColumns: 3,
+                      gap: 10,
+                      equalHeights: true,
+                      perRowHeights: true,
+                      children: [
+                        for (final item in visible)
+                          _buildHomeworkCard(context, item),
+                      ],
+                    ),
                   ),
           ),
         ),

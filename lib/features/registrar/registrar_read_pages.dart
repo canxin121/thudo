@@ -880,11 +880,18 @@ class _RegistrarScheduleReportViewState
                             : '${_formatDateLabel(selectedDate)} 暂无课程或校园安排',
                       ),
                     )
-                  : ListView.separated(
-                  itemCount: records.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (_, index) {
-                    final record = records[index];
+                  : SingleChildScrollView(
+                  child: ThudoCardGrid(
+                    minCardWidth: 320,
+                    maxColumns: 3,
+                    gap: 10,
+                    equalHeights: true,
+                    perRowHeights: true,
+                    children: [
+                      for (var index = 0; index < records.length; index++)
+                        Builder(
+                          builder: (_) {
+                            final record = records[index];
                     final accent = _periodAccent(context, record);
                     final periodTag = _periodTag(record);
                     final timeText = _scheduleTimeLabel(record);
@@ -1004,7 +1011,10 @@ class _RegistrarScheduleReportViewState
                         ],
                       ),
                     );
-                  },
+                          },
+                        ),
+                    ],
+                  ),
                 ),
             ),
           ),
@@ -1177,11 +1187,18 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
         headerRow,
         const SizedBox(height: 8),
         Expanded(
-          child: ListView.separated(
-            itemCount: report.exams.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 7),
-            itemBuilder: (_, index) =>
-                RegistrarExamCard(exam: report.exams[index]),
+          child: SingleChildScrollView(
+            child: ThudoCardGrid(
+              minCardWidth: 320,
+              maxColumns: 3,
+              gap: 10,
+              equalHeights: true,
+              perRowHeights: true,
+              children: [
+                for (final exam in report.exams)
+                  RegistrarExamCard(exam: exam),
+              ],
+            ),
           ),
         ),
       ],

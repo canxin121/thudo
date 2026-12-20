@@ -639,13 +639,18 @@ class _LearnCourseDiscussionsDialogState
                     ],
                   ),
                 )
-              : ListView.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return _buildDiscussionCard(context, item);
-                  },
+              : SingleChildScrollView(
+                  child: ThudoCardGrid(
+                    minCardWidth: 320,
+                    maxColumns: 3,
+                    gap: 10,
+                    equalHeights: true,
+                    perRowHeights: true,
+                    children: [
+                      for (final item in items)
+                        _buildDiscussionCard(context, item),
+                    ],
+                  ),
                 ),
         ),
       ],

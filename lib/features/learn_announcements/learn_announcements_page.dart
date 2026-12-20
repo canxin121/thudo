@@ -1022,19 +1022,26 @@ class _LearnAnnouncementsDialogState
     }
     return RefreshIndicator(
       onRefresh: _retry,
-      child: ListView.separated(
+      child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: visible.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 6),
-        itemBuilder: (_, index) {
-          final item = visible[index];
-          return _LearnAnnouncementCard(
-            key: ValueKey<String>('learn-announcement-${item.announcementId}'),
-            announcement: item,
-            enabled: !_isBusy,
-            onTap: () => unawaited(_openDetail(item)),
-          );
-        },
+        child: ThudoCardGrid(
+          minCardWidth: 320,
+          maxColumns: 3,
+          gap: 10,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (final item in visible)
+              _LearnAnnouncementCard(
+                key: ValueKey<String>(
+                  'learn-announcement-${item.announcementId}',
+                ),
+                announcement: item,
+                enabled: !_isBusy,
+                onTap: () => unawaited(_openDetail(item)),
+              ),
+          ],
+        ),
       ),
     );
   }

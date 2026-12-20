@@ -858,13 +858,18 @@ class _LearnCourseFilesDialogState
                             : '当前已读取资料中无此分类',
                       ),
                     )
-                  : ListView.separated(
-                      itemCount: _visibleFiles.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        final file = _visibleFiles[index];
-                        return _buildFileCard(context, file);
-                      },
+                  : SingleChildScrollView(
+                      child: ThudoCardGrid(
+                        minCardWidth: 300,
+                        maxColumns: 3,
+                        gap: 10,
+                        equalHeights: true,
+                        perRowHeights: true,
+                        children: [
+                          for (final file in _visibleFiles)
+                            _buildFileCard(context, file),
+                        ],
+                      ),
                     ),
             ),
           ),
