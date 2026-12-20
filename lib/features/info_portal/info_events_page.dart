@@ -3404,9 +3404,15 @@ class _EventWeekCalendarSheetState
                           ),
                         ),
                       ],
-                      for (var i = 0; i < group.events.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 8),
-                        Builder(
+                      ThudoCardGrid(
+                        minCardWidth: 320,
+                        maxColumns: 3,
+                        gap: 10,
+                        equalHeights: true,
+                        perRowHeights: true,
+                        children: [
+                          for (var i = 0; i < group.events.length; i++)
+                            Builder(
                           builder: (context) {
                             final ev = group.events[i];
                             final metaParts = <String>[
@@ -3447,7 +3453,8 @@ class _EventWeekCalendarSheetState
                             );
                           },
                         ),
-                      ],
+                        ],
+                      ),
                     ],
                   );
                 },

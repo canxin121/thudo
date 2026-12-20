@@ -1063,9 +1063,15 @@ class _PublicCampusServicePageState
                 _ExtraCompactStatus(text: '$dayLabel暂无宣讲会安排，可切换其他日期或浏览下方招聘岗位')
               else ...[
               const SizedBox(height: 8),
-              for (var i = 0; i < talks.length; i++) ...[
-                if (i > 0) const SizedBox(height: 6),
-                ThudoSurface(
+              ThudoCardGrid(
+                minCardWidth: 320,
+                maxColumns: 3,
+                gap: 10,
+                equalHeights: true,
+                perRowHeights: true,
+                children: [
+                  for (var i = 0; i < talks.length; i++)
+                    ThudoSurface(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 9,
@@ -1128,7 +1134,8 @@ class _PublicCampusServicePageState
                     ],
                   ),
                 ),
-              ],
+                ],
+              ),
             ],
             ],
             if (showCategories) ...[
@@ -5380,9 +5387,15 @@ class _CareerJobPostTabsSectionState
                   ),
                   const SizedBox(height: 8),
                 ],
-                for (var i = 0; i < visiblePosts.length; i++) ...[
-            if (i > 0) const SizedBox(height: 6),
-            Builder(
+                ThudoCardGrid(
+                  minCardWidth: 320,
+                  maxColumns: 3,
+                  gap: 10,
+                  equalHeights: true,
+                  perRowHeights: true,
+                  children: [
+                    for (var i = 0; i < visiblePosts.length; i++)
+                      Builder(
               builder: (context) {
                 final post = visiblePosts[i];
                 final zpxxid = _extraStr(post['zpxxid']) ?? '$i';
@@ -5439,7 +5452,8 @@ class _CareerJobPostTabsSectionState
                 );
               },
             ),
-          ],
+                  ],
+                ),
               ],
             ),
       ],

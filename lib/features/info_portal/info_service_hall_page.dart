@@ -1186,23 +1186,28 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                 ],
               );
             }
-            return ListView.separated(
+            return SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return _ServiceHallItemCard(
-                    item: item,
-                    openingGuide: _openingGuideIds.contains(item.sxid),
-                    openingApply: _openingApplyIds.contains(item.sxid),
-                    onOpenGuide: () => _openGuide(item),
-                    onOpenApply: (item.appId?.trim() ?? '').isNotEmpty
-                        ? () => _openApply(item)
-                        : null,
-                  );
-                },
+                child: ThudoCardGrid(
+                  minCardWidth: 300,
+                  maxColumns: 3,
+                  gap: 10,
+                  equalHeights: true,
+                  perRowHeights: true,
+                  children: [
+                    for (final item in items)
+                      _ServiceHallItemCard(
+                        item: item,
+                        openingGuide: _openingGuideIds.contains(item.sxid),
+                        openingApply: _openingApplyIds.contains(item.sxid),
+                        onOpenGuide: () => _openGuide(item),
+                        onOpenApply: (item.appId?.trim() ?? '').isNotEmpty
+                            ? () => _openApply(item)
+                            : null,
+                      ),
+                  ],
+                ),
               );
           },
                 ),

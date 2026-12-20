@@ -2124,30 +2124,44 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
                   ],
                 ),
               ),
-              for (
-                var i = 0;
-                i < _groupedAllSubUnitEntries[g].entries.length;
-                i++
-              ) ...[
-                if (i > 0) const SizedBox(height: 8),
-                _PhonebookEntryCard(
-                  entry: _groupedAllSubUnitEntries[g].entries[i],
-                  colors: colors,
-                  onCopyPhone: _copyPhone,
-                  onDialPhone: _dialPhone,
-                ),
-              ],
-            ],
-          ] else ...[
-            for (var i = 0; i < _entries.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              _PhonebookEntryCard(
-                entry: _entries[i],
-                colors: colors,
-                onCopyPhone: _copyPhone,
-                onDialPhone: _dialPhone,
+              ThudoCardGrid(
+                minCardWidth: 300,
+                maxColumns: 3,
+                gap: 10,
+                equalHeights: true,
+                perRowHeights: true,
+                children: [
+                  for (
+                    var i = 0;
+                    i < _groupedAllSubUnitEntries[g].entries.length;
+                    i++
+                  )
+                    _PhonebookEntryCard(
+                      entry: _groupedAllSubUnitEntries[g].entries[i],
+                      colors: colors,
+                      onCopyPhone: _copyPhone,
+                      onDialPhone: _dialPhone,
+                    ),
+                ],
               ),
             ],
+          ] else ...[
+            ThudoCardGrid(
+              minCardWidth: 300,
+              maxColumns: 3,
+              gap: 10,
+              equalHeights: true,
+              perRowHeights: true,
+              children: [
+                for (var i = 0; i < _entries.length; i++)
+                  _PhonebookEntryCard(
+                    entry: _entries[i],
+                    colors: colors,
+                    onCopyPhone: _copyPhone,
+                    onDialPhone: _dialPhone,
+                  ),
+              ],
+            ),
           ],
         ],
       ),
