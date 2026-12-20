@@ -3012,12 +3012,18 @@ class _CourseSelectionReadDialogState
           actionLabel: '重新加载',
           onAction: () => unawaited(_loadSelectedCourses()),
         )
-      else ...[
-        for (var i = 0; i < selectedCourses.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          _buildSelectedCourseCard(context, selectedCourses[i]),
-        ],
-      ],
+      else
+        ThudoCardGrid(
+          minCardWidth: 320,
+          maxColumns: 3,
+          gap: 10,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (var i = 0; i < selectedCourses.length; i++)
+              _buildSelectedCourseCard(context, selectedCourses[i]),
+          ],
+        ),
       if (showQuickSearch) ...[
         const SizedBox(height: 18),
         const _ExtraSectionSummary(
@@ -3090,12 +3096,18 @@ class _CourseSelectionReadDialogState
             actionLabel: '重新检索',
             onAction: () => unawaited(_searchCatalog()),
           )
-        else ...[
-          for (var i = 0; i < catalogEntries.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _buildCatalogEntryCard(context, catalogEntries[i]),
-          ],
-        ],
+        else
+          ThudoCardGrid(
+            minCardWidth: 320,
+            maxColumns: 3,
+            gap: 10,
+            equalHeights: true,
+            perRowHeights: true,
+            children: [
+              for (var i = 0; i < catalogEntries.length; i++)
+                _buildCatalogEntryCard(context, catalogEntries[i]),
+            ],
+          ),
       ],
     );
   }
@@ -3170,12 +3182,18 @@ class _CourseSelectionReadDialogState
           title: '当前学期志愿单为空',
           subtitle: '本科生在选课开放期间填报的志愿课程会显示在此处；非选课时间通常为空。',
         )
-      else ...[
-        for (var i = 0; i < wishCourses.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          _buildSelectedCourseCard(context, wishCourses[i]),
-        ],
-      ],
+      else
+        ThudoCardGrid(
+          minCardWidth: 320,
+          maxColumns: 3,
+          gap: 10,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (var i = 0; i < wishCourses.length; i++)
+              _buildSelectedCourseCard(context, wishCourses[i]),
+          ],
+        ),
     ];
   }
 
@@ -4112,11 +4130,17 @@ class _DiscoverLibraryAccountDialogState
       else if (loans.isEmpty)
         const _ExtraCompactStatus(text: '当前没有在借图书')
       else
-        for (var i = 0; i < loans.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          Builder(
-            builder: (context) {
-              final loan = loans[i];
+        ThudoCardGrid(
+          minCardWidth: 320,
+          maxColumns: 3,
+          gap: 10,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (var i = 0; i < loans.length; i++)
+              Builder(
+                builder: (context) {
+                  final loan = loans[i];
               final dueUrgency = _loanDueUrgency(context, loan.dueDate);
               final statusText = loan.renewed == true
                   ? '已续借'
@@ -4219,7 +4243,8 @@ class _DiscoverLibraryAccountDialogState
               );
             },
           ),
-        ],
+          ],
+        ),
     ];
   }
 
@@ -4272,11 +4297,17 @@ class _DiscoverLibraryAccountDialogState
               else if (items.isEmpty)
                 const _ExtraCompactStatus(text: '暂无历史借阅记录')
               else
-                for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            Builder(
-              builder: (context) {
-                final item = items[i];
+                ThudoCardGrid(
+                  minCardWidth: 320,
+                  maxColumns: 3,
+                  gap: 10,
+                  equalHeights: true,
+                  perRowHeights: true,
+                  children: [
+                    for (var i = 0; i < items.length; i++)
+                      Builder(
+                        builder: (context) {
+                          final item = items[i];
                 final parsedDate =
                     _tryParseTearOffDate(item.returnTime) ??
                     _tryParseTearOffDate(item.loanDate);
@@ -4352,7 +4383,8 @@ class _DiscoverLibraryAccountDialogState
                 );
               },
             ),
-          ],
+                  ],
+                ),
             ],
           ),
         ),
@@ -4380,11 +4412,17 @@ class _DiscoverLibraryAccountDialogState
           onRetry: () => unawaited(_loadHolds()),
         )
       else
-        for (var i = 0; i < holds.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          Builder(
-            builder: (context) {
-              final hold = holds[i];
+        ThudoCardGrid(
+          minCardWidth: 320,
+          maxColumns: 3,
+          gap: 10,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (var i = 0; i < holds.length; i++)
+              Builder(
+                builder: (context) {
+                  final hold = holds[i];
               final statusTrimmed = (hold.holdStatus ?? '').trim();
               final isReady =
                   statusTrimmed.contains('可取') ||
@@ -4477,7 +4515,8 @@ class _DiscoverLibraryAccountDialogState
               );
             },
           ),
-        ],
+          ],
+        ),
     ];
   }
 
@@ -4501,11 +4540,17 @@ class _DiscoverLibraryAccountDialogState
           onRetry: () => unawaited(_loadFines()),
         )
       else
-        for (var i = 0; i < fines.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          Builder(
-            builder: (context) {
-              final fine = fines[i];
+        ThudoCardGrid(
+          minCardWidth: 300,
+          maxColumns: 3,
+          gap: 10,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (var i = 0; i < fines.length; i++)
+              Builder(
+                builder: (context) {
+                  final fine = fines[i];
               final parsedDate = _tryParseTearOffDate(fine.fineDate);
               final statusTrimmed = (fine.fineStatus ?? '').trim();
               final isSettled =
@@ -4593,7 +4638,8 @@ class _DiscoverLibraryAccountDialogState
               );
             },
           ),
-        ],
+          ],
+        ),
     ];
   }
 }
