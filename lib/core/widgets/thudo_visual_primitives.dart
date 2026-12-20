@@ -96,15 +96,17 @@ class ThudoStatusPill extends StatelessWidget {
     switch (variant) {
       case ThudoPillVariant.tonal:
         backgroundColor = resolved.isNeutral
-            ? scheme.surfaceContainerHigh
-            : resolved.accent.withValues(alpha: isDark ? 0.20 : 0.12);
+            ? scheme.surfaceContainerHigh.withValues(alpha: isDark ? 0.72 : 0.78)
+            : resolved.accent.withValues(alpha: isDark ? 0.18 : 0.10);
         foregroundColor = resolved.accent;
-        borderSide = BorderSide(
-          color: resolved.isNeutral
-              ? scheme.outlineVariant.withValues(alpha: isDark ? 0.50 : 0.65)
-              : resolved.accent.withValues(alpha: isDark ? 0.28 : 0.16),
-          width: 0.75,
-        );
+        borderSide = resolved.isNeutral
+            ? BorderSide(
+                color: scheme.outlineVariant.withValues(
+                  alpha: isDark ? 0.26 : 0.30,
+                ),
+                width: 0.5,
+              )
+            : BorderSide.none;
       case ThudoPillVariant.outlined:
         backgroundColor = Colors.transparent;
         foregroundColor = resolved.accent;

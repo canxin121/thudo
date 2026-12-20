@@ -39,8 +39,8 @@ class ThudoSurface extends StatelessWidget {
       ThudoSurfaceTone.raised => tokens.surfaceRaised,
     };
     final hairline = BorderSide(
-      color: tokens.border.withValues(alpha: isLight ? 0.75 : 0.90),
-      width: 1,
+      color: tokens.border.withValues(alpha: isLight ? 0.36 : 0.48),
+      width: 0.75,
     );
     final shape = RoundedRectangleBorder(
       borderRadius: borderRadius,

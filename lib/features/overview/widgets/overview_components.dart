@@ -40,7 +40,9 @@ class ThudoSurface extends StatelessWidget {
     };
     final borderRadius = BorderRadius.circular(radius);
     final borderSide = BorderSide(
-      color: borderColor ?? ThudoColors.of(context).border,
+      color: borderColor ??
+          ThudoColors.of(context).border.withValues(alpha: 0.42),
+      width: 0.75,
     );
 
     if (leadingAccentColor == null) {
@@ -67,10 +69,17 @@ class ThudoSurface extends StatelessWidget {
             Padding(padding: padding, child: child),
             Positioned(
               left: 0,
-              top: 0,
-              bottom: 0,
-              width: leadingAccentWidth,
-              child: ColoredBox(color: leadingAccentColor!),
+              top: 10,
+              bottom: 10,
+              width: leadingAccentWidth.clamp(2.5, 3.0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: leadingAccentColor!.withValues(alpha: 0.78),
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(999),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
