@@ -520,9 +520,9 @@ class _ThudoFileBrowserState extends State<ThudoFileBrowser> {
         final showWideColumns = constraints.maxWidth >= 560;
         return Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.5),
+              color: scheme.outlineVariant.withValues(alpha: 0.28),
             ),
             color: scheme.surface,
           ),
@@ -597,8 +597,8 @@ class _ThudoFileBrowserState extends State<ThudoFileBrowser> {
                 if (i > 0 || widget.enableSorting)
                   Divider(
                     height: 1,
-                    thickness: 1,
-                    color: scheme.outlineVariant.withValues(alpha: 0.35),
+                    thickness: 0.75,
+                    color: scheme.outlineVariant.withValues(alpha: 0.22),
                   ),
                 _buildListRow(
                   context,
@@ -635,6 +635,8 @@ class _ThudoFileBrowserState extends State<ThudoFileBrowser> {
     return Material(
       color: bgColor,
       child: InkWell(
+        hoverColor: scheme.primary.withValues(alpha: 0.05),
+        splashColor: scheme.primary.withValues(alpha: 0.08),
         onTap: () {
           if (_selectionMode) {
             _toggleSelection(item.id);
@@ -821,6 +823,8 @@ class _ThudoFileBrowserState extends State<ThudoFileBrowser> {
                       borderRadius: BorderRadius.circular(12),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
+                        hoverColor: scheme.primary.withValues(alpha: 0.06),
+                        splashColor: scheme.primary.withValues(alpha: 0.1),
                         onTap: () {
                           if (_selectionMode) {
                             _toggleSelection(item.id);
@@ -838,9 +842,9 @@ class _ThudoFileBrowserState extends State<ThudoFileBrowser> {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selected
-                                  ? scheme.primary.withValues(alpha: 0.65)
+                                  ? scheme.primary.withValues(alpha: 0.6)
                                   : scheme.outlineVariant.withValues(
-                                      alpha: 0.45,
+                                      alpha: 0.24,
                                     ),
                               width: selected ? 1.5 : 1,
                             ),
@@ -1374,8 +1378,10 @@ class _ViewModeButton extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: active ? scheme.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(6),

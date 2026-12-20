@@ -1224,6 +1224,89 @@ class CloudLibrariesBrowserCardState
     return trimmed.substring(0, idx);
   }
 
+  Widget _buildCloudBreadcrumb(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme scheme,
+  ) {
+    if (_searchActive) {
+      return Text(
+        '云盘搜索结果（共 $_searchTotal 条）',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    if (_selectedRepo == null) {
+      return Text(
+        '我的资料库',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    final segments = _currentPath
+        .split('/')
+        .where((part) => part.trim().isNotEmpty)
+        .toList(growable: false);
+    final chips = <Widget>[
+      _BreadcrumbSegment(
+        label: '资料库',
+        isCurrent: false,
+        onTap: () => setState(() {
+          _selectedRepo = null;
+          _entries = const [];
+          _dirError = null;
+        }),
+      ),
+      Icon(
+        Icons.chevron_right_rounded,
+        size: 16,
+        color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+      ),
+      _BreadcrumbSegment(
+        label: _selectedRepo!.name,
+        isCurrent: segments.isEmpty,
+        onTap: segments.isEmpty
+            ? null
+            : () => unawaited(_openDir(_selectedRepo!, '/')),
+      ),
+    ];
+    var accumPath = '';
+    for (var i = 0; i < segments.length; i++) {
+      accumPath = '$accumPath/${segments[i]}';
+      final targetPath = accumPath;
+      final isLast = i == segments.length - 1;
+      chips.add(
+        Icon(
+          Icons.chevron_right_rounded,
+          size: 16,
+          color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+        ),
+      );
+      chips.add(
+        _BreadcrumbSegment(
+          label: segments[i],
+          isCurrent: isLast,
+          onTap: isLast
+              ? null
+              : () => unawaited(_openDir(_selectedRepo!, targetPath)),
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: chips,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<CampusAuthState>>(campusAuthProvider, (previous, next) {
@@ -1258,18 +1341,7 @@ class CloudLibrariesBrowserCardState
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  _searchActive
-                      ? '云盘搜索结果（共 $_searchTotal 条）'
-                      : _selectedRepo == null
-                      ? '我的资料库'
-                      : '${_selectedRepo!.name} · $_currentPath',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                child: _buildCloudBreadcrumb(context, theme, scheme),
               ),
               const SizedBox(width: 6),
               ThudoIconButton(
@@ -1498,106 +1570,97 @@ class CloudLibrariesBrowserCardState
                 ),
               )
             else
-              Column(
-                children: [
-                  for (var i = 0; i < _searchHits.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 8),
-                    Builder(
-                      builder: (context) {
-                        final hit = _searchHits[i];
-                        final accent = _cloudFileAccentColor(
-                          context,
-                          hit.name,
-                          isDir: hit.isDir,
-                        );
-                        final repoName = (hit.repoName ?? '').trim();
-                        return ThudoSurface(
-                          tone: ThudoSurfaceTone.subtle,
-                          radius: 12,
-                          leadingAccentColor: accent,
-                          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                          child: Row(
-                            children: [
-                              _buildIconBadge(
-                                context,
-                                icon: _cloudFileIcon(
-                                  hit.name,
-                                  isDir: hit.isDir,
-                                ),
-                                accentColor: accent,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      hit.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    if (hit.fullpath.trim().isNotEmpty) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        hit.fullpath,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 5),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      children: [
-                                        if (repoName.isNotEmpty)
-                                          ThudoStatusPill(
-                                            icon: Icons.cloud_outlined,
-                                            label: repoName,
-                                            tone: ThudoStatusTone.info,
-                                            compact: true,
-                                          ),
-                                        if (hit.size != null)
-                                          ThudoStatusPill(
-                                            icon: Icons.data_usage_rounded,
-                                            label: _formatBytes(hit.size!),
-                                            tone: ThudoStatusTone.neutral,
-                                            compact: true,
-                                          ),
-                                        if (hit.isDir)
-                                          const ThudoStatusPill(
-                                            icon: Icons.folder_outlined,
-                                            label: '文件夹',
-                                            tone: ThudoStatusTone.warning,
-                                            compact: true,
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (!hit.isDir) ...[
-                                const SizedBox(width: 6),
-                                _buildDownloadButton(
-                                  repoId: hit.repoId,
-                                  path: hit.fullpath,
-                                  fileName: hit.name,
-                                ),
-                              ],
-                            ],
+              ThudoFileBrowser(
+                viewModeKeyPrefix: 'cloud_search_browser',
+                initialViewMode: ThudoFileBrowserViewMode.list,
+                shrinkWrap: true,
+                foldersFirst: true,
+                cardMinWidth: 300,
+                cardMaxColumns: 3,
+                batchActions: [
+                  ThudoFileBatchAction(
+                    label: '复制文件名',
+                    icon: Icons.copy_rounded,
+                    onPressed: (selected) {
+                      final text = selected.map((e) => e.name).join('\n');
+                      unawaited(Clipboard.setData(ClipboardData(text: text)));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('已复制 ${selected.length} 项名称'),
+                            duration: const Duration(seconds: 2),
                           ),
                         );
-                      },
-                    ),
-                  ],
+                      }
+                    },
+                  ),
+                ],
+                items: [
+                  for (final hit in _searchHits)
+                    () {
+                      final accent = _cloudFileAccentColor(
+                        context,
+                        hit.name,
+                        isDir: hit.isDir,
+                      );
+                      final repoName = (hit.repoName ?? '').trim();
+                      final dot = hit.name.lastIndexOf('.');
+                      final ext = !hit.isDir && dot >= 0 && dot + 1 < hit.name.length
+                          ? hit.name.substring(dot + 1).toUpperCase()
+                          : null;
+                      return ThudoFileItem(
+                        id: '${hit.repoId}:${hit.fullpath}',
+                        name: hit.name,
+                        icon: _cloudFileIcon(hit.name, isDir: hit.isDir),
+                        accentColor: accent,
+                        isDir: hit.isDir,
+                        sizeBytes: hit.size?.toInt(),
+                        sizeLabel: hit.size != null
+                            ? _formatBytes(hit.size!)
+                            : null,
+                        extensionLabel: ext,
+                        subtitle: hit.fullpath.trim().isNotEmpty
+                            ? hit.fullpath.trim()
+                            : null,
+                        badgeLabel: repoName.isNotEmpty ? repoName : null,
+                        badgeTone: ThudoStatusTone.info,
+                        metadataRows: [
+                          if (repoName.isNotEmpty)
+                            ThudoFileMetadataRow(label: '资料库', value: repoName),
+                          if (hit.fullpath.trim().isNotEmpty)
+                            ThudoFileMetadataRow(
+                              label: '路径',
+                              value: hit.fullpath.trim(),
+                            ),
+                        ],
+                        trailing: hit.isDir
+                            ? null
+                            : _buildDownloadButton(
+                                repoId: hit.repoId,
+                                path: hit.fullpath,
+                                fileName: hit.name,
+                              ),
+                        quickLookActions: hit.isDir
+                            ? null
+                            : (ctx, close) => TextButton.icon(
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('下载保存'),
+                                onPressed: () {
+                                  close();
+                                  unawaited(
+                                    _downloadFile(
+                                      repoId: hit.repoId,
+                                      path: hit.fullpath,
+                                      fileName: hit.name,
+                                    ),
+                                  );
+                                },
+                              ),
+                      );
+                    }(),
                 ],
               ),
           ] else if (_selectedRepo == null) ...[
@@ -1647,10 +1710,14 @@ class CloudLibrariesBrowserCardState
                 ),
               )
             else
-              Column(
+              ThudoCardGrid(
+                minCardWidth: 240,
+                maxColumns: 4,
+                gap: 10,
+                equalHeights: true,
+                perRowHeights: true,
                 children: [
-                  for (var i = 0; i < _libraries.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 8),
+                  for (var i = 0; i < _libraries.length; i++)
                     Builder(
                       builder: (context) {
                         final repo = _libraries[i];
@@ -1739,7 +1806,6 @@ class CloudLibrariesBrowserCardState
                         );
                       },
                     ),
-                  ],
                 ],
               ),
           ] else ...[
@@ -4538,4 +4604,45 @@ class _MailMessageDetail {
   final String? textBody;
   final String? htmlBody;
   final List<_MailAttachment> attachments;
+}
+
+class _BreadcrumbSegment extends StatelessWidget {
+  const _BreadcrumbSegment({
+    required this.label,
+    required this.isCurrent,
+    this.onTap,
+  });
+
+  final String label;
+  final bool isCurrent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(
+        fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+        color: isCurrent ? scheme.onSurface : scheme.onSurfaceVariant,
+      ),
+    );
+    if (onTap == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: text,
+      );
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        child: text,
+      ),
+    );
+  }
 }
