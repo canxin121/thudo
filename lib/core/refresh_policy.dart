@@ -202,11 +202,52 @@ class ServiceRefreshCoordinator {
   final Map<String, int> _failureCounts = <String, int>{};
   final Map<String, DateTime> _backoffUntil = <String, DateTime>{};
   final Map<String, DateTime> _lastSuccessAt = <String, DateTime>{};
+  final Map<String, Duration> _userSoftTtlOverrides = <String, Duration>{};
+  final Map<String, bool> _userAutoRefreshOverrides = <String, bool>{};
 
-  /// Returns the canonical [ServiceRefreshSpec] for [serviceId], or
-  /// [defaultSpec] if [serviceId] is unknown.
-  ServiceRefreshSpec specFor(String serviceId) =>
-      specs[_canonicalKey(serviceId)] ?? defaultSpec;
+  /// Applies user-configured per-service Soft-TTL and startup auto-refresh
+  /// overrides so the Flutter refresh coordinator stays synchronized with
+  /// the user's cache policy settings.
+  void applyUserOverrides({
+    Map<String, Duration> softTtlOverrides = const <String, Duration>{},
+    Map<String, bool> autoRefreshOverrides = const <String, bool>{},
+  }) {
+    _userSoftTtlOverrides
+      ..clear()
+      ..addAll({
+        for (final entry in softTtlOverrides.entries)
+          _canonicalKey(entry.key): entry.value,
+      });
+    _userAutoRefreshOverrides
+      ..clear()
+      ..addAll({
+        for (final entry in autoRefreshOverrides.entries)
+          _canonicalKey(entry.key): entry.value,
+      });
+  }
+
+  /// Clears all user-configured overrides and reverts to built-in defaults.
+  void clearUserOverrides() {
+    _userSoftTtlOverrides.clear();
+    _userAutoRefreshOverrides.clear();
+  }
+
+  /// Returns the effective [ServiceRefreshSpec] for [serviceId], applying any
+  /// user-configured Soft-TTL or startup auto-refresh override on top of [specs].
+  ServiceRefreshSpec specFor(String serviceId) {
+    final key = _canonicalKey(serviceId);
+    final base = specs[key] ?? defaultSpec;
+    final softOverride = _userSoftTtlOverrides[key];
+    final autoOverride = _userAutoRefreshOverrides[key];
+    if (softOverride == null && autoOverride == null) {
+      return base;
+    }
+    return ServiceRefreshSpec(
+      softTtl: softOverride ?? base.softTtl,
+      startupTier: base.startupTier,
+      autoRefreshOnStartup: autoOverride ?? base.autoRefreshOnStartup,
+    );
+  }
 
   /// Records a failed refresh attempt for [serviceId], incrementing the
   /// consecutive failure counter and setting exponential backoff cooldown:

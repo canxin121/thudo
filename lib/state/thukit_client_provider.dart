@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:thukit/auth.dart' show AccountState;
 import 'package:thukit/core.dart';
 
+import '../core/logging/app_log_service.dart';
 import '../core/webview/campus_webview_models.dart';
 import '../data/app_storage_layout.dart';
 import '../data/extra_services_repository.dart';
@@ -151,6 +152,8 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
   final layout = AppStorageLayout(appDirectory);
   await AppStorageLayout.migrateLegacyMacOsNonSecretDataIfNeeded(layout);
   if (!ref.mounted) throw StateError('ThuKit client owner was released');
+  await AppLogService.instance.ensureFileSinkAttached(layout);
+  if (!ref.mounted) throw StateError('ThuKit client owner was released');
 
   final rustSessionDir = ref.read(thuKitRustSessionDirectoryProvider)();
   final identitySession = resolveSharedIdentitySessionPersistence(
@@ -191,11 +194,10 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((ref) async {
     created.dispose();
     throw StateError('ThuKit client owner was released');
   }
-  await revalidateThuKitClientIdentityIfNeeded(created);
-  if (!ref.mounted) {
-    created.dispose();
-    throw StateError('ThuKit client owner was released');
-  }
+  // Do NOT block client creation on network session revalidation.
+  // Returning the client immediately allows all local L2 disk caches (overview,
+  // timetable, glance cards, etc.) to render instantaneously at cold start while
+  // CampusAuthController reconciles restored sessions in the background.
   AppWebViewBridge.instance.registerSessionLoader(
     (targetUrl) =>
         prepareWebviewSessionWithClient(created, targetUrl: targetUrl),

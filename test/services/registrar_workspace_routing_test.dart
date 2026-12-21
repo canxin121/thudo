@@ -35,6 +35,7 @@ class _FakeRegistrarApi implements sdk.RegistrarClient {
   @override
   Future<sdk.ReadResult<sdk.GradeReport>> grades({
     sdk.GradeSource? source,
+    sdk.ReadPolicy? policy,
   }) async {
     gradeCalls++;
     lastGradeSource = source;
@@ -42,7 +43,9 @@ class _FakeRegistrarApi implements sdk.RegistrarClient {
   }
 
   @override
-  Future<sdk.ReadResult<sdk.ExamReport>> exams() async {
+  Future<sdk.ReadResult<sdk.ExamReport>> exams({
+    sdk.ReadPolicy? policy,
+  }) async {
     examCalls++;
     return sdk.ReadResult(data: examReport, metadata: _liveMeta());
   }

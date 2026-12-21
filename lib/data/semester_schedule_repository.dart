@@ -339,9 +339,9 @@ typedef SemesterScheduleReport = dynamic;
 
 /// Gateway interface for reading and editing the semester schedule workspace.
 abstract interface class ScheduleWorkspaceGateway {
-  Future<SemesterScheduleModel> loadSemesterSchedule();
+  Future<SemesterScheduleModel> loadSemesterSchedule({sdk.ReadPolicy? policy});
 
-  Future<ScheduleWorkspace> loadScheduleWorkspace();
+  Future<ScheduleWorkspace> loadScheduleWorkspace({sdk.ReadPolicy? policy});
 
   Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input);
 
@@ -365,17 +365,23 @@ class ThuKitScheduleWorkspaceGateway implements ScheduleWorkspaceGateway {
   final sdk.ThuKitClient _client;
 
   @override
-  Future<SemesterScheduleModel> loadSemesterSchedule() async {
+  Future<SemesterScheduleModel> loadSemesterSchedule({
+    sdk.ReadPolicy? policy,
+  }) async {
     final result = await ThuKitFailure.guard(
-      () => _client.registrar.semesterSchedule(),
+      () => _client.registrar.semesterSchedule(policy: policy),
+      notifyAuthObserver: policy != sdk.ReadPolicy.cacheOnly,
     );
     return SemesterScheduleModel.fromSdk(result);
   }
 
   @override
-  Future<ScheduleWorkspace> loadScheduleWorkspace() async {
+  Future<ScheduleWorkspace> loadScheduleWorkspace({
+    sdk.ReadPolicy? policy,
+  }) async {
     final json = await ThuKitFailure.guard(
-      () => _client.registrar.scheduleWorkspace(),
+      () => _client.registrar.scheduleWorkspace(policy: policy),
+      notifyAuthObserver: policy != sdk.ReadPolicy.cacheOnly,
     );
     return ScheduleWorkspace.fromJson(json);
   }
@@ -429,9 +435,11 @@ class SemesterScheduleRepository {
 
   final ScheduleWorkspaceGateway gateway;
 
-  Future<SemesterScheduleModel> load() async {
+  Future<SemesterScheduleModel> load({sdk.ReadPolicy? policy}) async {
     try {
-      return validateSemesterSchedule(await gateway.loadSemesterSchedule())
+      return validateSemesterSchedule(
+            await gateway.loadSemesterSchedule(policy: policy),
+          )
           as SemesterScheduleModel;
     } on RegistrarRepositoryException {
       rethrow;

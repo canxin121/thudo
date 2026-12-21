@@ -1,3 +1,4 @@
+import 'package:thukit/core.dart' as sdk;
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -7,7 +8,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/logging/logging.dart';
 import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/schedule/semester_schedule_page.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
@@ -87,6 +90,77 @@ void main() {
     expect(find.text('数据库原理'), findsOneWidget);
     expect(find.textContaining('已验证的课表缓存'), findsNothing);
   });
+
+  testWidgets(
+    'shows interaction_required guidance and logs structured diagnostic error',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      await AppLogService.instance.clear(clearFiles: false);
+
+      var authActionTapped = false;
+      final gateway = _FailingScheduleGateway(
+        const ThuKitFailure(
+          service: 'registrar',
+          code: 'interaction_required',
+          diagnosticId: 'diag-sched-2fa',
+        ),
+      );
+      await tester.pumpWidget(
+        _host(
+          SemesterSchedulePage(
+            gateway: gateway,
+            onSessionExpired: () => authActionTapped = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('需要完成安全验证'), findsOneWidget);
+      expect(find.textContaining('安全验证'), findsAtLeastNWidgets(1));
+      expect(find.text('前往验证'), findsOneWidget);
+
+      await tester.tap(find.text('前往验证'));
+      await tester.pumpAndSettle();
+      expect(authActionTapped, isTrue);
+
+      final logged = AppLogService.instance.filterEntries(
+        tag: 'schedule',
+        keyword: 'diag-sched-2fa',
+      );
+      expect(logged, isNotEmpty);
+      expect(logged.last.fields['service'], 'registrar');
+      expect(logged.last.fields['code'], 'interaction_required');
+    },
+  );
+
+  testWidgets(
+    'falls back to read-only semester schedule on pure workspace service_unavailable and logs warning',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      await AppLogService.instance.clear(clearFiles: false);
+
+      final gateway = _FailingScheduleGateway(
+        const ThuKitFailure(
+          service: 'registrar',
+          code: 'service_unavailable',
+          diagnosticId: 'diag-ws-fallback',
+        ),
+        fallbackSchedule: _pageReport(),
+      );
+      await tester.pumpWidget(_host(SemesterSchedulePage(gateway: gateway)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('数据库原理'), findsOneWidget);
+      final warnings = AppLogService.instance.filterEntries(
+        tag: 'schedule',
+        minLevel: AppLogLevel.warn,
+        keyword: 'diag-ws-fallback',
+      );
+      expect(warnings, isNotEmpty);
+    },
+  );
 
   testWidgets('a re-read keeps the verified board instead of the skeleton', (
     tester,
@@ -435,14 +509,14 @@ class _DeferredSecondCallGateway implements ScheduleWorkspaceGateway {
   final Completer<SemesterScheduleModel> _second = Completer();
 
   @override
-  Future<SemesterScheduleModel> loadSemesterSchedule() {
+  Future<SemesterScheduleModel> loadSemesterSchedule({sdk.ReadPolicy? policy}) {
     calls++;
     if (calls == 1) return Future.value(response);
     return _second.future;
   }
 
   @override
-  Future<ScheduleWorkspace> loadScheduleWorkspace() =>
+  Future<ScheduleWorkspace> loadScheduleWorkspace({sdk.ReadPolicy? policy}) =>
       throw UnimplementedError();
 
   @override
@@ -473,13 +547,13 @@ class _FakeSemesterScheduleGateway implements ScheduleWorkspaceGateway {
   int calls = 0;
 
   @override
-  Future<SemesterScheduleModel> loadSemesterSchedule() async {
+  Future<SemesterScheduleModel> loadSemesterSchedule({sdk.ReadPolicy? policy}) async {
     calls++;
     return response;
   }
 
   @override
-  Future<ScheduleWorkspace> loadScheduleWorkspace() =>
+  Future<ScheduleWorkspace> loadScheduleWorkspace({sdk.ReadPolicy? policy}) =>
       throw UnimplementedError();
 
   @override
@@ -614,4 +688,43 @@ Widget _toolbarHost(Widget child) {
     theme: ThudoTheme.light(),
     home: ServicePageHost(child: child),
   );
+}
+
+class _FailingScheduleGateway implements ScheduleWorkspaceGateway {
+  _FailingScheduleGateway(this.error, {this.fallbackSchedule});
+
+  final Object error;
+  final SemesterScheduleModel? fallbackSchedule;
+
+  @override
+  Future<ScheduleWorkspace> loadScheduleWorkspace({sdk.ReadPolicy? policy}) async {
+    throw error;
+  }
+
+  @override
+  Future<SemesterScheduleModel> loadSemesterSchedule({
+    sdk.ReadPolicy? policy,
+  }) async {
+    final fallback = fallbackSchedule;
+    if (fallback != null) return fallback;
+    throw error;
+  }
+
+  @override
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ScheduleWorkspace> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    bool automatic = false,
+  }) => throw UnimplementedError();
 }

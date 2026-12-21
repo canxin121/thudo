@@ -34,14 +34,39 @@ class _FakeNewsArticleRef implements sdk.NewsArticleReference {
 
 class _FakeCampusCardClient implements sdk.CampusCardClient {
   int calls = 0;
+  final List<sdk.ReadPolicy?> policies = <sdk.ReadPolicy?>[];
+  sdk.ReadResult<sdk.CampusCardAccount>? cached;
   Future<sdk.ReadResult<sdk.CampusCardAccount>> Function()? handler;
 
   @override
   Future<sdk.ReadResult<sdk.CampusCardAccount>> account({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async {
+    policies.add(policy);
+    if (policy == sdk.ReadPolicy.cacheOnly) {
+      final hit = cached;
+      if (hit == null) throw StateError('cache_miss');
+      return sdk.ReadResult(
+        data: hit.data,
+        metadata: _meta(
+          source: sdk.ReadSource.clientCache,
+          observedAt: hit.metadata.observedAt,
+        ),
+      );
+    }
+    if (policy == sdk.ReadPolicy.preferFreshCache && cached != null) {
+      return sdk.ReadResult(
+        data: cached!.data,
+        metadata: _meta(
+          source: sdk.ReadSource.clientCache,
+          observedAt: cached!.metadata.observedAt,
+        ),
+      );
+    }
     calls++;
-    return handler!();
+    final res = await handler!();
+    cached = res;
+    return res;
   }
 
   @override
@@ -54,8 +79,11 @@ class _FakeElectricityClient implements sdk.ElectricityClient {
 
   @override
   Future<sdk.ReadResult<sdk.ElectricityRemainder>> remainder({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async {
+    if (policy == sdk.ReadPolicy.cacheOnly) {
+      throw StateError('cache_miss');
+    }
     calls++;
     return handler!();
   }
@@ -69,7 +97,7 @@ class _FakeLibraryClient implements sdk.LibraryClient {
 
   @override
   Future<sdk.ReadResult<sdk.LibraryDirectory>> directory({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async => handler!();
 
   @override
@@ -81,7 +109,7 @@ class _FakeClassroomsClient implements sdk.ClassroomsClient {
 
   @override
   Future<sdk.ReadResult<sdk.ClassroomBuildings>> buildings({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async => handler!();
 
   @override
@@ -99,8 +127,11 @@ class _FakeNewsClient implements sdk.NewsClient {
     int pageSize = 20,
     sdk.NewsSourceReference? source,
     sdk.NewsChannelReference? channel,
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async {
+    if (policy == sdk.ReadPolicy.cacheOnly) {
+      throw StateError('cache_miss');
+    }
     lastPage = page;
     lastPolicy = policy;
     return handler!();
@@ -116,6 +147,7 @@ class _FakeRegistrarClient implements sdk.RegistrarClient {
   @override
   Future<sdk.ReadResult<sdk.GradeReport>> grades({
     sdk.GradeSource? source,
+    sdk.ReadPolicy? policy,
   }) async => handler!();
 
   @override
@@ -127,7 +159,7 @@ class _FakeLearnClient implements sdk.LearnClient {
 
   @override
   Future<sdk.ReadResult<sdk.LearnCourseCatalog>> courses({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async => handler!();
 
   @override
@@ -142,6 +174,9 @@ class _FakeServiceHallClient implements sdk.ServiceHallClient {
   Future<sdk.ReadResult<sdk.ServiceHallPending>> pending({
     sdk.ServiceHallReadPolicy policy = sdk.ServiceHallReadPolicy.preferFreshCache,
   }) async {
+    if (policy == sdk.ServiceHallReadPolicy.cacheOnly) {
+      throw StateError('cache_miss');
+    }
     lastPolicy = policy;
     return handler!();
   }
@@ -165,7 +200,7 @@ class _FakeSelfServiceClient implements sdk.SelfServiceClient {
 
   @override
   Future<sdk.ReadResult<sdk.SelfServiceUsage>> usage({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy,
   }) async => handler!();
 
   @override
@@ -449,7 +484,7 @@ void main() {
 
       final info = await service.loadServiceGlance('info');
       expect(client.news.lastPage, 1);
-      expect(client.news.lastPolicy, sdk.ReadPolicy.refresh);
+      expect(client.news.lastPolicy, sdk.ReadPolicy.preferFreshCache);
       expect(info.headline, '期末考试安排');
       expect(info.detail, '教务处 · 1 条通知');
 
@@ -462,7 +497,7 @@ void main() {
       expect(learn.detail, '操作系统 · 编译原理');
 
       final thos = await service.loadServiceGlance('thos');
-      expect(client.serviceHall.lastPolicy, sdk.ServiceHallReadPolicy.refresh);
+      expect(client.serviceHall.lastPolicy, sdk.ServiceHallReadPolicy.preferFreshCache);
       expect(thos.headline, '3 项待办');
       expect(thos.detail, '出国审批');
 
@@ -523,8 +558,9 @@ void main() {
       expect(client.campusCard.calls, 2);
       expect(ServiceDataSyncBus.instance.revisionOf('campus_card'), 1);
 
-      // clearCache forces next loadServiceGlance to fetch again.
+      // Dart ServiceGlanceService is stateless; clearing Rust cache forces a live fetch.
       service.clearCache();
+      client.campusCard.cached = null;
       expect(await service.peekServiceGlance('campus_card'), isNull);
       source = sdk.ReadSource.live;
       await service.loadServiceGlance('campus_card');

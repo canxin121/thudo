@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/logging/app_logger.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/utils/relative_time.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
@@ -20,10 +22,12 @@ import 'package:thudo/features/schedule/schedule_layout.dart';
 import 'package:thudo/state/campus_auth_controller.dart'
     show runtimeErrorMessage;
 import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/core.dart' show ReadPolicy;
 import 'package:thukit/learn.dart' as learn_sdk;
 import 'schedule_editor.dart';
 import '../services/widgets/service_feature_frame.dart';
 
+const AppLogger _scheduleLogger = AppLogger('schedule');
 const _defaultCampusSemester = 'auto';
 const _weekdays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const _desktopAxisWidth = 66.0;
@@ -102,6 +106,8 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   ScheduleWorkspaceGateway? _resolvedGateway;
   late String _selectedSemester;
   bool _switchingSemester = false;
+  bool _backgroundRefreshing = false;
+  String? _backgroundError;
 
   Future<ScheduleWorkspaceGateway> _resolveGateway() async {
     final explicit = widget.gateway;
@@ -119,29 +125,105 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return ThuKitScheduleWorkspaceGateway(client);
   }
 
-  Future<SemesterScheduleModel> _load() async {
+  bool _canFallbackToReadOnlySchedule(Object error, ReadPolicy? policy) {
+    if (policy == ReadPolicy.cacheOnly) return false;
+    if (error is UnimplementedError || error is UnsupportedError) return true;
+    final failure = error is ThuKitFailure ? error : null;
+    if (failure == null) return false;
+    // Never swallow auth/session/interaction, network, timeout, rate-limit, or
+    // cache-miss errors behind a fallback read.
+    const nonFallbackCodes = <String>{
+      'session_required',
+      'session_expired',
+      'unauthenticated',
+      'unauthorized',
+      'interaction_required',
+      'interaction_in_progress',
+      'network_unavailable',
+      'network_error',
+      'timeout',
+      'rate_limited',
+      'cache_miss',
+      'cancelled',
+    };
+    return !nonFallbackCodes.contains(failure.code);
+  }
+
+  void _logScheduleLoadError(Object error, {ReadPolicy? policy}) {
+    final failure = error is ThuKitFailure ? error : null;
+    if (policy == ReadPolicy.cacheOnly && failure?.isCacheMiss == true) {
+      return;
+    }
+    _scheduleLogger.warn(
+      'semester schedule load failed',
+      diagnosticId: failure?.diagnosticId,
+      fields: <String, Object?>{
+        if (failure != null) 'service': failure.service,
+        if (failure != null) 'code': failure.code,
+        'errorType': error.runtimeType.toString(),
+        if (policy != null) 'policy': policy.name,
+      },
+    );
+  }
+
+  Future<SemesterScheduleModel> _load({ReadPolicy? policy}) async {
     final gateway = await _resolveGateway();
     _resolvedGateway = gateway;
     SemesterScheduleModel report;
     try {
       try {
-        final workspace = await gateway.loadScheduleWorkspace();
+        final workspace = await gateway.loadScheduleWorkspace(policy: policy);
         _workspace = workspace;
         report =
             validateSemesterSchedule(workspace.schedule)
                 as SemesterScheduleModel;
       } on UnimplementedError {
         _workspace = null;
-        report = await SemesterScheduleRepository(gateway: gateway).load();
+        report = await SemesterScheduleRepository(
+          gateway: gateway,
+        ).load(policy: policy);
       } on UnsupportedError {
         _workspace = null;
-        report = await SemesterScheduleRepository(gateway: gateway).load();
+        report = await SemesterScheduleRepository(
+          gateway: gateway,
+        ).load(policy: policy);
+      } on Object catch (workspaceError) {
+        if (_canFallbackToReadOnlySchedule(workspaceError, policy)) {
+          final failure = workspaceError is ThuKitFailure
+              ? workspaceError
+              : null;
+          try {
+            report = await SemesterScheduleRepository(
+              gateway: gateway,
+            ).load(policy: policy);
+            _workspace = null;
+            _scheduleLogger.warn(
+              'schedule workspace unavailable; fell back to read-only semester schedule',
+              diagnosticId: failure?.diagnosticId,
+              fields: <String, Object?>{
+                if (failure != null) 'service': failure.service,
+                if (failure != null) 'code': failure.code,
+                'errorType': workspaceError.runtimeType.toString(),
+              },
+            );
+          } on Object {
+            rethrow;
+          }
+        } else {
+          rethrow;
+        }
       }
-    } on RegistrarRepositoryException {
-      ServiceRefreshCoordinator.instance.recordFailure('schedule');
+    } on RegistrarRepositoryException catch (error) {
+      _logScheduleLoadError(error, policy: policy);
+      if (policy != ReadPolicy.cacheOnly) {
+        ServiceRefreshCoordinator.instance.recordFailure('schedule');
+      }
       rethrow;
     } on Object catch (error) {
-      ServiceRefreshCoordinator.instance.recordFailure('schedule');
+      _logScheduleLoadError(error, policy: policy);
+      if (policy != ReadPolicy.cacheOnly) {
+        ServiceRefreshCoordinator.instance.recordFailure('schedule');
+      }
       throw RegistrarRepositoryException.from(error);
     }
     if (report.source == 'live') {
@@ -158,7 +240,57 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return report;
   }
 
-  Future<SemesterScheduleModel> _loadInitial(int generation) => _load();
+  Future<SemesterScheduleModel> _loadInitial(int generation) async {
+    // Phase 1: Instant 0ms local disk cache hydration (CacheOnly).
+    SemesterScheduleModel? cached;
+    try {
+      cached = await _load(policy: ReadPolicy.cacheOnly);
+    } on Object {
+      cached = null;
+    }
+    if (cached != null) {
+      final cachedAt = parseCampusInstant(cached.generatedAt);
+      final shouldRevalidate =
+          cached.source != 'live' &&
+          (cached.status == 'stale' ||
+              ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+                'schedule',
+                observedAt: cachedAt,
+              ));
+      if (shouldRevalidate && mounted && generation == _loadGeneration) {
+        unawaited(_refreshInBackground(generation));
+      }
+      return cached;
+    }
+    // Phase 2: Cache miss — fall back to PreferFreshCache/live load.
+    return _load(policy: ReadPolicy.preferFreshCache);
+  }
+
+  Future<void> _refreshInBackground(int generation) async {
+    if (!mounted || generation != _loadGeneration || _backgroundRefreshing) {
+      return;
+    }
+    setState(() {
+      _backgroundRefreshing = true;
+      _backgroundError = null;
+    });
+    try {
+      final fresh = await _load(policy: ReadPolicy.refresh);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _report = fresh;
+        _future = Future<SemesterScheduleModel>.value(fresh);
+        _backgroundRefreshing = false;
+        _backgroundError = null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _backgroundRefreshing = false;
+        _backgroundError = registrarErrorMessage(error);
+      });
+    }
+  }
 
   void _changed(ScheduleWorkspace value) {
     if (!mounted) return;
@@ -377,7 +509,9 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     ServiceRefreshCoordinator.instance.clearBackoff('schedule');
     setState(() {
       _switchingSemester = switchingSemester;
-      _future = _load().whenComplete(() {
+      _backgroundRefreshing = false;
+      _backgroundError = null;
+      _future = _load(policy: ReadPolicy.refresh).whenComplete(() {
         if (mounted && generation == _loadGeneration && _switchingSemester) {
           setState(() => _switchingSemester = false);
         }
@@ -756,11 +890,11 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
               child: _ScheduleReady(
                 report: report,
                 selectedSemester: _selectedSemester,
-                updating: waiting,
+                updating: waiting || _backgroundRefreshing,
                 switchingSemester: _switchingSemester,
                 updateError: snapshot.hasError
                     ? registrarErrorMessage(snapshot.error!)
-                    : null,
+                    : _backgroundError,
                 selectedWeek: _selectedWeek,
                 onWeekChanged: (value) => setState(() => _selectedWeek = value),
                 onSwitchSemester: _showSemesterSwitcherDialog,
@@ -916,6 +1050,7 @@ class _ScheduleError extends StatelessWidget {
         ? error as RegistrarRepositoryException
         : RegistrarRepositoryException.from(error);
     final needsSession = exception.isSessionExpired;
+    final needsInteraction = exception.isInteractionRequired;
     final scheme = Theme.of(context).colorScheme;
     return Center(
       child: ConstrainedBox(
@@ -930,13 +1065,21 @@ class _ScheduleError extends StatelessWidget {
                 Icon(
                   needsSession
                       ? Icons.lock_clock_outlined
+                      : needsInteraction
+                      ? Icons.verified_user_outlined
                       : Icons.cloud_off_outlined,
                   size: 42,
-                  color: needsSession ? scheme.tertiary : scheme.error,
+                  color: (needsSession || needsInteraction)
+                      ? scheme.tertiary
+                      : scheme.error,
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  needsSession ? '登录后查看课表' : '课表暂时无法显示',
+                  needsSession
+                      ? '登录后查看课表'
+                      : needsInteraction
+                      ? '需要完成安全验证'
+                      : '课表暂时无法显示',
                   style: Theme.of(context).textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
@@ -964,14 +1107,15 @@ class _ScheduleError extends StatelessWidget {
                         onPress: onRetry,
                         child: const Text('重试'),
                       ),
-                    if (needsSession && onSessionExpired != null)
+                    if ((needsSession || needsInteraction) &&
+                        onSessionExpired != null)
                       _foruiButton(
                         context,
                         variant: FButtonVariant.primary,
                         size: FButtonSizeVariant.sm,
                         expand: true,
                         onPress: onSessionExpired,
-                        child: const Text('登录'),
+                        child: Text(needsInteraction ? '前往验证' : '登录'),
                       ),
                   ],
                 ),
@@ -1158,13 +1302,24 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (ServicePageScope.toolbarOf(context) != null)
-                ServiceReadMetadata(
-                  label:
-                      '${_semesterLabel(widget.selectedSemester == _defaultCampusSemester ? widget.report.semester : widget.selectedSemester)} · '
-                      '${widget.report.stage == 'graduate' ? '研究生' : '本科生'} · '
-                      '${widget.report.source == 'cache' ? '上次课表' : '在线课表'}'
-                      '${widget.updating ? ' · 正在更新' : ''}',
-                  error: widget.updateError ?? widget.report.error,
+                Builder(
+                  builder: (context) {
+                    final updatedAt = parseCampusInstant(
+                      widget.report.generatedAt,
+                    );
+                    final ageText = updatedAt == null
+                        ? ''
+                        : ' · ${formatRelativeCacheAge(updatedAt)}更新';
+                    return ServiceReadMetadata(
+                      label:
+                          '${_semesterLabel(widget.selectedSemester == _defaultCampusSemester ? widget.report.semester : widget.selectedSemester)} · '
+                          '${widget.report.stage == 'graduate' ? '研究生' : '本科生'} · '
+                          '${widget.report.source == 'cache' ? '本地缓存' : '在线课表'}'
+                          '$ageText'
+                          '${widget.updating ? ' · 正在更新' : ''}',
+                      error: widget.updateError ?? widget.report.error,
+                    );
+                  },
                 ),
               ThudoAnimatedReveal(
                 visible: widget.updating || widget.updateError != null,

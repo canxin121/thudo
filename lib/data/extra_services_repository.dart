@@ -314,25 +314,16 @@ class LibraryTrafficDto {
   final int availableSeats;
 }
 
-class _CachedExtraEntry<T> {
-  const _CachedExtraEntry(this.data, this.observedAt);
-
-  final T data;
-  final DateTime observedAt;
-}
-
 /// SDK-backed repository for public/extra campus services (Tsinghua Hall,
 /// Career Center, Library Traffic, Discover Library, Cloud Server Info, and
-/// Campus Bus) with in-memory SWR caching.
+/// Campus Bus). All L1 memory and L2 persistent caching is owned by Rust
+/// `thukit::ServiceCache`; Flutter performs stateless policy pass-through only.
 class ThukitExtraServicesRepository {
   const ThukitExtraServicesRepository({this.clientLoader});
 
   final Future<sdk.ThuKitClient> Function()? clientLoader;
 
   static Future<sdk.ThuKitClient> Function()? _defaultClientLoader;
-  static final Map<String, _CachedExtraEntry<Object>> _cache =
-      <String, _CachedExtraEntry<Object>>{};
-  static const Duration _freshTtl = Duration(minutes: 10);
 
   static void registerDefaultClientLoader(
     Future<sdk.ThuKitClient> Function() loader,
@@ -340,7 +331,7 @@ class ThukitExtraServicesRepository {
     _defaultClientLoader = loader;
   }
 
-  Future<sdk.ThuKitClient> _client() async {
+  Future<sdk.ThuKitClient> _client() {
     final loader = clientLoader ?? _defaultClientLoader;
     if (loader == null) {
       throw StateError('ThuKitClient is not initialized');
@@ -351,66 +342,64 @@ class ThukitExtraServicesRepository {
   Future<void> configureCacheDir(String dir) async {}
 
   Future<void> clearCache() async {
-    _cache.clear();
+    try {
+      final client = await _client();
+      await client.clearLocalCache();
+    } on Object {
+      // Ignore if client is not initialized yet.
+    }
   }
 
-  Future<SwrPayload<T>?> _readWithPolicy<T>({
-    required String cacheKey,
+  static sdk.ReadPolicy _toSdkPolicy(ExtraReadPolicy policy) =>
+      switch (policy) {
+        ExtraReadPolicy.cacheOnly => sdk.ReadPolicy.cacheOnly,
+        ExtraReadPolicy.preferFreshCache => sdk.ReadPolicy.preferFreshCache,
+        ExtraReadPolicy.refresh => sdk.ReadPolicy.refresh,
+      };
+
+  Future<SwrPayload<T>?> _readRustCached<R, T>({
     required ExtraReadPolicy policy,
-    required Future<T> Function(sdk.ThuKitClient client) fetchLive,
+    required Future<sdk.ReadResult<R>> Function(
+      sdk.ThuKitClient client,
+      sdk.ReadPolicy sdkPolicy,
+    )
+    fetch,
+    required T Function(R raw) parse,
   }) async {
-    final cached = _cache[cacheKey];
-    if (policy == ExtraReadPolicy.cacheOnly) {
-      if (cached == null) return null;
-      final isStale = DateTime.now().difference(cached.observedAt) > _freshTtl;
+    final client = await _client();
+    final sdkPolicy = _toSdkPolicy(policy);
+    try {
+      final result = await ThuKitFailure.guard(
+        () => fetch(client, sdkPolicy),
+        notifyAuthObserver: policy != ExtraReadPolicy.cacheOnly,
+      );
+      final meta = result.metadata;
       return SwrPayload<T>(
-        data: cached.data as T,
+        data: parse(result.data),
         metadata: SwrMetadata(
-          source: SwrDataSource.memoryCache,
-          observedAt: cached.observedAt,
-          isStale: isStale,
+          source: meta.source == sdk.ReadSource.live
+              ? SwrDataSource.live
+              : SwrDataSource.persistentCache,
+          observedAt: meta.observedAt.toLocal(),
+          isStale: meta.freshness == sdk.CacheFreshness.stale,
         ),
       );
-    }
-    if (policy == ExtraReadPolicy.preferFreshCache && cached != null) {
-      final isStale = DateTime.now().difference(cached.observedAt) > _freshTtl;
-      if (!isStale) {
-        return SwrPayload<T>(
-          data: cached.data as T,
-          metadata: SwrMetadata(
-            source: SwrDataSource.memoryCache,
-            observedAt: cached.observedAt,
-            isStale: false,
-          ),
-        );
+    } on Object {
+      if (policy == ExtraReadPolicy.cacheOnly) {
+        return null;
       }
+      rethrow;
     }
-    final client = await _client();
-    final data = await fetchLive(client);
-    final now = DateTime.now();
-    _cache[cacheKey] = _CachedExtraEntry<Object>(data as Object, now);
-    return SwrPayload<T>(
-      data: data,
-      metadata: SwrMetadata(
-        source: SwrDataSource.live,
-        observedAt: now,
-        isStale: false,
-      ),
-    );
   }
 
   Future<SwrPayload<List<HallEventDto>>?> fetchHallEventsWithPolicy({
     int page = 1,
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<List<HallEventDto>>(
-    cacheKey: 'hall:$page',
+  }) => _readRustCached<Map<String, dynamic>, List<HallEventDto>>(
     policy: policy,
-    fetchLive: (client) async {
-      final json = await ThuKitFailure.guard(
-        () => client.hall.schedule(page: page),
-      );
-      return _parseHallEvents(json);
-    },
+    fetch: (client, sdkPolicy) =>
+        client.hall.scheduleWithPolicy(page: page, policy: sdkPolicy),
+    parse: _parseHallEvents,
   );
 
   Future<List<HallEventDto>> fetchHallEvents({int page = 1}) async {
@@ -424,17 +413,15 @@ class ThukitExtraServicesRepository {
   Future<SwrPayload<List<CareerTalkDto>>?> fetchCareerTalksWithPolicy({
     required String dateYyyymmdd,
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<List<CareerTalkDto>>(
-    cacheKey: 'career:$dateYyyymmdd',
-    policy: policy,
-    fetchLive: (client) async {
-      final isoDate = _formatYyyymmddToIso(dateYyyymmdd);
-      final items = await ThuKitFailure.guard(
-        () => client.career.dayEvents(isoDate),
-      );
-      return _parseCareerTalks(items, fallbackDate: isoDate);
-    },
-  );
+  }) {
+    final isoDate = _formatYyyymmddToIso(dateYyyymmdd);
+    return _readRustCached<List<Map<String, dynamic>>, List<CareerTalkDto>>(
+      policy: policy,
+      fetch: (client, sdkPolicy) =>
+          client.career.dayEventsWithPolicy(isoDate, policy: sdkPolicy),
+      parse: (items) => _parseCareerTalks(items, fallbackDate: isoDate),
+    );
+  }
 
   Future<List<CareerTalkDto>> fetchCareerTalks({
     required String dateYyyymmdd,
@@ -448,15 +435,11 @@ class ThukitExtraServicesRepository {
 
   Future<SwrPayload<LibraryTrafficDto>?> fetchLibraryTrafficWithPolicy({
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<LibraryTrafficDto>(
-    cacheKey: 'library_traffic',
+  }) => _readRustCached<Map<String, dynamic>, LibraryTrafficDto>(
     policy: policy,
-    fetchLive: (client) async {
-      final json = await ThuKitFailure.guard(
-        () => client.libraryTraffic.snapshot(),
-      );
-      return _parseLibraryTraffic(json);
-    },
+    fetch: (client, sdkPolicy) =>
+        client.libraryTraffic.snapshotWithPolicy(policy: sdkPolicy),
+    parse: _parseLibraryTraffic,
   );
 
   Future<LibraryTrafficDto> fetchLibraryTraffic() async {
@@ -505,13 +488,11 @@ class ThukitExtraServicesRepository {
 
   Future<SwrPayload<List<DiscoverLoanDto>>?> fetchDiscoverLibLoansWithPolicy({
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<List<DiscoverLoanDto>>(
-    cacheKey: 'discover_loans',
+  }) => _readRustCached<Map<String, dynamic>, List<DiscoverLoanDto>>(
     policy: policy,
-    fetchLive: (client) async {
-      final map = await ThuKitFailure.guard(
-        () => client.discoverLib.loans(),
-      );
+    fetch: (client, sdkPolicy) =>
+        client.discoverLib.loansWithPolicy(policy: sdkPolicy),
+    parse: (map) {
       final rawLoans = map['loans'] ?? map['items'] ?? const [];
       if (rawLoans is! List<dynamic>) return const <DiscoverLoanDto>[];
       final loans = <DiscoverLoanDto>[];
@@ -550,28 +531,29 @@ class ThukitExtraServicesRepository {
     int page = 1,
     int pageSize = 20,
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<DiscoverSearchPageDto>(
-    cacheKey: 'discover_page:$scope:$page:$pageSize:${query.trim()}',
-    policy: policy,
-    fetchLive: (client) async {
-      final offset = (page - 1).clamp(0, 10000) * pageSize;
-      final json = await ThuKitFailure.guard(
-        () => client.discoverLib.search(
-          keyword: query,
-          scope: scope,
-          offset: offset,
-          pageSize: pageSize,
-        ),
-      );
-      final hits = _parseDiscoverHits(json);
-      return DiscoverSearchPageDto(
-        total: _int(json['total']),
-        offset: json['offset'] != null ? _int(json['offset']) : offset,
-        pageSize: json['page_size'] != null ? _int(json['page_size']) : pageSize,
-        hits: hits,
-      );
-    },
-  );
+  }) {
+    final offset = (page - 1).clamp(0, 10000) * pageSize;
+    return _readRustCached<Map<String, dynamic>, DiscoverSearchPageDto>(
+      policy: policy,
+      fetch: (client, sdkPolicy) => client.discoverLib.searchWithPolicy(
+        keyword: query,
+        scope: scope,
+        offset: offset,
+        pageSize: pageSize,
+        policy: sdkPolicy,
+      ),
+      parse: (json) {
+        final hits = _parseDiscoverHits(json);
+        return DiscoverSearchPageDto(
+          total: _int(json['total']),
+          offset: json['offset'] != null ? _int(json['offset']) : offset,
+          pageSize:
+              json['page_size'] != null ? _int(json['page_size']) : pageSize,
+          hits: hits,
+        );
+      },
+    );
+  }
 
   Future<SwrPayload<List<DiscoverSearchHitDto>>?> searchDiscoverLibWithPolicy({
     required String query,
@@ -598,15 +580,13 @@ class ThukitExtraServicesRepository {
   fetchDiscoverLibAlmaHoldingsWithPolicy(
     String mmsIdOrUrl, {
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<AlmaHoldingsReportDto>(
-    cacheKey: 'discover_alma_holdings:${mmsIdOrUrl.trim()}',
+  }) => _readRustCached<Map<String, dynamic>, AlmaHoldingsReportDto>(
     policy: policy,
-    fetchLive: (client) async {
-      final json = await ThuKitFailure.guard(
-        () => client.discoverLib.almaHoldings(mmsIdOrUrl.trim()),
-      );
-      return _parseAlmaHoldingsReport(json);
-    },
+    fetch: (client, sdkPolicy) => client.discoverLib.almaHoldingsWithPolicy(
+      mmsIdOrUrl.trim(),
+      policy: sdkPolicy,
+    ),
+    parse: _parseAlmaHoldingsReport,
   );
 
   Future<AlmaHoldingsReportDto> fetchDiscoverLibAlmaHoldings(
@@ -637,13 +617,11 @@ class ThukitExtraServicesRepository {
 
   Future<SwrPayload<CloudServerInfoDto>?> fetchCloudServerInfoWithPolicy({
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<CloudServerInfoDto>(
-    cacheKey: 'cloud_server_info',
+  }) => _readRustCached<Map<String, dynamic>, CloudServerInfoDto>(
     policy: policy,
-    fetchLive: (client) async {
-      final json = await ThuKitFailure.guard(
-        () => client.cloud.serverInfo(),
-      );
+    fetch: (client, sdkPolicy) =>
+        client.cloud.serverInfoWithPolicy(policy: sdkPolicy),
+    parse: (json) {
       final rawFeatures = json['features'];
       final features = rawFeatures is List
           ? rawFeatures.map((e) => e.toString()).toList(growable: false)
@@ -664,15 +642,11 @@ class ThukitExtraServicesRepository {
 
   Future<SwrPayload<CampusBusInfoDto>?> fetchCampusBusInfoWithPolicy({
     ExtraReadPolicy policy = ExtraReadPolicy.preferFreshCache,
-  }) => _readWithPolicy<CampusBusInfoDto>(
-    cacheKey: 'campus_bus',
+  }) => _readRustCached<Map<String, dynamic>, CampusBusInfoDto>(
     policy: policy,
-    fetchLive: (client) async {
-      final json = await ThuKitFailure.guard(
-        () => client.campusBus.liveOrFallback(),
-      );
-      return _parseCampusBus(json);
-    },
+    fetch: (client, sdkPolicy) =>
+        client.campusBus.liveOrFallbackWithPolicy(policy: sdkPolicy),
+    parse: _parseCampusBus,
   );
 
   Future<CampusBusInfoDto> fetchCampusBusInfo() async {

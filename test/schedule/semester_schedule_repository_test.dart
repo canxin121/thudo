@@ -1,3 +1,4 @@
+import 'package:thukit/core.dart' as sdk;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
@@ -63,13 +64,13 @@ class _FakeSemesterScheduleGateway implements ScheduleWorkspaceGateway {
   int calls = 0;
 
   @override
-  Future<SemesterScheduleModel> loadSemesterSchedule() async {
+  Future<SemesterScheduleModel> loadSemesterSchedule({sdk.ReadPolicy? policy}) async {
     calls++;
     return response;
   }
 
   @override
-  Future<ScheduleWorkspace> loadScheduleWorkspace() =>
+  Future<ScheduleWorkspace> loadScheduleWorkspace({sdk.ReadPolicy? policy}) =>
       throw UnimplementedError();
 
   @override

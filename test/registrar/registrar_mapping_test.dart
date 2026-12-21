@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/services/service_detail_mapping.dart';
 import 'package:thudo/features/services/service_models.dart';
 
@@ -92,6 +93,79 @@ void main() {
       expect(_section(data, '当前支持范围').entries, isNotEmpty);
     },
   );
+
+  group('RegistrarRepositoryException.from', () {
+    test('maps all ThuKitFailure error codes without collapsing to generic text', () {
+      final interaction = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'interaction_required'),
+      );
+      expect(interaction.failure, RegistrarRepositoryFailure.interactionRequired);
+      expect(interaction.isInteractionRequired, isTrue);
+      expect(interaction.userMessage, contains('验证'));
+
+      final rateLimited = RegistrarRepositoryException.from(
+        const ThuKitFailure(
+          service: 'registrar',
+          code: 'rate_limited',
+          retryAfter: Duration(seconds: 30),
+        ),
+      );
+      expect(rateLimited.failure, RegistrarRepositoryFailure.source);
+      expect(rateLimited.userMessage, contains('频繁'));
+      expect(rateLimited.userMessage, contains('30'));
+
+      final networkErr = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'network_error'),
+      );
+      expect(networkErr.failure, RegistrarRepositoryFailure.source);
+      expect(networkErr.userMessage, contains('网络连接失败'));
+
+      final networkUnavail = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'network_unavailable'),
+      );
+      expect(networkUnavail.failure, RegistrarRepositoryFailure.source);
+      expect(networkUnavail.userMessage, contains('网络连接失败'));
+
+      final timeout = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'timeout'),
+      );
+      expect(timeout.failure, RegistrarRepositoryFailure.source);
+      expect(timeout.userMessage, contains('超时'));
+
+      final unavailable = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'service_unavailable'),
+      );
+      expect(unavailable.failure, RegistrarRepositoryFailure.source);
+      expect(unavailable.userMessage, contains('暂时不可用'));
+
+      final invalidInput = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'invalid_input'),
+      );
+      expect(invalidInput.failure, RegistrarRepositoryFailure.source);
+      expect(invalidInput.userMessage, contains('参数无效'));
+
+      final sessionReq = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'session_required'),
+      );
+      expect(sessionReq.isSessionExpired, isTrue);
+
+      final sessionExp = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'session_expired'),
+      );
+      expect(sessionExp.isSessionExpired, isTrue);
+
+      final unsupported = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'unsupported'),
+      );
+      expect(unsupported.failure, RegistrarRepositoryFailure.unsupported);
+
+      final invalidPayload = RegistrarRepositoryException.from(
+        const ThuKitFailure(service: 'registrar', code: 'invalid_payload'),
+      );
+      expect(invalidPayload.failure, RegistrarRepositoryFailure.invalidPayload);
+      expect(invalidPayload.userMessage, contains('格式异常'));
+    });
+  });
 }
 
 ServiceDetailSection _section(ServiceDetailData data, String title) {

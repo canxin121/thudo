@@ -13,30 +13,48 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
   ServiceGlanceService(this._client);
 
   final sdk.ThuKitClient _client;
-  final Map<String, ServiceGlanceData> _sessionCache =
-      <String, ServiceGlanceData>{};
 
-  void clearCache() => _sessionCache.clear();
+  /// No-op: all L1 memory and L2 persistent caching is owned by Rust
+  /// `thukit::ServiceCache` (cleared via `ThuKitClient.clearLocalCache`).
+  void clearCache() {}
 
   @override
   Future<ServiceGlanceData?> peekServiceGlance(String serviceId) async {
-    return _sessionCache[serviceId];
+    // Direct Rust L1 memory / L2 disk CacheOnly read (0ms, zero network).
+    try {
+      return await ThuKitFailure.guard(
+        () => _fetchGlance(serviceId, policy: sdk.ReadPolicy.cacheOnly),
+        notifyAuthObserver: false,
+      );
+    } on Object {
+      // Cache miss or unsupported CacheOnly service: return null cleanly.
+      return null;
+    }
   }
 
   @override
   Future<ServiceGlanceData> loadServiceGlance(String serviceId) async {
-    final cached = _sessionCache[serviceId];
-    if (cached != null) return cached;
-    return refreshServiceGlance(serviceId);
+    final data = await ThuKitFailure.guard(
+      () async =>
+          (await _fetchGlance(
+            serviceId,
+            policy: sdk.ReadPolicy.preferFreshCache,
+          ))!,
+      notifyAuthObserver: false,
+    );
+    if (data.source == 'live') {
+      ServiceDataSyncBus.instance.notifyUpdated(serviceId);
+    }
+    return data;
   }
 
   @override
   Future<ServiceGlanceData> refreshServiceGlance(String serviceId) async {
     final data = await ThuKitFailure.guard(
-      () => _fetchLiveGlance(serviceId),
+      () async =>
+          (await _fetchGlance(serviceId, policy: sdk.ReadPolicy.refresh))!,
       notifyAuthObserver: false,
     );
-    _sessionCache[serviceId] = data;
     if (data.source == 'live') {
       ServiceDataSyncBus.instance.notifyUpdated(serviceId);
     }
@@ -49,10 +67,20 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
   String _timestamp(sdk.ReadMetadata metadata) =>
       metadata.observedAt.toUtc().toIso8601String();
 
-  Future<ServiceGlanceData> _fetchLiveGlance(String serviceId) async {
+  Future<ServiceGlanceData?> _fetchGlance(
+    String serviceId, {
+    required sdk.ReadPolicy policy,
+  }) async {
+    final hallPolicy = switch (policy) {
+      sdk.ReadPolicy.cacheOnly => sdk.ServiceHallReadPolicy.cacheOnly,
+      sdk.ReadPolicy.preferFreshCache =>
+        sdk.ServiceHallReadPolicy.preferFreshCache,
+      sdk.ReadPolicy.refresh || sdk.ReadPolicy.refreshOrCached =>
+        sdk.ServiceHallReadPolicy.refresh,
+    };
     switch (serviceId) {
       case 'campus_card':
-        final res = await _client.campusCard.account();
+        final res = await _client.campusCard.account(policy: policy);
         final account = res.data;
         final yuan = account.balanceCents.toDouble() / 100.0;
         final headline = formatCents(account.balanceCents);
@@ -75,7 +103,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'electricity':
-        final res = await _client.electricity.remainder();
+        final res = await _client.electricity.remainder(policy: policy);
         final remainder = res.data;
         final headline = remainder.value.isFinite
             ? remainder.value.toStringAsFixed(2)
@@ -99,7 +127,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'library':
-        final res = await _client.library.directory();
+        final res = await _client.library.directory(policy: policy);
         final libs = res.data.libraries;
         var total = 0;
         var available = 0;
@@ -128,7 +156,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'classroom':
-        final res = await _client.classrooms.buildings();
+        final res = await _client.classrooms.buildings(policy: policy);
         final buildings = res.data.items;
         return ServiceGlanceData(
           headline: '${buildings.length} 栋教学楼',
@@ -148,7 +176,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
       case 'info':
         final res = await _client.news.articles(
           page: 1,
-          policy: sdk.ReadPolicy.refresh,
+          policy: policy,
         );
         final items = res.data.articles;
         final latest = items.isNotEmpty ? items.first.title : '暂无最新校内信息';
@@ -164,7 +192,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
 
       case 'registrar':
       case 'grades':
-        final res = await _client.registrar.grades();
+        final res = await _client.registrar.grades(policy: policy);
         final grades = res.data.courses;
         final credits = grades.fold<double>(0, (sum, g) => sum + g.credit);
         return ServiceGlanceData(
@@ -176,7 +204,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'exams':
-        final res = await _client.registrar.exams();
+        final res = await _client.registrar.exams(policy: policy);
         final exams = res.data.exams;
         final first = exams.isNotEmpty ? exams.first : null;
         return ServiceGlanceData(
@@ -195,7 +223,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'learn':
-        final res = await _client.learn.courses();
+        final res = await _client.learn.courses(policy: policy);
         final courses = res.data.courses;
         return ServiceGlanceData(
           headline: '${courses.length} 门本学期课程',
@@ -209,7 +237,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
 
       case 'thos':
         final res = await _client.serviceHall.pending(
-          policy: sdk.ServiceHallReadPolicy.refresh,
+          policy: hallPolicy,
         );
         final count = res.data.tasks.length > res.data.reportedPendingCount
             ? res.data.tasks.length
@@ -226,6 +254,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'tunet':
+        if (policy == sdk.ReadPolicy.cacheOnly) return null;
         final obs = await _client.network.observePortalStatus();
         final connected =
             obs.registration == sdk.PortalAddressRegistration.registered;
@@ -242,6 +271,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       case 'usereg':
+        if (policy == sdk.ReadPolicy.cacheOnly) return null;
         final res = await _client.selfService.usage();
         final usage = res.data;
         final raw = ServiceGlanceData(
@@ -254,6 +284,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         return normalizeUseregGlanceData(raw);
 
       case 'extra_cloud':
+        if (policy == sdk.ReadPolicy.cacheOnly) return null;
         final repos = await _client.cloud.repos();
         final repoNames = repos
             .take(2)
@@ -271,6 +302,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
         );
 
       default:
+        if (policy == sdk.ReadPolicy.cacheOnly) return null;
         return ServiceGlanceData(
           headline: '已就绪',
           detail: '点击查看服务详情',

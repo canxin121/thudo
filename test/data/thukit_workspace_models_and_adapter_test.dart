@@ -214,7 +214,7 @@ class _FakeLearnClient implements sdk.LearnClient {
 
   @override
   Future<sdk.ReadResult<sdk.LearnCourseCatalog>> courses({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     coursesCalls++;
     return sdk.ReadResult(
@@ -248,7 +248,7 @@ class _FakeElectricityClient implements sdk.ElectricityClient {
 
   @override
   Future<sdk.ReadResult<sdk.ElectricityRemainder>> remainder({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     remainderCalls++;
     return sdk.ReadResult(
@@ -288,7 +288,7 @@ class _FakeCampusCardClient implements sdk.CampusCardClient {
 
   @override
   Future<sdk.ReadResult<sdk.CampusCardAccount>> account({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     accountCalls++;
     return sdk.ReadResult(
@@ -349,7 +349,7 @@ class _FakeClassroomsClient implements sdk.ClassroomsClient {
 
   @override
   Future<sdk.ReadResult<sdk.ClassroomBuildings>> buildings({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     buildingsCalls++;
     return sdk.ReadResult(
@@ -412,7 +412,7 @@ class _FakeLibraryClient implements sdk.LibraryClient {
 
   @override
   Future<sdk.ReadResult<sdk.LibraryDirectory>> directory({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     directoryCalls++;
     return sdk.ReadResult(

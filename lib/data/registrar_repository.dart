@@ -444,6 +444,7 @@ enum RegistrarRepositoryFailure {
   source,
   invalidPayload,
   sessionExpired,
+  interactionRequired,
   unsupported,
 }
 
@@ -476,20 +477,64 @@ class RegistrarRepositoryException implements Exception {
           '教务服务会话已过期，请重新建立',
         );
       }
-      if (code == 'unsupported' || code == 'audience_not_supported') {
+      if (code == 'interaction_required') {
         return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.interactionRequired,
+          '教务服务需要先完成安全验证，请前往统一认证完成验证后重试',
+        );
+      }
+      if (code == 'unsupported' || code == 'audience_not_supported') {
+        return RegistrarRepositoryException(
           RegistrarRepositoryFailure.unsupported,
-          '当前暂不支持该教务查询，请重试',
+          code == 'audience_not_supported'
+              ? thuKitErrorMessage(failure)
+              : '当前暂不支持该教务查询，请重试',
         );
       }
       if (code == 'invalid_payload' ||
           code == 'invalid_response' ||
           code == 'incomplete_result') {
-        return const RegistrarRepositoryException(
+        return RegistrarRepositoryException(
           RegistrarRepositoryFailure.invalidPayload,
-          '教务数据暂时无法显示，请重试',
+          code == 'invalid_payload'
+              ? '教务数据格式异常，请重试'
+              : thuKitErrorMessage(failure),
         );
       }
+      if (code == 'network_error' || code == 'network_unavailable') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.source,
+          '教务平台网络连接失败，请稍后重试',
+        );
+      }
+      if (code == 'timeout') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.source,
+          '教务服务响应超时，请稍后重试',
+        );
+      }
+      if (code == 'rate_limited') {
+        return RegistrarRepositoryException(
+          RegistrarRepositoryFailure.source,
+          thuKitErrorMessage(failure),
+        );
+      }
+      if (code == 'service_unavailable') {
+        return const RegistrarRepositoryException(
+          RegistrarRepositoryFailure.source,
+          '教务服务暂时不可用，请稍后重试',
+        );
+      }
+      if (code == 'invalid_input') {
+        return RegistrarRepositoryException(
+          RegistrarRepositoryFailure.source,
+          thuKitErrorMessage(failure),
+        );
+      }
+      return RegistrarRepositoryException(
+        RegistrarRepositoryFailure.source,
+        thuKitErrorMessage(failure),
+      );
     }
 
     final message = error.toString();
@@ -554,6 +599,9 @@ class RegistrarRepositoryException implements Exception {
 
   bool get isSessionExpired =>
       failure == RegistrarRepositoryFailure.sessionExpired;
+
+  bool get isInteractionRequired =>
+      failure == RegistrarRepositoryFailure.interactionRequired;
 
   @override
   String toString() => 'RegistrarRepositoryException($failure)';

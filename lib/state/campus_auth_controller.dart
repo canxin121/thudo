@@ -637,8 +637,24 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       _cancelRecoveryTimer();
     });
     final client = await ref.watch(thuKitClientProvider.future);
+    final rawStatus = await ThuKitFailure.guard(
+      () => client.auth.status(),
+      notifyAuthObserver: false,
+    );
+    final isRestoredUnverified =
+        rawStatus.identity.state == AccountState.restoredUnverified &&
+        rawStatus.identity.username != null;
     final initial = await _readClientAuthState(client);
-    if (initial.phase == CampusAuthPhase.expired) {
+    if (isRestoredUnverified) {
+      // Cold-start fast path: immediately return the cached-viewable state so
+      // the shell mounts and displays L2 disk cache right away, then silently
+      // revalidate the restored session in the background without blocking UI.
+      final capturedGeneration = _generation;
+      Future<void>.microtask(() {
+        if (!ref.mounted || capturedGeneration != _generation) return;
+        unawaited(reconcileSession(respectCooldown: false));
+      });
+    } else if (initial.phase == CampusAuthPhase.expired) {
       _lastFailedReconcileAt = DateTime.now();
     }
     return initial;

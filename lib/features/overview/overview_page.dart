@@ -1309,7 +1309,7 @@ class _OverviewHeader extends StatelessWidget {
     builder: (context, constraints) {
       final showEditLabel = constraints.maxWidth >= 460;
       final showFreshnessBadge =
-          data.source != OverviewSource.unknown && constraints.maxWidth >= 520;
+          data.source != OverviewSource.unknown && constraints.maxWidth >= 320;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

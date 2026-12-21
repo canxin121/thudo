@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
-import 'package:thukit/core.dart' show ThuKitException;
+import 'package:thukit/core.dart' show ReadPolicy, ThuKitException;
 
 final overviewRepositoryProvider = Provider<OverviewReader>((ref) {
   final clientFuture = ref.watch(thuKitClientProvider.future);
@@ -77,20 +78,71 @@ final overviewSemesterScheduleProvider =
 
       final gateway = ThuKitScheduleWorkspaceGateway(client);
       SemesterScheduleModel? report;
+      // Phase 1: 0ms CacheOnly disk read so homepage timetable & teaching week
+      // render instantaneously on cold start without blocking on network.
       try {
-        final workspace = await gateway.loadScheduleWorkspace();
-        report = workspace.schedule;
-      } on Object catch (workspaceError) {
-        if (_isSessionOrAuthError(workspaceError)) {
-          rethrow;
-        }
+        final cachedWs = await gateway.loadScheduleWorkspace(
+          policy: ReadPolicy.cacheOnly,
+        );
+        report = cachedWs.schedule;
+      } on Object {
         try {
-          report = await gateway.loadSemesterSchedule();
-        } on Object catch (scheduleError) {
-          if (_isExpectedMissingScheduleError(scheduleError)) {
-            return null;
+          report = await gateway.loadSemesterSchedule(
+            policy: ReadPolicy.cacheOnly,
+          );
+        } on Object {
+          report = null;
+        }
+      }
+
+      if (report != null) {
+        final cachedAt = parseCampusInstant(report.generatedAt);
+        final shouldRevalidate =
+            report.source != 'live' &&
+            (report.status == 'stale' ||
+                ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+                  'schedule',
+                  observedAt: cachedAt,
+                ));
+        if (shouldRevalidate) {
+          unawaited(() async {
+            try {
+              final freshWs = await gateway.loadScheduleWorkspace(
+                policy: ReadPolicy.refresh,
+              );
+              if (freshWs.schedule.source == 'live') {
+                ServiceRefreshCoordinator.instance.recordSuccess(
+                  'schedule',
+                  at: parseCampusInstant(freshWs.schedule.generatedAt),
+                );
+                ServiceDataSyncBus.instance.notifyUpdated('schedule');
+              }
+            } on Object {
+              ServiceRefreshCoordinator.instance.recordFailure('schedule');
+            }
+          }());
+        }
+      } else {
+        // Phase 2: Cache miss — fall back to normal live/preferFreshCache fetch.
+        try {
+          final workspace = await gateway.loadScheduleWorkspace(
+            policy: ReadPolicy.preferFreshCache,
+          );
+          report = workspace.schedule;
+        } on Object catch (workspaceError) {
+          if (_isSessionOrAuthError(workspaceError)) {
+            rethrow;
           }
-          rethrow;
+          try {
+            report = await gateway.loadSemesterSchedule(
+              policy: ReadPolicy.preferFreshCache,
+            );
+          } on Object catch (scheduleError) {
+            if (_isExpectedMissingScheduleError(scheduleError)) {
+              return null;
+            }
+            rethrow;
+          }
         }
       }
       if (report.source == 'live') {

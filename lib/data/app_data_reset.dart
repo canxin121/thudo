@@ -131,7 +131,9 @@ Future<AppDataResetReport> resetAllLocalAppData(
     widgetCleared = false;
   }
 
-  // 3.5 Suspend and close active log file handles so disk deletion never fails.
+  // 3.5 Suspend and close active log file handles so disk deletion never fails,
+  // and always resume the file sink once directory cleanup finishes so
+  // `local/app/logs/thudo.current.log` is recreated for subsequent logs.
   await AppLogService.instance.suspendAndResetFileSink();
 
   // 4. Wipe all app-owned disk directories (deduplicated by canonical path).
@@ -186,37 +188,41 @@ Future<AppDataResetReport> resetAllLocalAppData(
     }
   }
 
-  Directory? supportDir;
   try {
-    supportDir = await ref.read(appSupportDirectoryProvider)();
-  } on Object {
-    supportDir = null;
-  }
-  await clearRoot(supportDir, label: '应用本地数据目录');
+    Directory? supportDir;
+    try {
+      supportDir = await ref.read(appSupportDirectoryProvider)();
+    } on Object {
+      supportDir = null;
+    }
+    await clearRoot(supportDir, label: '应用本地数据目录');
 
-  Directory? rustDir;
-  try {
-    rustDir = await ref.read(rustApplicationDataDirectoryProvider)();
-  } on Object {
-    rustDir = null;
-  }
-  await clearRoot(rustDir, label: '运行时数据目录');
+    Directory? rustDir;
+    try {
+      rustDir = await ref.read(rustApplicationDataDirectoryProvider)();
+    } on Object {
+      rustDir = null;
+    }
+    await clearRoot(rustDir, label: '运行时数据目录');
 
-  Directory? tempDir;
-  try {
-    tempDir = await ref.read(appTempDirectoryProvider)();
-  } on Object {
-    tempDir = null;
-  }
-  if (tempDir != null) {
-    final updatesTempDir = Directory(
-      '${tempDir.path}${Platform.pathSeparator}thudo_updates',
-    );
-    await clearRoot(
-      updatesTempDir,
-      label: '更新临时目录',
-      deleteDirectoryItself: true,
-    );
+    Directory? tempDir;
+    try {
+      tempDir = await ref.read(appTempDirectoryProvider)();
+    } on Object {
+      tempDir = null;
+    }
+    if (tempDir != null) {
+      final updatesTempDir = Directory(
+        '${tempDir.path}${Platform.pathSeparator}thudo_updates',
+      );
+      await clearRoot(
+        updatesTempDir,
+        label: '更新临时目录',
+        deleteDirectoryItself: true,
+      );
+    }
+  } finally {
+    await AppLogService.instance.resumeFileSink();
   }
 
   // 5. Synchronously invalidate all stateful providers AFTER disk cleanup so
