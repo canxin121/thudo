@@ -245,16 +245,29 @@ class _FakeLearnClient implements sdk.LearnClient {
 class _FakeElectricityClient implements sdk.ElectricityClient {
   int remainderCalls = 0;
   int historyCalls = 0;
+  sdk.ReadResult<sdk.ElectricityRemainder>? _cachedRemainder;
 
   @override
   Future<sdk.ReadResult<sdk.ElectricityRemainder>> remainder({
     sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
+    if (policy == sdk.ReadPolicy.cacheOnly) {
+      final cached = _cachedRemainder;
+      if (cached == null) {
+        throw StateError('cache_miss');
+      }
+      return sdk.ReadResult(
+        data: cached.data,
+        metadata: _meta(sdk.ReadSource.clientCache),
+      );
+    }
     remainderCalls++;
-    return sdk.ReadResult(
-    data: const sdk.ElectricityRemainder(value: 63.5, updateTime: '2026-12-17'),
-    metadata: _meta(),
-  );
+    final res = sdk.ReadResult(
+      data: const sdk.ElectricityRemainder(value: 63.5, updateTime: '2026-12-17'),
+      metadata: _meta(),
+    );
+    _cachedRemainder = res;
+    return res;
   }
 
   @override
