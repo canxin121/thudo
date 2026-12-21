@@ -254,6 +254,16 @@ class _LearnCourseFilesDialogState
   String get _courseTitle => _extractFileCourseMeta(widget.course).title;
   String get _courseId => _extractFileCourseMeta(widget.course).id;
 
+  String get _courseWebViewTarget {
+    final courseRef =
+        _resolvedCourseRef ?? _extractFileCourseMeta(widget.course).reference;
+    if (courseRef != null) {
+      final token = sdk.LearnClient.courseWebViewToken(courseRef);
+      if (token != null && token.isNotEmpty) return token;
+    }
+    return _courseId;
+  }
+
   Future<sdk.LearnCourseReference> _resolveCourseReference(
     ThuKitLearnRead read,
   ) async {
@@ -350,6 +360,9 @@ class _LearnCourseFilesDialogState
         _switchingCourse = false;
       });
     } on Object catch (error) {
+      if (error is ThuKitFailure && error.code == 'context_mismatch') {
+        _resolvedCourseRef = null;
+      }
       widget.onRequestError?.call(error);
       if (!mounted || generation != _generation) return;
       final message = _fileErrorMessage(error);
@@ -565,7 +578,7 @@ class _LearnCourseFilesDialogState
           context,
           title: '$_courseTitle · 课程文件',
           url: CampusWebViewRegistry.learnCourseFilesUrl(
-            _courseId,
+            _courseWebViewTarget,
           ),
           subtitle: '网络学堂 · 免登录文件页',
         ),

@@ -83,6 +83,7 @@ class LearnCourseHomeworkDialog extends ConsumerStatefulWidget {
 
 class _LearnCourseHomeworkDialogState
     extends ConsumerState<LearnCourseHomeworkDialog> {
+  sdk.LearnCourseReference? _resolvedCourseRef;
   sdk.LearnHomeworkList? _list;
   sdk.LearnHomeworkGradeReport? _gradeReport;
   provenance.ReadMetadata? _listMetadata;
@@ -112,11 +113,25 @@ class _LearnCourseHomeworkDialogState
   String get _courseTitle => _extractHomeworkCourseMeta(widget.course).title;
   String get _courseId => _extractHomeworkCourseMeta(widget.course).id;
 
+  String get _courseWebViewTarget {
+    final courseRef =
+        _resolvedCourseRef ?? _extractHomeworkCourseMeta(widget.course).reference;
+    if (courseRef != null) {
+      final token = sdk.LearnClient.courseWebViewToken(courseRef);
+      if (token != null && token.isNotEmpty) return token;
+    }
+    return _courseId;
+  }
+
   Future<sdk.LearnCourseReference> _resolveCourseReference(
     ThuKitLearnRead read,
   ) async {
     final meta = _extractHomeworkCourseMeta(widget.course);
-    if (meta.reference != null) return meta.reference!;
+    if (meta.reference != null) {
+      _resolvedCourseRef = meta.reference!;
+      return meta.reference!;
+    }
+    if (_resolvedCourseRef != null) return _resolvedCourseRef!;
     final catalog = (await read.courses()).data;
     final titleTrim = meta.title.trim();
     final codeTrim = meta.code?.trim();
@@ -125,13 +140,18 @@ class _LearnCourseHomeworkDialogState
           codeTrim.isNotEmpty &&
           c.code?.trim() == codeTrim &&
           c.title.trim() == titleTrim) {
+        _resolvedCourseRef = c.reference;
         return c.reference;
       }
     }
     for (final c in catalog.courses) {
-      if (c.title.trim() == titleTrim) return c.reference;
+      if (c.title.trim() == titleTrim) {
+        _resolvedCourseRef = c.reference;
+        return c.reference;
+      }
     }
     if (catalog.courses.length == 1) {
+      _resolvedCourseRef = catalog.courses.first.reference;
       return catalog.courses.first.reference;
     }
     throw StateError('网络学堂课程不在当前真实课程列表中');
@@ -145,6 +165,7 @@ class _LearnCourseHomeworkDialogState
     if (oldMeta.id != newMeta.id ||
         oldMeta.title != newMeta.title ||
         oldMeta.reference != newMeta.reference) {
+      _resolvedCourseRef = null;
       _searchCtrl.clear();
       _searchQuery = '';
       _stateFilter = 'all';
@@ -164,6 +185,7 @@ class _LearnCourseHomeworkDialogState
     bool preserveSelection = false,
     bool switchingCourse = false,
   }) async {
+    if (!mounted) return;
     final generation = ++_listGeneration;
     setState(() {
       _listLoading = true;
@@ -215,6 +237,9 @@ class _LearnCourseHomeworkDialogState
         }
       });
     } on Object catch (error) {
+      if (error is ThuKitFailure && error.code == 'context_mismatch') {
+        _resolvedCourseRef = null;
+      }
       widget.onRequestError?.call(error);
       if (!mounted || generation != _listGeneration) return;
       _notifyExpiry(error);
@@ -549,10 +574,11 @@ class _LearnCourseHomeworkDialogState
           context,
           title: '$_courseTitle · 作业',
           url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
-            _courseId,
+            _courseWebViewTarget,
           ),
           subtitle: '网络学堂 · 免登录作业页',
           onClosed: () {
+            if (!mounted) return;
             final current = _selected;
             if (current != null) {
               unawaited(_refreshAfterWebView(current));
@@ -1015,14 +1041,18 @@ class _LearnCourseHomeworkDialogState
             ? item.title
             : '${item.title} · $attachmentName',
         url: CampusWebViewRegistry.learnHomeworkUrl(
-          _courseId,
-          _homeworkKey(item),
+          _courseWebViewTarget,
+          sdk.LearnClient.homeworkWebViewToken(item.reference) ??
+              _homeworkKey(item),
           state: _homeworkStateKey(item.state),
         ),
         subtitle: attachmentName == null
             ? (isGraded ? '网络学堂 · 作业批阅与成绩' : '网络学堂 · 作业提交页')
             : '网络学堂 · 作业附件查看与下载',
-        onClosed: () => unawaited(_refreshAfterWebView(item)),
+        onClosed: () {
+          if (!mounted) return;
+          unawaited(_refreshAfterWebView(item));
+        },
       );
     }
 

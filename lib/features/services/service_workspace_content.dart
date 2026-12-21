@@ -1138,6 +1138,8 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   LearnCourseDetailTab _activeTab = LearnCourseDetailTab.homework;
   final List<(String, LearnCourseDetailTab)> _visitedPanes =
       <(String, LearnCourseDetailTab)>[];
+  final List<(String, LearnCourseDetailTab)> _paneLruOrder =
+      <(String, LearnCourseDetailTab)>[];
 
   List<LearnCourseDetailTab> get _availableTabs => [
     if (widget.homeworkBuilder != null) LearnCourseDetailTab.homework,
@@ -1148,10 +1150,14 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
 
   void _touchPane(String courseId, LearnCourseDetailTab tab) {
     final pane = (courseId, tab);
+    _paneLruOrder.remove(pane);
+    _paneLruOrder.add(pane);
     if (!_visitedPanes.contains(pane)) {
       _visitedPanes.add(pane);
-      while (_visitedPanes.length > _maxRetainedDetailPanes) {
-        _visitedPanes.removeAt(0);
+      while (_visitedPanes.length > _maxRetainedDetailPanes &&
+          _paneLruOrder.isNotEmpty) {
+        final evicted = _paneLruOrder.removeAt(0);
+        _visitedPanes.remove(evicted);
       }
     }
   }
@@ -1176,6 +1182,9 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
     };
     final tabs = _availableTabs;
     _visitedPanes.removeWhere(
+      (pane) => !validCourseIds.contains(pane.$1) || !tabs.contains(pane.$2),
+    );
+    _paneLruOrder.removeWhere(
       (pane) => !validCourseIds.contains(pane.$1) || !tabs.contains(pane.$2),
     );
     if (widget.courses.isEmpty) {
@@ -1211,20 +1220,26 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
       for (final course in widget.courses) course.courseId: course,
     };
     final activePane = (selectedCourse.courseId, activeTab);
-    final activeIndex = _visitedPanes.indexOf(activePane);
-    return IndexedStack(
-      index: activeIndex < 0 ? 0 : activeIndex,
+    // Use a Stack of keyed Offstage panes instead of IndexedStack: Flutter's
+    // IndexedStack wraps children in unkeyed Visibility widgets by index, so
+    // evicting an older pane shifts every surviving index and remounts all
+    // retained panes simultaneously.
+    return Stack(
+      fit: StackFit.expand,
       children: [
         for (final pane in _visitedPanes)
-          TickerMode(
+          Offstage(
             key: ValueKey('course-pane-${pane.$1}-${pane.$2.name}'),
-            enabled: pane == activePane,
-            child: RepaintBoundary(
-              child: ExcludeFocus(
-                excluding: pane != activePane,
-                child: coursesById[pane.$1] != null
-                    ? _buildDetailContent(coursesById[pane.$1]!, pane.$2)
-                    : const SizedBox.shrink(),
+            offstage: pane != activePane,
+            child: TickerMode(
+              enabled: pane == activePane,
+              child: RepaintBoundary(
+                child: ExcludeFocus(
+                  excluding: pane != activePane,
+                  child: coursesById[pane.$1] != null
+                      ? _buildDetailContent(coursesById[pane.$1]!, pane.$2)
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
