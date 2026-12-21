@@ -999,6 +999,7 @@ class _AllExamsToolbar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -1191,6 +1192,7 @@ class UnifiedExamCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 7),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 6,
                   children: [

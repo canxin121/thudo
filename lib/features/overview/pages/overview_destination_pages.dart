@@ -628,6 +628,7 @@ class _HomePreferencesCard extends StatelessWidget {
                             const Text('暂未启用首页模块')
                           else
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               runSpacing: 6,
                               children: [
@@ -649,6 +650,7 @@ class _HomePreferencesCard extends StatelessWidget {
                             const Text('暂未选择常用服务')
                           else
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               runSpacing: 6,
                               children: [
@@ -662,6 +664,7 @@ class _HomePreferencesCard extends StatelessWidget {
                             ),
                           const SizedBox(height: 10),
                           Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: 6,
                             runSpacing: 6,
                             children: [
@@ -789,6 +792,7 @@ class _SettingsCardHeader extends StatelessWidget {
             heading,
             const SizedBox(height: 8),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 8,
               children: actionsBuilder(false),

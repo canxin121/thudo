@@ -637,6 +637,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
               alignment: WrapAlignment.end,

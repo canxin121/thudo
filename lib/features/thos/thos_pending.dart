@@ -155,6 +155,7 @@ class _ThosContents extends StatelessWidget {
                 const SizedBox(height: 14),
                 Center(
                   child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     runSpacing: 6,
                     alignment: WrapAlignment.center,
@@ -509,6 +510,7 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
               ],
               const SizedBox(height: 10),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 runSpacing: 6,
                 alignment: WrapAlignment.end,

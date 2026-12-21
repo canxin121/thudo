@@ -487,6 +487,7 @@ class _InvoicePreviewPageState extends ConsumerState<InvoicePreviewPage> {
           if (_document != null) ...[
             const SizedBox(height: 10),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
               children: [
@@ -664,6 +665,7 @@ class _InvoicePreviewPageState extends ConsumerState<InvoicePreviewPage> {
             _webViewError ??
             '当前平台暂不支持内嵌 PDF 渲染，可直接保存本地或拉起系统 PDF 阅读器查看。',
         action: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 8,
           alignment: WrapAlignment.center,

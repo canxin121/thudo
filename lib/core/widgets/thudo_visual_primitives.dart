@@ -137,27 +137,38 @@ class ThudoStatusPill extends StatelessWidget {
       height: 1.15,
     );
 
-    final content = Padding(
-      padding: padding,
-      child: Row(
-        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-        mainAxisAlignment:
-            expand ? MainAxisAlignment.center : MainAxisAlignment.start,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: iconSize, color: foregroundColor),
-            SizedBox(width: iconGap),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              softWrap: false,
-              style: textStyle,
+    final strutStyle = StrutStyle(
+      fontSize: compact ? 11 : 12,
+      height: 1.15,
+      forceStrutHeight: true,
+    );
+
+    final content = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: compact ? 22 : 26),
+      child: Padding(
+        padding: padding,
+        child: Row(
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment:
+              expand ? MainAxisAlignment.center : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: iconSize, color: foregroundColor),
+              SizedBox(width: iconGap),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+                style: textStyle,
+                strutStyle: strutStyle,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 

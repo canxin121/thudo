@@ -844,6 +844,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         Text(_coursesError!, textAlign: TextAlign.center),
                         const SizedBox(height: 12),
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 8,
                           runSpacing: 8,
                           alignment: WrapAlignment.center,
@@ -1075,6 +1076,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                           setState(() => _activitySearchQuery = value),
                     );
                     final filterWrap = Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 6,
                       children: [
@@ -1378,6 +1380,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                                 deadline.isNotEmpty) ...[
                                               const SizedBox(height: 6),
                                               Wrap(
+                                                crossAxisAlignment: WrapCrossAlignment.center,
                                                 spacing: 12,
                                                 runSpacing: 4,
                                                 children: [
@@ -1804,6 +1807,7 @@ class _YuketangActivityDetailDialogState
       if (trimmedUrl.isNotEmpty) ...[
         const SizedBox(height: 10),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -1940,6 +1944,7 @@ class _YuketangActivityDetailDialogState
               children: [
                 Expanded(
                   child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 12,
                     runSpacing: 6,
                     children: [

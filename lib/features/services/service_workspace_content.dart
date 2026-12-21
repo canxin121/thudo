@@ -1508,7 +1508,6 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                 icon: Icons.calendar_today_outlined,
                 label: sharedSemester,
                 tone: ThudoStatusTone.neutral,
-                compact: true,
               ),
             ],
             const SizedBox(width: 8),
@@ -1762,6 +1761,7 @@ class _WorkspaceCourseCard extends StatelessWidget {
           if (courseCode.isNotEmpty) ...[
             const SizedBox(height: 6),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 4,
               children: [
@@ -3984,6 +3984,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
                       if (address.isNotEmpty || authPermission.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 6,
                           children: [
@@ -4456,6 +4457,7 @@ class _WorkspaceRegistrarOverviewState
 
   Widget _buildGradeSourceSelector(BuildContext context) {
     return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,
       runSpacing: 6,
       children: [
@@ -4907,6 +4909,7 @@ class _WorkspaceRegistrarOverviewState
           const SizedBox(width: 8),
           Expanded(
             child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -6696,6 +6699,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     date.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
                     children: [
@@ -6993,6 +6997,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           if (descriptions.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               runSpacing: 6,
                               children: [
@@ -7022,6 +7027,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           ],
                           const SizedBox(height: 8),
                           Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: 8,
                             runSpacing: 8,
                             children: [
@@ -7080,6 +7086,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
           children: [
             if (canPersonal) ...[
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -7147,6 +7154,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
               if (_catalog != null && _catalog!.channels.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 6,
                   children: [
@@ -7474,6 +7482,7 @@ class _InfoNewsDetailPageState extends State<_InfoNewsDetailPage> {
                 tone: ThudoSurfaceTone.subtle,
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                 child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
                   children: [
@@ -8501,6 +8510,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -8621,6 +8631,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
         ),
         const SizedBox(height: 6),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 6,
           children: [

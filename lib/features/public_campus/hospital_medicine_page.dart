@@ -435,6 +435,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
                 child: const Text('查询'),
               );
               final categoryPills = Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -739,6 +740,7 @@ class _MedicineItemCard extends StatelessWidget {
                           if (category.isNotEmpty || unit.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               runSpacing: 4,
                               children: [

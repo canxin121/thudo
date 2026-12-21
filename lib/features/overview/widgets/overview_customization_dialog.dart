@@ -217,6 +217,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
             ),
             const SizedBox(height: 8),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [

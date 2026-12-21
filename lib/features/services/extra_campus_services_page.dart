@@ -925,6 +925,7 @@ class _PublicCampusServicePageState
                                 events[i].priceInfo.isNotEmpty) ...[
                               const SizedBox(height: 6),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [
@@ -977,6 +978,7 @@ class _PublicCampusServicePageState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -1210,6 +1212,7 @@ class _PublicCampusServicePageState
           ),
           const SizedBox(height: 8),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
@@ -1409,6 +1412,7 @@ class _PublicCampusServicePageState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -2766,6 +2770,7 @@ class _CourseSelectionReadDialogState
                   leadingAccentColor: scheme.primary,
                   padding: const EdgeInsets.all(10),
                   child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     runSpacing: 8,
                     children: [
@@ -2901,6 +2906,7 @@ class _CourseSelectionReadDialogState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: 6,
                             runSpacing: 6,
                             children: [
@@ -5409,6 +5415,7 @@ class _CareerJobPostTabsSectionState
               children: [
                 if (categories.isNotEmpty) ...[
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
                     children: [
@@ -6129,6 +6136,7 @@ class CampusExtrasOverviewSectionState
       children: [
         if (categories.isNotEmpty) ...[
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -6244,6 +6252,7 @@ class CampusExtrasOverviewSectionState
         ],
         if (categories.isNotEmpty) ...[
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -6454,6 +6463,7 @@ class CampusExtrasOverviewSectionState
         ],
         if (fields.isNotEmpty) ...[
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -7223,6 +7233,7 @@ class _DiscoverSearchHitCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 5,
                     runSpacing: 4,
                     children: [
@@ -7513,6 +7524,7 @@ class _DiscoverBookHoldingsSheetState
               ),
               const SizedBox(height: 10),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [

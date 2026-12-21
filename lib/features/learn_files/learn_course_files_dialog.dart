@@ -738,6 +738,7 @@ class _LearnCourseFilesDialogState
               _newFilesCount > 0) ...[
             if (_categoryError != null) const SizedBox(height: 6),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -804,6 +805,7 @@ class _LearnCourseFilesDialogState
                   if (_lastSavedFilePath != null) ...[
                     const SizedBox(height: 8),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       runSpacing: 6,
                       children: [

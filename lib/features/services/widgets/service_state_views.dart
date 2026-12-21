@@ -134,6 +134,7 @@ class ServiceErrorState extends StatelessWidget {
           if (needsSecondFactor || onRetry != null) ...[
             const SizedBox(height: 14),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               alignment: WrapAlignment.center,
               spacing: 8,
               runSpacing: 8,

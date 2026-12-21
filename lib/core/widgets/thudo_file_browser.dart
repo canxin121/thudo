@@ -493,6 +493,7 @@ class _ThudoFileBrowserState extends State<ThudoFileBrowser> {
             ],
           ),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 4,
             children: [

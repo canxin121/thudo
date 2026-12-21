@@ -774,6 +774,7 @@ class _LearnAnnouncementsDialogState
     );
 
     Widget buildFilterPills() => Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,
       runSpacing: 6,
       children: [
@@ -849,6 +850,7 @@ class _LearnAnnouncementsDialogState
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
               alignment: WrapAlignment.end,
@@ -1849,6 +1851,7 @@ class _LearnAnnouncementDetailDialogState
                           announcement.important == true ||
                           announcement.expired) ...[
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 6,
                           children: [
@@ -2275,6 +2278,7 @@ class _LearnAnnouncementDetailDialogState
                 if (_lastSavedAttachmentPath != null) ...[
                   const SizedBox(height: 8),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     runSpacing: 6,
                     children: [
@@ -2509,6 +2513,7 @@ class _AnnouncementRichTextBlockState
         if (linkEntries.isNotEmpty) ...[
           const SizedBox(height: 6),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [

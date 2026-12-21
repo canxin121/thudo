@@ -553,6 +553,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       )
                     else
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -759,6 +760,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       )
                     else
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -1025,6 +1027,7 @@ class _JournalCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -1181,6 +1184,7 @@ class _DatabaseCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -1230,6 +1234,7 @@ class _DatabaseCard extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               alignment: WrapAlignment.end,
               spacing: 8,
               runSpacing: 6,
@@ -1394,6 +1399,7 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
                     children: [

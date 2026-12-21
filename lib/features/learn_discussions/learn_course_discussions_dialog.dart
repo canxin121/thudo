@@ -425,6 +425,7 @@ class _LearnCourseDiscussionsDialogState
             Align(
               alignment: Alignment.centerRight,
               child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 runSpacing: 6,
                 alignment: WrapAlignment.end,
@@ -558,6 +559,7 @@ class _LearnCourseDiscussionsDialogState
                 ],
               );
               final sortPills = Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -848,6 +850,7 @@ class _LearnCourseDiscussionsDialogState
                     ),
                     const SizedBox(height: 10),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       runSpacing: 6,
                       children: [

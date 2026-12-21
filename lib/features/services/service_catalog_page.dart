@@ -958,6 +958,7 @@ class _RecentlyUsedStrip extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [

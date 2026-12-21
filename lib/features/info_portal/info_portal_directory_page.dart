@@ -473,6 +473,7 @@ class _InfoPortalDirectoryPageState
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
                     children: [
@@ -804,6 +805,7 @@ class _InfoPortalDirectoryPageState
                               searchField,
                               const SizedBox(height: 8),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [favoriteToggle, likedToggle],
@@ -814,6 +816,7 @@ class _InfoPortalDirectoryPageState
                       ),
                       const SizedBox(height: 8),
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -856,6 +859,7 @@ class _InfoPortalDirectoryPageState
                       if (treeDepartments.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 6,
                           children: [
@@ -1493,6 +1497,7 @@ class _InfoPortalDirectoryPageState
                   ),
                   const SizedBox(height: 8),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
                     children: [
@@ -1529,6 +1534,7 @@ class _InfoPortalDirectoryPageState
                   if (counts != null) ...[
                     const SizedBox(height: 12),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 6,
                       children: [
@@ -1797,6 +1803,7 @@ class _PortalAppTile extends StatelessWidget {
                     if (favorited || deviceBadge != null || showSubcategory) ...[
                       const SizedBox(height: 5),
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 4,
                         children: [
@@ -2757,6 +2764,7 @@ class _PortalAppDetailBottomSheetState
                               deviceBadge != null) ...[
                             const SizedBox(height: 4),
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               runSpacing: 4,
                               children: [
@@ -2859,6 +2867,7 @@ class _PortalAppDetailBottomSheetState
                                   if (department.isNotEmpty ||
                                       contact.isNotEmpty) ...[
                                     Wrap(
+                                      crossAxisAlignment: WrapCrossAlignment.center,
                                       spacing: 8,
                                       runSpacing: 6,
                                       children: [
@@ -2995,6 +3004,7 @@ class _PortalAppDetailBottomSheetState
                 Align(
                   alignment: Alignment.centerRight,
                   child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     alignment: WrapAlignment.end,
                     spacing: 8,
                     runSpacing: 8,

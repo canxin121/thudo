@@ -466,6 +466,7 @@ class _LaundryFavoritesBar extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -673,6 +674,7 @@ class _LaundryBuildingsDialogState
                           setState(() => _searchQuery = value),
                     );
                     final zonePills = Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 6,
                       children: [
@@ -1068,6 +1070,7 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
         if (machines.isNotEmpty) ...[
           const SizedBox(height: 8),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -1134,6 +1137,7 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
                 const SizedBox(height: 10),
                 if (_selectedKind != null || widget.onlyIdle)
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     alignment: WrapAlignment.center,
                     spacing: 8,
                     runSpacing: 8,
@@ -1536,6 +1540,7 @@ class _LaundryErrorCard extends StatelessWidget {
         Text(message, textAlign: TextAlign.center),
         const SizedBox(height: 12),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           alignment: WrapAlignment.center,
           spacing: 8,
           runSpacing: 8,

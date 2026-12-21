@@ -621,6 +621,7 @@ class _LearnCourseHomeworkDialogState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
               children: [?backButton, ...actions],
@@ -718,6 +719,7 @@ class _LearnCourseHomeworkDialogState
                 ],
               );
               final filterPills = Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [

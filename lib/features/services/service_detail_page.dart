@@ -450,6 +450,7 @@ class _ServiceHero extends StatelessWidget {
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: ThudoSpacing.lg),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
                   children: [

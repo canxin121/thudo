@@ -99,6 +99,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                       if (nonEmptyCategories.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 6,
                           children: [

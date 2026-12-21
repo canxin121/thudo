@@ -1020,6 +1020,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
           ),
           const SizedBox(height: 12),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
@@ -1260,6 +1261,7 @@ class _TeachingStudyRoomPageState extends ConsumerState<TeachingStudyRoomPage> {
             )
           else
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 8,
               children: [

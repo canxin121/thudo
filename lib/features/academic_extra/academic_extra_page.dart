@@ -661,6 +661,7 @@ class _ProgramCompletionViewState extends State<_ProgramCompletionView> {
       children: [
         if (totalCourseCount > 0) ...[
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             key: const Key('program_course_filter_bar'),
             spacing: 8,
             runSpacing: 8,
@@ -945,7 +946,8 @@ class _ProgramCourseSetCard extends StatelessWidget {
                         minCardWidth: 290,
                         maxColumns: 3,
                         gap: 12,
-                        equalHeights: false,
+                        equalHeights: true,
+          perRowHeights: true,
                         children: [
                           for (final course in displayedCourses)
                             _ProgramCourseRow(course),
@@ -1217,6 +1219,7 @@ class _PhysicalExamView extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 6,
                           children: [
@@ -1321,7 +1324,8 @@ class _PhysicalExamView extends StatelessWidget {
             minCardWidth: 300,
             maxColumns: 3,
             gap: 10,
-            equalHeights: false,
+            equalHeights: true,
+          perRowHeights: true,
             children: [
               for (final item in report.items)
                 Builder(

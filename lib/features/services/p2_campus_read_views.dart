@@ -631,6 +631,7 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
                               ],
                               const SizedBox(height: 6),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 runSpacing: 4,
                                 children: [
@@ -2225,6 +2226,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: 8,
                             runSpacing: 8,
                             children: [
@@ -2507,6 +2509,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
                                           publishDate.isNotEmpty)) ...[
                                     const SizedBox(height: 6),
                                     Wrap(
+                                      crossAxisAlignment: WrapCrossAlignment.center,
                                       spacing: 6,
                                       runSpacing: 4,
                                       children: [
@@ -2794,6 +2797,7 @@ class _HallEventDetailDialogState
                                               detail.venue.isNotEmpty) ...[
                                             const SizedBox(height: 6),
                                             Wrap(
+                                              crossAxisAlignment: WrapCrossAlignment.center,
                                               spacing: 6,
                                               runSpacing: 4,
                                               children: [
@@ -2831,6 +2835,7 @@ class _HallEventDetailDialogState
                         const SizedBox(height: 12),
                         // Semantic status pills (time / venue / price / sale time / status)
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 8,
                           runSpacing: 8,
                           children: [
@@ -3421,6 +3426,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
           ),
           const SizedBox(height: 6),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -3692,6 +3698,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       children: [
         if (showBackButton || detailSummary != null)
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
@@ -3872,6 +3879,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                 ),
                 const SizedBox(height: 6),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 6,
                   children: [
@@ -4026,6 +4034,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                   ?profileSummary,
                   if (_folders.isNotEmpty)
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 6,
                       children: [

@@ -24,6 +24,7 @@ class ServiceCategoryFilter extends StatelessWidget {
 
     final options = <ServiceCategory?>[null, ...categories];
     return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
       runSpacing: 8,
       children: [

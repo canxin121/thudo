@@ -1232,6 +1232,7 @@ class _RegistrarQuickActionsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
       runSpacing: 6,
       children: [
@@ -1862,6 +1863,7 @@ class RegistrarUnsupportedPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 10,
                     runSpacing: 8,
                     alignment: WrapAlignment.center,
@@ -2251,6 +2253,7 @@ class _RegistrarExamCourseLookupDialogState
               ),
               const SizedBox(height: 6),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -2421,6 +2424,7 @@ class _RegistrarExamCourseLookupDialogState
                                 ),
                                 const SizedBox(height: 6),
                                 Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   spacing: 6,
                                   runSpacing: 6,
                                   children: [

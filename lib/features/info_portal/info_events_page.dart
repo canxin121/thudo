@@ -821,6 +821,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                           child: const Text('搜索'),
                         );
                         final viewSwitchPills = Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 6,
                           children: [
@@ -928,6 +929,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                     ),
                     const SizedBox(height: 8),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 6,
                       children: [
@@ -1269,6 +1271,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                       ),
                       const SizedBox(height: 6),
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -1657,6 +1660,7 @@ class _EventItemCard extends StatelessWidget {
                     Expanded(
                       child: visibleTags.isNotEmpty
                           ? Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               runSpacing: 5,
                               children: [
@@ -2021,6 +2025,7 @@ class _EventDetailDialogBodyState
                 children: [
                   if (categoryName.isNotEmpty || eventTypeEn.isNotEmpty) ...[
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 4,
                       children: [
@@ -2137,6 +2142,7 @@ class _EventDetailDialogBodyState
                 if (onlineUrl.isNotEmpty || handoutUrl.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     runSpacing: 8,
                     children: [
@@ -2274,6 +2280,7 @@ class _EventDetailDialogBodyState
                     ),
                     const SizedBox(height: 8),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       runSpacing: 8,
                       children: [
@@ -2310,6 +2317,7 @@ class _EventDetailDialogBodyState
                     ),
                     const SizedBox(height: 8),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       runSpacing: 8,
                       children: [
@@ -2520,6 +2528,7 @@ class _EventsErrorCard extends StatelessWidget {
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 14),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.center,
             spacing: 8,
             runSpacing: 8,
@@ -2962,6 +2971,7 @@ class _EventSubscriptionRulesDialogState
                                     children: [
                                       Expanded(
                                         child: Wrap(
+                                          crossAxisAlignment: WrapCrossAlignment.center,
                                           spacing: 6,
                                           runSpacing: 6,
                                           children: [
@@ -3116,6 +3126,7 @@ class _EventSubscriptionRulesDialogState
                               ),
                               const SizedBox(height: 6),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [
@@ -3151,6 +3162,7 @@ class _EventSubscriptionRulesDialogState
                               ),
                               const SizedBox(height: 6),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [
@@ -3194,6 +3206,7 @@ class _EventSubscriptionRulesDialogState
                               ),
                               const SizedBox(height: 6),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [

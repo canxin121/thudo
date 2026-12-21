@@ -1135,6 +1135,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                         ),
                         const SizedBox(height: 4),
                         Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           runSpacing: 4,
                           children: [

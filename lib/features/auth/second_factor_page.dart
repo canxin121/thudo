@@ -476,6 +476,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                     ],
                     const SizedBox(height: ThudoSpacing.md),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       alignment: WrapAlignment.center,
                       spacing: 8,
                       runSpacing: 8,

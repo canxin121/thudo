@@ -4910,6 +4910,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                         vertical: 10,
                       ),
                       child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -5039,6 +5040,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                 children: [
                   if (_gateway is ThuKitWorkspaceAdapter) ...[
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       runSpacing: 8,
                       children: [

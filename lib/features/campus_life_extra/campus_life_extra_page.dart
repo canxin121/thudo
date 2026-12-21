@@ -632,6 +632,7 @@ class _ReserveBookCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 6,
                   children: [
@@ -820,6 +821,7 @@ class _ReserveBookDetailSheetState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     runSpacing: 6,
                     children: [
@@ -1093,6 +1095,7 @@ class _LibraryRoomBookingViewState
                     ],
                   ),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
                     children: [
@@ -1564,6 +1567,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 6,
             children: [
@@ -1612,6 +1616,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
               final cardWidth = (maxWidth - spacing * (columns - 1)) / columns;
 
               return Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: spacing,
                 runSpacing: spacing,
                 children: [
@@ -1764,6 +1769,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   spacing: 6,
                                   runSpacing: 4,
                                   children: [
@@ -3237,6 +3243,7 @@ class _LibraryRoomReserveDialogState
               ),
               const SizedBox(height: 6),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -3345,6 +3352,7 @@ class _LibraryRoomReserveDialogState
               ),
               const SizedBox(height: 6),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [

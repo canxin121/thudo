@@ -516,6 +516,7 @@ class _ThudoWidgetCenterDialogState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -541,6 +542,7 @@ class _ThudoWidgetCenterDialogState
                 ),
                 const SizedBox(height: ThudoSpacing.xs),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -566,6 +568,7 @@ class _ThudoWidgetCenterDialogState
           ),
           const SizedBox(height: ThudoSpacing.sm),
           Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -702,6 +705,7 @@ class _ThudoWidgetCenterDialogState
                 const _SectionLabel(title: '主题风格', subtitle: '控制桌面小组件的底色与对比度'),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -718,6 +722,7 @@ class _ThudoWidgetCenterDialogState
                 const _SectionLabel(title: '强调色', subtitle: '应用于角标、进度条与高亮时间'),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -749,6 +754,7 @@ class _ThudoWidgetCenterDialogState
                           const _SectionLabel(title: '背景不透明度'),
                           const SizedBox(height: 6),
                           Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -774,6 +780,7 @@ class _ThudoWidgetCenterDialogState
                           const _SectionLabel(title: '排版密度'),
                           const SizedBox(height: 6),
                           Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -878,6 +885,7 @@ class _ThudoWidgetCenterDialogState
                 ),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -898,6 +906,7 @@ class _ThudoWidgetCenterDialogState
                 ),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -929,6 +938,7 @@ class _ThudoWidgetCenterDialogState
                 ),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -945,6 +955,7 @@ class _ThudoWidgetCenterDialogState
                 const _SectionLabel(title: '低电费预警阈值'),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -964,6 +975,7 @@ class _ThudoWidgetCenterDialogState
                 const _SectionLabel(title: '校园卡低余额预警'),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -986,6 +998,7 @@ class _ThudoWidgetCenterDialogState
                 ),
                 const SizedBox(height: 6),
                 Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -2798,6 +2811,7 @@ class _StudioDotMatrix extends StatelessWidget {
       );
     }
     return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 4,
       runSpacing: 4,
       children: [

@@ -376,6 +376,7 @@ class _GraduateIncomeBody extends StatelessWidget {
     final formattedEnd = _formatFinanceDisplayDate(currentEnd);
 
     final rangeBar = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,
       runSpacing: 6,
       children: [
@@ -484,7 +485,8 @@ class _GraduateIncomeBody extends StatelessWidget {
           minCardWidth: 300,
           maxColumns: 3,
           gap: 10,
-          equalHeights: false,
+          equalHeights: true,
+          perRowHeights: true,
           children: [
             for (final record in page.records)
               _GraduateIncomeCard(record: record),
@@ -862,7 +864,8 @@ class _BankLedgerBody extends StatelessWidget {
               minCardWidth: 300,
               maxColumns: 3,
               gap: 10,
-              equalHeights: false,
+              equalHeights: true,
+          perRowHeights: true,
               children: [
                 for (final receipt in section.receipts)
                   _BankReceiptCard(receipt: receipt),
@@ -1425,7 +1428,8 @@ class _InvoiceListBody extends StatelessWidget {
           minCardWidth: 300,
           maxColumns: 3,
           gap: 10,
-          equalHeights: false,
+          equalHeights: true,
+          perRowHeights: true,
           children: [
             for (final record in page.records)
               Builder(
@@ -1653,6 +1657,7 @@ class _InvoiceRecordCard extends StatelessWidget {
           if (hasReference) ...[
             const SizedBox(height: 7),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
               children: [
@@ -1701,6 +1706,7 @@ class _InvoiceRecordCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     runSpacing: 6,
                     children: [
@@ -1996,6 +2002,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                             ),
                             const SizedBox(height: 8),
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 8,
                               runSpacing: 6,
                               children: [
@@ -3093,6 +3100,7 @@ class _BankExtendedQueriesTabState
                 ),
                 const SizedBox(height: 10),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
                   children: [
@@ -3132,6 +3140,7 @@ class _BankExtendedQueriesTabState
           ),
           const SizedBox(height: 12),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -3441,6 +3450,7 @@ class _BankExtendedQueriesTabState
         ],
         if (hasTotals) ...[
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
@@ -3539,6 +3549,7 @@ class _BankExtendedQueriesTabState
         ],
         if (links.isNotEmpty)
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [

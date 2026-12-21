@@ -1136,6 +1136,7 @@ class _OfficialInfoCalendarPanel extends StatelessWidget {
                   children: [
                     if (info.calendarImageUrls.length > 1) ...[
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -1265,6 +1266,7 @@ class _OfficialInfoCalendarPanel extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
                         runSpacing: 6,
                         children: [

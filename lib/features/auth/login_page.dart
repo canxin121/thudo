@@ -545,6 +545,7 @@ class _LoginPageState extends State<LoginPage> {
                             ],
                             const SizedBox(height: ThudoSpacing.sm),
                             Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               alignment: WrapAlignment.center,
                               spacing: 8,
                               runSpacing: 8,

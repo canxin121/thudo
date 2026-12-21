@@ -383,6 +383,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     _ServiceHallStatsBar(countState: countState),
                     const SizedBox(height: 10),
                     Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 6,
                       children: [
@@ -581,6 +582,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     const SizedBox(height: 4),
                     if (_deptFiltersExpanded)
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         key: const Key('info_service_hall_dept_filters'),
                         spacing: 6,
                         runSpacing: 6,
@@ -797,6 +799,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
         hotTips.isNotEmpty || recentTips.isNotEmpty || commonTips.isNotEmpty;
     if (!hasGroupedTips) {
       return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         key: const Key('info_service_hall_search_tips'),
         spacing: 6,
         runSpacing: 6,
@@ -839,6 +842,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           ),
           const SizedBox(height: 4),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -1043,6 +1047,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
       children: [
         const SizedBox(height: 8),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 6,
           children: [
@@ -1103,6 +1108,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           child: Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -1461,6 +1467,7 @@ class _ServiceHallItemCard extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               alignment: WrapAlignment.end,
               spacing: 8,
               runSpacing: 6,
@@ -2072,6 +2079,7 @@ class _ServiceHallDetailDialogState
             ),
             const SizedBox(width: 8),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 4,
               children: [
@@ -2363,6 +2371,7 @@ class _ServiceHallDetailDialogState
                       : '完整指南',
                   trailing: hasSteps && hasFullGuide
                       ? Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 6,
                           children: [
                             ThudoFilterPill(

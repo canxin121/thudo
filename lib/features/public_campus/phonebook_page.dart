@@ -1630,6 +1630,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
         const SizedBox(height: 10),
         // 2. Sub-tab switcher: 服务导引 vs 员工通讯录
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -1862,6 +1863,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
           ),
           const SizedBox(height: 8),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -2050,6 +2052,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
         children: [
           if (_subUnits.isNotEmpty) ...[
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -2817,6 +2820,7 @@ class _XjgServiceItemCard extends StatelessWidget {
           if (dwmc.isNotEmpty || ksmc.isNotEmpty || bllx.isNotEmpty) ...[
             const SizedBox(height: 6),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -3206,6 +3210,7 @@ class _PhonebookEntryCard extends StatelessWidget {
           if (phones.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
               children: [
@@ -3548,6 +3553,7 @@ class _PhonebookErrorCard extends StatelessWidget {
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 14),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.center,
             spacing: 8,
             runSpacing: 8,

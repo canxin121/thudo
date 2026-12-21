@@ -764,6 +764,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                         if (hasPills) ...[
                           const SizedBox(height: 8),
                           Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: 6,
                             runSpacing: 6,
                             children: [
@@ -1524,6 +1525,7 @@ class _ThuKitNewsDetailDialogState
                             if (tags.isNotEmpty) ...[
                               const SizedBox(height: 8),
                               Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 key: const ValueKey('news-detail-tags'),
                                 spacing: 6,
                                 runSpacing: 6,
@@ -2623,6 +2625,7 @@ class _AddSubscriptionDialogState
             if (canSubmit) ...[
               const SizedBox(height: 12),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
                 children: [
