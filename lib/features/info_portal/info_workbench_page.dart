@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../../data/campus_clock.dart';
+import 'workbench_deadline_status.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -387,6 +389,7 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
         ),
         const SizedBox(height: 8),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 6,
           children: [
@@ -551,6 +554,7 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
                   const SizedBox(height: 12),
                 ],
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 6,
                   children: [
@@ -1098,6 +1102,7 @@ class _AcademicCalendarBanner extends StatelessWidget {
                         calendar.termStartDate.trim().isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 10,
                         runSpacing: 2,
                         children: [
@@ -1143,6 +1148,7 @@ class _AcademicCalendarBanner extends StatelessWidget {
           ),
           const SizedBox(height: 9),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 6,
             children: [
@@ -1448,7 +1454,9 @@ class _TodoItemTile extends StatelessWidget {
 
 String? _formatDeadlineTimestamp(int? ms) {
   if (ms == null || ms <= 0) return null;
-  final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+  final dt = campusWallTime(
+    DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+  );
   final y = dt.year.toString().padLeft(4, '0');
   final m = dt.month.toString().padLeft(2, '0');
   final d = dt.day.toString().padLeft(2, '0');
@@ -1471,26 +1479,16 @@ class _DeadlineCard extends StatelessWidget {
     final tokens = ThudoThemeExtension.of(context);
     final textTheme = Theme.of(context).textTheme;
     final resolvedUrl = _resolvePortalUrl(deadline.url);
-    final days = deadline.daysRemaining;
-    final urgencyColor = days <= 3
-        ? tokens.danger
-        : days <= 10
-        ? tokens.warning
-        : colors.primary;
-    final urgencyFill = days <= 0
-        ? 1.0
-        : (1.0 - (days / 30.0).clamp(0.0, 0.90)).clamp(0.10, 1.0);
-
-    final bigNumber = days < 0
-        ? '${days.abs()}'
-        : days == 0
-        ? '0'
-        : '$days';
-    final unitText = days < 0
-        ? '天前'
-        : days == 0
-        ? '今天截止'
-        : '天后';
+    final status = resolveWorkbenchDeadlineStatus(deadline);
+    final urgencyColor = switch (status.tone) {
+      ThudoStatusTone.danger => tokens.danger,
+      ThudoStatusTone.warning => tokens.warning,
+      ThudoStatusTone.neutral => colors.muted,
+      _ => colors.primary,
+    };
+    final urgencyFill = status.urgencyFill;
+    final bigNumber = status.cardNumber;
+    final unitText = status.cardUnit;
 
     final dateHint = [
       if (deadline.datePrefix.trim().isNotEmpty) deadline.datePrefix.trim(),
@@ -1913,6 +1911,7 @@ class _WorkbenchPreviewsSectionState
               ),
               if (eventCounts != null)
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 4,
                   children: [
@@ -1938,6 +1937,7 @@ class _WorkbenchPreviewsSectionState
           ),
           const SizedBox(height: 10),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -2211,6 +2211,7 @@ class _MessagesSectionState extends ConsumerState<_MessagesSection> {
         ),
         const SizedBox(height: 8),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 6,
           children: [
@@ -2377,6 +2378,7 @@ class _PortalMessageCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 12,
                   runSpacing: 4,
                   children: [
@@ -2533,6 +2535,7 @@ class _MessageDetailSheetState extends ConsumerState<_MessageDetailSheet> {
         if (source.isNotEmpty || createdAt.isNotEmpty) ...[
           const SizedBox(height: 6),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
             runSpacing: 4,
             children: [
@@ -3425,6 +3428,7 @@ class _PortalPreferencesDialogState
         ),
         const SizedBox(height: 8),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 6,
           children: [
@@ -3458,6 +3462,7 @@ class _PortalPreferencesDialogState
         ),
         const SizedBox(height: 8),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 6,
           children: [

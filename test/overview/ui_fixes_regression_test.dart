@@ -420,7 +420,7 @@ void main() {
 
       await tester.pumpWidget(
         _host(
-          const CampusTodoCard(title: '待办事项', preview: false),
+          CampusTodoCard(title: '待办事项', preview: false, now: DateTime.utc(2026, 4, 26, 4)),
           overrides: [
             overviewProvider.overrideWith(
               () => _StaticOverviewController(

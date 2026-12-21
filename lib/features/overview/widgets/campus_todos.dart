@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../info_portal/workbench_deadline_status.dart';
 
 import '../../../core/core.dart'
     show
@@ -808,6 +809,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
             ),
             const SizedBox(height: 6),
             Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               runSpacing: 6,
               children: [
@@ -1011,7 +1013,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         [
           ...(workbenchAsync.value?.deadlines ??
               const <InfoWorkbenchDeadline>[]),
-        ]..sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+        ]..sort((a, b) => compareWorkbenchDeadlines(a, b, now: widget.now));
 
     final homework = data?.todos ?? const <TodoItem>[];
     final hall = thosData?.items ?? const <ThosTaskData>[];
@@ -1477,7 +1479,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                     ref.read(thuKitExamsProvider.notifier).refresh(),
               ),
             for (final deadline in countdownRows)
-              _WorkbenchCountdownTodoRow(deadline: deadline),
+              _WorkbenchCountdownTodoRow(deadline: deadline, now: widget.now),
             if (countdownError != null)
               _TodoSourceMessage(
                 message: countdownError,
@@ -2698,26 +2700,15 @@ class _ExamTodoRow extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            exam.courseName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const ThudoStatusPill(
-                          label: '考试',
-                          tone: ThudoStatusTone.warning,
-                          compact: true,
-                        ),
-                      ],
+                    Text(
+                      exam.courseName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     if (subtitleParts.isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -2734,10 +2725,22 @@ class _ExamTodoRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              ThudoStatusPill(
-                label: countdownLabel,
-                tone: countdownTone,
-                compact: true,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const ThudoStatusPill(
+                    label: '考试',
+                    tone: ThudoStatusTone.warning,
+                    compact: true,
+                  ),
+                  const SizedBox(width: 6),
+                  ThudoStatusPill(
+                    label: countdownLabel,
+                    tone: countdownTone,
+                    compact: true,
+                  ),
+                ],
               ),
             ],
           ),
@@ -2771,26 +2774,17 @@ String? _formatWorkbenchDeadlineDate(int? timestampMs) {
 }
 
 class _WorkbenchCountdownTodoRow extends StatelessWidget {
-  const _WorkbenchCountdownTodoRow({required this.deadline});
+  const _WorkbenchCountdownTodoRow({required this.deadline, this.now});
 
   final InfoWorkbenchDeadline deadline;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
-    final days = deadline.daysRemaining;
-    final countdownLabel = days < 0
-        ? '已过 ${days.abs()} 天'
-        : days == 0
-        ? '今天截止'
-        : '剩余 $days 天';
-    final countdownTone = days <= 3
-        ? ThudoStatusTone.danger
-        : days <= 10
-        ? ThudoStatusTone.warning
-        : ThudoStatusTone.info;
+    final status = resolveWorkbenchDeadlineStatus(deadline, now: now);
     final dateHint = [
       if (deadline.datePrefix.trim().isNotEmpty) deadline.datePrefix.trim(),
       if (deadline.dateSuffix.trim().isNotEmpty) deadline.dateSuffix.trim(),
@@ -2847,27 +2841,17 @@ class _WorkbenchCountdownTodoRow extends StatelessWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                deadline.title.isNotEmpty
-                                    ? deadline.title
-                                    : '重要倒计时',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            const ThudoStatusPill(
-                              label: '倒计时',
-                              tone: ThudoStatusTone.info,
-                            ),
-                          ],
+                        Text(
+                          deadline.title.isNotEmpty
+                              ? deadline.title
+                              : '重要倒计时',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         if (subtitleParts.isNotEmpty) ...[
                           const SizedBox(height: 3),
@@ -2884,9 +2868,20 @@ class _WorkbenchCountdownTodoRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  ThudoStatusPill(
-                    label: countdownLabel,
-                    tone: countdownTone,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const ThudoStatusPill(
+                        label: '倒计时',
+                        tone: ThudoStatusTone.info,
+                      ),
+                      const SizedBox(width: 6),
+                      ThudoStatusPill(
+                        label: status.pillLabel,
+                        tone: status.tone,
+                      ),
+                    ],
                   ),
                 ],
               ),
