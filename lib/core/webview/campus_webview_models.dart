@@ -2,7 +2,20 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/thukit_failure.dart';
+import '../logging/app_logger.dart';
 import 'authenticated_webview_page.dart';
+
+const AppLogger _webviewBridgeLog = AppLogger('webview');
+
+Map<String, Object?> _safeUriFields(String rawUrl, {String prefix = ''}) {
+  final uri = Uri.tryParse(rawUrl.trim());
+  final hostKey = prefix.isEmpty ? 'host' : '${prefix}Host';
+  final pathKey = prefix.isEmpty ? 'path' : '${prefix}Path';
+  return <String, Object?>{
+    hostKey: uri?.host ?? '',
+    pathKey: uri?.path ?? '',
+  };
+}
 
 /// Represents a single HTTP cookie prepared for handoff into an authenticated
 /// campus WebView session.
@@ -278,6 +291,14 @@ class CampusWebViewService {
     AuthenticatedWebViewBuilder? webViewBuilder,
     CampusWebViewCookieInjector? cookieInjector,
   }) {
+    _webviewBridgeLog.info(
+      'webview_open',
+      fields: <String, Object?>{
+        ..._safeUriFields(url),
+        'hasLoader': (sessionLoader ?? _sessionLoader) != null,
+        'hasCustomBuilder': (webViewBuilder ?? _debugWebViewBuilder) != null,
+      },
+    );
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => AuthenticatedWebViewPage(

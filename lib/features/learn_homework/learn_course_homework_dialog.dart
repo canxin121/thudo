@@ -124,14 +124,15 @@ class _LearnCourseHomeworkDialogState
   }
 
   Future<sdk.LearnCourseReference> _resolveCourseReference(
-    ThuKitLearnRead read,
-  ) async {
+    ThuKitLearnRead read, {
+    bool forceLookup = false,
+  }) async {
     final meta = _extractHomeworkCourseMeta(widget.course);
-    if (meta.reference != null) {
+    if (!forceLookup && meta.reference != null) {
       _resolvedCourseRef = meta.reference!;
       return meta.reference!;
     }
-    if (_resolvedCourseRef != null) return _resolvedCourseRef!;
+    if (!forceLookup && _resolvedCourseRef != null) return _resolvedCourseRef!;
     final catalog = (await read.courses()).data;
     final titleTrim = meta.title.trim();
     final codeTrim = meta.code?.trim();
@@ -201,24 +202,57 @@ class _LearnCourseHomeworkDialogState
     });
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
-      final courseRef = await _resolveCourseReference(read);
-      sdk.LearnHomeworkList result;
-      sdk.LearnHomeworkGradeReport? gradeReport;
-      provenance.ReadMetadata metadata;
-      try {
-        final gradeResult = await read.homeworkGrades(courseRef);
-        gradeReport = gradeResult.data;
-        result = sdk.LearnHomeworkList(items: gradeReport.items);
-        metadata = gradeResult.metadata;
-      } on UnimplementedError {
-        final readResult = await read.homework(courseRef);
-        result = readResult.data;
-        metadata = readResult.metadata;
-      } on UnsupportedError {
-        final readResult = await read.homework(courseRef);
-        result = readResult.data;
-        metadata = readResult.metadata;
+      Future<
+        ({
+          sdk.LearnHomeworkList list,
+          sdk.LearnHomeworkGradeReport? gradeReport,
+          provenance.ReadMetadata metadata,
+        })
+      >
+      fetchWithCourseRef(sdk.LearnCourseReference courseRef) async {
+        try {
+          final gradeResult = await read.homeworkGrades(courseRef);
+          final report = gradeResult.data;
+          return (
+            list: sdk.LearnHomeworkList(items: report.items),
+            gradeReport: report,
+            metadata: gradeResult.metadata,
+          );
+        } on UnimplementedError {
+          final readResult = await read.homework(courseRef);
+          return (
+            list: readResult.data,
+            gradeReport: null,
+            metadata: readResult.metadata,
+          );
+        } on UnsupportedError {
+          final readResult = await read.homework(courseRef);
+          return (
+            list: readResult.data,
+            gradeReport: null,
+            metadata: readResult.metadata,
+          );
+        }
       }
+
+      var courseRef = await _resolveCourseReference(read);
+      ({
+        sdk.LearnHomeworkList list,
+        sdk.LearnHomeworkGradeReport? gradeReport,
+        provenance.ReadMetadata metadata,
+      })
+      fetched;
+      try {
+        fetched = await fetchWithCourseRef(courseRef);
+      } on ThuKitFailure catch (error) {
+        if (error.code != 'context_mismatch') rethrow;
+        _resolvedCourseRef = null;
+        courseRef = await _resolveCourseReference(read, forceLookup: true);
+        fetched = await fetchWithCourseRef(courseRef);
+      }
+      final result = fetched.list;
+      final gradeReport = fetched.gradeReport;
+      final metadata = fetched.metadata;
       if (!mounted || generation != _listGeneration) return;
       setState(() {
         _list = result;
@@ -267,10 +301,36 @@ class _LearnCourseHomeworkDialogState
     });
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
-      final readResult = await read.homeworkDetail(item.reference);
-      final result = readResult.data;
+      sdk.LearnHomework resolvedItem = item;
+      sdk.LearnHomeworkDetail result;
+      try {
+        result = (await read.homeworkDetail(item.reference)).data;
+      } on ThuKitFailure catch (error) {
+        if (error.code != 'context_mismatch') rethrow;
+        _resolvedCourseRef = null;
+        final freshCourseRef = await _resolveCourseReference(
+          read,
+          forceLookup: true,
+        );
+        List<sdk.LearnHomework> freshItems;
+        try {
+          freshItems = (await read.homeworkGrades(freshCourseRef)).data.items;
+        } on UnimplementedError {
+          freshItems = (await read.homework(freshCourseRef)).data.items;
+        } on UnsupportedError {
+          freshItems = (await read.homework(freshCourseRef)).data.items;
+        }
+        final targetKey = _homeworkKey(item);
+        final matched = freshItems
+            .where((candidate) => _homeworkKey(candidate) == targetKey)
+            .firstOrNull;
+        if (matched == null) rethrow;
+        resolvedItem = matched;
+        result = (await read.homeworkDetail(matched.reference)).data;
+      }
       if (!mounted || generation != _detailGeneration) return;
       setState(() {
+        _selected = resolvedItem;
         _detail = result;
         _detailLoading = false;
       });
@@ -1400,7 +1460,7 @@ class _HomeworkStructuredContent extends StatelessWidget {
       final single = paragraphs.first;
       if (!_bulletPattern.hasMatch(single) &&
           !_numberedPattern.hasMatch(single)) {
-        return SelectableText(single, style: bodyStyle);
+        return SelectionArea(child: Text(single, style: bodyStyle));
       }
     }
 
@@ -1454,7 +1514,7 @@ class _HomeworkStructuredContent extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: SelectableText(
+                    child: Text(
                       itemText,
                       style: bodyStyle?.copyWith(height: 1.6),
                     ),
@@ -1492,7 +1552,7 @@ class _HomeworkStructuredContent extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: SelectableText(
+                    child: Text(
                       itemText,
                       style: bodyStyle?.copyWith(height: 1.6),
                     ),
@@ -1507,18 +1567,20 @@ class _HomeworkStructuredContent extends StatelessWidget {
           children.add(
             Padding(
               padding: EdgeInsets.only(top: lIndex > 0 ? 4 : 0),
-              child: SelectableText(line, style: headingStyle),
+              child: Text(line, style: headingStyle),
             ),
           );
         } else {
-          children.add(SelectableText(line, style: bodyStyle));
+          children.add(Text(line, style: bodyStyle));
         }
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+    return SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }

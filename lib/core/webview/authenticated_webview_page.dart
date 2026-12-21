@@ -93,7 +93,18 @@ class AuthenticatedWebViewPage extends StatefulWidget {
     this.sessionLoader,
     this.webViewBuilder,
     this.cookieInjector,
+    this.sessionPrepareTimeout = defaultSessionPrepareTimeout,
+    this.cookieInjectionTimeout = defaultCookieInjectionTimeout,
+    this.cookieInjectionTotalBudget = defaultCookieInjectionTotalBudget,
   });
+
+  static const Duration defaultSessionPrepareTimeout = Duration(seconds: 25);
+  static const Duration defaultCookieInjectionTimeout = Duration(seconds: 2);
+  static const Duration defaultCookieInjectionTotalBudget = Duration(
+    seconds: 8,
+  );
+  static const Duration _capabilityCallTimeout = Duration(seconds: 4);
+  static const Duration _userAgentQueryTimeout = Duration(seconds: 2);
 
   final String title;
   final String url;
@@ -102,6 +113,9 @@ class AuthenticatedWebViewPage extends StatefulWidget {
   final CampusWebViewSessionLoader? sessionLoader;
   final AuthenticatedWebViewBuilder? webViewBuilder;
   final CampusWebViewCookieInjector? cookieInjector;
+  final Duration sessionPrepareTimeout;
+  final Duration cookieInjectionTimeout;
+  final Duration cookieInjectionTotalBudget;
 
   static const Set<String> _oneTimeSsoTicketKeys = <String>{
     'ticket',
@@ -299,9 +313,71 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     widget.onClosed?.call();
   }
 
+  Map<String, Object?> _safeUriLogFields(
+    Uri? uri, {
+    String prefix = '',
+  }) {
+    final hostKey = prefix.isEmpty ? 'host' : '${prefix}Host';
+    final pathKey = prefix.isEmpty ? 'path' : '${prefix}Path';
+    return <String, Object?>{
+      hostKey: uri?.host ?? '',
+      pathKey: uri?.path ?? '',
+    };
+  }
+
+  Future<CampusWebViewSession> _prepareSessionBounded() async {
+    final sw = Stopwatch()..start();
+    final initialUri = Uri.tryParse(widget.url.trim());
+    _log.info('webview_session_start', fields: _safeUriLogFields(initialUri));
+    try {
+      final session = await AppWebViewBridge.instance
+          .prepareSession(widget.url, overrideLoader: widget.sessionLoader)
+          .timeout(widget.sessionPrepareTimeout);
+      final targetUri = Uri.tryParse(session.targetUrl.trim());
+      _log.info(
+        'webview_session_ready',
+        fields: <String, Object?>{
+          ..._safeUriLogFields(targetUri, prefix: 'target'),
+          'authenticated': session.authenticated,
+          'handoffCount': session.cookies.length,
+          'hasNote': session.note != null && session.note!.trim().isNotEmpty,
+          'durationMs': sw.elapsedMilliseconds,
+        },
+      );
+      return session;
+    } on TimeoutException {
+      _log.warn(
+        'webview_session_timeout',
+        fields: <String, Object?>{
+          ..._safeUriLogFields(initialUri),
+          'timeoutMs': widget.sessionPrepareTimeout.inMilliseconds,
+          'durationMs': sw.elapsedMilliseconds,
+        },
+      );
+      return CampusWebViewSession.unauthenticated(
+        widget.url,
+        note: '校园登录态同步超时，已尝试直接打开页面，可在页面内刷新或重试。',
+      );
+    } on Object catch (error) {
+      _log.warn(
+        'webview_session_error',
+        error: error,
+        fields: <String, Object?>{
+          ..._safeUriLogFields(initialUri),
+          'durationMs': sw.elapsedMilliseconds,
+        },
+      );
+      return CampusWebViewSession.unauthenticated(
+        widget.url,
+        note: '校园登录态同步失败：${thuKitErrorMessage(error)}',
+      );
+    }
+  }
+
   Future<void> _initializeSessionAndWebView() async {
     _autoReauthAttempts = 0;
     _isReauthenticating = false;
+    final totalSw = Stopwatch()..start();
     if (mounted) {
       setState(() {
         _isPreparingSession = true;
@@ -312,97 +388,132 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
       });
     }
 
-    final session = await AppWebViewBridge.instance.prepareSession(
-      widget.url,
-      overrideLoader: widget.sessionLoader,
-    );
-    if (!mounted) return;
-
-    final targetUri = Uri.tryParse(session.targetUrl) ?? Uri.tryParse(widget.url);
-    if (targetUri == null || !targetUri.hasScheme) {
-      setState(() {
-        _session = session;
-        _isPreparingSession = false;
-        _progress = 1.0;
-        _loadError = '无效的网页地址：${session.targetUrl}';
-      });
-      return;
-    }
-
-    await _injectSessionCookies(session, targetUri);
-    if (!mounted) return;
-
-    if (widget.webViewBuilder != null) {
-      setState(() {
-        _session = session;
-        _targetUri = targetUri;
-        _currentUrl = targetUri.toString();
-        _isPreparingSession = false;
-        _progress = 1.0;
-      });
-      return;
-    }
-
+    CampusWebViewSession? session;
+    Uri? targetUri;
     try {
+      session = await _prepareSessionBounded();
+      if (!mounted) return;
+
+      targetUri =
+          Uri.tryParse(session.targetUrl) ?? Uri.tryParse(widget.url);
+      if (targetUri == null || !targetUri.hasScheme) {
+        _log.warn(
+          'webview_invalid_target_url',
+          fields: _safeUriLogFields(targetUri, prefix: 'target'),
+        );
+        setState(() {
+          _session = session;
+          _isPreparingSession = false;
+          _progress = 1.0;
+          _loadError = '无效的网页地址：${session!.targetUrl}';
+        });
+        return;
+      }
+
+      if (widget.webViewBuilder != null) {
+        await _injectSessionCookies(session, targetUri);
+        if (!mounted) return;
+        setState(() {
+          _session = session;
+          _targetUri = targetUri;
+          _currentUrl = targetUri.toString();
+          _isPreparingSession = false;
+          _progress = 1.0;
+        });
+        return;
+      }
+
+      // Create the native controller BEFORE injecting cookies so macOS/iOS
+      // WebKit has an active WKWebView/WebKit networking context before
+      // WKHTTPCookieStore.setCookie runs (avoiding WebKit's pre-WebView
+      // completion-handler stall).
+      final initSw = Stopwatch()..start();
       final controller = _createPlatformWebViewController();
-      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await _injectSessionCookies(session, targetUri);
+      if (!mounted) return;
+
+      try {
+        await controller
+            .setJavaScriptMode(JavaScriptMode.unrestricted)
+            .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
+      } catch (error) {
+        _log.warn('webview_js_mode_failed', error: error);
+      }
       await _configureBrowserCapabilities(controller);
-      await controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: _handleNavigationRequest,
-          onProgress: (int progress) {
-            if (!mounted) return;
-            setState(() {
-              _progress = (progress.clamp(0, 100)) / 100.0;
-            });
-          },
-          onPageStarted: (String url) {
-            if (!mounted) return;
-            final startedUri = Uri.tryParse(url);
-            if (_shouldInterceptAuthRedirect(startedUri)) {
-              _autoReauthAttempts++;
-              unawaited(_reprepareAndReloadTarget(controller));
-              return;
-            }
-            setState(() {
-              _currentUrl = url;
-              _loadError = null;
-              if (_progress >= 1.0) {
-                _progress = 0.05;
-              }
-            });
-            unawaited(_syncNavigationAvailability());
-          },
-          onPageFinished: (String url) {
-            if (!mounted) return;
-            setState(() {
-              _currentUrl = url;
-              _progress = 1.0;
-            });
-            unawaited(_syncNavigationAvailability());
-          },
-          onUrlChange: (UrlChange change) {
-            final nextUrl = change.url;
-            if (!mounted || nextUrl == null || nextUrl.isEmpty) return;
-            setState(() {
-              _currentUrl = nextUrl;
-            });
-            unawaited(_syncNavigationAvailability());
-          },
-          onWebResourceError: (WebResourceError error) {
-            if (!mounted) return;
-            if (isBenignWebViewResourceError(error)) {
-              return;
-            }
-            if (error.isForMainFrame ?? true) {
-              setState(() {
-                _loadError = error.description;
-                _progress = 1.0;
-              });
-            }
-          },
-        ),
-      );
+      await controller
+          .setNavigationDelegate(
+            NavigationDelegate(
+              onNavigationRequest: _handleNavigationRequest,
+              onProgress: (int progress) {
+                if (!mounted) return;
+                setState(() {
+                  _progress = (progress.clamp(0, 100)) / 100.0;
+                });
+              },
+              onPageStarted: (String url) {
+                if (!mounted) return;
+                final startedUri = Uri.tryParse(url);
+                _log.info(
+                  'webview_page_started',
+                  fields: _safeUriLogFields(startedUri),
+                );
+                if (_shouldInterceptAuthRedirect(startedUri)) {
+                  _autoReauthAttempts++;
+                  unawaited(_reprepareAndReloadTarget(controller));
+                  return;
+                }
+                setState(() {
+                  _currentUrl = url;
+                  _loadError = null;
+                  if (_progress >= 1.0) {
+                    _progress = 0.05;
+                  }
+                });
+                unawaited(_syncNavigationAvailability());
+              },
+              onPageFinished: (String url) {
+                if (!mounted) return;
+                _log.info(
+                  'webview_page_finished',
+                  fields: _safeUriLogFields(Uri.tryParse(url)),
+                );
+                setState(() {
+                  _currentUrl = url;
+                  _progress = 1.0;
+                });
+                unawaited(_syncNavigationAvailability());
+              },
+              onUrlChange: (UrlChange change) {
+                final nextUrl = change.url;
+                if (!mounted || nextUrl == null || nextUrl.isEmpty) return;
+                setState(() {
+                  _currentUrl = nextUrl;
+                });
+                unawaited(_syncNavigationAvailability());
+              },
+              onWebResourceError: (WebResourceError error) {
+                if (!mounted) return;
+                if (isBenignWebViewResourceError(error)) {
+                  return;
+                }
+                _log.warn(
+                  'webview_resource_error',
+                  fields: <String, Object?>{
+                    'errorCode': error.errorCode,
+                    'isMainFrame': error.isForMainFrame ?? true,
+                    ..._safeUriLogFields(_resolvedUri),
+                  },
+                );
+                if (error.isForMainFrame ?? true) {
+                  setState(() {
+                    _loadError = error.description;
+                    _progress = 1.0;
+                  });
+                }
+              },
+            ),
+          )
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
       await _configureDownloadDelegate(controller);
 
       _controller = controller;
@@ -440,14 +551,32 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
       setState(() {
         _session = session;
         _targetUri = targetUri;
-        _currentUrl = targetUri.toString();
+        _currentUrl = targetUri!.toString();
         _isPreparingSession = false;
         _progress = 0.15;
       });
 
-      await controller.loadRequest(targetUri);
+      _log.info(
+        'webview_load_request',
+        fields: <String, Object?>{
+          ..._safeUriLogFields(targetUri, prefix: 'target'),
+          'initMs': initSw.elapsedMilliseconds,
+          'totalMs': totalSw.elapsedMilliseconds,
+        },
+      );
+      await controller
+          .loadRequest(targetUri)
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
       await _syncNavigationAvailability();
     } catch (error) {
+      _log.warn(
+        'webview_init_failed',
+        error: error,
+        fields: <String, Object?>{
+          ..._safeUriLogFields(targetUri ?? Uri.tryParse(widget.url)),
+          'durationMs': totalSw.elapsedMilliseconds,
+        },
+      );
       if (!mounted) return;
       setState(() {
         _session = session;
@@ -479,19 +608,29 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   ) async {
     // 1. Set a standards-compliant browser User-Agent so Tsinghua Web Learning
     //    and campus portals recognize WKWebView / WebView as a modern browser.
+    //    On macOS/iOS WKWebView, querying getUserAgent() runs evaluateJavaScript
+    //    on an unattached 0x0 WKWebView (which can stall waiting for a cold
+    //    WebContent process); set the compatible Safari UA directly on macOS
+    //    and bound getUserAgent() tightly elsewhere.
     try {
       String? currentUa;
-      try {
-        currentUa = await controller.getUserAgent();
-      } catch (_) {
-        currentUa = null;
+      if (defaultTargetPlatform != TargetPlatform.macOS) {
+        try {
+          currentUa = await controller.getUserAgent().timeout(
+            AuthenticatedWebViewPage._userAgentQueryTimeout,
+          );
+        } catch (_) {
+          currentUa = null;
+        }
       }
       final compatibleUa = resolveCompatibleWebViewUserAgent(
         platform: defaultTargetPlatform,
         currentUserAgent: currentUa,
       );
       if (compatibleUa != null && compatibleUa.isNotEmpty) {
-        await controller.setUserAgent(compatibleUa);
+        await controller
+            .setUserAgent(compatibleUa)
+            .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
       }
     } catch (error) {
       _log.debug('setUserAgent skipped', error: error);
@@ -501,7 +640,9 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     //    attachment downloads convert cleanly via DownloadBridge and previews
     //    support Back navigation without opening blank orphan popups.
     try {
-      await controller.setPopupPolicy(WebViewPopupWindowPolicy.sameView);
+      await controller
+          .setPopupPolicy(WebViewPopupWindowPolicy.sameView)
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
     } catch (error) {
       _log.debug('setPopupPolicy skipped', error: error);
     }
@@ -509,13 +650,19 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     // 3. Wire JavaScript alert(), confirm(), and prompt() dialogs so campus
     //    sites' submission confirmations and validation notices actually show.
     try {
-      await controller.setOnJavaScriptAlertDialog(_handleJavaScriptAlert);
+      await controller
+          .setOnJavaScriptAlertDialog(_handleJavaScriptAlert)
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
     } catch (_) {}
     try {
-      await controller.setOnJavaScriptConfirmDialog(_handleJavaScriptConfirm);
+      await controller
+          .setOnJavaScriptConfirmDialog(_handleJavaScriptConfirm)
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
     } catch (_) {}
     try {
-      await controller.setOnJavaScriptTextInputDialog(_handleJavaScriptPrompt);
+      await controller
+          .setOnJavaScriptTextInputDialog(_handleJavaScriptPrompt)
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
     } catch (_) {}
 
     // 4. Enable native file chooser for <input type="file"> on platforms whose
@@ -523,7 +670,9 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     if (!kIsWeb &&
         shouldInstallCustomWebViewFileSelector(defaultTargetPlatform)) {
       try {
-        await controller.setFileSelector(_handleFileSelection);
+        await controller
+            .setFileSelector(_handleFileSelection)
+            .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
       } catch (error) {
         _log.debug('setFileSelector skipped', error: error);
       }
@@ -533,13 +682,15 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   Future<void> _configureDownloadDelegate(WebViewController controller) async {
     if (kIsWeb) return;
     try {
-      await controller.setDownloadDelegate(
-        WebViewDownloadDelegate(
-          onDownloadRequest: _handleDownloadRequest,
-          onDownloadProgress: _handleDownloadProgress,
-          onDownloadResult: _handleDownloadResult,
-        ),
-      );
+      await controller
+          .setDownloadDelegate(
+            WebViewDownloadDelegate(
+              onDownloadRequest: _handleDownloadRequest,
+              onDownloadProgress: _handleDownloadProgress,
+              onDownloadResult: _handleDownloadResult,
+            ),
+          )
+          .timeout(AuthenticatedWebViewPage._capabilityCallTimeout);
     } catch (error) {
       _log.debug('setDownloadDelegate skipped', error: error);
     }
@@ -565,10 +716,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         _injectedCookies.clear();
         _skippedCookies.clear();
       });
-      final freshSession = await AppWebViewBridge.instance.prepareSession(
-        widget.url,
-        overrideLoader: widget.sessionLoader,
-      );
+      final freshSession = await _prepareSessionBounded();
       if (!mounted) return;
       final freshTargetUri =
           Uri.tryParse(freshSession.targetUrl) ?? Uri.tryParse(widget.url);
@@ -992,6 +1140,8 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     Uri targetUri,
   ) async {
     if (session.cookies.isEmpty) return;
+    final sw = Stopwatch()..start();
+    var timedOutCount = 0;
 
     final customInjector = widget.cookieInjector;
     WebViewCookieManager? cookieManager;
@@ -1005,7 +1155,13 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
       }
     }
 
-    for (final cookie in session.cookies) {
+    for (var i = 0; i < session.cookies.length; i++) {
+      final cookie = session.cookies[i];
+      if (sw.elapsed >= widget.cookieInjectionTotalBudget) {
+        timedOutCount += session.cookies.length - i;
+        _skippedCookies.addAll(session.cookies.sublist(i));
+        break;
+      }
       if (cookie.name.trim().isEmpty) {
         _skippedCookies.add(cookie);
         continue;
@@ -1019,7 +1175,10 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
       for (final candidate in candidates) {
         try {
           if (customInjector != null) {
-            await customInjector(candidate, targetUri);
+            await customInjector(
+              candidate,
+              targetUri,
+            ).timeout(widget.cookieInjectionTimeout);
           } else {
             final webViewCookie = WebViewCookie(
               name: candidate.name,
@@ -1031,9 +1190,14 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
               isHttpOnly: candidate.httpOnly,
             );
             webViewCookie.validate();
-            await cookieManager!.setCookie(webViewCookie);
+            await cookieManager!
+                .setCookie(webViewCookie)
+                .timeout(widget.cookieInjectionTimeout);
           }
           injected = candidate;
+          break;
+        } on TimeoutException {
+          timedOutCount++;
           break;
         } catch (_) {
           // Try next platform-compatible candidate (e.g. stripped leading dot
@@ -1045,6 +1209,29 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
       } else {
         _skippedCookies.add(cookie);
       }
+    }
+
+    if (timedOutCount > 0) {
+      _log.warn(
+        'webview_cookies_injected_partial',
+        fields: <String, Object?>{
+          ..._safeUriLogFields(targetUri, prefix: 'target'),
+          'injected': _injectedCookies.length,
+          'skipped': _skippedCookies.length,
+          'timedOut': timedOutCount,
+          'durationMs': sw.elapsedMilliseconds,
+        },
+      );
+    } else {
+      _log.info(
+        'webview_cookies_injected',
+        fields: <String, Object?>{
+          ..._safeUriLogFields(targetUri, prefix: 'target'),
+          'injected': _injectedCookies.length,
+          'skipped': _skippedCookies.length,
+          'durationMs': sw.elapsedMilliseconds,
+        },
+      );
     }
   }
 

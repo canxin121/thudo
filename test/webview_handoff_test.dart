@@ -749,7 +749,65 @@ void main() {
       );
     });
 
-    test('isAuthRedirectFromCampusApp and shouldReauthenticateOnReload cover WebVPN auth paths', () {
+    testWidgets(
+    'AuthenticatedWebViewPage exits preparing skeleton when sessionLoader or cookieInjector stalls',
+    (tester) async {
+      final neverSession = Completer<CampusWebViewSession>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedWebViewPage(
+            key: const ValueKey('stalled-session'),
+            title: '学堂作业页',
+            url:
+                'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/beforePageList?wlkcid=60680051',
+            sessionPrepareTimeout: const Duration(milliseconds: 40),
+            sessionLoader: (_) => neverSession.future,
+            webViewBuilder: (_, ctx) => Text('ready:${ctx.targetUri.host}'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('webview_preparing_card')), findsNothing);
+      expect(find.text('ready:learn.tsinghua.edu.cn'), findsOneWidget);
+
+      final neverCookie = Completer<void>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedWebViewPage(
+            key: const ValueKey('stalled-cookie'),
+            title: '学堂作业页',
+            url:
+                'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/beforePageList?wlkcid=60680051',
+            cookieInjectionTimeout: const Duration(milliseconds: 40),
+            cookieInjectionTotalBudget: const Duration(milliseconds: 80),
+            sessionLoader: (targetUrl) async => CampusWebViewSession(
+              targetUrl: targetUrl,
+              authenticated: true,
+              cookies: const [
+                CampusWebViewCookie(
+                  name: 'JSESSIONID',
+                  value: 'dummy',
+                  domain: 'learn.tsinghua.edu.cn',
+                ),
+              ],
+            ),
+            cookieInjector: (_, _) => neverCookie.future,
+            webViewBuilder: (_, ctx) =>
+                Text('cookies:${ctx.injectedCookies.length}/${ctx.skippedCookies.length}'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('webview_preparing_card')), findsNothing);
+      expect(find.text('cookies:0/1'), findsOneWidget);
+    },
+  );
+
+  test('isAuthRedirectFromCampusApp and shouldReauthenticateOnReload cover WebVPN auth paths', () {
       final originalApp = Uri.parse(
         'https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421fcf2408e297e7c4377068ea48d546d30ca8cc97bcc/f/wlxt/index',
       );

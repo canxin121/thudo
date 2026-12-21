@@ -115,10 +115,11 @@ class _LearnCourseDiscussionsDialogState
   String get _courseTitle => _extractDiscussionCourseMeta(widget.course).title;
 
   Future<sdk.LearnCourseReference> _resolveCourseReference(
-    ThuKitLearnRead read,
-  ) async {
+    ThuKitLearnRead read, {
+    bool forceLookup = false,
+  }) async {
     final meta = _extractDiscussionCourseMeta(widget.course);
-    if (meta.reference != null) return meta.reference!;
+    if (!forceLookup && meta.reference != null) return meta.reference!;
     final catalog = (await read.courses()).data;
     final titleTrim = meta.title.trim();
     final codeTrim = meta.code?.trim();
@@ -187,8 +188,15 @@ class _LearnCourseDiscussionsDialogState
     });
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
-      final courseRef = await _resolveCourseReference(read);
-      final readResult = await read.discussions(courseRef);
+      var courseRef = await _resolveCourseReference(read);
+      provenance.ReadResult<sdk.LearnCourseDiscussions> readResult;
+      try {
+        readResult = await read.discussions(courseRef);
+      } on ThuKitFailure catch (error) {
+        if (error.code != 'context_mismatch') rethrow;
+        courseRef = await _resolveCourseReference(read, forceLookup: true);
+        readResult = await read.discussions(courseRef);
+      }
       final result = readResult.data;
       if (result.coverage == provenance.ReadCoverage.unknown) {
         throw StateError('网络学堂课程讨论数据格式未确认，请稍后重试');

@@ -553,7 +553,28 @@ class _LearnAnnouncementsDialogState
 
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
-      final result = await read.announcements(course.reference);
+      provenance.ReadResult<sdk.LearnAnnouncements> result;
+      try {
+        result = await read.announcements(course.reference);
+      } on ThuKitFailure catch (error) {
+        if (error.code != 'context_mismatch') rethrow;
+        final refreshedCourses = await read.courses();
+        if (!mounted || requestGeneration != _generation) return;
+        final courses = List<sdk.LearnCourse>.unmodifiable(
+          refreshedCourses.data.courses,
+        );
+        _courses = courses;
+        _courseSource = _sourceLabel(refreshedCourses.metadata.source);
+        _courseStatus = _statusLabel(refreshedCourses.metadata.freshness);
+        final refreshedSelectedKey = _pickSelectedCourseKey(
+          courses,
+          _selectedCourseId,
+        );
+        _selectedCourseId = refreshedSelectedKey;
+        final freshCourse = _selectedCourse;
+        if (freshCourse == null) rethrow;
+        result = await read.announcements(freshCourse.reference);
+      }
       if (!mounted || requestGeneration != _generation) return;
       final mapped = result.data.items
           .map((item) {

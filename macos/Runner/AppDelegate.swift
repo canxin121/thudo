@@ -8,7 +8,11 @@ class AppDelegate: FlutterAppDelegate {
   private var retainedMainWindow: NSWindow?
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
-    super.applicationDidFinishLaunching(notification)
+    if FlutterAppDelegate.instancesRespond(
+      to: #selector(NSApplicationDelegate.applicationDidFinishLaunching(_:))
+    ) {
+      super.applicationDidFinishLaunching(notification)
+    }
     retainedMainWindow = mainFlutterWindow
     showMainWindow()
   }

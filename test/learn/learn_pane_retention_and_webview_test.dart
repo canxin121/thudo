@@ -8,6 +8,7 @@ import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/thukit.dart' show LearnDiscussionDetail;
 import 'package:thudo/app.dart' show buildWorkspaceFeatureForTest;
 import 'package:thudo/core/core.dart';
+import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_learn_read.dart';
 import 'package:thudo/data/thukit_workspace_adapter.dart';
 import 'package:thudo/features/learn_homework/learn_course_homework_dialog.dart';
@@ -173,6 +174,25 @@ class _CountingLearnRead implements ThuKitLearnRead {
   }) async => throw UnimplementedError();
 }
 
+class _ContextMismatchOnceLearnRead extends _CountingLearnRead {
+  _ContextMismatchOnceLearnRead(sdk.LearnCourse freshCourse)
+    : super([freshCourse]);
+
+  bool _failedOnce = false;
+
+  @override
+  Future<provenance.ReadResult<sdk.LearnHomeworkGradeReport>> homeworkGrades(
+    sdk.LearnCourseReference course,
+  ) async {
+    if (!_failedOnce && (course as _CourseRef).id == 'ref-stale') {
+      _failedOnce = true;
+      homeworkGradeCalls++;
+      throw const ThuKitFailure(service: 'learn', code: 'context_mismatch');
+    }
+    return super.homeworkGrades(course);
+  }
+}
+
 void main() {
   tearDown(() {
     AppWebViewBridge.instance.reset();
@@ -259,6 +279,81 @@ void main() {
       }
       expect(read.homeworkGradeCalls, 14);
       expect(find.text('当前页面上下文已变更，请刷新后重试'), findsNothing);
+      expect(find.byType(IndexedStack), findsWidgets);
+
+      // Open a homework detail inside the retained IndexedStack pane and tap
+      // 学堂作业页 to verify WebView navigation works cleanly from embedded panes.
+      final requestedUrls = <String>[];
+      AppWebViewBridge.instance.registerSessionLoader((targetUrl) async {
+        requestedUrls.add(targetUrl);
+        return CampusWebViewSession(
+          targetUrl: targetUrl,
+          cookies: const [],
+          authenticated: true,
+        );
+      });
+      AppWebViewBridge.instance.configureTestingOverrides(
+        webViewBuilder: (context, webViewContext) =>
+            Text('webview:${webViewContext.session.targetUrl}'),
+      );
+
+      await tester.tap(find.text('作业-ref-13').first);
+      await tester.pumpAndSettle();
+      expect(find.text('请提交 PDF 报告'), findsOneWidget);
+
+      await tester.tap(find.text('学堂作业页').first);
+      await tester.pumpAndSettle();
+      expect(requestedUrls, hasLength(1));
+      expect(
+        requestedUrls.single,
+        'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/beforePageList?wlkcid=60680013',
+      );
+    },
+  );
+
+  testWidgets(
+    'LearnCourseHomeworkDialog transparently re-resolves once on learn:context_mismatch',
+    (tester) async {
+      final course = sdk.LearnCourse(
+        reference: const _CourseRef('ref-stale'),
+        code: '60680051',
+        title: '马克思主义与当代科技',
+        instructor: '陈艺文',
+        semester: '2026-2027-1',
+      );
+      final freshCourse = sdk.LearnCourse(
+        reference: const _CourseRef('ref-fresh'),
+        code: '60680051',
+        title: '马克思主义与当代科技',
+        instructor: '陈艺文',
+        semester: '2026-2027-1',
+      );
+      final read = _ContextMismatchOnceLearnRead(freshCourse);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [thuKitLearnReadProvider.overrideWith((_) async => read)],
+          child: MaterialApp(
+            theme: ThudoTheme.dark(),
+            home: FTheme(
+              data: FTheme.neutral.dark.desktop,
+              platform: .macOS,
+              child: Scaffold(
+                body: LearnCourseHomeworkDialog(
+                  course: course,
+                  onSessionExpired: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(read.coursesCalls, 1);
+      expect(read.homeworkGradeCalls, 2);
+      expect(find.text('当前页面上下文已变更，请刷新后重试'), findsNothing);
+      expect(find.text('作业-ref-fresh'), findsOneWidget);
     },
   );
 

@@ -265,14 +265,15 @@ class _LearnCourseFilesDialogState
   }
 
   Future<sdk.LearnCourseReference> _resolveCourseReference(
-    ThuKitLearnRead read,
-  ) async {
+    ThuKitLearnRead read, {
+    bool forceLookup = false,
+  }) async {
     final meta = _extractFileCourseMeta(widget.course);
-    if (meta.reference != null) {
+    if (!forceLookup && meta.reference != null) {
       _resolvedCourseRef = meta.reference!;
       return meta.reference!;
     }
-    if (_resolvedCourseRef != null) return _resolvedCourseRef!;
+    if (!forceLookup && _resolvedCourseRef != null) return _resolvedCourseRef!;
     final catalog = (await read.courses()).data;
     final titleTrim = meta.title.trim();
     final codeTrim = meta.code?.trim();
@@ -341,7 +342,7 @@ class _LearnCourseFilesDialogState
     });
     try {
       final read = await ref.read(thuKitLearnReadProvider.future);
-      final courseRef = await _resolveCourseReference(read);
+      var courseRef = await _resolveCourseReference(read);
       if (!mounted || generation != _generation) return;
       // Resolve the course handle once before loading files and categories concurrently.
       unawaited(
@@ -351,7 +352,23 @@ class _LearnCourseFilesDialogState
           courseRef: courseRef,
         ),
       );
-      final readResult = await read.files(courseRef);
+      provenance.ReadResult<sdk.LearnCourseFiles> readResult;
+      try {
+        readResult = await read.files(courseRef);
+      } on ThuKitFailure catch (error) {
+        if (error.code != 'context_mismatch') rethrow;
+        _resolvedCourseRef = null;
+        courseRef = await _resolveCourseReference(read, forceLookup: true);
+        if (!mounted || generation != _generation) return;
+        unawaited(
+          _loadCategories(
+            resetSelection: switchingCourse,
+            read: read,
+            courseRef: courseRef,
+          ),
+        );
+        readResult = await read.files(courseRef);
+      }
       final result = readResult.data;
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -394,9 +411,20 @@ class _LearnCourseFilesDialogState
     try {
       final ThuKitLearnRead activeRead =
           read ?? await ref.read(thuKitLearnReadProvider.future);
-      final sdk.LearnCourseReference activeRef =
+      var activeRef =
           courseRef ?? await _resolveCourseReference(activeRead);
-      final readResult = await activeRead.fileCategories(activeRef);
+      provenance.ReadResult<sdk.LearnCourseFileCategories> readResult;
+      try {
+        readResult = await activeRead.fileCategories(activeRef);
+      } on ThuKitFailure catch (error) {
+        if (error.code != 'context_mismatch') rethrow;
+        _resolvedCourseRef = null;
+        activeRef = await _resolveCourseReference(
+          activeRead,
+          forceLookup: true,
+        );
+        readResult = await activeRead.fileCategories(activeRef);
+      }
       final result = readResult.data;
       if (!mounted || generation != _categoryGeneration) return;
       setState(() {

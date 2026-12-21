@@ -1136,8 +1136,13 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   String _query = '';
   String? _selectedCourseId;
   LearnCourseDetailTab _activeTab = LearnCourseDetailTab.homework;
-  final List<(String, LearnCourseDetailTab)> _visitedPanes =
-      <(String, LearnCourseDetailTab)>[];
+  // Fixed-position slots backing IndexedStack so LRU eviction replaces only
+  // the evicted slot in place instead of shifting surviving indices (which
+  // would cause IndexedStack's unkeyed internal visibility wrappers to remount
+  // every retained pane simultaneously) while preserving genuine IndexedStack
+  // visibility, focus, and hit-test semantics without raw Offstage wrappers.
+  final List<(String, LearnCourseDetailTab)?> _paneSlots =
+      <(String, LearnCourseDetailTab)?>[];
   final List<(String, LearnCourseDetailTab)> _paneLruOrder =
       <(String, LearnCourseDetailTab)>[];
 
@@ -1148,18 +1153,39 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
     if (widget.discussionsBuilder != null) LearnCourseDetailTab.discussions,
   ];
 
-  void _touchPane(String courseId, LearnCourseDetailTab tab) {
+  int _touchPane(String courseId, LearnCourseDetailTab tab) {
     final pane = (courseId, tab);
     _paneLruOrder.remove(pane);
     _paneLruOrder.add(pane);
-    if (!_visitedPanes.contains(pane)) {
-      _visitedPanes.add(pane);
-      while (_visitedPanes.length > _maxRetainedDetailPanes &&
-          _paneLruOrder.isNotEmpty) {
-        final evicted = _paneLruOrder.removeAt(0);
-        _visitedPanes.remove(evicted);
+
+    final existingIndex = _paneSlots.indexOf(pane);
+    if (existingIndex >= 0) {
+      return existingIndex;
+    }
+
+    final emptyIndex = _paneSlots.indexOf(null);
+    if (emptyIndex >= 0) {
+      _paneSlots[emptyIndex] = pane;
+      return emptyIndex;
+    }
+
+    if (_paneSlots.length < _maxRetainedDetailPanes) {
+      _paneSlots.add(pane);
+      return _paneSlots.length - 1;
+    }
+
+    while (_paneLruOrder.length > 1) {
+      final evicted = _paneLruOrder.removeAt(0);
+      if (evicted == pane) continue;
+      final evictIndex = _paneSlots.indexOf(evicted);
+      if (evictIndex >= 0) {
+        _paneSlots[evictIndex] = pane;
+        return evictIndex;
       }
     }
+
+    _paneSlots[0] = pane;
+    return 0;
   }
 
   @override
@@ -1181,9 +1207,20 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
       for (final course in widget.courses) course.courseId,
     };
     final tabs = _availableTabs;
-    _visitedPanes.removeWhere(
-      (pane) => !validCourseIds.contains(pane.$1) || !tabs.contains(pane.$2),
-    );
+    var hasAnySlot = false;
+    for (var i = 0; i < _paneSlots.length; i++) {
+      final pane = _paneSlots[i];
+      if (pane != null &&
+          (!validCourseIds.contains(pane.$1) || !tabs.contains(pane.$2))) {
+        _paneSlots[i] = null;
+      }
+      if (_paneSlots[i] != null) {
+        hasAnySlot = true;
+      }
+    }
+    if (!hasAnySlot) {
+      _paneSlots.clear();
+    }
     _paneLruOrder.removeWhere(
       (pane) => !validCourseIds.contains(pane.$1) || !tabs.contains(pane.$2),
     );
@@ -1215,34 +1252,30 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
     LearnCourse selectedCourse,
     LearnCourseDetailTab activeTab,
   ) {
-    _touchPane(selectedCourse.courseId, activeTab);
+    final activeIndex = _touchPane(selectedCourse.courseId, activeTab);
     final coursesById = <String, LearnCourse>{
       for (final course in widget.courses) course.courseId: course,
     };
-    final activePane = (selectedCourse.courseId, activeTab);
-    // Use a Stack of keyed Offstage panes instead of IndexedStack: Flutter's
-    // IndexedStack wraps children in unkeyed Visibility widgets by index, so
-    // evicting an older pane shifts every surviving index and remounts all
-    // retained panes simultaneously.
-    return Stack(
-      fit: StackFit.expand,
+    return IndexedStack(
+      index: activeIndex,
+      sizing: StackFit.expand,
       children: [
-        for (final pane in _visitedPanes)
-          Offstage(
-            key: ValueKey('course-pane-${pane.$1}-${pane.$2.name}'),
-            offstage: pane != activePane,
-            child: TickerMode(
-              enabled: pane == activePane,
+        for (var i = 0; i < _paneSlots.length; i++)
+          if (_paneSlots[i] case final pane?)
+            TickerMode(
+              key: ValueKey('course-pane-${pane.$1}-${pane.$2.name}'),
+              enabled: i == activeIndex,
               child: RepaintBoundary(
                 child: ExcludeFocus(
-                  excluding: pane != activePane,
+                  excluding: i != activeIndex,
                   child: coursesById[pane.$1] != null
                       ? _buildDetailContent(coursesById[pane.$1]!, pane.$2)
                       : const SizedBox.shrink(),
                 ),
               ),
-            ),
-          ),
+            )
+          else
+            SizedBox.shrink(key: ValueKey('course-pane-empty-$i')),
       ],
     );
   }
