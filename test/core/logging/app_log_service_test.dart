@@ -265,5 +265,67 @@ void main() {
       expect(printed[1], contains('[WARN ]'));
       expect(printed[2], contains('[ERROR]'));
     });
+
+    test(
+      'ensureFileSinkAttached recovers from cold-start init failure, backfills buffered logs, and resumes suspended sink',
+      () async {
+        final tempRoot = await Directory.systemTemp.createTemp(
+          'thudo_log_attach_test_',
+        );
+        addTearDown(() async {
+          if (await tempRoot.exists()) {
+            await tempRoot.delete(recursive: true);
+          }
+        });
+
+        final service = AppLogService.forTest(
+          consolePrinter: (_) {},
+          isDebugMode: false,
+        );
+        addTearDown(service.disposeForTest);
+
+        // Simulate cold-start init where path_provider fails.
+        await service.init(
+          supportDirectoryProvider: () async =>
+              throw const FileSystemException('path_provider unavailable'),
+          installErrorHooks: false,
+        );
+        expect(service.isInitialized, isTrue);
+        expect(service.fileSink, isNull);
+
+        // Early startup logs accumulate in memory buffer (redacted).
+        final bootLog = AppLogger('boot', service: service);
+        bootLog.info('startup ready cookie=JSESSIONID=SECRET_COOKIE_123');
+        bootLog.warn('degraded mode', diagnosticId: 'diag-boot-1');
+
+        // Later provider resolves storage layout and attaches file sink.
+        final layout = AppStorageLayout(tempRoot);
+        await service.ensureFileSinkAttached(layout, enableDevSymlink: false);
+        expect(service.fileSink, isNotNull);
+
+        final logFile = File('${layout.logsDir.path}/thudo.current.log');
+        expect(await logFile.exists(), isTrue);
+        final backfilled = await logFile.readAsString();
+        expect(backfilled, contains('startup ready'));
+        expect(backfilled, contains('diag=diag-boot-1'));
+        expect(backfilled, isNot(contains('SECRET_COOKIE_123')));
+
+        // Calling ensureFileSinkAttached again is idempotent (no duplicate backfill).
+        final lengthBefore = await logFile.length();
+        await service.ensureFileSinkAttached(layout, enableDevSymlink: false);
+        expect(await logFile.length(), lengthBefore);
+
+        // Suspending and calling ensureFileSinkAttached resumes writing.
+        await service.suspendAndResetFileSink();
+        expect(service.fileSink!.isSuspended, isTrue);
+        await service.ensureFileSinkAttached(layout, enableDevSymlink: false);
+        expect(service.fileSink!.isSuspended, isFalse);
+
+        bootLog.info('after resume line');
+        await service.flush();
+        final afterResume = await logFile.readAsString();
+        expect(afterResume, contains('after resume line'));
+      },
+    );
   });
 }

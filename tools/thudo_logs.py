@@ -301,8 +301,16 @@ def has_adb_device() -> bool:
             if line.strip() and "\tdevice" in line
         ]
         return len(lines) > 0
-    except OSError:
+    except (subprocess.TimeoutExpired, OSError):
         return False
+
+
+def format_desktop_candidates_hint() -> str:
+    lines = ["Checked desktop log candidates:"]
+    for candidate in discover_desktop_log_candidates():
+        lines.append(f"  - {candidate}")
+    lines.append("Start the THUdo app first or pass an explicit file path.")
+    return "\n".join(lines)
 
 
 def stream_file(
@@ -390,7 +398,7 @@ def stream_android(
         candidate = pid_proc.stdout.strip()
         if candidate.isdigit():
             pid = candidate
-    except OSError:
+    except (subprocess.TimeoutExpired, OSError):
         pid = None
 
     cmd = ["adb", "logcat", "-v", "time"]
@@ -553,7 +561,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             path = find_desktop_log_file()
             if path is None:
                 print(
-                    "Error: no desktop THUdo log file found. Start the app first or pass a file path.",
+                    "Error: no desktop THUdo log file found.\n"
+                    f"{format_desktop_candidates_hint()}",
                     file=sys.stderr,
                 )
                 return 1
@@ -610,7 +619,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 use_color=use_color,
             )
         print(
-            "Error: no active THUdo desktop log file or connected Android device found.",
+            "Error: no active THUdo desktop log file or connected Android device found.\n"
+            f"{format_desktop_candidates_hint()}",
             file=sys.stderr,
         )
         return 1

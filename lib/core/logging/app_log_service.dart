@@ -91,7 +91,22 @@ class AppLogService {
     bool? enableDevSymlink,
   }) async {
     if (_initialized) {
-      if (_fileSink?.isSuspended == true) {
+      if (_fileSink == null && !kIsWeb) {
+        final resolvedLayout =
+            layout ??
+            await AppStorageLayout.resolveDefault(
+              supportDirectoryProvider: supportDirectoryProvider,
+            );
+        if (resolvedLayout != null) {
+          await ensureFileSinkAttached(
+            resolvedLayout,
+            maxFileBytes: maxFileBytes,
+            maxRotatedFiles: maxRotatedFiles,
+            devSymlinkPath: devSymlinkPath,
+            enableDevSymlink: enableDevSymlink,
+          );
+        }
+      } else if (_fileSink?.isSuspended == true) {
         await _fileSink!.resume();
       }
       return;
@@ -104,20 +119,13 @@ class AppLogService {
             supportDirectoryProvider: supportDirectoryProvider,
           );
       if (resolvedLayout != null) {
-        final sink = AppLogFileSink(
-          logsDir: resolvedLayout.logsDir,
+        await ensureFileSinkAttached(
+          resolvedLayout,
           maxFileBytes: maxFileBytes,
           maxRotatedFiles: maxRotatedFiles,
           devSymlinkPath: devSymlinkPath,
           enableDevSymlink: enableDevSymlink,
         );
-        try {
-          await sink.init();
-          _fileSink = sink;
-        } on Object {
-          // Continue with in-memory + console logging if disk init fails.
-          _fileSink = null;
-        }
       }
     }
 
@@ -126,6 +134,59 @@ class AppLogService {
     }
 
     _initialized = true;
+  }
+
+  /// Idempotently attaches or resumes the rotating file sink at [layout].
+  ///
+  /// When cold-start [init] failed before `path_provider` became available,
+  /// calling this method attaches a new [AppLogFileSink] and backfills all
+  /// already-redacted startup entries currently in [_buffer] so early logs are
+  /// not lost on disk (especially in macOS Release builds launched from
+  /// Finder/Dock). If the sink already exists but was suspended (e.g. after a
+  /// reset), resumes it.
+  Future<void> ensureFileSinkAttached(
+    AppStorageLayout layout, {
+    int maxFileBytes = AppLogFileSink.defaultMaxFileBytes,
+    int maxRotatedFiles = AppLogFileSink.defaultMaxRotatedFiles,
+    String? devSymlinkPath,
+    bool? enableDevSymlink,
+  }) async {
+    if (kIsWeb) return;
+    final existing = _fileSink;
+    if (existing != null) {
+      if (existing.isSuspended) {
+        try {
+          await existing.resume();
+        } on Object {
+          // Keep in-memory logging operational if disk resume fails.
+        }
+      }
+      return;
+    }
+
+    final sink = AppLogFileSink(
+      logsDir: layout.logsDir,
+      maxFileBytes: maxFileBytes,
+      maxRotatedFiles: maxRotatedFiles,
+      devSymlinkPath: devSymlinkPath,
+      enableDevSymlink: enableDevSymlink,
+    );
+    try {
+      await sink.init();
+      _fileSink = sink;
+      final buffered = _buffer.entries;
+      for (final entry in buffered) {
+        await sink.writeLine(
+          entry.stackTrace != null ? entry.formatFull() : entry.formatLine(),
+        );
+      }
+      if (buffered.isNotEmpty) {
+        await sink.flush();
+      }
+    } on Object {
+      // Continue with in-memory + console logging if disk init fails.
+      _fileSink = null;
+    }
   }
 
   void _installGlobalErrorHooks() {
