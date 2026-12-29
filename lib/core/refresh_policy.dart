@@ -349,17 +349,37 @@ class ServiceRefreshCoordinator {
   /// - Otherwise delegates to [shouldAutoRefresh] using [observedAt] or a
   ///   parsed [generatedAt] timestamp so fresh disk caches survive app restarts
   ///   and DMG updates without forcing redundant live reloads.
+  /// Determines whether an automatic startup/mount background refresh should
+  /// run for [serviceId] when valid cached data already exists.
+  ///
+  /// Strictly honors `specFor(serviceId).autoRefreshOnStartup` in addition to
+  /// `softTtl` and failure backoff so low-frequency / startup-disabled cards
+  /// render directly from disk cache with zero loading spinner on reopen.
+  bool shouldAutoRefreshOnStartup(
+    String serviceId, {
+    DateTime? observedAt,
+  }) {
+    if (!specFor(serviceId).autoRefreshOnStartup) {
+      return false;
+    }
+    return shouldAutoRefresh(serviceId, observedAt: observedAt);
+  }
+
   bool shouldRevalidateCached(
     String serviceId, {
     String? status,
     String? generatedAt,
     DateTime? observedAt,
+    bool startup = false,
   }) {
     if (isInBackoff(serviceId)) {
       return false;
     }
     if (status != null && status.trim().toLowerCase() != 'ready') {
       return true;
+    }
+    if (startup && !specFor(serviceId).autoRefreshOnStartup) {
+      return false;
     }
     final parsed =
         observedAt ??

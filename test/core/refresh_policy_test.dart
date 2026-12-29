@@ -660,6 +660,63 @@ void main() {
     });
   });
 
+  group('Startup autoRefreshOnStartup enforcement', () {
+    test('shouldAutoRefreshOnStartup blocks tier3 services when cached data exists', () {
+      final now = DateTime.utc(2026, 12, 29, 10, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      final tenHoursAgo = now.subtract(const Duration(hours: 10));
+
+      for (final id in ['learn', 'schedule', 'exams', 'grades', 'classroom', 'library']) {
+        expect(
+          coordinator.shouldAutoRefreshOnStartup(id, observedAt: tenHoursAgo),
+          isFalse,
+          reason: 'Startup should not auto-refresh tier3 service $id when cache exists',
+        );
+        expect(
+          coordinator.shouldRevalidateCached(
+            id,
+            status: 'ready',
+            generatedAt: tenHoursAgo.toIso8601String(),
+            startup: true,
+          ),
+          isFalse,
+          reason: 'Startup shouldRevalidateCached must honor autoRefreshOnStartup=false for $id',
+        );
+        // Explicit stale status still triggers background revalidation unless backed off.
+        expect(
+          coordinator.shouldRevalidateCached(
+            id,
+            status: 'stale',
+            generatedAt: tenHoursAgo.toIso8601String(),
+            startup: true,
+          ),
+          isTrue,
+          reason: 'Explicitly stale cache should still revalidate on startup for $id',
+        );
+      }
+
+      // High-frequency services with autoRefreshOnStartup=true still refresh once past softTtl.
+      final tenMinutesAgo = now.subtract(const Duration(minutes: 10));
+      final oneMinuteAgo = now.subtract(const Duration(minutes: 1));
+      expect(
+        coordinator.shouldAutoRefreshOnStartup('campus_card', observedAt: oneMinuteAgo),
+        isFalse,
+      );
+      expect(
+        coordinator.shouldAutoRefreshOnStartup('campus_card', observedAt: tenMinutesAgo),
+        isTrue,
+      );
+      expect(
+        coordinator.shouldAutoRefreshOnStartup('overview', observedAt: oneMinuteAgo),
+        isFalse,
+      );
+      expect(
+        coordinator.shouldAutoRefreshOnStartup('overview', observedAt: tenMinutesAgo),
+        isTrue,
+      );
+    });
+  });
+
   group('Service ID alias normalization', () {
     test('aliases share canonical specs, timestamps, and backoff state', () {
       var now = DateTime.utc(2026, 12, 15, 10, 0);

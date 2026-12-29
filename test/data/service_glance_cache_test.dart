@@ -621,4 +621,231 @@ void main() {
       expect(find.text('需要二次验证'), findsNothing);
     },
   );
+
+  testWidgets(
+    'ServiceGlancePreview cold start with fresh cache renders without skeleton flash or redundant load/refresh on passive overview refreshKey updates',
+    (tester) async {
+      ServiceDataSyncBus.instance.reset();
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      var peekCalls = 0;
+      var loadCalls = 0;
+      var refreshCalls = 0;
+
+      final cachedData = ServiceGlanceData(
+        headline: '9 门本学期课程',
+        detail: '工程硕士数学',
+        source: 'cache',
+        status: 'ok',
+        generatedAt: now.subtract(const Duration(minutes: 10)).toIso8601String(),
+      );
+
+      Widget buildTree({Object? refreshKey}) => MaterialApp(
+        theme: ThudoTheme.dark(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: ServiceCardHeaderContext(
+              title: '网络学堂',
+              icon: Icons.school,
+              accent: Colors.purple,
+              compact: false,
+              child: ServiceGlancePreview(
+                serviceId: 'learn',
+                enabled: true,
+                useSharedProvider: false,
+                refreshKey: refreshKey,
+                refreshCoordinator: coordinator,
+                peek: (_) async {
+                  peekCalls++;
+                  return cachedData;
+                },
+                load: (_) async {
+                  loadCalls++;
+                  return cachedData;
+                },
+                refresh: (_) async {
+                  refreshCalls++;
+                  return ServiceGlanceData(
+                    headline: '10 门本学期课程',
+                    detail: '工程硕士数学',
+                    source: 'live',
+                    status: 'ok',
+                    generatedAt: now.toIso8601String(),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Frame 0: lock-free peek completes within microtask with zero skeleton flash.
+      await tester.pumpWidget(buildTree(refreshKey: null));
+      expect(find.byType(ThudoGlanceCardSkeleton), findsNothing);
+      await tester.pumpAndSettle();
+
+      expect(find.text('9 门本学期课程'), findsOneWidget);
+      expect(peekCalls, 1);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+
+      // Passive overview timestamp transitions (null -> cachedAt -> liveAt) must
+      // NOT trigger _loading spinner or redundant PreferFreshCache load calls.
+      await tester.pumpWidget(
+        buildTree(refreshKey: now.subtract(const Duration(minutes: 10))),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('glance-refresh-loading')), findsNothing);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(buildTree(refreshKey: now));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('glance-refresh-loading')), findsNothing);
+      await tester.pumpAndSettle();
+
+      expect(peekCalls, 1);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+      expect(find.text('9 门本学期课程'), findsOneWidget);
+
+      // Explicit manual refresh generation (int) MUST perform a real live refresh
+      // instead of bouncing PreferFreshCache.
+      await tester.pumpWidget(buildTree(refreshKey: 1));
+      await tester.pumpAndSettle();
+      expect(loadCalls, 0);
+      expect(refreshCalls, 1);
+      expect(find.text('10 门本学期课程'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ServiceGlancePreview honors autoRefreshOnStartup=false even when cache age exceeds softTtl',
+    (tester) async {
+      ServiceDataSyncBus.instance.reset();
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      var loadCalls = 0;
+      var refreshCalls = 0;
+
+      // library has softTtl=12h and autoRefreshOnStartup=false. Even at 24h old
+      // with status='ok', reopening the app must keep displaying cache directly.
+      final agedLibraryCache = ServiceGlanceData(
+        headline: '余座 3000 / 3216',
+        detail: '北馆 · 西馆',
+        source: 'cache',
+        status: 'ok',
+        generatedAt: now.subtract(const Duration(hours: 24)).toIso8601String(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: ServiceCardHeaderContext(
+                title: '图书馆座位',
+                icon: Icons.local_library,
+                accent: Colors.brown,
+                compact: false,
+                child: ServiceGlancePreview(
+                  serviceId: 'library',
+                  enabled: true,
+                  useSharedProvider: false,
+                  refreshCoordinator: coordinator,
+                  peek: (_) async => agedLibraryCache,
+                  load: (_) async {
+                    loadCalls++;
+                    return agedLibraryCache;
+                  },
+                  refresh: (_) async {
+                    refreshCalls++;
+                    return agedLibraryCache;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(find.text('余座 3000 / 3216'), findsOneWidget);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'ServiceGlancePreview triggers live refresh on explicit int refreshKey bump without bouncing fresh cache',
+    (tester) async {
+      ServiceDataSyncBus.instance.reset();
+      final now = DateTime.now().toUtc();
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      final freshAt = now.subtract(const Duration(seconds: 45)).toIso8601String();
+      var loadCalls = 0;
+      var refreshCalls = 0;
+
+      Widget buildCard(int generation) {
+        return MaterialApp(
+          theme: ThudoTheme.dark(),
+          home: Scaffold(
+            body: ServiceGlancePreview(
+              serviceId: 'campus_card',
+              enabled: true,
+              autoRefresh: true,
+              useSharedProvider: false,
+              refreshCoordinator: coordinator,
+              refreshKey: generation,
+              peek: (_) async => ServiceGlanceData(
+                headline: '¥88.00',
+                detail: '校园卡余额',
+                source: 'cache',
+                status: 'ok',
+                generatedAt: freshAt,
+              ),
+              load: (_) async {
+                loadCalls++;
+                return ServiceGlanceData(
+                  headline: '¥88.00',
+                  detail: '校园卡余额',
+                  source: 'cache',
+                  status: 'ok',
+                  generatedAt: freshAt,
+                );
+              },
+              refresh: (_) async {
+                refreshCalls++;
+                return ServiceGlanceData(
+                  headline: '¥99.00',
+                  detail: '校园卡余额',
+                  source: 'live',
+                  status: 'ok',
+                  generatedAt: now.toIso8601String(),
+                );
+              },
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(buildCard(0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('¥88.00'), findsOneWidget);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+
+      // Explicit manual refresh generation bump forces live refresh.
+      await tester.pumpWidget(buildCard(1));
+      await tester.pumpAndSettle();
+      expect(loadCalls, 0);
+      expect(refreshCalls, 1);
+      expect(find.text('¥99.00'), findsOneWidget);
+    },
+  );
 }

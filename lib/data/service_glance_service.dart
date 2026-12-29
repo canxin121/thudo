@@ -64,6 +64,9 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
   String _sourceLabel(sdk.ReadMetadata metadata) =>
       metadata.source == sdk.ReadSource.live ? 'live' : 'cache';
 
+  String _statusLabel(sdk.ReadMetadata metadata) =>
+      metadata.freshness == sdk.CacheFreshness.stale ? 'stale' : 'ok';
+
   String _timestamp(sdk.ReadMetadata metadata) =>
       metadata.observedAt.toUtc().toIso8601String();
 
@@ -91,7 +94,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
           headline: headline,
           detail: detail,
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
           visualSpec: GlanceThresholdBarSpec(
             value: yuan,
@@ -115,7 +118,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
           headline: headline,
           detail: detail,
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
           visualSpec: GlanceThresholdBarSpec(
             value: remainder.value,
@@ -145,7 +148,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
               ? '暂无场馆数据'
               : libs.take(3).map((e) => e.name).join(' · '),
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
           visualSpec: total > 0
               ? GlanceDonutSpec(
@@ -164,7 +167,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
               ? '暂无教学楼列表'
               : buildings.take(4).map((b) => b.name).join(' · '),
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
           visualSpec: buildings.isEmpty
               ? null
@@ -186,7 +189,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
               ? '${items.first.source} · ${items.length} 条通知'
               : '点击查看校内通知',
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
         );
 
@@ -199,7 +202,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
           headline: grades.isEmpty ? '暂无成绩' : '${grades.length} 门课程成绩',
           detail: '累计学分 ${credits.toStringAsFixed(1)}',
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
         );
 
@@ -218,7 +221,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
                   if (first.location.trim().isNotEmpty) first.location.trim(),
                 ].where((e) => e.isNotEmpty).join(' · '),
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
         );
 
@@ -231,7 +234,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
               ? '暂无课程'
               : courses.take(2).map((c) => c.title).join(' · '),
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
         );
 
@@ -249,7 +252,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
           headline: count > 0 ? '$count 项待办' : '暂无待办',
           detail: detail,
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
         );
 
@@ -278,7 +281,7 @@ class ServiceGlanceService implements SwrGlanceRuntimeGateway {
           headline: '已用流量 ${usage.usedBytes}',
           detail: '${usage.productName} · 时长 ${usage.usedSeconds}',
           source: _sourceLabel(res.metadata),
-          status: 'ok',
+          status: _statusLabel(res.metadata),
           generatedAt: _timestamp(res.metadata),
         );
         return normalizeUseregGlanceData(raw);

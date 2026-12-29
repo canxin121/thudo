@@ -515,7 +515,9 @@ Future<void> applyPersistedCacheTtlConfigIfPresent(
   final autoRefresh = await loadPersistedAutoRefreshConfig(layout);
   final effective = normalizeCacheTtlConfig(persisted ?? defaultCacheTtlConfig);
   syncCachePolicyToRefreshCoordinator(effective, autoRefresh: autoRefresh);
-  if (persisted == null) return;
+  // Always push the effective TTL config (persisted or balanced defaults) to
+  // Rust so Flutter's ServiceRefreshCoordinator and Rust's LocalReadHub /
+  // ServiceCache share the exact same freshness windows on cold start.
   try {
     await client.setCacheTtlConfig(effective);
   } on Object {

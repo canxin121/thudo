@@ -234,6 +234,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           serviceId,
           status: meta?.isStale == true ? 'stale' : 'ready',
           observedAt: meta?.observedAt,
+          startup: meta != null,
         );
 
     final refreshLibrary = needsRefresh('library_traffic', metas[0]);

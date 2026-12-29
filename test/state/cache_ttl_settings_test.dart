@@ -290,6 +290,47 @@ void main() {
       },
     );
 
+    test(
+      'thuKitClientProvider pushes defaultCacheTtlConfig on startup even without persisted file',
+      () async {
+        final tempSupport = await Directory.systemTemp.createTemp(
+          'thudo_cache_ttl_startup_default_',
+        );
+        final tempRustSession = await Directory.systemTemp.createTemp(
+          'thudo_cache_ttl_startup_default_rust_',
+        );
+        addTearDown(() async {
+          await tempSupport.delete(recursive: true);
+          await tempRustSession.delete(recursive: true);
+        });
+
+        final fakeClient = _FakeCacheTtlThuKitClient();
+        final container = ProviderContainer(
+          overrides: [
+            thuKitSupportDirectoryProvider.overrideWithValue(
+              () async => tempSupport,
+            ),
+            thuKitRustSessionDirectoryProvider.overrideWithValue(
+              () => tempRustSession,
+            ),
+            thuKitClientCreatorProvider.overrideWithValue(({
+              required cache,
+              required authCredentials,
+              required identitySession,
+              required networkProfiles,
+              deviceIdentitySeed,
+            }) async => fakeClient),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(thuKitClientProvider.future);
+        expect(fakeClient.appliedConfigs, <CacheTtlConfig>[
+          defaultCacheTtlConfig,
+        ]);
+      },
+    );
+
     test('formatCacheTtlDuration formats minutes, hours, and days cleanly', () {
       expect(formatCacheTtlDuration(15 * 60), '15分钟');
       expect(formatCacheTtlDuration(30 * 60), '30分钟');

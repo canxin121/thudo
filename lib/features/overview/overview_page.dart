@@ -162,8 +162,35 @@ class _OverviewPageState extends State<OverviewPage>
   var _serviceCatalogLoadGeneration = 0;
   bool _wasBackgrounded = false;
   DateTime? _lastForegroundRefresh;
+  int _manualRefreshGeneration = 0;
 
   static const _foregroundRefreshCooldown = Duration(seconds: 30);
+
+  void _handleManualRefresh() {
+    if (mounted) {
+      setState(() => _manualRefreshGeneration++);
+    }
+    (widget.onRefreshOverview ?? widget.onRetry)?.call();
+  }
+
+  void _handleManualRetry() {
+    if (mounted) {
+      setState(() => _manualRefreshGeneration++);
+    }
+    widget.onRetry?.call();
+  }
+
+  Future<void> _handlePullToRefresh() async {
+    if (mounted) {
+      setState(() => _manualRefreshGeneration++);
+    }
+    final pull = widget.onPullToRefresh;
+    if (pull != null) {
+      await pull();
+    } else {
+      (widget.onRefreshOverview ?? widget.onRetry)?.call();
+    }
+  }
 
   @override
   void initState() {
@@ -173,7 +200,7 @@ class _OverviewPageState extends State<OverviewPage>
       selectTab: _selectDestination,
       goBackTab: _goBackTab,
       goForwardTab: _goForwardTab,
-      onRefresh: () => (widget.onRefreshOverview ?? widget.onRetry)?.call(),
+      onRefresh: _handleManualRefresh,
     );
     _resetTodoCompletion();
     _homepageServiceState = _initialServiceCatalogState();
@@ -380,7 +407,7 @@ class _OverviewPageState extends State<OverviewPage>
             data.date != null && data.date != campusDate(DateTime.now());
         if (data.freshness == OverviewFreshness.stale ||
             isDateStale ||
-            ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+            ServiceRefreshCoordinator.instance.shouldAutoRefreshOnStartup(
               'overview',
               observedAt: data.generatedAt,
             )) {
@@ -641,10 +668,22 @@ class _OverviewPageState extends State<OverviewPage>
                                         ? _OverviewContent(
                                             data: widget.data,
                                             todosSection: widget.todosSection,
+                                            previewRefreshKey:
+                                                _manualRefreshGeneration,
                                             onRefreshOverview:
-                                                widget.onRefreshOverview,
+                                                (widget.onRefreshOverview ??
+                                                            widget.onRetry) ==
+                                                        null
+                                                    ? null
+                                                    : _handleManualRefresh,
                                             onPullToRefresh:
-                                                widget.onPullToRefresh,
+                                                (widget.onPullToRefresh ??
+                                                            widget
+                                                                .onRefreshOverview ??
+                                                            widget.onRetry) ==
+                                                        null
+                                                    ? null
+                                                    : _handlePullToRefresh,
                                             onLoadServiceGlance:
                                                 widget.onLoadServiceGlance,
                                             onPeekServiceGlance:
@@ -684,7 +723,9 @@ class _OverviewPageState extends State<OverviewPage>
                                             // Keep the checkbox read-only until such a
                                             // capability is exposed and verified.
                                             onTodoChanged: null,
-                                            onRetry: widget.onRetry,
+                                            onRetry: widget.onRetry == null
+                                                ? null
+                                                : _handleManualRetry,
                                             onNotifications:
                                                 widget.onNotifications,
                                             onSchedule:
@@ -852,7 +893,7 @@ class _OverviewPageState extends State<OverviewPage>
         accent: serviceCategoryAccent(context, service.category),
         autoRefresh: widget.preferences.autoRefresh,
         refreshInterval: const Duration(minutes: 3),
-        refreshKey: widget.data.generatedAt,
+        refreshKey: _manualRefreshGeneration,
       );
     }
     if (load == null ||
@@ -870,7 +911,7 @@ class _OverviewPageState extends State<OverviewPage>
       enabled: !widget.cacheOnly,
       accent: serviceCategoryAccent(context, service.category),
       autoRefresh: widget.preferences.autoRefresh,
-      refreshKey: widget.data.generatedAt,
+      refreshKey: _manualRefreshGeneration,
       disabledMessage: '登录后更新概况',
     );
   }
@@ -939,6 +980,7 @@ class _OverviewContent extends StatelessWidget {
     required this.todoCompletion,
     required this.onTodoChanged,
     required this.onRetry,
+    this.previewRefreshKey,
     this.onRefreshOverview,
     this.onPullToRefresh,
     required this.onNotifications,
@@ -973,6 +1015,7 @@ class _OverviewContent extends StatelessWidget {
   final OverviewSectionErrors sectionErrors;
   final List<bool> todoCompletion;
   final void Function(int index, bool value)? onTodoChanged;
+  final Object? previewRefreshKey;
   final VoidCallback? onRetry;
   final VoidCallback? onRefreshOverview;
   final Future<void> Function()? onPullToRefresh;
@@ -1101,7 +1144,7 @@ class _OverviewContent extends StatelessWidget {
         previewsEnabled: !cacheOnly && preferences.preload,
         previewsAutoRefresh: preferences.autoRefresh,
         previewDisabledMessage: cacheOnly ? '登录后更新概况' : '点开查看最新概况',
-        previewRefreshKey: data.generatedAt,
+        previewRefreshKey: previewRefreshKey,
         errorMessage: sectionErrors.services ?? _catalogErrorMessage,
         onRetry: onServiceCatalogRetry ?? onRetry,
         onCatalogServiceTap: onCatalogServiceTap,

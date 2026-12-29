@@ -972,6 +972,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   bool _pendingForceRefresh = false;
   bool _peekAttempted = false;
   bool _peekInFlight = false;
+  bool _showPeekSkeleton = false;
   bool _liveRefreshAttempted = false;
   bool _peerAutoLoadAttempted = false;
   bool _scheduled = false;
@@ -985,6 +986,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   DateTime? _nextRefresh;
   Timer? _timer;
   Timer? _stagedRefreshTimer;
+  Timer? _peekSkeletonTimer;
   Timer? _feedbackTimer;
   DateTime? _justRefreshedAt;
   ProviderSubscription<dynamic>? _sharedSubscription;
@@ -1692,8 +1694,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _errorMessage = null;
       _needsLoad = true;
       _pendingForceRefresh = false;
+      _peekSkeletonTimer?.cancel();
+      _peekSkeletonTimer = null;
       _peekAttempted = false;
       _peekInFlight = false;
+      _showPeekSkeleton = false;
       _liveRefreshAttempted = false;
       _peerAutoLoadAttempted = false;
       _seenRevision = ServiceDataSyncBus.instance.revisionOf(widget.serviceId);
@@ -1701,18 +1706,31 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _nextRefresh = null;
       _tryAttachExistingSharedProvider();
       _triggerPeek();
-    } else if (oldWidget.refreshKey != widget.refreshKey &&
-        ((_failed && !_requiresSecondFactor) || _value != null)) {
-      // A new completed overview refresh asks for one independent, cache-aware
-      // summary read while keeping the currently displayed value on screen.
-      // It also gives a transient failure another chance without auto-retrying
-      // a card blocked on interactive service-scoped 2FA.
-      _stagedRefreshTimer?.cancel();
-      _stagedRefreshTimer = null;
-      _needsLoad = true;
-      _pendingForceRefresh = false;
-      _failed = false;
-      _requiresSecondFactor = false;
+    } else if (oldWidget.refreshKey != widget.refreshKey) {
+      if (_failed && !_requiresSecondFactor) {
+        // Give a transient non-2FA failure another chance without auto-retrying
+        // a card blocked on interactive service-scoped 2FA.
+        _stagedRefreshTimer?.cancel();
+        _stagedRefreshTimer = null;
+        _needsLoad = true;
+        _pendingForceRefresh = false;
+        _failed = false;
+        _requiresSecondFactor = false;
+      } else if (_value != null && !_failed) {
+        final isExplicitManualRefresh = widget.refreshKey is int;
+        final observedAt = parseCampusInstant(_value!.generatedAt);
+        if (isExplicitManualRefresh || _shouldAutoRefreshCached(_value!, observedAt)) {
+          // Explicit user refresh (or genuinely stale cache) performs a real
+          // live refresh rather than bouncing PreferFreshCache into a spinner
+          // that returns the exact same cached snapshot.
+          _stagedRefreshTimer?.cancel();
+          _stagedRefreshTimer = null;
+          _needsLoad = true;
+          _pendingForceRefresh = true;
+          _failed = false;
+          _requiresSecondFactor = false;
+        }
+      }
     } else if (oldWidget.peek == null &&
         widget.peek != null &&
         _value == null) {
@@ -1749,6 +1767,24 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     return false;
   }
 
+  /// Whether a cached card value should trigger an automatic background live
+  /// refresh on startup / mount / re-peek.
+  ///
+  /// Strictly honors `widget.autoRefresh`, failure backoff, and
+  /// `ServiceRefreshCoordinator.shouldAutoRefreshOnStartup` (which respects
+  /// per-service `autoRefreshOnStartup` and `softTtl`), while still
+  /// revalidating payloads explicitly marked `'stale'` by Rust.
+  bool _shouldAutoRefreshCached(ServiceGlanceData value, DateTime? observedAt) {
+    if (!widget.autoRefresh) return false;
+    if (value.source != 'cache') return false;
+    if (_coordinator.isInBackoff(widget.serviceId)) return false;
+    if (value.status == 'stale') return true;
+    return _coordinator.shouldAutoRefreshOnStartup(
+      widget.serviceId,
+      observedAt: observedAt,
+    );
+  }
+
   void _triggerPeek() {
     if (_peekAttempted || _value != null) return;
     if (widget.peek == null) {
@@ -1757,7 +1793,19 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     }
     _peekAttempted = true;
     _peekInFlight = true;
+    _showPeekSkeleton = false;
+    _peekSkeletonTimer?.cancel();
     final generation = _generation;
+    _peekSkeletonTimer = Timer(const Duration(milliseconds: 80), () {
+      _peekSkeletonTimer = null;
+      if (mounted &&
+          generation == _generation &&
+          _peekInFlight &&
+          _value == null &&
+          !_failed) {
+        setState(() => _showPeekSkeleton = true);
+      }
+    });
     unawaited(_runPeek(widget.peek, generation));
   }
 
@@ -1846,12 +1894,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         return;
       }
       final observedAt = parseCampusInstant(cached.generatedAt);
-      final shouldRefresh =
-          _isValueStale(cached, observedAt) ||
-          _coordinator.shouldAutoRefresh(
-            widget.serviceId,
-            observedAt: observedAt,
-          );
+      final shouldRefresh = _shouldAutoRefreshCached(cached, observedAt);
       _stagedRefreshTimer?.cancel();
       _stagedRefreshTimer = null;
       setState(() {
@@ -1862,7 +1905,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         _needsLoad = shouldRefresh;
         _pendingForceRefresh = shouldRefresh;
         if (!shouldRefresh) {
-          _liveRefreshAttempted = true;
+          if (widget.autoRefresh) {
+            _liveRefreshAttempted = true;
+          }
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
         }
       });
@@ -1913,18 +1958,15 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       if (!mounted || generation != _generation || cached == null) return;
       if (_value == null) {
         final observedAt = parseCampusInstant(cached.generatedAt);
-        final shouldRefresh =
-            _isValueStale(cached, observedAt) ||
-            _coordinator.shouldAutoRefresh(
-              widget.serviceId,
-              observedAt: observedAt,
-            );
+        final shouldRefresh = _shouldAutoRefreshCached(cached, observedAt);
         setState(() {
           _value = cached;
           _needsLoad = shouldRefresh;
           _pendingForceRefresh = shouldRefresh;
           if (!shouldRefresh) {
-            _liveRefreshAttempted = true;
+            if (widget.autoRefresh) {
+              _liveRefreshAttempted = true;
+            }
             _nextRefresh = DateTime.now().add(widget.refreshInterval);
           }
         });
@@ -1942,7 +1984,10 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       // Cache peek is strictly best-effort and never marks the card as failed.
     } finally {
       if (generation == _generation) {
+        _peekSkeletonTimer?.cancel();
+        _peekSkeletonTimer = null;
         _peekInFlight = false;
+        _showPeekSkeleton = false;
         if (mounted && _value == null && _visible && !_loading && !_failed) {
           _prepare();
         }
@@ -2010,11 +2055,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         !_failed &&
         !_loading) {
       final observedAt = parseCampusInstant(_value!.generatedAt);
-      if (_isValueStale(_value!, observedAt) ||
-          _coordinator.shouldAutoRefresh(
-            widget.serviceId,
-            observedAt: observedAt,
-          )) {
+      if (_shouldAutoRefreshCached(_value!, observedAt)) {
         _scheduleStagedLiveRefresh(_generation);
         return;
       }
@@ -2107,8 +2148,23 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     }
     final delay = _nextRefresh!.difference(DateTime.now());
     _timer = Timer(delay.isNegative ? Duration.zero : delay, () {
-      _needsLoad = true;
-      _pendingForceRefresh = false;
+      if (!mounted || !_visible || _loading || _failed) return;
+      if (_value != null) {
+        final observedAt = parseCampusInstant(_value!.generatedAt);
+        if (!_coordinator.shouldAutoRefresh(
+              widget.serviceId,
+              observedAt: observedAt,
+            )) {
+          _nextRefresh = DateTime.now().add(widget.refreshInterval);
+          _armRefresh();
+          return;
+        }
+        _needsLoad = true;
+        _pendingForceRefresh = true;
+      } else {
+        _needsLoad = true;
+        _pendingForceRefresh = false;
+      }
       _prepare();
     });
   }
@@ -2118,6 +2174,19 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     bool forceRefresh = false,
   }) async {
     if (!_visible || _loading) return;
+    // Structural anti-bounce invariant: once a card already holds a valid
+    // cached value, a passive non-forced load must NEVER enter `_loading = true`
+    // just to call PreferFreshCache and bounce back the exact same cache.
+    if (!forceRefresh && !interactive && _value != null && !_failed) {
+      final observedAt = parseCampusInstant(_value!.generatedAt);
+      if (!_shouldAutoRefreshCached(_value!, observedAt)) {
+        _needsLoad = false;
+        _nextRefresh ??= DateTime.now().add(widget.refreshInterval);
+        _armRefresh();
+        return;
+      }
+      forceRefresh = true;
+    }
     final generation = _generation;
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
@@ -2173,11 +2242,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             widget.refresh != null &&
             !_liveRefreshAttempted) {
           final observedAt = parseCampusInstant(result.generatedAt);
-          if (_isValueStale(result, observedAt) ||
-              _coordinator.shouldAutoRefresh(
-                widget.serviceId,
-                observedAt: observedAt,
-              )) {
+          if (_shouldAutoRefreshCached(result, observedAt)) {
             scheduleStagedRefresh = true;
           } else {
             _liveRefreshAttempted = true;
@@ -2220,6 +2285,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
+    _peekSkeletonTimer?.cancel();
+    _peekSkeletonTimer = null;
     _feedbackTimer?.cancel();
     _feedbackTimer = null;
     ServiceDataSyncBus.instance.removeListener(_onServiceDataSync);
@@ -2444,6 +2511,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             key: ValueKey('glance-disabled-${widget.disabledMessage}'),
             style: theme.textTheme.bodySmall,
           );
+        }
+        if (_peekInFlight && !_loading && !_showPeekSkeleton) {
+          return SizedBox(height: (cardHeader?.compact ?? false) ? 32 : 48);
         }
         return Semantics(
           key: const ValueKey('glance-loading'),

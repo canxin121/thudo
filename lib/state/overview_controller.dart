@@ -100,7 +100,7 @@ final overviewSemesterScheduleProvider =
         final shouldRevalidate =
             report.source != 'live' &&
             (report.status == 'stale' ||
-                ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+                ServiceRefreshCoordinator.instance.shouldAutoRefreshOnStartup(
                   'schedule',
                   observedAt: cachedAt,
                 ));
