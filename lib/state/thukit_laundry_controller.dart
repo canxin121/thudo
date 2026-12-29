@@ -9,7 +9,14 @@ import 'residence_preferences_controller.dart';
 import 'thukit_client_provider.dart';
 
 int _selfNotifiedLaundryRevision = -1;
-bool _forceNextLaundryRoomsRefresh = false;
+
+final class _LaundryRefreshFlag {
+  bool forceNextRefresh = false;
+}
+
+final _laundryRefreshFlagProvider = Provider<_LaundryRefreshFlag>(
+  (ref) => _LaundryRefreshFlag(),
+);
 
 /// Emits a `'laundry'` update on [ServiceDataSyncBus] after
 /// [preferredLaundryRoomsProvider] has already produced the fresh value,
@@ -76,8 +83,9 @@ final preferredLaundryRoomsProvider =
       if (!ref.mounted) return null;
       if (provider == null || buildingId == null) return null;
       final gateway = await ref.watch(thuKitLaundryReadProvider.future);
-      final forceRefresh = _forceNextLaundryRoomsRefresh;
-      _forceNextLaundryRoomsRefresh = false;
+      final refreshFlag = ref.read(_laundryRefreshFlagProvider);
+      final forceRefresh = refreshFlag.forceNextRefresh;
+      refreshFlag.forceNextRefresh = false;
       return readPreferredLaundry(
         gateway,
         ResidencePreferences(
@@ -102,9 +110,12 @@ peekLaundryForHome(WidgetRef ref) async {
   if (preferences == null) return null;
   final location = preferences.laundryBuilding;
   if (location == null) return null;
-  final inMemory = ref.read(preferredLaundryRoomsProvider).value;
-  if (inMemory != null) {
-    return (location: location, report: inMemory);
+  // ignore: deprecated_member_use
+  if (ref.exists(preferredLaundryRoomsProvider)) {
+    final inMemory = ref.read(preferredLaundryRoomsProvider).value;
+    if (inMemory != null) {
+      return (location: location, report: inMemory);
+    }
   }
   try {
     final gateway = await ref.read(thuKitLaundryReadProvider.future);
@@ -147,14 +158,15 @@ loadLaundryForHome(
 Future<sdk.LaundryRoomsReport?> refreshPreferredLaundryRoomsForContainer(
   ProviderContainer container,
 ) async {
-  _forceNextLaundryRoomsRefresh = true;
+  final refreshFlag = container.read(_laundryRefreshFlagProvider);
+  refreshFlag.forceNextRefresh = true;
   try {
     container.invalidate(preferredLaundryRoomsProvider);
     final report = await container.read(preferredLaundryRoomsProvider.future);
     notifyLaundrySyncFromProvider();
     return report;
   } finally {
-    _forceNextLaundryRoomsRefresh = false;
+    refreshFlag.forceNextRefresh = false;
   }
 }
 
@@ -164,13 +176,14 @@ Future<sdk.LaundryRoomsReport?> refreshPreferredLaundryRoomsForContainer(
 Future<sdk.LaundryRoomsReport?> refreshPreferredLaundryRooms(
   WidgetRef ref,
 ) async {
-  _forceNextLaundryRoomsRefresh = true;
+  final refreshFlag = ref.read(_laundryRefreshFlagProvider);
+  refreshFlag.forceNextRefresh = true;
   try {
     ref.invalidate(preferredLaundryRoomsProvider);
     final report = await ref.read(preferredLaundryRoomsProvider.future);
     notifyLaundrySyncFromProvider();
     return report;
   } finally {
-    _forceNextLaundryRoomsRefresh = false;
+    refreshFlag.forceNextRefresh = false;
   }
 }

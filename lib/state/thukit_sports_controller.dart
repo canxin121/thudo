@@ -473,7 +473,7 @@ class SportsRecordsController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;

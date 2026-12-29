@@ -445,7 +445,7 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskListData> {
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         _lastSyncRevision = bus.revisionOf(_syncServiceId);
@@ -628,7 +628,7 @@ class ThosServicesController extends AsyncNotifier<ThosServicesData> {
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;
@@ -815,7 +815,7 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         _lastSyncRevision = ServiceDataSyncBus.instance.revisionOf(

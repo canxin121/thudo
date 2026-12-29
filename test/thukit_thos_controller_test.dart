@@ -134,11 +134,11 @@ void main() {
     expect(loaded.data.reportedPendingCount, 1);
     expect(loaded.isComplete, isTrue);
     expect(loaded.fromCache, isFalse);
-    expect(read.pendingPolicies, [sdk.ServiceHallReadPolicy.preferFreshCache]);
+    expect(read.pendingPolicies, [sdk.ServiceHallReadPolicy.cacheOnly]);
 
     await container.read(thuKitThosPendingProvider.notifier).refresh();
     expect(read.pendingPolicies, [
-      sdk.ServiceHallReadPolicy.preferFreshCache,
+      sdk.ServiceHallReadPolicy.cacheOnly,
       sdk.ServiceHallReadPolicy.refresh,
     ]);
   });
@@ -154,7 +154,7 @@ void main() {
     expect(service.kind, 'form');
     expect(service.inOpenPeriod, isTrue);
     expect(loaded.data.reportedTotal, 1);
-    expect(read.servicePolicies, [sdk.ServiceHallReadPolicy.preferFreshCache]);
+    expect(read.servicePolicies, [sdk.ServiceHallReadPolicy.cacheOnly]);
   });
 
   test('each task list requests its own SDK view', () async {

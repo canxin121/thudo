@@ -253,7 +253,7 @@ class GraduateIncomeController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) {
@@ -335,7 +335,7 @@ class BankPaymentLedgerController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) {
@@ -516,7 +516,7 @@ class BankCombinedLedgerController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) {
@@ -634,7 +634,7 @@ class InvoiceListController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) {
@@ -821,7 +821,7 @@ abstract class _BankExtendedMapController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) {

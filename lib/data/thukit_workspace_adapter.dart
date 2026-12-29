@@ -727,7 +727,7 @@ class ThuKitWorkspaceAdapter
       segments: segments,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 
@@ -842,7 +842,7 @@ class ThuKitWorkspaceAdapter
       reservations: items,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 
@@ -912,7 +912,7 @@ class ThuKitWorkspaceAdapter
       empty: items.isEmpty,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 
@@ -937,7 +937,7 @@ class ThuKitWorkspaceAdapter
       channels: channels,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 
@@ -1033,7 +1033,7 @@ class ThuKitWorkspaceAdapter
           .toList(growable: false),
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 
@@ -1049,7 +1049,7 @@ class ThuKitWorkspaceAdapter
       empty: items.isEmpty,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 
@@ -1072,7 +1072,7 @@ class ThuKitWorkspaceAdapter
       rules: rules,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
   }
 

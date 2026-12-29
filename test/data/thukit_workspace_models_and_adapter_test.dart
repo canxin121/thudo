@@ -1422,57 +1422,24 @@ void main() {
       expect(identical(provided.client, client), isTrue);
     });
 
-    test('honors RuntimeReadPolicy.cacheOnly without duplicate live calls and clears on clearLibraryRefs/account change', () async {
+    test('delegates RuntimeReadPolicy.cacheOnly directly to Rust SDK without premature Dart shadow-cache misses', () async {
       final client = _FakeThuKitClient();
       final adapter = ThuKitWorkspaceAdapter(client);
 
-      Matcher isCacheMiss(String service) => isA<ThuKitFailure>()
-          .having((f) => f.service, 'service', service)
-          .having((f) => f.isCacheMiss, 'isCacheMiss', isTrue);
-
-      // Cold cacheOnly calls throw cache_miss without invoking SDK network methods.
-      await expectLater(
-        adapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('learn')),
-      );
+      // When Rust has no disk cache yet, cacheOnly still reaches Rust and propagates miss.
       await expectLater(
         adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('electricity')),
-      );
-      await expectLater(
-        adapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('electricity')),
+        throwsA(isA<StateError>()),
       );
       await expectLater(
         adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('campus_card')),
+        throwsA(isA<ThuKitFailure>().having((f) => f.isCacheMiss, 'isCacheMiss', isTrue)),
       );
-      await expectLater(
-        adapter.loadCampusCardTransactionsWithPolicy(
-          startDate: '2026-12-01',
-          endDate: '2026-12-17',
-          policy: RuntimeReadPolicy.cacheOnly,
-        ),
-        throwsA(isCacheMiss('campus_card')),
-      );
-      await expectLater(
-        adapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('classrooms')),
-      );
-      await expectLater(
-        adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('library')),
-      );
-      expect(client.learn.coursesCalls, 0);
-      expect(client.electricity.remainderCalls, 0);
-      expect(client.electricity.historyCalls, 0);
-      expect(client.campusCard.accountCalls, 0);
-      expect(client.campusCard.transactionsCalls, 0);
-      expect(client.classrooms.buildingsCalls, 0);
-      expect(client.library.directoryCalls, 0);
+      expect(client.campusCard.lastAccountPolicy, sdk.ReadPolicy.cacheOnly);
 
-      // Populate caches via live refresh.
-      await adapter.status(); // records username 'alice'
+      // Populate Rust caches via live refresh (and simulate disk cache on campusCard).
+      await adapter.status();
+      client.campusCard.hasDiskCache = true;
       await adapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.refresh);
       await adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.refresh);
       await adapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.refresh);
@@ -1485,51 +1452,31 @@ void main() {
       await adapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.refresh);
       await adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.refresh);
 
-      // Subsequent cacheOnly reads hit memory without extra SDK calls.
-      expect((await adapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
-      expect((await adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
-      expect((await adapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
-      expect((await adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
-      expect(
-        (await adapter.loadCampusCardTransactionsWithPolicy(
-          startDate: '2026-12-01',
-          endDate: '2026-12-17',
-          policy: RuntimeReadPolicy.cacheOnly,
-        )).source,
-        'cache',
+      // Brand-new adapter instance (simulating app restart with empty Dart state)
+      // MUST hit Rust disk cache directly via RuntimeReadPolicy.cacheOnly!
+      final restartedAdapter = ThuKitWorkspaceAdapter(client);
+      final learn = await restartedAdapter.loadLearnCoursesWithPolicy(RuntimeReadPolicy.cacheOnly);
+      final elec = await restartedAdapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly);
+      final elecHist = await restartedAdapter.loadElectricityHistoryWithPolicy(RuntimeReadPolicy.cacheOnly);
+      final card = await restartedAdapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly);
+      final cardTx = await restartedAdapter.loadCampusCardTransactionsWithPolicy(
+        startDate: '2026-12-01',
+        endDate: '2026-12-17',
+        policy: RuntimeReadPolicy.cacheOnly,
       );
-      expect((await adapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
-      expect((await adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly)).source, 'cache');
-      expect(client.learn.coursesCalls, 1);
-      expect(client.electricity.remainderCalls, 1);
-      expect(client.electricity.historyCalls, 1);
-      expect(client.campusCard.accountCalls, 1);
-      expect(client.campusCard.transactionsCalls, 1);
-      expect(client.classrooms.buildingsCalls, 1);
-      expect(client.library.directoryCalls, 1);
+      final rooms = await restartedAdapter.loadClassroomBuildingsWithPolicy(RuntimeReadPolicy.cacheOnly);
+      final lib = await restartedAdapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly);
 
-      // clearLibraryRefs invalidates library cache only.
-      adapter.clearLibraryRefs();
-      await expectLater(
-        adapter.loadLibraryAreaTreeWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('library')),
-      );
-      expect((await adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly)).remainder, 63.5);
-
-      // Account switch invalidates all per-adapter caches.
-      client.auth.currentStatus = const sdk.AuthStatus(
-        identity: sdk.AccountStatus(sdk.AccountState.authenticated, username: 'bob'),
-        selfService: sdk.AccountStatus(sdk.AccountState.signedOut),
-      );
-      await adapter.status();
-      await expectLater(
-        adapter.loadElectricityRemainderWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('electricity')),
-      );
-      await expectLater(
-        adapter.loadCampusCardAccountWithPolicy(RuntimeReadPolicy.cacheOnly),
-        throwsA(isCacheMiss('campus_card')),
-      );
+      expect(learn.courses, isNotEmpty);
+      expect(elec.remainder, 63.5);
+      expect(elec.source, 'cache');
+      expect(elecHist.records, isNotEmpty);
+      expect(card.account.balanceCents, 12345);
+      expect(cardTx.transactions, isNotEmpty);
+      expect(rooms.buildings, isNotEmpty);
+      expect(lib.areas, isNotEmpty);
+      expect(client.electricity.remainderCalls, 1); // cacheOnly hit Rust cache without live call!
+      expect(client.campusCard.lastAccountPolicy, sdk.ReadPolicy.cacheOnly);
     });
   });
 }

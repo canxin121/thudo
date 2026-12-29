@@ -148,7 +148,16 @@ abstract class _RegistrarReadController<T>
     final read = await ref.watch(thuKitRegistrarReadProvider.future);
     provenance.ReadResult<T> result;
     try {
-      result = await load(read, policy: provenance.ReadPolicy.preferFreshCache);
+      result = await loadSwrReadResult(
+        readCacheOnly: () => load(read, policy: provenance.ReadPolicy.cacheOnly),
+        readPreferFresh: () =>
+            load(read, policy: provenance.ReadPolicy.preferFreshCache),
+        scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+          ref,
+          isCurrent: () => generation == _generation,
+          run: refresh,
+        ),
+      );
     } on ThuKitFailure catch (failure) {
       if ((failure.code == 'session_required' ||
               failure.code == 'session_expired') &&
@@ -208,7 +217,7 @@ abstract class _RegistrarReadController<T>
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;

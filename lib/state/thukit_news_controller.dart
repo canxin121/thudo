@@ -78,7 +78,18 @@ class ThuKitNewsFeedController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitNewsReadProvider.future);
-    final result = await read.articles(page: 1, policy: _initialPolicy);
+    final result = await loadSwrReadResult(
+      readCacheOnly: () => read.articles(
+        page: 1,
+        policy: provenance.ReadPolicy.cacheOnly,
+      ),
+      readPreferFresh: () => read.articles(page: 1, policy: _initialPolicy),
+      scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+        ref,
+        isCurrent: () => generation == _generation,
+        run: refresh,
+      ),
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('信息列表会话已改变');
     }
@@ -117,7 +128,7 @@ class ThuKitNewsFeedController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;

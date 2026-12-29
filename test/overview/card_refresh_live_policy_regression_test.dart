@@ -344,20 +344,20 @@ void main() {
       addTearDown(container.dispose);
 
       await container.read(thuKitElectricityRemainderProvider.future);
-      expect(read.remainderPolicies, [provenance.ReadPolicy.preferFreshCache]);
+      expect(read.remainderPolicies, [provenance.ReadPolicy.cacheOnly]);
 
       await container.read(thuKitElectricityRemainderProvider.notifier).refresh();
       expect(read.remainderPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitElectricityHistoryProvider.future);
-      expect(read.historyPolicies, [provenance.ReadPolicy.preferFreshCache]);
+      expect(read.historyPolicies, [provenance.ReadPolicy.cacheOnly]);
 
       await container.read(thuKitElectricityHistoryProvider.notifier).refresh();
       expect(read.historyPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
     });
@@ -383,49 +383,49 @@ void main() {
       await container.read(thuKitCampusCardAccountProvider.future);
       await container.read(thuKitCampusCardAccountProvider.notifier).refresh();
       expect(card.accountPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitLearnCoursesProvider.future);
       await container.read(thuKitLearnCoursesProvider.notifier).refresh();
       expect(learn.coursesPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitClassroomBuildingsProvider.future);
       await container.read(thuKitClassroomBuildingsProvider.notifier).refresh();
       expect(classrooms.buildingsPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitLibraryDirectoryProvider.future);
       await container.read(thuKitLibraryDirectoryProvider.notifier).refresh();
       expect(library.directoryPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitGradesProvider.future);
       await container.read(thuKitGradesProvider.notifier).refresh();
       expect(registrar.gradesPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitExamsProvider.future);
       await container.read(thuKitExamsProvider.notifier).refresh();
       expect(registrar.examsPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
 
       await container.read(thuKitSemesterScheduleProvider.future);
       await container.read(thuKitSemesterScheduleProvider.notifier).refresh();
       expect(registrar.schedulePolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
     });
@@ -478,7 +478,7 @@ void main() {
 
       // Pre-populate provider from disk cache so card attaches to shared provider.
       await container.read(thuKitElectricityRemainderProvider.future);
-      expect(elecRead.remainderPolicies, [provenance.ReadPolicy.preferFreshCache]);
+      expect(elecRead.remainderPolicies, [provenance.ReadPolicy.cacheOnly]);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -511,7 +511,7 @@ void main() {
       await tester.tap(find.byTooltip('刷新概况'));
       await tester.pump();
       expect(elecRead.remainderPolicies, [
-        provenance.ReadPolicy.preferFreshCache,
+        provenance.ReadPolicy.cacheOnly,
         provenance.ReadPolicy.refresh,
       ]);
       expect(find.byKey(const ValueKey('glance-refresh-loading')), findsOneWidget);

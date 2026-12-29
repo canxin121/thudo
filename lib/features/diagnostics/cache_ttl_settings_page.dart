@@ -734,6 +734,7 @@ class _CacheTtlSettingsPageState extends ConsumerState<CacheTtlSettingsPage> {
                     children: [
                       Expanded(
                         child: diskStatsAsync.when(
+                          skipLoadingOnReload: true,
                           data: (stats) => Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

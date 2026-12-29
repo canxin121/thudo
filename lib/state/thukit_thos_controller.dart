@@ -84,7 +84,15 @@ class ThuKitThosPendingController
       bus.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
-    final result = await read.pending(policy: _initialPolicy);
+    final result = await loadSwrReadResult(
+      readCacheOnly: () => read.pending(policy: sdk.ServiceHallReadPolicy.cacheOnly),
+      readPreferFresh: () => read.pending(policy: _initialPolicy),
+      scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+        ref,
+        isCurrent: () => generation == _generation,
+        run: refresh,
+      ),
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('待办会话已改变');
     }
@@ -120,7 +128,7 @@ class ThuKitThosPendingController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;
@@ -171,7 +179,15 @@ class ThuKitThosServicesController
       bus.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
-    final result = await read.services(policy: _initialPolicy);
+    final result = await loadSwrReadResult(
+      readCacheOnly: () => read.services(policy: sdk.ServiceHallReadPolicy.cacheOnly),
+      readPreferFresh: () => read.services(policy: _initialPolicy),
+      scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+        ref,
+        isCurrent: () => generation == _generation,
+        run: refresh,
+      ),
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('服务目录会话已改变');
     }
@@ -207,7 +223,7 @@ class ThuKitThosServicesController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;
@@ -329,7 +345,7 @@ class ThuKitThosTaskListController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;

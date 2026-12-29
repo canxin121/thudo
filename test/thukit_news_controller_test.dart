@@ -115,7 +115,7 @@ void main() {
     expect(loaded.data.page, 1);
     expect(loaded.data.articles, isEmpty);
     expect(read.articleCalls, [
-      (page: 1, pageSize: 20, policy: provenance.ReadPolicy.preferFreshCache),
+      (page: 1, pageSize: 20, policy: provenance.ReadPolicy.cacheOnly),
     ]);
 
     await container.read(thuKitNewsFeedProvider.notifier).refresh();

@@ -68,8 +68,18 @@ class ThuKitCampusCardAccountController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitCampusCardReadProvider.future);
-    final result = await read.account(
-      policy: provenance.ReadPolicy.preferFreshCache,
+    final result = await loadSwrReadResult(
+      readCacheOnly: () => read.account(
+        policy: provenance.ReadPolicy.cacheOnly,
+      ),
+      readPreferFresh: () => read.account(
+        policy: provenance.ReadPolicy.preferFreshCache,
+      ),
+      scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+        ref,
+        isCurrent: () => generation == _generation,
+        run: refresh,
+      ),
     );
     if (!ref.mounted || generation != _generation) {
       throw StateError('校园卡会话已改变');

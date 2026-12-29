@@ -70,8 +70,18 @@ class ThuKitClassroomBuildingsController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitClassroomsReadProvider.future);
-    final result = await read.buildings(
-      policy: provenance.ReadPolicy.preferFreshCache,
+    final result = await loadSwrReadResult(
+      readCacheOnly: () => read.buildings(
+        policy: provenance.ReadPolicy.cacheOnly,
+      ),
+      readPreferFresh: () => read.buildings(
+        policy: provenance.ReadPolicy.preferFreshCache,
+      ),
+      scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+        ref,
+        isCurrent: () => generation == _generation,
+        run: refresh,
+      ),
     );
     if (!ref.mounted || generation != _generation) {
       throw StateError('教室楼栋会话已改变');
@@ -109,7 +119,7 @@ class ThuKitClassroomBuildingsController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;

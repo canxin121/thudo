@@ -72,8 +72,18 @@ class ThuKitLearnCoursesController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitLearnReadProvider.future);
-    final result = await read.courses(
-      policy: provenance.ReadPolicy.preferFreshCache,
+    final result = await loadSwrReadResult(
+      readCacheOnly: () => read.courses(
+        policy: provenance.ReadPolicy.cacheOnly,
+      ),
+      readPreferFresh: () => read.courses(
+        policy: provenance.ReadPolicy.preferFreshCache,
+      ),
+      scheduleBackgroundRefresh: () => scheduleSwrBackgroundRefresh(
+        ref,
+        isCurrent: () => generation == _generation,
+        run: refresh,
+      ),
     );
     if (!ref.mounted || generation != _generation) {
       throw StateError('网络学堂课程会话已改变');
@@ -111,7 +121,7 @@ class ThuKitLearnCoursesController
         }
       } on Object catch (error, stack) {
         if (ref.mounted && generation == _generation) {
-          state = AsyncError(error, stack);
+          state = state.toSwrError(error, stack);
         }
       } finally {
         if (generation == _generation) _refresh = null;

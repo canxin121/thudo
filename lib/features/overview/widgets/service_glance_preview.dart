@@ -38,7 +38,6 @@ import 'package:thukit/thukit.dart' as sdk;
 import 'package:thukit/water.dart' as water;
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
-import '../../../core/swr_resource.dart' show SwrDataSource;
 import '../../../data/extra_services_repository.dart'
     show DiscoverLoanDto, ExtraReadPolicy, extraServicesRepositoryProvider;
 import '../../../data/laundry_read.dart'
@@ -317,6 +316,7 @@ ServiceGlanceData buildLibraryGlanceData(
 }) {
   final meta = snapshot.latestMetadata;
   final source = meta == null ? 'live' : _sourceFromMetadata(meta);
+  final status = meta == null ? 'ok' : _statusFromMetadata(meta);
   final generatedAt = meta == null ? '' : _isoFromMetadata(meta);
 
   final rawSeats =
@@ -381,7 +381,7 @@ ServiceGlanceData buildLibraryGlanceData(
       headline: headline,
       detail: '${detailParts.join(' · ')}$detailSuffix',
       source: source,
-      status: 'ok',
+      status: status,
       generatedAt: generatedAt,
       visualSpec: GlanceChipsSpec(
         headerChip: '生效预约 $totalActive',
@@ -441,7 +441,7 @@ ServiceGlanceData buildLibraryGlanceData(
               ? '暂无场馆数据'
               : libs.take(3).map((e) => e.name).join(' · ')),
     source: source,
-    status: 'ok',
+    status: status,
     generatedAt: generatedAt,
     visualSpec: barItems.isNotEmpty
         ? GlanceMultiBarSpec(
@@ -483,6 +483,9 @@ bool _hasSharedRiverpodProvider(String serviceId) => switch (serviceId) {
 String _sourceFromMetadata(provenance.ReadMetadata metadata) =>
     metadata.source == provenance.ReadSource.live ? 'live' : 'cache';
 
+String _statusFromMetadata(provenance.ReadMetadata metadata) =>
+    metadata.freshness == provenance.CacheFreshness.stale ? 'stale' : 'ok';
+
 String _isoFromMetadata(provenance.ReadMetadata metadata) =>
     metadata.observedAt.toUtc().toIso8601String();
 
@@ -502,7 +505,7 @@ ServiceGlanceData? _projectSharedProviderData(
           headline: grades.isEmpty ? '暂无成绩' : '${grades.length} 门课程成绩',
           detail: '累计学分 ${credits.toStringAsFixed(1)}',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -522,7 +525,7 @@ ServiceGlanceData? _projectSharedProviderData(
                   if (first.location.trim().isNotEmpty) first.location.trim(),
                 ].where((e) => e.isNotEmpty).join(' · '),
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -536,7 +539,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '暂无课程'
               : courses.take(2).map((c) => c.title).join(' · '),
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -551,7 +554,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '卡状态：${account.cardStatus.trim()}'
               : '校园卡余额',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
           visualSpec: GlanceThresholdBarSpec(
             value: yuan,
@@ -574,7 +577,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '更新于 ${remainder.updateTime.trim()}'
               : '宿舍剩余电量',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
           visualSpec: GlanceThresholdBarSpec(
             value: remainder.value,
@@ -603,7 +606,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '暂无教学楼列表'
               : buildings.take(4).map((b) => b.name).join(' · '),
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
           visualSpec: buildings.isEmpty
               ? null
@@ -622,7 +625,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '${items.first.source} · ${items.length} 条通知'
               : '点击查看校内通知',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -638,7 +641,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? raw.data.tasks.first.title
               : '当前无待办事项',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -684,7 +687,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '${records.first.name} · ${records.first.time}'
               : '当前无体育场馆预约',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -698,7 +701,7 @@ ServiceGlanceData? _projectSharedProviderData(
           headline: '$bookable 个可预约时段',
           detail: '${preset.label} · 共 ${slots.length} 个场地时段',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -721,7 +724,7 @@ ServiceGlanceData? _projectSharedProviderData(
           headline: headline,
           detail: detail,
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -741,7 +744,7 @@ ServiceGlanceData? _projectSharedProviderData(
           headline: headline,
           detail: detail,
           source: meta != null ? _sourceFromMetadata(meta) : 'live',
-          status: 'ok',
+          status: meta != null ? _statusFromMetadata(meta) : 'ok',
           generatedAt: meta != null ? _isoFromMetadata(meta) : fallbackIso,
         );
       }
@@ -757,7 +760,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '今年 $yearText · 共 $count 笔'
               : '今年 $yearText · 暂无代发记录',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -800,7 +803,7 @@ ServiceGlanceData? _projectSharedProviderData(
               ? '当前页 ${page.records.length} 条票据记录'
               : '暂无电子票据记录',
           source: _sourceFromMetadata(raw.metadata),
-          status: 'ok',
+          status: _statusFromMetadata(raw.metadata),
           generatedAt: _isoFromMetadata(raw.metadata),
         );
       }
@@ -1636,9 +1639,10 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           (payload?.metadata.observedAt ?? DateTime.now())
               .toUtc()
               .toIso8601String();
-      final source = payload?.metadata.source == SwrDataSource.memoryCache
+      final source = payload != null && payload.metadata.isFromCache
           ? 'cache'
           : 'live';
+      final status = payload?.metadata.isStale == true ? 'stale' : 'ok';
       ServiceDataSyncBus.instance.notifyUpdated(serviceId);
       if (mounted && generation == _generation) {
         _seenRevision = ServiceDataSyncBus.instance.revisionOf(serviceId);
@@ -1648,6 +1652,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             loans,
             generatedAt: generatedAt,
             source: source,
+            status: status,
           );
           if (source != 'cache') {
             _markInteractiveRefreshSuccess();
@@ -3704,6 +3709,7 @@ ServiceGlanceData buildDiscoverLoansGlanceData(
   List<DiscoverLoanDto> loans, {
   required String generatedAt,
   String source = 'live',
+  String status = 'ok',
   DateTime? now,
 }) {
   if (loans.isEmpty) {
@@ -3711,7 +3717,7 @@ ServiceGlanceData buildDiscoverLoansGlanceData(
       headline: '当前无在借图书',
       detail: '支持馆藏文献检索与图书续借',
       source: source,
-      status: 'ok',
+      status: status,
       generatedAt: generatedAt,
     );
   }
@@ -3781,7 +3787,7 @@ ServiceGlanceData buildDiscoverLoansGlanceData(
     headline: '${loans.length} 本在借',
     detail: detailParts.isNotEmpty ? detailParts.join(' · ') : '点击查看在借图书与续借',
     source: source,
-    status: 'ok',
+    status: status,
     generatedAt: generatedAt,
     visualSpec: chips.isEmpty && headerChip == null
         ? null

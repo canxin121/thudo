@@ -5511,20 +5511,19 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
           cachedAreaResult = null;
         }
       }
-      final useFreshCachedAreas =
+      final shouldRevalidateAreas =
           cachedAreaResult != null &&
-          !ServiceRefreshCoordinator.instance.shouldRevalidateCached(
+          ServiceRefreshCoordinator.instance.shouldRevalidateCached(
             'library',
             status: cachedAreaResult.status,
             generatedAt: cachedAreaResult.generatedAt,
           );
-      final areaResult = useFreshCachedAreas
-          ? cachedAreaResult
-          : (sourceAware == null
-                ? null
-                : validateLibraryAreaTreeResult(
-                    await sourceAware.loadLibraryAreaTreeResult(),
-                  ));
+      final areaResult = cachedAreaResult ??
+          (sourceAware == null
+              ? null
+              : validateLibraryAreaTreeResult(
+                  await sourceAware.loadLibraryAreaTreeResult(),
+                ));
       final areas =
           areaResult?.areas ?? (await runtime.loadLibraryAreaTree()).areas;
       final hierarchy = runtime;
@@ -5545,6 +5544,37 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
         }
         _areaResponseReceived = true;
       });
+      if (shouldRevalidateAreas && sourceAware != null) {
+        unawaited(() async {
+          try {
+            final liveAreaResult = validateLibraryAreaTreeResult(
+              await sourceAware.loadLibraryAreaTreeWithPolicy(
+                RuntimeReadPolicy.refresh,
+              ),
+            );
+            if (!mounted) return;
+            final liveChoices = hierarchy == null
+                ? _flattenLibraryAreaChoices(liveAreaResult.areas)
+                : _directLibraryAreaChoices(liveAreaResult.areas);
+            setState(() {
+              _areaResult = liveAreaResult;
+              if (hierarchy == null) {
+                _choices = List<_LibraryAreaChoice>.unmodifiable(liveChoices);
+                if (_selectedArea == null && liveChoices.isNotEmpty) {
+                  _selectedArea = liveChoices.first;
+                }
+              } else {
+                _libraries = List<_LibraryAreaChoice>.unmodifiable(liveChoices);
+                if (_selectedLibrary == null && liveChoices.isNotEmpty) {
+                  _selectedLibrary = liveChoices.first;
+                }
+              }
+            });
+          } on Object {
+            // Keep validated cached library directory visible on background failure.
+          }
+        }());
+      }
       if (choices.isEmpty) return;
 
       if (hierarchy == null) {
@@ -8021,20 +8051,19 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
           cachedResult = null;
         }
       }
-      final useFreshCachedBuildings =
+      final shouldRevalidateBuildings =
           cachedResult != null &&
-          !ServiceRefreshCoordinator.instance.shouldRevalidateCached(
+          ServiceRefreshCoordinator.instance.shouldRevalidateCached(
             'classroom',
             status: cachedResult.status,
             generatedAt: cachedResult.generatedAt,
           );
-      final sourceResult = useFreshCachedBuildings
-          ? cachedResult
-          : (sourceAware == null
-                ? null
-                : validateClassroomBuildingsResult(
-                    await sourceAware.loadClassroomBuildingsResult(),
-                  ));
+      final sourceResult = cachedResult ??
+          (sourceAware == null
+              ? null
+              : validateClassroomBuildingsResult(
+                  await sourceAware.loadClassroomBuildingsResult(),
+                ));
       final buildings =
           sourceResult?.buildings ?? await _runtime!.loadClassroomBuildings();
       if (!mounted) return;
@@ -8052,6 +8081,33 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
         _buildingsResponseReceived = true;
         _errorMessage = null;
       });
+      if (shouldRevalidateBuildings && swr != null) {
+        unawaited(() async {
+          try {
+            final liveResult = validateClassroomBuildingsResult(
+              await swr.loadClassroomBuildingsWithPolicy(
+                RuntimeReadPolicy.refresh,
+              ),
+            );
+            final liveNormalized = liveResult.buildings
+                .where((building) => building.name.trim().isNotEmpty)
+                .toList(growable: false);
+            if (!mounted || (liveResult.buildings.isNotEmpty && liveNormalized.isEmpty)) {
+              return;
+            }
+            setState(() {
+              _buildings = List<ClassroomBuilding>.unmodifiable(liveNormalized);
+              _directorySource = liveResult.source;
+              _directoryStatus = liveResult.status;
+              if (_selectedBuilding == null && liveNormalized.isNotEmpty) {
+                _selectedBuilding = liveNormalized.first;
+              }
+            });
+          } on Object {
+            // Keep validated cached buildings visible on background failure.
+          }
+        }());
+      }
       if (normalized.isNotEmpty) {
         await _loadState();
       }
