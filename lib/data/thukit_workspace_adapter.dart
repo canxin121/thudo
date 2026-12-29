@@ -67,22 +67,11 @@ class ThuKitWorkspaceAdapter
   final Map<int, sdk.SelfServiceDeviceReference> _deviceRefs =
       <int, sdk.SelfServiceDeviceReference>{};
 
-  // Per-adapter in-memory cache slots for RuntimeReadPolicy.cacheOnly /
-  // preferFreshCache reads on SDK endpoints that do not expose a Rust-side
-  // ReadPolicy parameter.
+  // Tracks the active authenticated username so opaque handle registries are
+  // cleared when switching accounts. All data caching is owned by Rust.
   String? _cachedAccountUsername;
-  LearnCourseList? _cachedLearnCourses;
-  SemesterScheduleModel? _cachedSemesterSchedule;
-  RegistrarExamReportModel? _cachedRegistrarExams;
-  ElectricityRemainderResult? _cachedElectricityRemainder;
-  ElectricityPaymentHistoryResult? _cachedElectricityHistory;
-  CampusCardAccountResult? _cachedCampusCardAccount;
-  final Map<String, CampusCardTransactionsResult>
-  _cachedCampusCardTransactions = <String, CampusCardTransactionsResult>{};
-  ClassroomBuildingsResult? _cachedClassroomBuildings;
-  LibraryAreaTreeResult? _cachedLibraryAreaTree;
 
-  /// Clears opaque library references and the cached library directory tree.
+  /// Clears opaque library references.
   void clearLibraryRefs() {
     _libraryRefs.clear();
     _floorRefs.clear();
@@ -91,19 +80,10 @@ class ThuKitWorkspaceAdapter
     _availabilityRefs.clear();
     _seatRefs.clear();
     _reservationRefs.clear();
-    _cachedLibraryAreaTree = null;
   }
 
-  /// Clears all per-adapter in-memory caches and opaque reference registries.
+  /// Clears all opaque reference registries.
   void clearCache() {
-    _cachedLearnCourses = null;
-    _cachedSemesterSchedule = null;
-    _cachedRegistrarExams = null;
-    _cachedElectricityRemainder = null;
-    _cachedElectricityHistory = null;
-    _cachedCampusCardAccount = null;
-    _cachedCampusCardTransactions.clear();
-    _cachedClassroomBuildings = null;
     clearLibraryRefs();
     _buildingRefsList.clear();
     _newsSourceRefs.clear();
@@ -138,6 +118,9 @@ class ThuKitWorkspaceAdapter
 
   String _sourceLabel(sdk.ReadMetadata meta) =>
       meta.source == sdk.ReadSource.live ? 'live' : 'cache';
+
+  String _statusLabel(sdk.ReadMetadata meta) =>
+      meta.freshness == sdk.CacheFreshness.stale ? 'stale' : 'ready';
 
   String _isoTime(sdk.ReadMetadata meta) =>
       meta.observedAt.toUtc().toIso8601String();
@@ -299,39 +282,16 @@ class ThuKitWorkspaceAdapter
   Future<LearnCourseList> loadLearnCoursesWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedLearnCourses;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'learn', code: 'cache_miss');
-      }
-      return LearnCourseList(
-        semester: cached.semester,
-        stage: cached.stage,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-        courses: cached.courses,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return LearnCourseList(
-        semester: cached.semester,
-        stage: cached.stage,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-        courses: cached.courses,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.learn.courses(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
-    final result = LearnCourseList(
+    return LearnCourseList(
       semester: res.data.semester,
       stage: '',
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
       courses: res.data.courses
           .asMap()
           .entries
@@ -346,8 +306,6 @@ class ThuKitWorkspaceAdapter
           )
           .toList(growable: false),
     );
-    _cachedLearnCourses = result;
-    return result;
   }
 
   // --- Registrar / Schedule ---
@@ -364,42 +322,19 @@ class ThuKitWorkspaceAdapter
   Future<SemesterScheduleModel> loadSemesterScheduleWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedSemesterSchedule;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'registrar', code: 'cache_miss');
-      }
-      return cached;
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return cached;
-    }
     final res = await ThuKitFailure.guard(
       () => client.registrar.semesterSchedule(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
-    final result = SemesterScheduleModel.fromSdk(res);
-    _cachedSemesterSchedule = result;
-    return result;
+    return SemesterScheduleModel.fromSdk(res);
   }
 
   Future<RegistrarExamReportModel> loadRegistrarExamsWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedRegistrarExams;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'registrar', code: 'cache_miss');
-      }
-      return cached;
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return cached;
-    }
-    final result = await _registrar.loadRegistrarUndergraduateExams(
+    return _registrar.loadRegistrarUndergraduateExams(
       policy: _sdkReadPolicy(policy),
     );
-    _cachedRegistrarExams = result;
-    return result;
   }
 
   // --- Electricity ---
@@ -418,40 +353,17 @@ class ThuKitWorkspaceAdapter
   Future<ElectricityRemainderResult> loadElectricityRemainderWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedElectricityRemainder;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'electricity', code: 'cache_miss');
-      }
-      return ElectricityRemainderResult(
-        remainder: cached.remainder,
-        updateTime: cached.updateTime,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return ElectricityRemainderResult(
-        remainder: cached.remainder,
-        updateTime: cached.updateTime,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.electricity.remainder(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
-    final result = ElectricityRemainderResult(
+    return ElectricityRemainderResult(
       remainder: res.data.value,
       updateTime: res.data.updateTime,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
-    _cachedElectricityRemainder = result;
-    return result;
   }
 
   Future<ElectricityPaymentHistory> loadElectricityPaymentHistory() async {
@@ -466,32 +378,11 @@ class ThuKitWorkspaceAdapter
   Future<ElectricityPaymentHistoryResult> loadElectricityHistoryWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedElectricityHistory;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'electricity', code: 'cache_miss');
-      }
-      return ElectricityPaymentHistoryResult(
-        records: cached.records,
-        empty: cached.empty,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return ElectricityPaymentHistoryResult(
-        records: cached.records,
-        empty: cached.empty,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.electricity.paymentHistory(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
-    final result = ElectricityPaymentHistoryResult(
+    return ElectricityPaymentHistoryResult(
       records: res.data.records
           .asMap()
           .entries
@@ -507,10 +398,8 @@ class ThuKitWorkspaceAdapter
       empty: res.data.isEmpty,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
-    _cachedElectricityHistory = result;
-    return result;
   }
 
   // --- Campus Card ---
@@ -526,28 +415,12 @@ class ThuKitWorkspaceAdapter
   Future<CampusCardAccountResult> loadCampusCardAccountWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedCampusCardAccount;
-    if (policy == RuntimeReadPolicy.cacheOnly && cached != null) {
-      return CampusCardAccountResult(
-        account: cached.account,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return CampusCardAccountResult(
-        account: cached.account,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.campusCard.account(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
     final a = res.data;
-    final result = CampusCardAccountResult(
+    return CampusCardAccountResult(
       account: CampusCardAccount(
         displayName: a.displayName,
         displayNameLatin: a.displayNameLatin,
@@ -565,10 +438,8 @@ class ThuKitWorkspaceAdapter
       ),
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
-    _cachedCampusCardAccount = result;
-    return result;
   }
 
   Future<CampusCardTransactionReport> loadCampusCardTransactions({
@@ -607,33 +478,6 @@ class ThuKitWorkspaceAdapter
       'subsidy' => sdk.CampusCardTransactionType.subsidy,
       _ => sdk.CampusCardTransactionType.any,
     };
-    final cacheKey = '$startDate|$endDate|${sdkType.name}';
-    final cached = _cachedCampusCardTransactions[cacheKey];
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'campus_card', code: 'cache_miss');
-      }
-      return CampusCardTransactionsResult(
-        startDate: cached.startDate,
-        endDate: cached.endDate,
-        transactionType: cached.transactionType,
-        transactions: cached.transactions,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return CampusCardTransactionsResult(
-        startDate: cached.startDate,
-        endDate: cached.endDate,
-        transactionType: cached.transactionType,
-        transactions: cached.transactions,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.campusCard.transactions(
         startDate: startDate,
@@ -641,8 +485,9 @@ class ThuKitWorkspaceAdapter
         type: sdkType,
         policy: _sdkReadPolicy(policy),
       ),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
-    final result = CampusCardTransactionsResult(
+    return CampusCardTransactionsResult(
       startDate: res.data.startDate,
       endDate: res.data.endDate,
       transactionType: transactionType,
@@ -664,10 +509,8 @@ class ThuKitWorkspaceAdapter
           .toList(growable: false),
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
-    _cachedCampusCardTransactions[cacheKey] = result;
-    return result;
   }
 
   // --- Classrooms ---
@@ -683,28 +526,9 @@ class ThuKitWorkspaceAdapter
   Future<ClassroomBuildingsResult> loadClassroomBuildingsWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedClassroomBuildings;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'classrooms', code: 'cache_miss');
-      }
-      return ClassroomBuildingsResult(
-        buildings: cached.buildings,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return ClassroomBuildingsResult(
-        buildings: cached.buildings,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.classrooms.buildings(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
     _buildingRefsList.clear();
     final buildings = <ClassroomBuilding>[];
@@ -714,14 +538,12 @@ class ThuKitWorkspaceAdapter
         ClassroomBuilding(name: b.name, weekNumber: b.defaultWeek ?? 1),
       );
     }
-    final result = ClassroomBuildingsResult(
+    return ClassroomBuildingsResult(
       buildings: buildings,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
-    _cachedClassroomBuildings = result;
-    return result;
   }
 
   Future<ClassroomStateResult> loadClassroomState({
@@ -771,28 +593,9 @@ class ThuKitWorkspaceAdapter
   Future<LibraryAreaTreeResult> loadLibraryAreaTreeWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
-    final cached = _cachedLibraryAreaTree;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'library', code: 'cache_miss');
-      }
-      return LibraryAreaTreeResult(
-        areas: cached.areas,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
-    if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
-      return LibraryAreaTreeResult(
-        areas: cached.areas,
-        generatedAt: cached.generatedAt,
-        source: 'cache',
-        status: cached.status,
-      );
-    }
     final res = await ThuKitFailure.guard(
       () => client.library.directory(policy: _sdkReadPolicy(policy)),
+      notifyAuthObserver: policy != RuntimeReadPolicy.cacheOnly,
     );
     clearLibraryRefs();
     final areas = <LibraryArea>[];
@@ -813,14 +616,12 @@ class ThuKitWorkspaceAdapter
         ),
       );
     }
-    final result = LibraryAreaTreeResult(
+    return LibraryAreaTreeResult(
       areas: areas,
       generatedAt: _isoTime(res.metadata),
       source: _sourceLabel(res.metadata),
-      status: 'ok',
+      status: _statusLabel(res.metadata),
     );
-    _cachedLibraryAreaTree = result;
-    return result;
   }
 
   Future<LibraryAreaTree> loadLibraryFloors({

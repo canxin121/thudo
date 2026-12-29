@@ -115,4 +115,26 @@ void main() {
       '电费读取失败，请稍后重试',
     );
   });
+
+  test('refresh failure preserves existing cached value via SWR state', () async {
+    final read = _FakeElectricityRead();
+    final container = _containerFor(read);
+    final sub = container.listen(thuKitElectricityRemainderProvider, (_, _) {});
+    addTearDown(sub.close);
+
+    final initial = await container.read(thuKitElectricityRemainderProvider.future);
+    expect(initial, isNotNull);
+
+    read.failureFor = (operation) => operation == 'remainder'
+        ? const ThuKitFailure(
+            service: 'electricity',
+            code: 'network_error',
+          )
+        : null;
+    await container.read(thuKitElectricityRemainderProvider.notifier).refresh();
+    final afterError = container.read(thuKitElectricityRemainderProvider);
+    expect(afterError.hasError, isTrue);
+    expect(afterError.hasValue, isTrue);
+    expect(afterError.value, isNotNull);
+  });
 }

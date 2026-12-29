@@ -208,4 +208,26 @@ void main() {
     await container.read(thuKitCampusCardAccountProvider.future);
     expect(read.accountReads, 2);
   });
+
+  test('refresh failure preserves existing cached value via SWR state', () async {
+    final read = _FakeCampusCardRead();
+    final container = _containerFor(read);
+    final sub = container.listen(thuKitCampusCardAccountProvider, (_, _) {});
+    addTearDown(sub.close);
+
+    final initial = await container.read(thuKitCampusCardAccountProvider.future);
+    expect(initial, isNotNull);
+
+    read.failureFor = (operation) => operation == 'account'
+        ? const ThuKitFailure(
+            service: 'campus_card',
+            code: 'network_error',
+          )
+        : null;
+    await container.read(thuKitCampusCardAccountProvider.notifier).refresh();
+    final afterError = container.read(thuKitCampusCardAccountProvider);
+    expect(afterError.hasError, isTrue);
+    expect(afterError.hasValue, isTrue);
+    expect(afterError.value, isNotNull);
+  });
 }
