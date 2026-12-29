@@ -12,13 +12,18 @@ import 'thukit_failure.dart';
 /// their cache behavior until the SDK exposes an explicit policy parameter.
 /// The App must not emulate or reimplement that policy.
 abstract interface class ThuKitRegistrarRead {
-  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule();
+  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
   Future<provenance.ReadResult<sdk.GradeReport>> grades({
     sdk.GradeSource? source,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
   });
 
-  Future<provenance.ReadResult<sdk.ExamReport>> exams();
+  Future<provenance.ReadResult<sdk.ExamReport>> exams({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
   Future<provenance.ReadResult<sdk.LearnTermCalendar>> learnTerms();
 
@@ -38,17 +43,24 @@ final class ClientRegistrarRead implements ThuKitRegistrarRead {
   final ThuKitClient _client;
 
   @override
-  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule() =>
-      ThuKitFailure.guard(() => _client.registrar.semesterSchedule());
+  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(
+    () => _client.registrar.semesterSchedule(policy: policy),
+  );
 
   @override
   Future<provenance.ReadResult<sdk.GradeReport>> grades({
     sdk.GradeSource? source,
-  }) => ThuKitFailure.guard(() => _client.registrar.grades(source: source));
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(
+    () => _client.registrar.grades(source: source, policy: policy),
+  );
 
   @override
-  Future<provenance.ReadResult<sdk.ExamReport>> exams() =>
-      ThuKitFailure.guard(() => _client.registrar.exams());
+  Future<provenance.ReadResult<sdk.ExamReport>> exams({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(() => _client.registrar.exams(policy: policy));
 
   @override
   Future<provenance.ReadResult<sdk.LearnTermCalendar>> learnTerms() =>

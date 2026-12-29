@@ -74,7 +74,9 @@ class ThuKitLibraryDirectoryController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitLibraryReadProvider.future);
-    final result = await read.directory();
+    final result = await read.directory(
+      policy: provenance.ReadPolicy.preferFreshCache,
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('图书馆会话已改变');
     }
@@ -102,7 +104,9 @@ class ThuKitLibraryDirectoryController
       try {
         final read = await ref.read(thuKitLibraryReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await read.directory();
+        final result = await read.directory(
+          policy: provenance.ReadPolicy.refresh,
+        );
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           _notifySyncUpdated();

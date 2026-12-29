@@ -14,7 +14,9 @@ abstract interface class ThuKitLibraryRead {
   /// Root library directory. A successful refresh invalidates every floor,
   /// section, opening-window, seat, and socket reference derived from the
   /// previous directory.
-  Future<provenance.ReadResult<sdk.LibraryDirectory>> directory();
+  Future<provenance.ReadResult<sdk.LibraryDirectory>> directory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
   Future<provenance.ReadResult<sdk.LibraryFloors>> floors(
     sdk.LibraryReference library,
@@ -50,8 +52,9 @@ final class ClientLibraryRead implements ThuKitLibraryRead {
   final ThuKitClient _client;
 
   @override
-  Future<provenance.ReadResult<sdk.LibraryDirectory>> directory() =>
-      ThuKitFailure.guard(() => _client.library.directory());
+  Future<provenance.ReadResult<sdk.LibraryDirectory>> directory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(() => _client.library.directory(policy: policy));
 
   @override
   Future<provenance.ReadResult<sdk.LibraryFloors>> floors(

@@ -68,7 +68,9 @@ class _FakeLearnRead implements ThuKitLearnRead {
   int announcementCalls = 0;
 
   @override
-  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async {
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     courseCalls++;
     if (courseWaiter != null) return courseWaiter!.future;
     if (courseError != null) throw courseError!;

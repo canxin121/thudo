@@ -115,7 +115,10 @@ abstract class _RegistrarReadController<T>
   /// Fixed Chinese message used when the page's session changed.
   String get changeLabel;
 
-  Future<provenance.ReadResult<T>> load(ThuKitRegistrarRead read);
+  Future<provenance.ReadResult<T>> load(
+    ThuKitRegistrarRead read, {
+    required provenance.ReadPolicy policy,
+  });
 
   @override
   Future<provenance.ReadResult<T>> build() async {
@@ -145,7 +148,7 @@ abstract class _RegistrarReadController<T>
     final read = await ref.watch(thuKitRegistrarReadProvider.future);
     provenance.ReadResult<T> result;
     try {
-      result = await load(read);
+      result = await load(read, policy: provenance.ReadPolicy.preferFreshCache);
     } on ThuKitFailure catch (failure) {
       if ((failure.code == 'session_required' ||
               failure.code == 'session_expired') &&
@@ -160,7 +163,10 @@ abstract class _RegistrarReadController<T>
           final refreshedRead = await ref.read(
             thuKitRegistrarReadProvider.future,
           );
-          result = await load(refreshedRead);
+          result = await load(
+            refreshedRead,
+            policy: provenance.ReadPolicy.preferFreshCache,
+          );
         } else {
           rethrow;
         }
@@ -195,7 +201,7 @@ abstract class _RegistrarReadController<T>
       try {
         final read = await ref.read(thuKitRegistrarReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await load(read);
+        final result = await load(read, policy: provenance.ReadPolicy.refresh);
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           _notifySyncUpdated();
@@ -228,8 +234,9 @@ class ThuKitGradesController
 
   @override
   Future<provenance.ReadResult<sdk.GradeReport>> load(
-    ThuKitRegistrarRead read,
-  ) => read.grades(source: _source);
+    ThuKitRegistrarRead read, {
+    required provenance.ReadPolicy policy,
+  }) => read.grades(source: _source, policy: policy);
 
   Future<void> setSource(sdk.GradeSource? source) async {
     if (_source == source) return;
@@ -251,8 +258,9 @@ class ThuKitSemesterScheduleController
 
   @override
   Future<provenance.ReadResult<sdk.SemesterSchedule>> load(
-    ThuKitRegistrarRead read,
-  ) => read.semesterSchedule();
+    ThuKitRegistrarRead read, {
+    required provenance.ReadPolicy policy,
+  }) => read.semesterSchedule(policy: policy);
 }
 
 final thuKitExamsProvider =
@@ -268,8 +276,9 @@ class ThuKitExamsController
 
   @override
   Future<provenance.ReadResult<sdk.ExamReport>> load(
-    ThuKitRegistrarRead read,
-  ) => read.exams();
+    ThuKitRegistrarRead read, {
+    required provenance.ReadPolicy policy,
+  }) => read.exams(policy: policy);
 
   /// Looks up examination details for one specific course via
   /// [sdk.RegistrarClient.examCourse].
@@ -300,8 +309,9 @@ class ThuKitLearnTermsController
 
   @override
   Future<provenance.ReadResult<sdk.LearnTermCalendar>> load(
-    ThuKitRegistrarRead read,
-  ) => read.learnTerms();
+    ThuKitRegistrarRead read, {
+    required provenance.ReadPolicy policy,
+  }) => read.learnTerms();
 
   /// Reads one published school-calendar image for the user's explicit
   /// year/semester/language selection. The SDK validates the selection and

@@ -49,7 +49,10 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
   );
 
   @override
-  Future<provenance.ReadResult<sdk.GradeReport>> grades({sdk.GradeSource? source}) async {
+  Future<provenance.ReadResult<sdk.GradeReport>> grades({
+    sdk.GradeSource? source,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     gradeCalls++;
     final pending = nextGradesCompleter;
     if (pending != null) {
@@ -72,11 +75,15 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
   }
 
   @override
-  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule() =>
+  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) =>
       throw UnimplementedError();
 
   @override
-  Future<provenance.ReadResult<sdk.ExamReport>> exams() =>
+  Future<provenance.ReadResult<sdk.ExamReport>> exams({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) =>
       throw UnimplementedError();
 
   @override
@@ -449,7 +456,9 @@ class _FakeLibraryRead implements ThuKitLibraryRead {
   );
 
   @override
-  Future<provenance.ReadResult<lib_sdk.LibraryDirectory>> directory() async {
+  Future<provenance.ReadResult<lib_sdk.LibraryDirectory>> directory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     directoryCalls++;
     return provenance.ReadResult(
       data: lib_sdk.LibraryDirectory(libraries: libraries),

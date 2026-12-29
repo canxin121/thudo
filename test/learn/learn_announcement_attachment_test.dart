@@ -33,7 +33,9 @@ class _FakeLearnRead implements ThuKitLearnRead {
   final List<sdk.LearnAnnouncement> items;
 
   @override
-  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async =>
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async =>
       provenance.ReadResult(
         data: sdk.LearnCourseCatalog(
           semester: '2026-2027-1',

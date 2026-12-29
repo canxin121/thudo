@@ -22,7 +22,9 @@ class _FakeElectricityRead implements ThuKitElectricityRead {
   Object? Function(String operation)? failureFor;
 
   @override
-  Future<provenance.ReadResult<sdk.ElectricityRemainder>> remainder() async {
+  Future<provenance.ReadResult<sdk.ElectricityRemainder>> remainder({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     remainderReads++;
     final failure = failureFor?.call('remainder');
     if (failure != null) throw failure;
@@ -33,8 +35,9 @@ class _FakeElectricityRead implements ThuKitElectricityRead {
   }
 
   @override
-  Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>>
-  paymentHistory() async {
+  Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>> paymentHistory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     historyReads++;
     return provenance.ReadResult(
       data: sdk.ElectricityPaymentHistory(

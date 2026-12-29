@@ -68,7 +68,9 @@ class ThuKitElectricityRemainderController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitElectricityReadProvider.future);
-    final result = await read.remainder();
+    final result = await read.remainder(
+      policy: provenance.ReadPolicy.preferFreshCache,
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('电费会话已改变');
     }
@@ -96,7 +98,9 @@ class ThuKitElectricityRemainderController
       try {
         final read = await ref.read(thuKitElectricityReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await read.remainder();
+        final result = await read.remainder(
+          policy: provenance.ReadPolicy.refresh,
+        );
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           _notifySyncUpdated();
@@ -153,7 +157,9 @@ class ThuKitElectricityHistoryController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitElectricityReadProvider.future);
-    final result = await read.paymentHistory();
+    final result = await read.paymentHistory(
+      policy: provenance.ReadPolicy.preferFreshCache,
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('电费历史会话已改变');
     }
@@ -181,7 +187,9 @@ class ThuKitElectricityHistoryController
       try {
         final read = await ref.read(thuKitElectricityReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await read.paymentHistory();
+        final result = await read.paymentHistory(
+          policy: provenance.ReadPolicy.refresh,
+        );
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           _notifySyncUpdated();

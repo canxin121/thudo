@@ -240,6 +240,7 @@ Future<ServiceGlanceData> _loadExtraCloudGlance({
     }
 
   } on Object {
+    if (refresh) rethrow;
     // Fall through to authenticated fallback below.
   }
   return ServiceGlanceData(

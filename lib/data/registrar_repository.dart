@@ -260,16 +260,21 @@ class ThuKitRegistrarGateway implements RegistrarRuntimeGateway {
   @override
   Future<RegistrarGradeReportModel> loadRegistrarGrades({
     sdk.GradeSource? source,
+    sdk.ReadPolicy? policy,
   }) async {
     final result = await ThuKitFailure.guard(
-      () => _client.registrar.grades(source: source),
+      () => _client.registrar.grades(source: source, policy: policy),
     );
     return _mapSdkGradeReport(result);
   }
 
   @override
-  Future<RegistrarExamReportModel> loadRegistrarUndergraduateExams() async {
-    final result = await ThuKitFailure.guard(() => _client.registrar.exams());
+  Future<RegistrarExamReportModel> loadRegistrarUndergraduateExams({
+    sdk.ReadPolicy? policy,
+  }) async {
+    final result = await ThuKitFailure.guard(
+      () => _client.registrar.exams(policy: policy),
+    );
     return _mapSdkExamReport(result);
   }
 
@@ -636,6 +641,16 @@ class RegistrarReadRepository {
   }
 
   Future<RegistrarGradeReport> refreshGrades({sdk.GradeSource? source}) {
+    final gw = gateway;
+    if (gw is ThuKitRegistrarGateway) {
+      return _read(
+        () => gw.loadRegistrarGrades(
+          source: source,
+          policy: sdk.ReadPolicy.refresh,
+        ),
+        validateRegistrarGradeReport,
+      );
+    }
     return loadGrades(source: source);
   }
 
@@ -655,6 +670,15 @@ class RegistrarReadRepository {
   }
 
   Future<RegistrarExamReport> refreshExams() {
+    final gw = gateway;
+    if (gw is ThuKitRegistrarGateway) {
+      return _read(
+        () => gw.loadRegistrarUndergraduateExams(
+          policy: sdk.ReadPolicy.refresh,
+        ),
+        validateRegistrarExamReport,
+      );
+    }
     return loadExams();
   }
 

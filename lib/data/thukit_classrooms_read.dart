@@ -13,7 +13,9 @@ import 'thukit_failure.dart';
 abstract interface class ThuKitClassroomsRead {
   /// Current building directory. A successful refresh invalidates references
   /// returned by the previous directory.
-  Future<provenance.ReadResult<sdk.ClassroomBuildings>> buildings();
+  Future<provenance.ReadResult<sdk.ClassroomBuildings>> buildings({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
   /// Weekly room matrix for one building from the latest directory. Omit
   /// [week] to use the source-provided building default; explicit weeks are
@@ -33,8 +35,9 @@ final class ClientClassroomsRead implements ThuKitClassroomsRead {
   final ThuKitClient _client;
 
   @override
-  Future<provenance.ReadResult<sdk.ClassroomBuildings>> buildings() =>
-      ThuKitFailure.guard(() => _client.classrooms.buildings());
+  Future<provenance.ReadResult<sdk.ClassroomBuildings>> buildings({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(() => _client.classrooms.buildings(policy: policy));
 
   @override
   Future<provenance.ReadResult<sdk.ClassroomAvailability>> availability({

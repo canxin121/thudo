@@ -16,7 +16,9 @@ import 'thukit_failure.dart';
 abstract interface class ThuKitLearnRead {
   /// Reads the authenticated course directory. A successful new directory
   /// invalidates the selectors returned by the previous one.
-  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses();
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
   Future<provenance.ReadResult<sdk.LearnAnnouncements>> announcements(
     sdk.LearnCourseReference course,
@@ -71,8 +73,9 @@ final class ClientLearnRead implements ThuKitLearnRead {
   final ThuKitClient _client;
 
   @override
-  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() =>
-      ThuKitFailure.guard(() => _client.learn.courses());
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(() => _client.learn.courses(policy: policy));
 
   @override
   Future<provenance.ReadResult<sdk.LearnAnnouncements>> announcements(

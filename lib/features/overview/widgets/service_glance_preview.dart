@@ -69,7 +69,9 @@ import '../../../state/thukit_finance_controller.dart'
 import '../../../state/thukit_mail_controller.dart'
     show MailInboxSummary, thuKitMailInboxProvider;
 import '../../../state/thukit_laundry_controller.dart'
-    show notifyLaundrySyncFromProvider, preferredLaundryRoomsProvider;
+    show
+        preferredLaundryRoomsProvider,
+        refreshPreferredLaundryRoomsForContainer;
 import '../../../state/thukit_learn_controller.dart'
     show thuKitLearnCoursesProvider;
 import '../../../state/thukit_library_controller.dart'
@@ -1337,7 +1339,16 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       AsyncNotifierProvider<AsyncNotifier<T>, T> provider,
       Future<void> Function() refreshFn,
     ) async {
-      if (alreadyExisted && !container.read(provider).isLoading) {
+      if (alreadyExisted) {
+        if (container.read(provider).isLoading) {
+          // Wait for any in-flight build/refresh so refreshFn() does not
+          // short-circuit on `if (state.isLoading) return Future.value()`.
+          try {
+            await container.read(provider.future);
+          } on Object {
+            // Proceed to explicit live refresh even if initial load failed.
+          }
+        }
         await refreshFn();
       } else {
         final result = await container.read(provider.future);
@@ -1345,6 +1356,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             result.metadata.source != sdk.ReadSource.live) {
           await refreshFn();
         }
+      }
+      final latest = container.read(provider);
+      if (latest.hasError) {
+        Error.throwWithStackTrace(
+          latest.error!,
+          latest.stackTrace ?? StackTrace.current,
+        );
       }
     }
     try {
@@ -1393,6 +1411,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           await Future.wait<void>(<Future<void>>[
             (() async {
               if (dirExists) {
+                if (container.read(thuKitLibraryDirectoryProvider).isLoading) {
+                  try {
+                    await container.read(thuKitLibraryDirectoryProvider.future);
+                  } on Object {
+                    // Proceed to explicit live refresh.
+                  }
+                }
                 await container
                     .read(thuKitLibraryDirectoryProvider.notifier)
                     .refresh();
@@ -1406,12 +1431,26 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                       .refresh();
                 }
               }
+              final dirState = container.read(thuKitLibraryDirectoryProvider);
+              if (dirState.hasError) {
+                Error.throwWithStackTrace(
+                  dirState.error!,
+                  dirState.stackTrace ?? StackTrace.current,
+                );
+              }
               successCount++;
             })().catchError((Object err, StackTrace _) {
               firstError ??= err;
             }),
             (() async {
               if (seatExists) {
+                if (container.read(thuKitLibraryReservationsProvider).isLoading) {
+                  try {
+                    await container.read(thuKitLibraryReservationsProvider.future);
+                  } on Object {
+                    // Proceed to explicit live refresh.
+                  }
+                }
                 await container
                     .read(thuKitLibraryReservationsProvider.notifier)
                     .refresh();
@@ -1424,6 +1463,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                       .read(thuKitLibraryReservationsProvider.notifier)
                       .refresh();
                 }
+              }
+              final seatState = container.read(thuKitLibraryReservationsProvider);
+              if (seatState.hasError) {
+                Error.throwWithStackTrace(
+                  seatState.error!,
+                  seatState.stackTrace ?? StackTrace.current,
+                );
               }
               successCount++;
             })().catchError((Object err, StackTrace _) {
@@ -1459,13 +1505,16 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             () => container.read(thuKitThosPendingProvider.notifier).refresh(),
           );
         case 'laundry':
-          if (alreadyExisted) {
-            container.invalidate(preferredLaundryRoomsProvider);
-          }
-          await container.read(preferredLaundryRoomsProvider.future);
-          notifyLaundrySyncFromProvider();
+          await refreshPreferredLaundryRoomsForContainer(container);
         case 'tunet':
           await container.read(thuKitPortalControllerProvider.notifier).observe();
+          final portalState = container.read(thuKitPortalControllerProvider);
+          if (portalState.hasError) {
+            Error.throwWithStackTrace(
+              portalState.error!,
+              portalState.stackTrace ?? StackTrace.current,
+            );
+          }
         case 'sports_my_records':
           await ensureLiveNotifier(
             sportsRecordsProvider,
@@ -1539,7 +1588,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       if (mounted && generation == _generation) {
         _seenRevision = ServiceDataSyncBus.instance.revisionOf(serviceId);
         _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
-        if (interactive && !_failed) {
+        if (interactive && !_failed && (_value == null || _value!.source != 'cache')) {
           setState(_markInteractiveRefreshSuccess);
         }
       }
@@ -1600,14 +1649,20 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             generatedAt: generatedAt,
             source: source,
           );
+          if (source != 'cache') {
+            _markInteractiveRefreshSuccess();
+          }
         });
       }
     } on Object catch (error) {
       if (mounted && generation == _generation) {
+        final message = runtimeErrorMessage(error);
         setState(() {
           _failed = true;
-          _errorMessage = runtimeErrorMessage(error);
+          _errorMessage = message;
+          _justRefreshedAt = null;
         });
+        _showInteractiveFailureNotice(message);
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -1634,19 +1689,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       unawaited(_load(interactive: true, forceRefresh: true));
       return;
     }
-    final passive = _passiveNativePeerGlance(widget.serviceId);
-    if (passive != null) {
-      setState(() {
-        _value = ServiceGlanceData(
-          headline: passive.headline,
-          detail: passive.detail,
-          source: 'live',
-          status: 'ok',
-          generatedAt: DateTime.now().toUtc().toIso8601String(),
-        );
-      });
-      ServiceDataSyncBus.instance.notifyUpdated(widget.serviceId);
-    }
+    // Never fabricate a fake 'live' success snapshot when no live loader exists.
   }
 
   ServiceRefreshCoordinator get _coordinator =>
@@ -2242,7 +2285,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           _errorMessage = null;
           _requiresSecondFactor = false;
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
-          if (interactive) {
+          if (interactive && result.source != 'cache') {
             _markInteractiveRefreshSuccess();
           }
         });

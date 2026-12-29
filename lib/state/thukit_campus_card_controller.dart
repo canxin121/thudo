@@ -68,7 +68,9 @@ class ThuKitCampusCardAccountController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitCampusCardReadProvider.future);
-    final result = await read.account();
+    final result = await read.account(
+      policy: provenance.ReadPolicy.preferFreshCache,
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('校园卡会话已改变');
     }
@@ -96,7 +98,9 @@ class ThuKitCampusCardAccountController
       try {
         final read = await ref.read(thuKitCampusCardReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await read.account();
+        final result = await read.account(
+          policy: provenance.ReadPolicy.refresh,
+        );
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           _notifySyncUpdated();
@@ -118,12 +122,14 @@ class ThuKitCampusCardAccountController
     required String startDate,
     required String endDate,
     sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
   }) async {
     final read = await ref.read(thuKitCampusCardReadProvider.future);
     return read.transactions(
       startDate: startDate,
       endDate: endDate,
       type: type,
+      policy: policy,
     );
   }
 

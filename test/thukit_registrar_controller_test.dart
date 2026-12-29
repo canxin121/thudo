@@ -32,6 +32,7 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
   @override
   Future<provenance.ReadResult<sdk.GradeReport>> grades({
     sdk.GradeSource? source,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
   }) async {
     gradeReads++;
     lastGradeSource = source;
@@ -57,7 +58,9 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
   }
 
   @override
-  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule() async {
+  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     scheduleReads++;
     return provenance.ReadResult(
       data: sdk.SemesterSchedule(
@@ -84,7 +87,9 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
   }
 
   @override
-  Future<provenance.ReadResult<sdk.ExamReport>> exams() async {
+  Future<provenance.ReadResult<sdk.ExamReport>> exams({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     examReads++;
     return provenance.ReadResult(
       data: sdk.ExamReport(

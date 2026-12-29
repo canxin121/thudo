@@ -272,7 +272,7 @@ class _FakeElectricityClient implements sdk.ElectricityClient {
 
   @override
   Future<sdk.ReadResult<sdk.ElectricityPaymentHistory>> paymentHistory({
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     historyCalls++;
     return sdk.ReadResult(
@@ -333,7 +333,7 @@ class _FakeCampusCardClient implements sdk.CampusCardClient {
     required String startDate,
     required String endDate,
     sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
-    sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+    sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
     transactionsCalls++;
     lastType = type;

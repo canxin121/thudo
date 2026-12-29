@@ -70,7 +70,9 @@ class ThuKitClassroomBuildingsController
       ServiceDataSyncBus.instance.removeListener(handleSync);
     });
     final read = await ref.watch(thuKitClassroomsReadProvider.future);
-    final result = await read.buildings();
+    final result = await read.buildings(
+      policy: provenance.ReadPolicy.preferFreshCache,
+    );
     if (!ref.mounted || generation != _generation) {
       throw StateError('教室楼栋会话已改变');
     }
@@ -98,7 +100,9 @@ class ThuKitClassroomBuildingsController
       try {
         final read = await ref.read(thuKitClassroomsReadProvider.future);
         if (!ref.mounted || generation != _generation) return;
-        final result = await read.buildings();
+        final result = await read.buildings(
+          policy: provenance.ReadPolicy.refresh,
+        );
         if (ref.mounted && generation == _generation) {
           state = AsyncData(result);
           _notifySyncUpdated();

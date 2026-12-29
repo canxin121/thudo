@@ -22,7 +22,9 @@ class _FakeCampusCardRead implements ThuKitCampusCardRead {
   Object? Function(String operation)? failureFor;
 
   @override
-  Future<provenance.ReadResult<sdk.CampusCardAccount>> account() async {
+  Future<provenance.ReadResult<sdk.CampusCardAccount>> account({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     accountReads++;
     final failure = failureFor?.call('account');
     if (failure != null) throw failure;
@@ -48,6 +50,7 @@ class _FakeCampusCardRead implements ThuKitCampusCardRead {
     required String startDate,
     required String endDate,
     sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
   }) async {
     transactionCalls.add((
       startDate: startDate,

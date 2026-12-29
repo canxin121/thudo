@@ -19,7 +19,9 @@ class _FakeLibraryRead implements ThuKitLibraryRead {
   Object? Function(String operation)? failureFor;
 
   @override
-  Future<provenance.ReadResult<sdk.LibraryDirectory>> directory() async {
+  Future<provenance.ReadResult<sdk.LibraryDirectory>> directory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     directoryReads++;
     final failure = failureFor?.call('directory');
     if (failure != null) throw failure;

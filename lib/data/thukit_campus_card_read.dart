@@ -11,12 +11,15 @@ import 'thukit_failure.dart';
 /// one-shot interaction requested by the service, submitted once by the
 /// user, and owned by Rust afterwards.
 abstract interface class ThuKitCampusCardRead {
-  Future<provenance.ReadResult<sdk.CampusCardAccount>> account();
+  Future<provenance.ReadResult<sdk.CampusCardAccount>> account({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
   Future<provenance.ReadResult<sdk.CampusCardTransactions>> transactions({
     required String startDate,
     required String endDate,
     sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
   });
 
   /// Returns a service-password prompt requested by a preceding card read.
@@ -38,19 +41,22 @@ final class ClientCampusCardRead implements ThuKitCampusCardRead {
   final ThuKitClient _client;
 
   @override
-  Future<provenance.ReadResult<sdk.CampusCardAccount>> account() =>
-      ThuKitFailure.guard(() => _client.campusCard.account());
+  Future<provenance.ReadResult<sdk.CampusCardAccount>> account({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(() => _client.campusCard.account(policy: policy));
 
   @override
   Future<provenance.ReadResult<sdk.CampusCardTransactions>> transactions({
     required String startDate,
     required String endDate,
     sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
   }) => ThuKitFailure.guard(
     () => _client.campusCard.transactions(
       startDate: startDate,
       endDate: endDate,
       type: type,
+      policy: policy,
     ),
   );
 

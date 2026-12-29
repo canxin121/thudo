@@ -71,7 +71,9 @@ class _CountingLearnRead implements ThuKitLearnRead {
   final List<String> homeworkCoursesRequested = <String>[];
 
   @override
-  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async {
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     coursesCalls++;
     return provenance.ReadResult(
       data: sdk.LearnCourseCatalog(

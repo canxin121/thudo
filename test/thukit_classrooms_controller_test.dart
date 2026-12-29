@@ -18,7 +18,9 @@ class _FakeClassroomsRead implements ThuKitClassroomsRead {
   Object? Function(String operation)? failureFor;
 
   @override
-  Future<provenance.ReadResult<sdk.ClassroomBuildings>> buildings() async {
+  Future<provenance.ReadResult<sdk.ClassroomBuildings>> buildings({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     buildingReads++;
     final failure = failureFor?.call('buildings');
     if (failure != null) throw failure;

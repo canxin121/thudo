@@ -34,19 +34,26 @@ class _FakeRegistrarRead implements ThuKitRegistrarRead {
   int scheduleCalls = 0;
 
   @override
-  Future<provenance.ReadResult<sdk.ExamReport>> exams() {
+  Future<provenance.ReadResult<sdk.ExamReport>> exams({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) {
     examCalls++;
     return onExams();
   }
 
   @override
-  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule() {
+  Future<provenance.ReadResult<sdk.SemesterSchedule>> semesterSchedule({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) {
     scheduleCalls++;
     return onSchedule();
   }
 
   @override
-  Future<provenance.ReadResult<sdk.GradeReport>> grades({sdk.GradeSource? source}) =>
+  Future<provenance.ReadResult<sdk.GradeReport>> grades({
+    sdk.GradeSource? source,
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) =>
       throw UnimplementedError();
 
   @override

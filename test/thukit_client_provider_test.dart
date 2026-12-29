@@ -181,7 +181,9 @@ class _FailingExamsRegistrarRead implements ThuKitRegistrarRead {
   int examCalls = 0;
 
   @override
-  Future<provenance.ReadResult<registrar_sdk.ExamReport>> exams() async {
+  Future<provenance.ReadResult<registrar_sdk.ExamReport>> exams({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     examCalls++;
     throw const ThuKitFailure(
       service: 'registrar',

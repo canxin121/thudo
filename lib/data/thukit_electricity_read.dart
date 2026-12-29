@@ -11,10 +11,13 @@ import 'thukit_failure.dart';
 /// the App must not invent a unit, and a recorded empty history is only an
 /// empty result when the SDK's own `isEmpty` evidence says so.
 abstract interface class ThuKitElectricityRead {
-  Future<provenance.ReadResult<sdk.ElectricityRemainder>> remainder();
+  Future<provenance.ReadResult<sdk.ElectricityRemainder>> remainder({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 
-  Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>>
-  paymentHistory();
+  Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>> paymentHistory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  });
 }
 
 /// Adapts the app-scope client's electricity reader to
@@ -26,11 +29,14 @@ final class ClientElectricityRead implements ThuKitElectricityRead {
   final ThuKitClient _client;
 
   @override
-  Future<provenance.ReadResult<sdk.ElectricityRemainder>> remainder() =>
-      ThuKitFailure.guard(() => _client.electricity.remainder());
+  Future<provenance.ReadResult<sdk.ElectricityRemainder>> remainder({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(() => _client.electricity.remainder(policy: policy));
 
   @override
-  Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>>
-  paymentHistory() =>
-      ThuKitFailure.guard(() => _client.electricity.paymentHistory());
+  Future<provenance.ReadResult<sdk.ElectricityPaymentHistory>> paymentHistory({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) => ThuKitFailure.guard(
+    () => _client.electricity.paymentHistory(policy: policy),
+  );
 }

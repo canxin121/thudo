@@ -20,7 +20,9 @@ class _FakeLearnRead implements ThuKitLearnRead {
   Object? Function(String operation)? failureFor;
 
   @override
-  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses() async {
+  Future<provenance.ReadResult<sdk.LearnCourseCatalog>> courses({
+    provenance.ReadPolicy policy = provenance.ReadPolicy.preferFreshCache,
+  }) async {
     courseReads++;
     final failure = failureFor?.call('courses');
     if (failure != null) throw failure;

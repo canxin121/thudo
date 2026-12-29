@@ -9,6 +9,7 @@ import 'residence_preferences_controller.dart';
 import 'thukit_client_provider.dart';
 
 int _selfNotifiedLaundryRevision = -1;
+bool _forceNextLaundryRoomsRefresh = false;
 
 /// Emits a `'laundry'` update on [ServiceDataSyncBus] after
 /// [preferredLaundryRoomsProvider] has already produced the fresh value,
@@ -75,6 +76,8 @@ final preferredLaundryRoomsProvider =
       if (!ref.mounted) return null;
       if (provider == null || buildingId == null) return null;
       final gateway = await ref.watch(thuKitLaundryReadProvider.future);
+      final forceRefresh = _forceNextLaundryRoomsRefresh;
+      _forceNextLaundryRoomsRefresh = false;
       return readPreferredLaundry(
         gateway,
         ResidencePreferences(
@@ -85,7 +88,9 @@ final preferredLaundryRoomsProvider =
             catalogId: catalogId,
           ),
         ),
-        policy: sdk.ReadPolicy.preferFreshCache,
+        policy: forceRefresh
+            ? sdk.ReadPolicy.refresh
+            : sdk.ReadPolicy.preferFreshCache,
       );
     });
 
@@ -134,4 +139,38 @@ loadLaundryForHome(
   final report = await ref.read(preferredLaundryRoomsProvider.future);
   if (report == null) throw const LaundryLocationNotConfigured();
   return (location: location, report: report);
+}
+
+/// Forces a live (`ReadPolicy.refresh`) read for [preferredLaundryRoomsProvider]
+/// via a [ProviderContainer] (used by [ServiceGlancePreview]) and notifies
+/// [ServiceDataSyncBus] on completion.
+Future<sdk.LaundryRoomsReport?> refreshPreferredLaundryRoomsForContainer(
+  ProviderContainer container,
+) async {
+  _forceNextLaundryRoomsRefresh = true;
+  try {
+    container.invalidate(preferredLaundryRoomsProvider);
+    final report = await container.read(preferredLaundryRoomsProvider.future);
+    notifyLaundrySyncFromProvider();
+    return report;
+  } finally {
+    _forceNextLaundryRoomsRefresh = false;
+  }
+}
+
+/// Forces a live (`ReadPolicy.refresh`) read for [preferredLaundryRoomsProvider]
+/// from a [WidgetRef] (used by [LaundryPage]) and notifies [ServiceDataSyncBus]
+/// on completion.
+Future<sdk.LaundryRoomsReport?> refreshPreferredLaundryRooms(
+  WidgetRef ref,
+) async {
+  _forceNextLaundryRoomsRefresh = true;
+  try {
+    ref.invalidate(preferredLaundryRoomsProvider);
+    final report = await ref.read(preferredLaundryRoomsProvider.future);
+    notifyLaundrySyncFromProvider();
+    return report;
+  } finally {
+    _forceNextLaundryRoomsRefresh = false;
+  }
 }

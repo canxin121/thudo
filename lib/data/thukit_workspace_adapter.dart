@@ -319,7 +319,9 @@ class ThuKitWorkspaceAdapter
         courses: cached.courses,
       );
     }
-    final res = await ThuKitFailure.guard(() => client.learn.courses());
+    final res = await ThuKitFailure.guard(
+      () => client.learn.courses(policy: _sdkReadPolicy(policy)),
+    );
     final result = LearnCourseList(
       semester: res.data.semester,
       stage: '',
@@ -369,7 +371,7 @@ class ThuKitWorkspaceAdapter
       return cached;
     }
     final res = await ThuKitFailure.guard(
-      () => client.registrar.semesterSchedule(),
+      () => client.registrar.semesterSchedule(policy: _sdkReadPolicy(policy)),
     );
     final result = SemesterScheduleModel.fromSdk(res);
     _cachedSemesterSchedule = result;
@@ -389,7 +391,9 @@ class ThuKitWorkspaceAdapter
     if (policy == RuntimeReadPolicy.preferFreshCache && cached != null) {
       return cached;
     }
-    final result = await loadRegistrarUndergraduateExams();
+    final result = await _registrar.loadRegistrarUndergraduateExams(
+      policy: _sdkReadPolicy(policy),
+    );
     _cachedRegistrarExams = result;
     return result;
   }
@@ -432,7 +436,9 @@ class ThuKitWorkspaceAdapter
         status: cached.status,
       );
     }
-    final res = await ThuKitFailure.guard(() => client.electricity.remainder());
+    final res = await ThuKitFailure.guard(
+      () => client.electricity.remainder(policy: _sdkReadPolicy(policy)),
+    );
     final result = ElectricityRemainderResult(
       remainder: res.data.value,
       updateTime: res.data.updateTime,
@@ -479,7 +485,7 @@ class ThuKitWorkspaceAdapter
       );
     }
     final res = await ThuKitFailure.guard(
-      () => client.electricity.paymentHistory(),
+      () => client.electricity.paymentHistory(policy: _sdkReadPolicy(policy)),
     );
     final result = ElectricityPaymentHistoryResult(
       records: res.data.records
@@ -629,6 +635,7 @@ class ThuKitWorkspaceAdapter
         startDate: startDate,
         endDate: endDate,
         type: sdkType,
+        policy: _sdkReadPolicy(policy),
       ),
     );
     final result = CampusCardTransactionsResult(
@@ -692,7 +699,9 @@ class ThuKitWorkspaceAdapter
         status: cached.status,
       );
     }
-    final res = await ThuKitFailure.guard(() => client.classrooms.buildings());
+    final res = await ThuKitFailure.guard(
+      () => client.classrooms.buildings(policy: _sdkReadPolicy(policy)),
+    );
     _buildingRefsList.clear();
     final buildings = <ClassroomBuilding>[];
     for (final b in res.data.items) {
@@ -778,7 +787,9 @@ class ThuKitWorkspaceAdapter
         status: cached.status,
       );
     }
-    final res = await ThuKitFailure.guard(() => client.library.directory());
+    final res = await ThuKitFailure.guard(
+      () => client.library.directory(policy: _sdkReadPolicy(policy)),
+    );
     clearLibraryRefs();
     final areas = <LibraryArea>[];
     for (var i = 0; i < res.data.libraries.length; i++) {

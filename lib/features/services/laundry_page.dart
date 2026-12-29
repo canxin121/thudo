@@ -142,10 +142,8 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
   }
 
   Future<void> _refreshLaundry() async {
-    ref.invalidate(preferredLaundryRoomsProvider);
     try {
-      await ref.read(preferredLaundryRoomsProvider.future);
-      notifyLaundrySyncFromProvider();
+      await refreshPreferredLaundryRooms(ref);
     } on Object {
       // Error state is rendered by the provider watcher.
     }
