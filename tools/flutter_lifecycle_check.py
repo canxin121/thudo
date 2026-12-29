@@ -33,6 +33,20 @@ FORBIDDEN_AUTH_UI_SYMBOLS = (
     "ensureThuKitClientIdentityVerified",
     "service_second_factor_dialog.dart",
 )
+LOCAL_LOGIN_UI_ALLOWLIST = frozenset({
+    "lib/features/auth/login_page.dart",
+    "lib/features/auth/account_management_panel.dart",
+    "lib/features/auth/reset_local_data_dialog.dart",
+})
+FORBIDDEN_UNIFIED_LOGIN_UI_PHRASES = (
+    "登录后查看",
+    "登录后更新",
+    "登录后继续查看",
+    "连接恢复尚未完成",
+    "登录查看",
+    "登录并查看",
+)
+_FORBIDDEN_NEED_LOGIN_RE = re.compile(r"(?<!无)需登录(?!服务)")
 DIRECT_HTTP_EXEMPT_PREFIX = "lib/features/update/"
 DIRECT_HTTP_PATTERNS = (
     (re.compile(r"\bHttpClient\("), "HttpClient("),
@@ -284,6 +298,24 @@ def run_static_auth_guardrails(repo_root: Path) -> list[str]:
                                 f"domain file must not mutate campusAuthProvider.notifier via "
                                 f"'{alias}.{method}('"
                             )
+
+            # Rule 7: Zero Local Login UI Prompts on Unified Campus Surfaces
+            if (
+                rel.startswith("lib/features/")
+                and rel not in LOCAL_LOGIN_UI_ALLOWLIST
+                and not is_independent_domain
+            ):
+                for phrase in FORBIDDEN_UNIFIED_LOGIN_UI_PHRASES:
+                    if phrase in code:
+                        violations.append(
+                            f"{rel}:{idx}: [no-local-login-ui] Unified campus surface "
+                            f"must not render local login prompt '{phrase}'"
+                        )
+                if _FORBIDDEN_NEED_LOGIN_RE.search(code):
+                    violations.append(
+                        f"{rel}:{idx}: [no-local-login-ui] Unified campus surface "
+                        f"must not render '需登录' label"
+                    )
 
             # Rule 6: No Raw `await client.<domain>.` Bypassing ThuKitFailure.guard
             if rel.startswith("lib/features/") or rel.startswith("lib/data/"):

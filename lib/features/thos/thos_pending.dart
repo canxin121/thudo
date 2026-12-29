@@ -8,8 +8,6 @@ import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
 import '../../state/thos_controller.dart';
 import '../../state/thukit_thos_controller.dart';
-import '../../state/service_action_state.dart';
-import '../../state/campus_auth_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
 import 'thos_services.dart';
 import 'thos_task_lists.dart';
@@ -58,10 +56,6 @@ class ThosPendingPage extends ConsumerWidget {
             child: _ThosContents(
               value: ref.watch(thosPendingProvider),
               onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
-              onLogin: () {
-                Navigator.of(context).popUntil((route) => route.isFirst);
-                ref.read(campusAuthProvider.notifier).requestLogin();
-              },
             ),
           ),
         ),
@@ -76,9 +70,7 @@ class _ThosContents extends StatelessWidget {
   const _ThosContents({
     required this.value,
     required this.onRefresh,
-    this.onLogin,
   });
-  final VoidCallback? onLogin;
   final AsyncValue<ThosPendingData> value;
   final Future<void> Function() onRefresh;
 
@@ -89,15 +81,11 @@ class _ThosContents extends StatelessWidget {
       return const ThudoListSkeleton(itemCount: 5, showLeadingAccent: true);
     }
     if (value.hasError && data == null) {
-      final needsLogin = isServiceSessionProblem(value.error.toString());
       return ThudoErrorStateCard(
-        icon: needsLogin
-            ? Icons.lock_outline_rounded
-            : Icons.error_outline_rounded,
-        title: needsLogin ? '登录后查看待办' : thosErrorMessage(value.error!),
-        subtitle: needsLogin ? '登录清华账号后即可同步网上服务大厅待办流程。' : null,
-        actionLabel: needsLogin && onLogin != null ? '登录' : '重试',
-        onAction: needsLogin && onLogin != null ? onLogin : onRefresh,
+        icon: Icons.error_outline_rounded,
+        title: thosErrorMessage(value.error!),
+        actionLabel: '重试',
+        onAction: onRefresh,
       );
     }
     final resolved = data ?? value.requireValue;

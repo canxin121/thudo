@@ -157,9 +157,7 @@ class ServiceDetailMapper {
 
   List<ServiceDetailEntry> _statusEntries(ServiceItem service) {
     return switch (_statusKind(service)) {
-      _ServiceStatusKind.requiresAuthentication => const [
-        ServiceDetailEntry(label: '访问', value: '需要登录'),
-      ],
+      _ServiceStatusKind.requiresAuthentication => const [],
       _ServiceStatusKind.requiresServiceSession => const [
         ServiceDetailEntry(label: '访问', value: '需要建立服务会话'),
         ServiceDetailEntry(label: '认证', value: '复用统一认证'),
@@ -217,16 +215,7 @@ class ServiceDetailMapper {
 
     switch (_statusKind(service)) {
       case _ServiceStatusKind.requiresAuthentication:
-        if (_supportsIdentityAuthentication(service.id)) {
-          addAction(
-            const ServiceAction(
-              id: 'authenticate',
-              label: '登录',
-              icon: Icons.login,
-              style: ServiceActionStyle.primary,
-            ),
-          );
-        }
+        break;
       case _ServiceStatusKind.requiresServiceSession:
         if (_supportsSharedSession(service.id)) {
           addAction(
@@ -315,8 +304,6 @@ class ServiceDetailMapper {
     // fallback at the edge, while all generated Rust payloads use the wire
     // value above.
     switch (service.statusLabel?.trim()) {
-      case '需登录':
-        return _ServiceStatusKind.requiresAuthentication;
       case '需建立服务会话':
         return _ServiceStatusKind.requiresServiceSession;
       case '需登录服务':

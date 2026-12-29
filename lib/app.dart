@@ -221,9 +221,18 @@ Future<ServiceGlanceData> _loadExtraCloudGlance({
 }) async {
   final isAuthenticated = auth?.phase == CampusAuthPhase.authenticated;
   if (!isAuthenticated) {
+    if (gateway is SwrGlanceRuntimeGateway) {
+      try {
+        final cached = await (gateway as SwrGlanceRuntimeGateway)
+            .peekServiceGlance('extra_cloud');
+        if (cached != null) return cached;
+      } on Object {
+        // Fall through to neutral summary while session recovers.
+      }
+    }
     return const ServiceGlanceData(
-      headline: '登录后查看资料库',
-      detail: '点开支持资料库浏览与免登录网页打开',
+      headline: '清华云盘',
+      detail: '点开浏览资料库与免登录网页打开',
       source: 'cache',
       status: 'ready',
       generatedAt: '',
@@ -952,16 +961,18 @@ class ThudoApp extends ConsumerWidget {
       if (old == null || current == null) return;
       final changedAccount =
           old.username != null && current.username != old.username;
-      final enteredCacheOnly =
+      final enteredRecoverableShell =
           old.isAuthenticated &&
+          !current.requiresInteractiveLogin &&
           current.phase == CampusAuthPhase.expired &&
           current.username != null &&
           current.username == old.username;
       final endedSession =
-          !enteredCacheOnly &&
-          (old.isAuthenticated || old.requiresSecondFactor) &&
-          !current.isAuthenticated &&
-          !current.requiresSecondFactor;
+          !enteredRecoverableShell &&
+          ((old.isAuthenticated ||
+                  old.requiresSecondFactor ||
+                  !old.requiresInteractiveLogin) &&
+              current.requiresInteractiveLogin);
       final enteredVerification =
           !old.requiresSecondFactor && current.requiresSecondFactor;
       final enteredPrimaryVerification =
@@ -1397,8 +1408,10 @@ class ThudoApp extends ConsumerWidget {
     if (session.requiresSecondFactor && !isServiceSecondFactor) {
       return _buildSecondFactorPage(ref, session);
     }
-    final cacheOnly =
-        session.phase == CampusAuthPhase.expired && session.username != null;
+    final recoveringOrOfflineShell =
+        session.phase == CampusAuthPhase.expired &&
+        session.username != null &&
+        !session.requiresInteractiveLogin;
     if (session.isAuthenticated && session.needsNetworkLogin) {
       final continuation = session.loginContinuation!;
       final preferredUsereg = _resolvePreferredNetworkUsername(
@@ -1444,7 +1457,9 @@ class ThudoApp extends ConsumerWidget {
         },
       );
     }
-    if (session.isAuthenticated || cacheOnly || isServiceSecondFactor) {
+    if (session.isAuthenticated ||
+        recoveringOrOfflineShell ||
+        isServiceSecondFactor) {
       final overview = ref.watch(overviewProvider);
       final preferences = ref.watch(experiencePreferencesProvider);
       final dashboardPreferences =
@@ -1472,7 +1487,6 @@ class ThudoApp extends ConsumerWidget {
         key: ValueKey('account-shell:${session.username}'),
         overview: overview,
         todosSection: CampusTodosSection(
-          onLogin: () => _returnToAuthenticationFlow(ref),
           onViewAll: () => unawaited(_openTodosWorkspace(ref)),
           onHomeworkTap: (item) => unawaited(_openHomeworkTodoLink(ref, item)),
         ),
@@ -1724,11 +1738,8 @@ class ThudoApp extends ConsumerWidget {
         },
         serviceCatalogRepository: ref.watch(serviceCatalogRepositoryProvider),
         accountLabel: session.username,
-        cacheOnly: cacheOnly,
         recoveryNotice:
-            cacheOnly ||
-                session.isRecoveringSession ||
-                session.sessionRecoveryScheduled
+            recoveringOrOfflineShell && !session.isRecoveringSession
             ? SessionRecoveryNotice(
                 recovering: session.isRecoveringSession,
                 scheduled: session.sessionRecoveryScheduled,
@@ -1736,8 +1747,6 @@ class ThudoApp extends ConsumerWidget {
                 onRetry: () => unawaited(
                   ref.read(campusAuthProvider.notifier).reconcileSession(),
                 ),
-                onLogin: () =>
-                    ref.read(campusAuthProvider.notifier).requestLogin(),
               )
             : null,
         onRetry: () {
@@ -1747,8 +1756,6 @@ class ThudoApp extends ConsumerWidget {
         onRefreshOverview: () =>
             unawaited(ref.read(overviewProvider.notifier).refresh()),
         onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
-        onRequestLogin: () =>
-            ref.read(campusAuthProvider.notifier).requestLogin(),
         onServiceAction: (service, action) =>
             _handleServiceAction(ref, service, action),
         schedulePageBuilder: (_) =>

@@ -125,8 +125,7 @@ class OverviewGlanceStrip extends StatelessWidget {
           ),
         if (recoveryNotice != null)
           recoveryNotice!
-        else if (cacheOnly ||
-            data.refreshError != null ||
+        else if (data.refreshError != null ||
             data.freshness == OverviewFreshness.stale ||
             isOtherDay)
           Padding(
@@ -139,26 +138,12 @@ class OverviewGlanceStrip extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                 );
                 final message = Text(
-                  cacheOnly
-                      ? '当前为离线缓存，登录后可更新'
-                      : isOtherDay
+                  isOtherDay
                       ? '正在显示 ${data.date} 的记录，请更新今日内容'
                       : data.refreshError ?? '正在显示上次记录，内容可能已有变化',
                   style: Theme.of(context).textTheme.bodySmall,
                 );
                 Widget? buildAction(bool fullWidth) {
-                  if (cacheOnly && onLogin != null) {
-                    return FButton(
-                      variant: fullWidth
-                          ? FButtonVariant.outline
-                          : FButtonVariant.ghost,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize:
-                          fullWidth ? MainAxisSize.max : MainAxisSize.min,
-                      onPress: onLogin,
-                      child: const Text('登录更新'),
-                    );
-                  }
                   if (onRefresh != null) {
                     return FButton(
                       variant: fullWidth

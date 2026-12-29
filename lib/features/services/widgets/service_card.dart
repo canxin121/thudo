@@ -425,16 +425,14 @@ class _ServiceCardState extends State<ServiceCard> {
         ],
         if (service.id != 'laundry' &&
             !service.canRead &&
-            preview != null) ...[
+            preview != null &&
+            service.availability != 'requires_authentication') ...[
           const SizedBox(height: 6),
           Text(
-            const {
-                  'requires_authentication',
-                  'requires_service_session',
-                  'requires_independent_login',
-                  'requires_second_factor',
-                }.contains(service.availability)
-                ? '登录查看'
+            service.availability == 'requires_independent_login'
+                ? '登录网络自助'
+                : service.availability == 'requires_second_factor'
+                ? '需要验证'
                 : service.resolvedStatusLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

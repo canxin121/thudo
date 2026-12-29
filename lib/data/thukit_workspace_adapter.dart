@@ -168,8 +168,10 @@ class ThuKitWorkspaceAdapter
   }
 
   Future<Map<String, Object?>> serviceCatalog() async {
-    final authStatus = await ThuKitFailure.guard(() => client.auth.status());
-    final authed = authStatus.identity.state == sdk.AccountState.authenticated;
+    final authStatus = await ThuKitFailure.guard(
+      () => client.auth.status(),
+      notifyAuthObserver: false,
+    );
     final selfServiceAuthed =
         authStatus.selfService.state == sdk.AccountState.authenticated;
     final services = <Map<String, Object?>>[];
@@ -218,11 +220,13 @@ class ThuKitWorkspaceAdapter
       final id = entry.key;
       final category = categories[id] ?? 'other';
       final authSource = authSources[id] ?? 'identity_and_service_session';
+      // Unified campus services share the single app-level Identity session.
+      // When interactive login is genuinely required, the app root routes
+      // directly to LoginPage; no unified card or page may advertise local login.
       final availability = switch (id) {
-        'identity' || 'tunet' => 'available',
         'usereg' =>
           selfServiceAuthed ? 'available' : 'requires_independent_login',
-        _ => authed ? 'available' : 'requires_authentication',
+        _ => 'available',
       };
       final presentation =
           serviceCatalogCapabilityPresentationMatrix[id] ?? const {};
@@ -245,7 +249,7 @@ class ThuKitWorkspaceAdapter
         'availability': availability,
         'authenticationSource': authSource,
         'visibleByDefault': id != 'identity',
-        'status': authed ? 'ready' : 'requires_login',
+        'status': availability == 'available' ? 'ready' : availability,
         'capabilities': capabilities,
       });
     }

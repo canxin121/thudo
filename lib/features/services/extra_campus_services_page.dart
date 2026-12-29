@@ -438,7 +438,7 @@ class _PublicCampusServicePageState
       if (gateway == null) {
         setState(() {
           _myLoansLoading = false;
-          _myLoansError = '当前运行时暂不支持读取我的借阅，请登录后重试';
+          _myLoansError = '当前暂无法读取我的借阅，请稍后重试';
         });
         return;
       }
@@ -476,7 +476,7 @@ class _PublicCampusServicePageState
       final gateway = await _resolveSafeActionsGateway();
       if (!mounted) return;
       if (gateway == null) {
-        showThudoToast(context, '当前运行时暂不支持续借操作，请登录后重试', isError: true);
+        showThudoToast(context, '当前暂无法执行续借操作，请稍后重试', isError: true);
         return;
       }
       final result = await gateway.renewDiscoverLibLoans(loanIds: loanIds);
@@ -2565,7 +2565,7 @@ class _CourseSelectionReadDialogState
       if (gateway == null) {
         setState(() {
           _selectedLoading = false;
-          _selectedError = '当前运行时暂不支持选课查询，请登录后重试';
+          _selectedError = '当前暂无法执行选课查询，请稍后重试';
         });
         return;
       }
@@ -2606,7 +2606,7 @@ class _CourseSelectionReadDialogState
       if (gateway == null) {
         setState(() {
           _catalogLoading = false;
-          _catalogError = '当前运行时暂不支持课程目录检索，请登录后重试';
+          _catalogError = '当前暂无法检索课程目录，请稍后重试';
         });
         return;
       }

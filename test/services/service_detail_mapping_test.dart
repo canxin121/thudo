@@ -161,22 +161,23 @@ void main() {
     }
   });
 
-  test('status gates service actions while exposing a login callback', () {
+  test('unified campus services never expose local login prompts or actions', () {
     const service = ServiceItem(
       id: 'learn',
       title: '网络学堂',
       category: ServiceCategory.academics,
       status: ServiceStatus.unknown,
-      statusLabel: '需登录',
+      availability: 'requires_authentication',
       capabilities: ['read_courses', 'read_schedule'],
     );
 
     final data = mapper.map(service);
 
-    expect(_section(data, '使用条件').entries.single.value, '需要登录');
-    expect(data.actions.map((action) => action.id), ['authenticate']);
-    expect(data.actions.single.enabled, isTrue);
-    expect(data.actions.single.label, '登录');
+    expect(
+      data.sections.where((section) => section.title == '使用条件'),
+      isEmpty,
+    );
+    expect(data.actions.map((action) => action.id), isNot(contains('authenticate')));
   });
 
   test('does not create a login action for an unknown service status', () {
@@ -223,7 +224,7 @@ void main() {
     }
   });
 
-  test('shared identity services receive the primary login action', () {
+  test('shared identity services never receive a local login action', () {
     for (final serviceId in const [
       'identity',
       'learn',
@@ -243,7 +244,7 @@ void main() {
           capabilities: const [],
         ),
       );
-      expect(data.actions.map((action) => action.id), ['authenticate']);
+      expect(data.actions, isEmpty, reason: serviceId);
     }
   });
 

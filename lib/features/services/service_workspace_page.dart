@@ -7,6 +7,7 @@ import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import 'service_models.dart';
 import 'widgets/service_action_views.dart';
 import 'widgets/service_feature_frame.dart';
+import 'widgets/service_state_views.dart' show requiresServiceSecondFactor;
 
 
 @immutable
@@ -544,13 +545,17 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         ),
       );
     } else if (_error != null) {
+      final isIndependentLoginService = service?.id == 'usereg';
       body = KeyedSubtree(
         key: const ValueKey('workspace-error'),
         child: ServiceActionErrorView(
           message: _error!,
           onRetry: () => unawaited(_load(resetContent: true)),
-          onLogin: service == null ? null : () => unawaited(_connect()),
-          sessionExpired: service != null && !service.canRead,
+          onLogin: isIndependentLoginService ||
+                  requiresServiceSecondFactor(_error!)
+              ? () => unawaited(_connect())
+              : null,
+          sessionExpired: isIndependentLoginService && !service!.canRead,
         ),
       );
     } else if (service == null || selected == null) {
@@ -607,7 +612,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       title: Text(selected?.title ?? '校园服务'),
       showBack: !widget.embedded,
       maxWidth: null,
-      onLogin: () => unawaited(_connect()),
+      onLogin: service?.id == 'usereg' ? () => unawaited(_connect()) : null,
       readRefreshRevision: _readerRefreshRevision,
       child: SafeArea(
         top: false,
@@ -798,7 +803,9 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                 Text(
                   secondFactor
                       ? '完成验证后查看${feature.title}'
-                      : '登录后查看${feature.title}',
+                      : service.id == 'usereg'
+                      ? '登录网络自助后查看${feature.title}'
+                      : '${feature.title}暂未就绪',
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
@@ -815,15 +822,17 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                       prefix: Icon(
                         secondFactor
                             ? Icons.verified_user_outlined
-                            : Icons.login,
+                            : service.id == 'usereg'
+                            ? Icons.login
+                            : Icons.refresh,
                         size: 18,
                       ),
                       child: Text(
                         secondFactor
                             ? '继续验证'
-                            : service.availability == 'requires_service_session'
-                            ? '登录并查看'
-                            : '登录',
+                            : service.id == 'usereg'
+                            ? '登录网络自助'
+                            : '重新连接',
                       ),
                     ),
                   ),

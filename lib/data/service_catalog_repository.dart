@@ -820,7 +820,6 @@ class ServiceCatalogMapper {
 
   static String? _statusLabel(String value, String authenticationSource) {
     return switch (_wireValue(value)) {
-      'requires_authentication' => '需登录',
       'requires_service_session' => '需建立服务会话',
       'load_on_demand' => '自动加载',
       'requires_independent_login' => '需登录服务',

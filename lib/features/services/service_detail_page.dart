@@ -216,14 +216,7 @@ class _ServiceDetailContent extends StatelessWidget {
 
     switch (availability) {
       case 'requires_authentication':
-        return _supportsSharedIdentity(serviceId)
-            ? const ServiceAction(
-                id: ServiceActionId.authenticate,
-                label: '登录',
-                icon: Icons.login,
-                style: ServiceActionStyle.primary,
-              )
-            : null;
+        return null;
       case 'requires_second_factor':
         return _supportsSharedIdentity(serviceId)
             ? const ServiceAction(
@@ -253,14 +246,6 @@ class _ServiceDetailContent extends StatelessWidget {
     final statusLabel = service.statusLabel?.trim();
     if (availability == 'unknown' &&
         (statusLabel == '未登录' || statusLabel == '未认证')) {
-      if (_supportsSharedIdentity(serviceId)) {
-        return const ServiceAction(
-          id: ServiceActionId.authenticate,
-          label: '登录',
-          icon: Icons.login,
-          style: ServiceActionStyle.primary,
-        );
-      }
       return _independentLoginAction(serviceId);
     }
     return null;

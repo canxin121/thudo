@@ -45,7 +45,7 @@ import '../../../data/app_storage_layout.dart';
 import '../../../data/campus_clock.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../../state/overview_controller.dart';
-import '../../../state/service_action_state.dart' show isServiceSessionError;
+
 import '../../../state/thos_controller.dart';
 import '../../../core/webview/campus_webview_models.dart'
     show openAuthenticatedWebView;
@@ -1072,16 +1072,11 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       homeworkError = data?.sectionErrors.todos;
     }
 
-    final hallNeedsLogin =
-        showHall &&
-        thos.hasError &&
-        thosData == null &&
-        isServiceSessionError(thos.error!);
     final String? hallError;
     if (!showHall) {
       hallError = null;
     } else if (thos.hasError && thosData == null) {
-      hallError = hallNeedsLogin ? '登录后查看待办' : thosErrorMessage(thos.error!);
+      hallError = thosErrorMessage(thos.error!);
     } else if (!hallLoading && thosData == null) {
       hallError = '待办暂时无法加载';
     } else {
@@ -1513,13 +1508,8 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             if (hallError != null)
               _TodoSourceMessage(
                 message: hallError,
-                actionLabel: hallNeedsLogin && widget.onLogin != null
-                    ? '登录'
-                    : '重试',
-                needsLogin: hallNeedsLogin && widget.onLogin != null,
-                onAction: hallNeedsLogin && widget.onLogin != null
-                    ? widget.onLogin
-                    : () => ref.read(thosPendingProvider.notifier).refresh(),
+                actionLabel: '重试',
+                onAction: () => ref.read(thosPendingProvider.notifier).refresh(),
               )
             else if (showHall &&
                 thosData != null &&
@@ -2448,14 +2438,12 @@ class _TodoSourceMessage extends StatelessWidget {
     this.actionLabel = '重试',
     this.onAction,
     this.warning = false,
-    this.needsLogin = false,
   });
 
   final String message;
   final String actionLabel;
   final VoidCallback? onAction;
   final bool warning;
-  final bool needsLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -2497,7 +2485,7 @@ class _TodoSourceMessage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   onPress: onAction,
                   prefix: Icon(
-                    needsLogin ? Icons.login : Icons.refresh,
+                    Icons.refresh,
                     size: 16,
                   ),
                   child: Text(actionLabel),

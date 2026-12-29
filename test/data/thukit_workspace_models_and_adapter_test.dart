@@ -1083,11 +1083,25 @@ void main() {
       final catalogLogin = await adapter.serviceCatalog();
       final loginServices =
           catalogLogin['services'] as List<Map<String, Object?>>;
-      expect(loginServices.every((s) => s['status'] == 'requires_login'), isTrue);
+      // Unified campus services never advertise local login ('requires_login' /
+      // 'requires_authentication'); only independent USEREG advertises
+      // 'requires_independent_login' when self-service is signed out.
+      final useregEntry = loginServices.singleWhere((s) => s['id'] == 'usereg');
+      expect(useregEntry['availability'], 'requires_independent_login');
+      expect(
+        loginServices
+            .where((s) => s['id'] != 'usereg')
+            .every((s) => s['availability'] == 'available' && s['status'] == 'ready'),
+        isTrue,
+      );
       final decodedLogin = await ServiceCatalogRepository(
         loadBridgeCatalog: adapter.serviceCatalog,
       ).load();
       expect(decodedLogin, isNotEmpty);
+      expect(
+        decodedLogin.any((s) => s.resolvedStatusLabel == '需登录'),
+        isFalse,
+      );
 
       // status() stays purely read-only on client.auth.status() and never
       // mutates or queries auth.identity directly.

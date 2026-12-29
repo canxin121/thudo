@@ -203,9 +203,8 @@ void main() {
   });
 
   testWidgets(
-    'recovers the shared identity action when only an unauthenticated label remains',
+    'does not add a local login action for a unified identity service even with legacy statusLabel',
     (tester) async {
-      ServiceAction? selectedAction;
       const service = ServiceItem(
         id: 'info',
         title: '信息门户',
@@ -219,19 +218,17 @@ void main() {
         _host(
           ServiceDetailPage.fromService(
             service: service,
-            onAction: (action) => selectedAction = action,
+            onAction: (_) {},
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('登录'), findsOneWidget);
-      await tester.tap(
+      expect(find.text('登录'), findsNothing);
+      expect(
         find.byKey(const ValueKey('service-action-authenticate')),
+        findsNothing,
       );
-      await tester.pumpAndSettle();
-
-      expect(selectedAction?.id, 'authenticate');
     },
   );
 

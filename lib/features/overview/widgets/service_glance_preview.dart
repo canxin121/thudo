@@ -2625,11 +2625,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             ),
           );
         }
-        final errorLabel =
-            _errorMessage?.contains('登录') == true ||
-                _errorMessage?.contains('会话') == true
-            ? '登录后查看'
-            : widget.serviceId == 'tunet'
+        final errorLabel = widget.serviceId == 'tunet'
             ? '无法确认本机网络'
             : '概况读取失败';
         return Text(

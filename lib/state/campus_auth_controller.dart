@@ -49,6 +49,8 @@ class CampusAuthState {
     this.verificationServiceId,
     this.trustedDeviceStatus,
     this.automaticRecoveryEnabled = false,
+    this.loginRequired = false,
+    this.recoveryRetryAfterSeconds,
     this.error,
     this.isBusy = false,
     this.isRecoveringSession = false,
@@ -67,6 +69,7 @@ class CampusAuthState {
          username: username,
          verificationScope: CampusVerificationScope.none,
          automaticRecoveryEnabled: automaticRecoveryEnabled,
+         loginRequired: true,
          error: error,
          isBusy: isBusy,
        );
@@ -97,6 +100,10 @@ class CampusAuthState {
         (phase == CampusAuthPhase.requiresSecondFactor
             ? CampusVerificationScope.primary
             : CampusVerificationScope.none);
+    final isPendingAutoRestore =
+        identity.state == AccountState.restoredUnverified &&
+        identity.username != null &&
+        !status.loginRequired;
     return CampusAuthState(
       phase: phase,
       username: identity.username,
@@ -107,6 +114,16 @@ class CampusAuthState {
           ? verificationServiceId
           : null,
       trustedDeviceStatus: status.trustedDeviceStatus,
+      automaticRecoveryEnabled: status.automaticRecoveryEnabled,
+      loginRequired: status.loginRequired,
+      recoveryRetryAfterSeconds: status.recoveryRetryAfterSeconds,
+      isRecoveringSession: isPendingAutoRestore,
+      sessionRecoveryScheduled:
+          !isPendingAutoRestore &&
+          phase == CampusAuthPhase.expired &&
+          !status.loginRequired &&
+          status.automaticRecoveryEnabled &&
+          status.recoveryRetryAfterSeconds != null,
       error: _safeRuntimeStatusError(error),
     );
   }
@@ -195,6 +212,13 @@ class CampusAuthState {
   /// Non-sensitive opt-in state. It says that a matching THUdo private-vault
   /// credential was explicitly saved; it never contains the credential.
   final bool automaticRecoveryEnabled;
+
+  /// Authoritative Rust signal indicating that interactive login is required.
+  final bool loginRequired;
+
+  /// Optional Rust-scheduled backoff delay in seconds when automatic recovery
+  /// paused on a retryable transient failure.
+  final int? recoveryRetryAfterSeconds;
   final String? error;
   final bool isBusy;
   final bool isRecoveringSession;
@@ -206,6 +230,19 @@ class CampusAuthState {
   bool get isAuthenticated => phase == CampusAuthPhase.authenticated;
   bool get requiresSecondFactor =>
       phase == CampusAuthPhase.requiresSecondFactor;
+
+  /// True when the root router must navigate directly to [LoginPage].
+  ///
+  /// When the device is trusted with saved credentials, Rust auto-recovers
+  /// silently in the background (`isRecoveringSession` /
+  /// `sessionRecoveryScheduled` / `automaticRecoveryEnabled && !loginRequired`).
+  /// Only when interactive login is genuinely required do we show [LoginPage].
+  bool get requiresInteractiveLogin =>
+      phase == CampusAuthPhase.signedOut ||
+      (phase == CampusAuthPhase.expired &&
+          !isRecoveringSession &&
+          !sessionRecoveryScheduled &&
+          (loginRequired || !automaticRecoveryEnabled));
 
   CampusAuthState copyWith({
     CampusAuthPhase? phase,
@@ -220,6 +257,9 @@ class CampusAuthState {
     String? trustedDeviceStatus,
     bool clearTrustedDeviceStatus = false,
     bool? automaticRecoveryEnabled,
+    bool? loginRequired,
+    int? recoveryRetryAfterSeconds,
+    bool clearRecoveryRetryAfterSeconds = false,
     String? error,
     bool clearError = false,
     bool? isBusy,
@@ -245,6 +285,10 @@ class CampusAuthState {
           : (trustedDeviceStatus ?? this.trustedDeviceStatus),
       automaticRecoveryEnabled:
           automaticRecoveryEnabled ?? this.automaticRecoveryEnabled,
+      loginRequired: loginRequired ?? this.loginRequired,
+      recoveryRetryAfterSeconds: clearRecoveryRetryAfterSeconds
+          ? null
+          : (recoveryRetryAfterSeconds ?? this.recoveryRetryAfterSeconds),
       error: clearError ? null : (error ?? this.error),
       isBusy: isBusy ?? this.isBusy,
       isRecoveringSession: isRecoveringSession ?? this.isRecoveringSession,
@@ -348,6 +392,22 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   void _cancelRecoveryTimer() {
     _recoveryTimer?.cancel();
     _recoveryTimer = null;
+  }
+
+  void _scheduleRecoveryTimer(int seconds) {
+    _cancelRecoveryTimer();
+    if (!_foreground || seconds <= 0) return;
+    final clamped = seconds.clamp(1, 300);
+    final capturedGeneration = _generation;
+    _recoveryTimer = Timer(Duration(seconds: clamped), () {
+      if (!ref.mounted ||
+          capturedGeneration != _generation ||
+          !_foreground ||
+          _presentationLoginRequested) {
+        return;
+      }
+      unawaited(reconcileSession(respectCooldown: false));
+    });
   }
 
   void pauseSessionRecovery() {
@@ -494,7 +554,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
             _presentationLoginRequested) {
           return;
         }
-        final next =
+        final rawNext =
             updated.identity.state == AccountState.needsInteraction ||
                 updated.identity.state == AccountState.authenticated
             ? await _readClientAuthState(client)
@@ -504,10 +564,41 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
             _presentationLoginRequested) {
           return;
         }
-        if (next.isAuthenticated) {
+        CampusAuthState next;
+        if (rawNext.isAuthenticated) {
           _lastFailedReconcileAt = null;
+          _cancelRecoveryTimer();
+          next = rawNext.copyWith(
+            isRecoveringSession: false,
+            sessionRecoveryScheduled: false,
+            clearRecoveryRetryAfterSeconds: true,
+          );
+        } else if (rawNext.requiresSecondFactor ||
+            rawNext.phase == CampusAuthPhase.signedOut ||
+            rawNext.loginRequired ||
+            !rawNext.automaticRecoveryEnabled) {
+          _lastFailedReconcileAt = DateTime.now();
+          _cancelRecoveryTimer();
+          next = rawNext.copyWith(
+            isRecoveringSession: false,
+            sessionRecoveryScheduled: false,
+            clearRecoveryRetryAfterSeconds: true,
+          );
         } else {
           _lastFailedReconcileAt = DateTime.now();
+          final retrySeconds = rawNext.recoveryRetryAfterSeconds;
+          if (retrySeconds != null && retrySeconds > 0) {
+            _scheduleRecoveryTimer(retrySeconds);
+            next = rawNext.copyWith(
+              isRecoveringSession: false,
+              sessionRecoveryScheduled: true,
+            );
+          } else {
+            next = rawNext.copyWith(
+              isRecoveringSession: false,
+              sessionRecoveryScheduled: false,
+            );
+          }
         }
         state = AsyncData(next);
       } on Object catch (error) {
@@ -560,6 +651,8 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         old.verificationScope == next.verificationScope &&
         old.verificationServiceId == next.verificationServiceId &&
         old.automaticRecoveryEnabled == next.automaticRecoveryEnabled &&
+        old.loginRequired == next.loginRequired &&
+        old.recoveryRetryAfterSeconds == next.recoveryRetryAfterSeconds &&
         old.secondFactorMethods.join('|') ==
             next.secondFactorMethods.join('|') &&
         old.maskedPhone == next.maskedPhone &&
@@ -568,7 +661,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         old.needsDormitorySetup == next.needsDormitorySetup) {
       return;
     }
-    if (next.phase == CampusAuthPhase.signedOut ||
+    final incomingNeedsLogin =
+        incoming.phase == CampusAuthPhase.signedOut ||
+        (incoming.phase == CampusAuthPhase.expired &&
+            (incoming.loginRequired || !incoming.automaticRecoveryEnabled));
+    if (incomingNeedsLogin ||
         next.requiresSecondFactor ||
         (next.isAuthenticated && !old.isAuthenticated)) {
       _cancelRecoveryTimer();
@@ -579,23 +676,33 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         ),
       );
     } else {
-      state = AsyncData(next);
-      if (old.phase != next.phase &&
+      final canAutoReconcile =
           next.phase == CampusAuthPhase.expired &&
+          !next.loginRequired &&
+          next.automaticRecoveryEnabled &&
           _foreground &&
-          _recoveryRefresh == null) {
+          _recoveryRefresh == null;
+      if (canAutoReconcile) {
         final now = DateTime.now();
         final lastAuto = _lastAutoReconcileAt;
         if (lastAuto == null ||
             now.difference(lastAuto) >= _autoReconcileCooldown) {
           _lastAutoReconcileAt = now;
-          scheduleMicrotask(() {
+          state = AsyncData(
+            next.copyWith(
+              isRecoveringSession: true,
+              sessionRecoveryScheduled: false,
+            ),
+          );
+          Future<void>.delayed(Duration.zero, () {
             if (ref.mounted) {
               unawaited(reconcileSession(respectCooldown: true));
             }
           });
+          return;
         }
       }
+      state = AsyncData(next);
     }
   }
 
@@ -641,23 +748,49 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       () => client.auth.status(),
       notifyAuthObserver: false,
     );
-    final isRestoredUnverified =
-        rawStatus.identity.state == AccountState.restoredUnverified &&
-        rawStatus.identity.username != null;
     final initial = await _readClientAuthState(client);
-    if (isRestoredUnverified) {
-      // Cold-start fast path: immediately return the cached-viewable state so
-      // the shell mounts and displays L2 disk cache right away, then silently
-      // revalidate the restored session in the background without blocking UI.
+    final shouldAutoRecover =
+        initial.username != null &&
+        !initial.isAuthenticated &&
+        !initial.requiresSecondFactor &&
+        initial.phase != CampusAuthPhase.signedOut &&
+        !initial.loginRequired &&
+        (rawStatus.identity.state == AccountState.restoredUnverified ||
+            (rawStatus.identity.state == AccountState.expired &&
+                initial.automaticRecoveryEnabled));
+    if (shouldAutoRecover) {
+      // Cold-start fast path: return isRecoveringSession: true immediately so
+      // the shell mounts and displays L2 disk cache with zero login prompts,
+      // then run trusted-device silent recovery on the next macrotask after
+      // Riverpod commits AsyncData (avoiding any `state.isLoading` drop race).
       final capturedGeneration = _generation;
-      Future<void>.microtask(() {
+      Future<void>.delayed(Duration.zero, () {
         if (!ref.mounted || capturedGeneration != _generation) return;
         unawaited(reconcileSession(respectCooldown: false));
       });
-    } else if (initial.phase == CampusAuthPhase.expired) {
+      return initial.copyWith(
+        isRecoveringSession: true,
+        sessionRecoveryScheduled: false,
+      );
+    }
+    if (initial.phase == CampusAuthPhase.expired &&
+        !initial.loginRequired &&
+        initial.automaticRecoveryEnabled &&
+        initial.recoveryRetryAfterSeconds != null &&
+        initial.recoveryRetryAfterSeconds! > 0) {
+      _scheduleRecoveryTimer(initial.recoveryRetryAfterSeconds!);
+      return initial.copyWith(
+        isRecoveringSession: false,
+        sessionRecoveryScheduled: true,
+      );
+    }
+    if (initial.phase == CampusAuthPhase.expired) {
       _lastFailedReconcileAt = DateTime.now();
     }
-    return initial;
+    return initial.copyWith(
+      isRecoveringSession: false,
+      sessionRecoveryScheduled: false,
+    );
   }
 
   Future<void> login({
@@ -787,7 +920,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     }
     final generation = _generation;
     final parsed = CampusAuthState.fromStatus(status);
-    if (parsed.phase == CampusAuthPhase.expired && parsed.username != null) {
+    if (parsed.phase == CampusAuthPhase.expired &&
+        parsed.username != null &&
+        !parsed.loginRequired &&
+        parsed.automaticRecoveryEnabled) {
       if (_currentState().sessionRecoveryScheduled) return;
       if (_recoveryRefresh == null) _acceptAutomaticState(parsed);
       await reconcileSession();
@@ -803,6 +939,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
           current.sessionRecoveryScheduled ||
           !_foreground) {
         return;
+      }
+      if (current.requiresInteractiveLogin) {
+        requestLogin(preserveError: true);
       }
       return;
     }

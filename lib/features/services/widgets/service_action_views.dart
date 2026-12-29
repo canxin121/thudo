@@ -430,10 +430,11 @@ class ServiceActionErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final needsVerification = requiresServiceSecondFactor(message);
+    final login = onLogin ?? ServicePageScope.loginOf(context);
+    final showIndependentLogin = sessionExpired && !needsVerification && login != null;
     final title = needsVerification
         ? '需要完成二次验证'
-        : (sessionExpired ? '登录后继续查看' : '数据加载失败');
-    final login = onLogin ?? ServicePageScope.loginOf(context);
+        : (showIndependentLogin ? '需要连接服务账号' : '数据加载失败');
     return Semantics(
       container: true,
       liveRegion: true,
@@ -446,7 +447,7 @@ class ServiceActionErrorView extends StatelessWidget {
               Icon(
                 needsVerification
                     ? Icons.verified_user_outlined
-                    : (sessionExpired
+                    : (showIndependentLogin
                           ? Icons.lock_clock_outlined
                           : Icons.error_outline),
                 size: 42,
@@ -455,25 +456,31 @@ class ServiceActionErrorView extends StatelessWidget {
               const SizedBox(height: 12),
               Text(title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 5),
-              if (!sessionExpired || needsVerification || login == null)
-                Text(message, textAlign: TextAlign.center),
+              Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 14),
               Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 112),
-                  child: (sessionExpired || needsVerification) && login != null
+                  child: needsVerification && login != null
                       ? ThudoButton(
                           variant: FButtonVariant.primary,
                           size: FButtonSizeVariant.sm,
                           mainAxisSize: MainAxisSize.min,
                           onPress: login,
-                          prefix: Icon(
-                            needsVerification
-                                ? Icons.verified_user_outlined
-                                : Icons.login,
+                          prefix: const Icon(
+                            Icons.verified_user_outlined,
                             size: 16,
                           ),
-                          child: Text(needsVerification ? '完成验证' : '登录'),
+                          child: const Text('完成验证'),
+                        )
+                      : showIndependentLogin
+                      ? ThudoButton(
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: login,
+                          prefix: const Icon(Icons.login, size: 16),
+                          child: const Text('登录网络自助'),
                         )
                       : ThudoButton(
                           variant: FButtonVariant.outline,

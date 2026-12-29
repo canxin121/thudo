@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart'
     show
-        ThudoButton,
         ThudoDialog,
         ThudoIconButton,
         ThudoMenuItem,
@@ -713,10 +712,8 @@ class _OverviewPageState extends State<OverviewPage>
                                                 widget.preferencesError,
                                             preparationStatus:
                                                 _preparationStatus,
-                                            cacheOnly: widget.cacheOnly,
                                             recoveryNotice:
                                                 widget.recoveryNotice,
-                                            onLogin: widget.onRequestLogin,
                                             sectionErrors: sectionErrors,
                                             todoCompletion: _todoCompletion,
                                             // Todo completion has no Rust write capability.
@@ -908,25 +905,16 @@ class _OverviewPageState extends State<OverviewPage>
       load: load,
       peek: widget.onPeekServiceGlance,
       refresh: widget.onRefreshServiceGlance,
-      enabled: !widget.cacheOnly,
+      enabled: true,
       accent: serviceCategoryAccent(context, service.category),
       autoRefresh: widget.preferences.autoRefresh,
       refreshKey: _manualRefreshGeneration,
-      disabledMessage: '登录后更新概况',
+      disabledMessage: '点开查看最新概况',
     );
   }
 
   void _openServiceDetail(BuildContext context, ServiceItem service) {
-    final serviceIsUsable = service.canRead;
-    final requiresPrimaryAuthentication =
-        service.availability == 'requires_authentication' ||
-        service.resolvedStatusLabel == '需登录';
-    // A proven service can open its full workspace directly. A service that
-    // still needs the primary identity login keeps its detail action visible;
-    // service-session and second-factor flows use the workspace because that
-    // page owns the explicit connection and verification handoff.
-    if (widget.onServiceAction != null &&
-        (serviceIsUsable || !requiresPrimaryAuthentication)) {
+    if (widget.onServiceAction != null) {
       widget.onServiceAction!(
         service,
         const ServiceAction(id: 'open_page', label: '打开功能'),
@@ -967,9 +955,7 @@ class _OverviewContent extends StatelessWidget {
     this.onUpdatePinnedServices,
     this.preferencesError,
     this.preparationStatus,
-    this.cacheOnly = false,
     this.recoveryNotice,
-    this.onLogin,
     this.onLoadServiceGlance,
     this.onPeekServiceGlance,
     this.onRefreshServiceGlance,
@@ -1003,9 +989,7 @@ class _OverviewContent extends StatelessWidget {
   final Future<void> Function(List<String>)? onUpdatePinnedServices;
   final String? preferencesError;
   final String? preparationStatus;
-  final bool cacheOnly;
   final Widget? recoveryNotice;
-  final VoidCallback? onLogin;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
   final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
   final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
@@ -1141,9 +1125,9 @@ class _OverviewContent extends StatelessWidget {
         previewLoader: onLoadServiceGlance,
         peekPreviewLoader: onPeekServiceGlance,
         refreshPreviewLoader: onRefreshServiceGlance,
-        previewsEnabled: !cacheOnly && preferences.preload,
+        previewsEnabled: preferences.preload,
         previewsAutoRefresh: preferences.autoRefresh,
-        previewDisabledMessage: cacheOnly ? '登录后更新概况' : '点开查看最新概况',
+        previewDisabledMessage: '点开查看最新概况',
         previewRefreshKey: previewRefreshKey,
         errorMessage: sectionErrors.services ?? _catalogErrorMessage,
         onRetry: onServiceCatalogRetry ?? onRetry,
@@ -1210,51 +1194,7 @@ class _OverviewContent extends StatelessWidget {
                       onRefresh: onRetry,
                       onCustomize: onCustomize,
                     ),
-                    if (recoveryNotice != null)
-                      recoveryNotice!
-                    else if (cacheOnly && onLogin != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: ThudoSurface(
-                          tone: ThudoSurfaceTone.subtle,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.cloud_off_outlined,
-                                size: 18,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '当前展示本地缓存，登录后可同步最新概览数据',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              ThudoButton(
-                                variant: FButtonVariant.outline,
-                                size: FButtonSizeVariant.sm,
-                                mainAxisSize: MainAxisSize.min,
-                                onPress: onLogin,
-                                prefix: const Icon(Icons.login, size: 16),
-                                child: const Text('登录'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    ?recoveryNotice,
                     if (preferencesError != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),

@@ -251,7 +251,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.refreshCalls, 1);
 
-      // Session error shows login prompt
+      // Session error keeps retry UI locally without any local login prompt
+      // (root auth handles session expiry / LoginPage routing globally).
       final loginController = _StubThosPendingController(
         () async => throw Exception('统一认证会话已过期，请重新登录'),
       );
@@ -262,8 +263,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('登录后查看待办'), findsOneWidget);
-      expect(find.text('登录'), findsOneWidget);
+      expect(find.text('登录后查看待办'), findsNothing);
+      expect(find.text('登录'), findsNothing);
+      expect(find.text('重试'), findsOneWidget);
     });
   });
 

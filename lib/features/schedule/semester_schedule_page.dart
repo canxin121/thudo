@@ -1049,7 +1049,6 @@ class _ScheduleError extends StatelessWidget {
     final exception = error is RegistrarRepositoryException
         ? error as RegistrarRepositoryException
         : RegistrarRepositoryException.from(error);
-    final needsSession = exception.isSessionExpired;
     final needsInteraction = exception.isInteractionRequired;
     final scheme = Theme.of(context).colorScheme;
     return Center(
@@ -1063,59 +1062,48 @@ class _ScheduleError extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  needsSession
-                      ? Icons.lock_clock_outlined
-                      : needsInteraction
+                  needsInteraction
                       ? Icons.verified_user_outlined
                       : Icons.cloud_off_outlined,
                   size: 42,
-                  color: (needsSession || needsInteraction)
-                      ? scheme.tertiary
-                      : scheme.error,
+                  color: needsInteraction ? scheme.tertiary : scheme.error,
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  needsSession
-                      ? '登录后查看课表'
-                      : needsInteraction
-                      ? '需要完成安全验证'
-                      : '课表暂时无法显示',
+                  needsInteraction ? '需要完成安全验证' : '课表暂时无法显示',
                   style: Theme.of(context).textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                if (!needsSession)
-                  Text(
-                    exception.userMessage,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
+                Text(
+                  exception.userMessage,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 20),
                 ThudoEqualRow(
                   spacing: 10,
                   runSpacing: 8,
                   minItemWidth: 120,
                   children: [
-                    if (!needsSession || onSessionExpired == null)
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        expand: true,
-                        onPress: onRetry,
-                        child: const Text('重试'),
-                      ),
-                    if ((needsSession || needsInteraction) &&
-                        onSessionExpired != null)
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      expand: true,
+                      onPress: onRetry,
+                      child: const Text('重试'),
+                    ),
+                    if (needsInteraction && onSessionExpired != null)
                       _foruiButton(
                         context,
                         variant: FButtonVariant.primary,
                         size: FButtonSizeVariant.sm,
                         expand: true,
                         onPress: onSessionExpired,
-                        child: Text(needsInteraction ? '前往验证' : '登录'),
+                        child: const Text('前往验证'),
                       ),
                   ],
                 ),
