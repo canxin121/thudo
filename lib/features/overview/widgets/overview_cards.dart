@@ -92,7 +92,7 @@ class TodayCoursesCard extends StatelessWidget {
         errorMessage ??
         (!isLoading && source == OverviewSource.unknown ? '概览数据未确认' : null);
     final status = resolveOverviewSectionStatus(
-      isLoading: isLoading,
+      isLoading: isLoading && source == OverviewSource.unknown,
       isEmpty: courses.isEmpty && effectiveTomorrow.isEmpty,
       errorMessage: effectiveError,
     );
@@ -805,7 +805,7 @@ class TodoCard extends StatelessWidget {
         errorMessage ??
         (!isLoading && source == OverviewSource.unknown ? '概览数据未确认' : null);
     final status = resolveOverviewSectionStatus(
-      isLoading: isLoading,
+      isLoading: isLoading && source == OverviewSource.unknown,
       isEmpty: items.isEmpty,
       errorMessage: effectiveError,
     );

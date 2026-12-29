@@ -1233,12 +1233,14 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final hasError = next.hasError;
     final error = hasError ? next.error : null;
 
+    final settledEmptyWithoutValue =
+        projected == null && !isLoading && !hasError && _value == null;
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
     _timer?.cancel();
-    _needsLoad = false;
+    _needsLoad = settledEmptyWithoutValue;
     _pendingForceRefresh = false;
-    _liveRefreshAttempted = true;
+    _liveRefreshAttempted = !settledEmptyWithoutValue;
 
     void apply() {
       _sharedProviderLoading = isLoading;
@@ -1265,6 +1267,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       setState(apply);
     } else {
       apply();
+    }
+    if (settledEmptyWithoutValue && widget.enabled && _visible && !_loading) {
+      _prepare();
     }
   }
 
@@ -1890,6 +1895,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           if (_visible && !_loading) {
             _prepare();
           }
+        } else if (_value == null && !_failed && !_loading) {
+          _needsLoad = true;
+          if (_visible && widget.enabled) {
+            _prepare();
+          }
         }
         return;
       }
@@ -2300,7 +2310,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     required bool isStale,
   }) {
     final relativeAge = date == null ? '' : formatRelativeCacheAge(date);
-    if (_isRefreshing) {
+    if (_isRefreshing && value == null) {
       return isStale ? '过期同步' : '同步中';
     }
     if (_failed) {
@@ -2396,17 +2406,18 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
     final showRedAlert = _failed || isStale;
+    final showLoadingPill = _isRefreshing && value == null;
     final showSuccess = !_failed && !_isRefreshing && _justRefreshedAt != null;
     final dotColor = showRedAlert
         ? tokens.danger
-        : _isRefreshing
+        : showLoadingPill
         ? accent
         : (showSuccess || value?.source == 'live')
         ? tokens.success
         : scheme.onSurfaceVariant.withValues(alpha: 0.6);
     final textColor = showRedAlert
         ? tokens.danger
-        : _isRefreshing
+        : showLoadingPill
         ? accent
         : showSuccess
         ? tokens.success
@@ -2424,7 +2435,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         dotColor: dotColor,
         textColor: textColor,
         isStale: showRedAlert,
-        pulsing: _isRefreshing,
+        pulsing: showLoadingPill,
       ),
     );
   }

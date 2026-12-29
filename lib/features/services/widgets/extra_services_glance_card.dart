@@ -537,7 +537,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                         ? (_refreshing ? '正在同步扩展服务概况' : '')
                         : '${_fromCache ? '本地缓存' : '在线数据'}${_isStale ? ' · 已过期' : ''} · ${DateFormat('M/d HH:mm').format(campusWallTime(_lastObservedAt!))} 更新';
                     final Widget? statusPill;
-                    if (_refreshing) {
+                    if (_refreshing && !_hasAnyMetric) {
                       statusPill = ThudoCardHeaderStatusPill(
                         label: _isStale ? '过期同步' : '同步中',
                         dotColor: _isStale ? tokens.danger : accent,
@@ -604,6 +604,14 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                           ? KeyedSubtree(
                               key: const ValueKey<String>('extra-glance-kpis'),
                               child: _buildBentoKpiGrid(context),
+                            )
+                          : _refreshing && !showError
+                          ? Semantics(
+                              key: const ValueKey<String>('extra-glance-loading'),
+                              container: true,
+                              liveRegion: true,
+                              label: '正在读取扩展服务概况',
+                              child: const ThudoGlanceCardSkeleton(compact: true),
                             )
                           : KeyedSubtree(
                               key: ValueKey<String>(

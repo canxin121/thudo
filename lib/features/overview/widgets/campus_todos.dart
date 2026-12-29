@@ -18,7 +18,6 @@ import '../../../core/core.dart'
         ThudoEqualRow,
         ThudoExpandChevron,
         ThudoFilterPill,
-        ThudoFixedProgressSlot,
         ThudoIconButton,
         ThudoListSkeleton,
         ThudoMenuItem,
@@ -1286,7 +1285,10 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       CampusTodoSourceFilter.custom => '暂无自定义待办',
     };
 
+    final hasCachedOverview =
+        data != null && data.source != OverviewSource.unknown;
     final showInitialSkeleton =
+        !hasCachedOverview &&
         (homeworkLoading || examLoading || countdownLoading || hallLoading) &&
         customRows.isEmpty &&
         examRows.isEmpty &&
@@ -1326,7 +1328,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                     )
                   : null,
               onRefresh: refreshCard,
-              refreshing: refreshing,
+              refreshing: refreshing || showSwrProgress,
               refreshTooltip: '刷新待办事项',
             ),
           _TodoToolbar(
@@ -1335,14 +1337,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             onAddCustomTodo: () =>
                 showCreateCustomTodoDialog(context, ref, now: widget.now),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: ThudoFixedProgressSlot(
-              active: showSwrProgress,
-              height: 2.5,
-              borderRadius: BorderRadius.circular(99),
-            ),
-          ),
+          const SizedBox(height: 4),
           ThudoAnimatedSwitcher(
             duration: ThudoMotion.normal,
             child: showInitialSkeleton
