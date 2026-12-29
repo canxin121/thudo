@@ -124,7 +124,9 @@ class OverviewFreshnessBadge extends StatelessWidget {
     final String? pillLabel;
     if (!showTag) {
       pillLabel = null;
-    } else if (alert) {
+    } else if (hasError) {
+      pillLabel = '刷新失败';
+    } else if (stale) {
       pillLabel = relativeAge.isNotEmpty ? '过期 $relativeAge' : '已过期';
     } else if (source == OverviewSource.live) {
       pillLabel = relativeAge.isNotEmpty ? '在线 $relativeAge' : '在线';

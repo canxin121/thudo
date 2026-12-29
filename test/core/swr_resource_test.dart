@@ -36,7 +36,7 @@ void main() {
       );
       expect(cached5Min.hasData, isTrue);
       expect(cached5Min.isFromCache, isTrue);
-      expect(cached5Min.formatFreshnessLabel(now: now), '5 分钟前（缓存）');
+      expect(cached5Min.formatFreshnessLabel(now: now), '5m 前（缓存）');
 
       final memory2Hours = SwrState<String>(
         data: 'mem-data',
@@ -47,7 +47,7 @@ void main() {
         ),
       );
       expect(memory2Hours.isFromCache, isTrue);
-      expect(memory2Hours.formatFreshnessLabel(now: now), '2 小时前（缓存）');
+      expect(memory2Hours.formatFreshnessLabel(now: now), '2h 前（缓存）');
 
       final cached3Days = SwrState<String>(
         data: 'old-data',
@@ -57,7 +57,7 @@ void main() {
           isStale: true,
         ),
       );
-      expect(cached3Days.formatFreshnessLabel(now: now), '3 天前（缓存）');
+      expect(cached3Days.formatFreshnessLabel(now: now), '3d 前（缓存）');
     });
   });
 
@@ -347,7 +347,7 @@ void main() {
 
       expect(find.text('正在刷新…'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('上次更新于 5 分钟前（缓存）'), findsOneWidget);
+      expect(find.text('上次更新于 5m 前（缓存）'), findsOneWidget);
       expect(find.text('cached-item'), findsOneWidget);
     });
 
@@ -370,7 +370,7 @@ void main() {
         ),
       );
 
-      expect(find.text('上次更新于 10 分钟前（缓存）'), findsOneWidget);
+      expect(find.text('上次更新于 10m 前（缓存）'), findsOneWidget);
     });
 
     testWidgets('shows retryable and dismissible error strip on refreshError',

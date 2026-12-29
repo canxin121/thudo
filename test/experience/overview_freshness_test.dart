@@ -91,7 +91,7 @@ void main() {
           generatedAt: DateTime.utc(2026, 10, 1, 5),
           now: now,
         ),
-        '待办 · 在线数据 · 1d21h 前 更新 · 数据较早，可刷新',
+        '待办 · 在线数据 · 1.9d 前 更新 · 数据较早，可刷新',
       );
     });
 
@@ -319,7 +319,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('过期 2m 前'), findsOneWidget);
+      expect(find.text('刷新失败'), findsOneWidget);
       expect(
         tester
             .widget<ThudoCardHeaderStatusPill>(

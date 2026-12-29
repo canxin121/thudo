@@ -985,6 +985,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   DateTime? _nextRefresh;
   Timer? _timer;
   Timer? _stagedRefreshTimer;
+  Timer? _feedbackTimer;
+  DateTime? _justRefreshedAt;
   ProviderSubscription<dynamic>? _sharedSubscription;
   bool _sharedProviderLoading = false;
   DateTime _sharedFallbackObservedAt = DateTime.now().toUtc();
@@ -1240,10 +1242,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _sharedProviderLoading = isLoading;
       if (projected != null) {
         _value = projected;
-        _failed = false;
-        _requiresSecondFactor = false;
-        _errorMessage = null;
-      } else if (hasError && error != null && !isLoading) {
+      }
+      if (hasError && error != null && !isLoading) {
         final message = runtimeErrorMessage(error);
         final needsSecondFactor =
             (error is ThuKitFailure && error.code == 'interaction_required') ||
@@ -1251,6 +1251,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         _failed = true;
         _requiresSecondFactor = needsSecondFactor;
         _errorMessage = message;
+        _justRefreshedAt = null;
+      } else if (projected != null && !isLoading) {
+        _failed = false;
+        _requiresSecondFactor = false;
+        _errorMessage = null;
       }
     }
 
@@ -1270,63 +1275,99 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     return _providerExists(container, thuKitClientProvider);
   }
 
-  Future<void> _refreshViaSharedProvider(ProviderContainer container) async {
+  void _markInteractiveRefreshSuccess() {
+    _feedbackTimer?.cancel();
+    _justRefreshedAt = DateTime.now();
+    _feedbackTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (!mounted) return;
+      setState(() => _justRefreshedAt = null);
+    });
+  }
+
+  void _showInteractiveFailureNotice(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final trimmed = message.trim();
+    final concise = trimmed.isEmpty
+        ? '刷新失败，请稍后重试'
+        : (trimmed.length > 60 ? '${trimmed.substring(0, 60)}…' : trimmed);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('刷新失败：$concise'),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _refreshViaSharedProvider(
+    ProviderContainer container, {
+    bool interactive = true,
+  }) async {
     if (_isRefreshing) return;
     final generation = _generation;
     final serviceId = widget.serviceId;
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
+    _feedbackTimer?.cancel();
     _coordinator.clearBackoff(serviceId);
     setState(() {
       _loading = true;
       _failed = false;
       _requiresSecondFactor = false;
       _errorMessage = null;
+      _justRefreshedAt = null;
       _needsLoad = false;
     });
     final alreadyExisted = _sharedProviderExists(container, serviceId);
     if (_sharedSubscription == null) {
       _attachSharedProvider(container);
     }
+    Future<void> ensureLiveNotifier<T>(
+      AsyncNotifierProvider<AsyncNotifier<T>, T> provider,
+      Future<void> Function() refreshFn,
+    ) async {
+      if (alreadyExisted && !container.read(provider).isLoading) {
+        await refreshFn();
+      } else {
+        final result = await container.read(provider.future);
+        if (result is provenance.ReadResult &&
+            result.metadata.source != sdk.ReadSource.live) {
+          await refreshFn();
+        }
+      }
+    }
     try {
       switch (serviceId) {
         case 'registrar':
         case 'grades':
-          if (alreadyExisted && !container.read(thuKitGradesProvider).isLoading) {
-            await container.read(thuKitGradesProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitGradesProvider);
-            await container.read(thuKitGradesProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitGradesProvider,
+            () => container.read(thuKitGradesProvider.notifier).refresh(),
+          );
         case 'exams':
-          if (alreadyExisted && !container.read(thuKitExamsProvider).isLoading) {
-            await container.read(thuKitExamsProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitExamsProvider);
-            await container.read(thuKitExamsProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitExamsProvider,
+            () => container.read(thuKitExamsProvider.notifier).refresh(),
+          );
         case 'learn':
-          if (alreadyExisted && !container.read(thuKitLearnCoursesProvider).isLoading) {
-            await container.read(thuKitLearnCoursesProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitLearnCoursesProvider);
-            await container.read(thuKitLearnCoursesProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitLearnCoursesProvider,
+            () => container.read(thuKitLearnCoursesProvider.notifier).refresh(),
+          );
         case 'campus_card':
-          if (alreadyExisted && !container.read(thuKitCampusCardAccountProvider).isLoading) {
-            await container.read(thuKitCampusCardAccountProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitCampusCardAccountProvider);
-            await container.read(thuKitCampusCardAccountProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitCampusCardAccountProvider,
+            () => container.read(thuKitCampusCardAccountProvider.notifier).refresh(),
+          );
         case 'electricity':
-          if (alreadyExisted && !container.read(thuKitElectricityRemainderProvider).isLoading) {
-            await container.read(thuKitElectricityRemainderProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitElectricityRemainderProvider);
-            await container.read(thuKitElectricityRemainderProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitElectricityRemainderProvider,
+            () => container.read(thuKitElectricityRemainderProvider.notifier).refresh(),
+          );
         case 'library':
           final dirExists = _providerExists(
             container,
@@ -1340,65 +1381,89 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             container,
             libraryRoomRecordsProvider,
           );
+          Object? firstError;
+          var successCount = 0;
           await Future.wait<void>(<Future<void>>[
-            (dirExists
-                    ? container
-                        .read(thuKitLibraryDirectoryProvider.notifier)
-                        .refresh()
-                    : container
-                        .read(thuKitLibraryDirectoryProvider.future)
-                        .then((_) {}))
-                .catchError((Object _, StackTrace _) {}),
-            (seatExists
-                    ? container
-                        .read(thuKitLibraryReservationsProvider.notifier)
-                        .refresh()
-                    : container
-                        .read(thuKitLibraryReservationsProvider.future)
-                        .then((_) {}))
-                .catchError((Object _, StackTrace _) {}),
+            (() async {
+              if (dirExists) {
+                await container
+                    .read(thuKitLibraryDirectoryProvider.notifier)
+                    .refresh();
+              } else {
+                final res = await container.read(
+                  thuKitLibraryDirectoryProvider.future,
+                );
+                if (res.metadata.source != sdk.ReadSource.live) {
+                  await container
+                      .read(thuKitLibraryDirectoryProvider.notifier)
+                      .refresh();
+                }
+              }
+              successCount++;
+            })().catchError((Object err, StackTrace _) {
+              firstError ??= err;
+            }),
+            (() async {
+              if (seatExists) {
+                await container
+                    .read(thuKitLibraryReservationsProvider.notifier)
+                    .refresh();
+              } else {
+                final res = await container.read(
+                  thuKitLibraryReservationsProvider.future,
+                );
+                if (res.metadata.source != sdk.ReadSource.live) {
+                  await container
+                      .read(thuKitLibraryReservationsProvider.notifier)
+                      .refresh();
+                }
+              }
+              successCount++;
+            })().catchError((Object err, StackTrace _) {
+              firstError ??= err;
+            }),
             (() async {
               if (roomExists) {
                 container.invalidate(libraryRoomRecordsProvider);
               }
               await container.read(libraryRoomRecordsProvider.future);
-            })().catchError((Object _, StackTrace _) {}),
+              successCount++;
+            })().catchError((Object err, StackTrace _) {
+              firstError ??= err;
+            }),
           ]);
+          if (successCount == 0 && firstError != null) {
+            throw firstError!;
+          }
           await container.read(thuKitLibraryGlanceProvider.future);
         case 'classroom':
-          if (alreadyExisted && !container.read(thuKitClassroomBuildingsProvider).isLoading) {
-            await container.read(thuKitClassroomBuildingsProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitClassroomBuildingsProvider);
-            await container.read(thuKitClassroomBuildingsProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitClassroomBuildingsProvider,
+            () => container.read(thuKitClassroomBuildingsProvider.notifier).refresh(),
+          );
         case 'info':
-          if (alreadyExisted && !container.read(thuKitNewsFeedProvider).isLoading) {
-            await container.read(thuKitNewsFeedProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitNewsFeedProvider);
-            await container.read(thuKitNewsFeedProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitNewsFeedProvider,
+            () => container.read(thuKitNewsFeedProvider.notifier).refresh(),
+          );
         case 'thos':
-          if (alreadyExisted && !container.read(thuKitThosPendingProvider).isLoading) {
-            await container.read(thuKitThosPendingProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitThosPendingProvider);
-            await container.read(thuKitThosPendingProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitThosPendingProvider,
+            () => container.read(thuKitThosPendingProvider.notifier).refresh(),
+          );
         case 'laundry':
-          container.invalidate(preferredLaundryRoomsProvider);
+          if (alreadyExisted) {
+            container.invalidate(preferredLaundryRoomsProvider);
+          }
           await container.read(preferredLaundryRoomsProvider.future);
           notifyLaundrySyncFromProvider();
         case 'tunet':
           await container.read(thuKitPortalControllerProvider.notifier).observe();
         case 'sports_my_records':
-          if (alreadyExisted && !container.read(sportsRecordsProvider).isLoading) {
-            await container.read(sportsRecordsProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(sportsRecordsProvider);
-            await container.read(sportsRecordsProvider.future);
-          }
+          await ensureLiveNotifier(
+            sportsRecordsProvider,
+            () => container.read(sportsRecordsProvider.notifier).refresh(),
+          );
         case 'sports_availability':
           final provider = sportsResourcesProvider(
             _defaultSportsAvailabilityQuery(),
@@ -1408,33 +1473,25 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           }
           await container.read(provider.future);
         case 'finance_graduate_income':
-          if (alreadyExisted && !container.read(graduateIncomeProvider).isLoading) {
-            await container.read(graduateIncomeProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(graduateIncomeProvider);
-            await container.read(graduateIncomeProvider.future);
-          }
+          await ensureLiveNotifier(
+            graduateIncomeProvider,
+            () => container.read(graduateIncomeProvider.notifier).refresh(),
+          );
         case 'finance_bank_ledger':
-          if (alreadyExisted && !container.read(bankCombinedLedgerProvider).isLoading) {
-            await container.read(bankCombinedLedgerProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(bankCombinedLedgerProvider);
-            await container.read(bankCombinedLedgerProvider.future);
-          }
+          await ensureLiveNotifier(
+            bankCombinedLedgerProvider,
+            () => container.read(bankCombinedLedgerProvider.notifier).refresh(),
+          );
         case 'campus_mail':
-          if (alreadyExisted && !container.read(thuKitMailInboxProvider).isLoading) {
-            await container.read(thuKitMailInboxProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(thuKitMailInboxProvider);
-            await container.read(thuKitMailInboxProvider.future);
-          }
+          await ensureLiveNotifier(
+            thuKitMailInboxProvider,
+            () => container.read(thuKitMailInboxProvider.notifier).refresh(),
+          );
         case 'finance_invoices':
-          if (alreadyExisted && !container.read(invoiceListProvider).isLoading) {
-            await container.read(invoiceListProvider.notifier).refresh();
-          } else {
-            if (alreadyExisted) container.invalidate(invoiceListProvider);
-            await container.read(invoiceListProvider.future);
-          }
+          await ensureLiveNotifier(
+            invoiceListProvider,
+            () => container.read(invoiceListProvider.notifier).refresh(),
+          );
         case 'academic_program':
           if (alreadyExisted) {
             container.invalidate(programCompletionProvider);
@@ -1475,6 +1532,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       if (mounted && generation == _generation) {
         _seenRevision = ServiceDataSyncBus.instance.revisionOf(serviceId);
         _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
+        if (interactive && !_failed) {
+          setState(_markInteractiveRefreshSuccess);
+        }
       }
     } on Object catch (error) {
       _coordinator.recordFailure(serviceId);
@@ -1487,7 +1547,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           _failed = true;
           _requiresSecondFactor = needsSecondFactor;
           _errorMessage = message;
+          _justRefreshedAt = null;
         });
+        if (interactive) {
+          _showInteractiveFailureNotice(message);
+        }
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -2003,7 +2067,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         final currentContainer = _maybeContainer();
         if (currentContainer == null) return;
         if (canAutoLoadShared) {
-          unawaited(_refreshViaSharedProvider(currentContainer));
+          unawaited(
+            _refreshViaSharedProvider(currentContainer, interactive: false),
+          );
         } else {
           unawaited(_refreshDiscoverPeer(currentContainer));
         }
@@ -2093,8 +2159,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         _seenResetGeneration = ServiceDataSyncBus.instance.resetGeneration;
         setState(() {
           _value = result;
+          _failed = false;
+          _errorMessage = null;
           _requiresSecondFactor = false;
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
+          if (interactive) {
+            _markInteractiveRefreshSuccess();
+          }
         });
         if (!forceRefresh &&
             !interactive &&
@@ -2124,7 +2195,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           _failed = true;
           _requiresSecondFactor = needsSecondFactor;
           _errorMessage = message;
+          _justRefreshedAt = null;
         });
+        if (interactive) {
+          _showInteractiveFailureNotice(message);
+        }
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -2145,6 +2220,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _timer?.cancel();
     _stagedRefreshTimer?.cancel();
     _stagedRefreshTimer = null;
+    _feedbackTimer?.cancel();
+    _feedbackTimer = null;
     ServiceDataSyncBus.instance.removeListener(_onServiceDataSync);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -2160,7 +2237,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       return isStale ? '过期同步' : '同步中';
     }
     if (_failed) {
-      return relativeAge.isNotEmpty ? '过期 $relativeAge' : '更新失败';
+      return '刷新失败';
     }
     if (value == null) return '';
     if (value.source == 'passive') return '待刷新';
@@ -2221,6 +2298,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                   ),
                 ),
               )
+            : _justRefreshedAt != null && !_failed
+            ? Icon(
+                Icons.check_rounded,
+                key: const ValueKey('glance-refresh-icon'),
+                size: 15,
+                color: ThudoThemeExtension.of(context).success,
+              )
             : Icon(
                 Icons.refresh_rounded,
                 key: const ValueKey('glance-refresh-icon'),
@@ -2245,17 +2329,20 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
     final showRedAlert = _failed || isStale;
+    final showSuccess = !_failed && !_isRefreshing && _justRefreshedAt != null;
     final dotColor = showRedAlert
         ? tokens.danger
         : _isRefreshing
         ? accent
-        : value?.source == 'live'
+        : (showSuccess || value?.source == 'live')
         ? tokens.success
         : scheme.onSurfaceVariant.withValues(alpha: 0.6);
     final textColor = showRedAlert
         ? tokens.danger
         : _isRefreshing
         ? accent
+        : showSuccess
+        ? tokens.success
         : scheme.onSurfaceVariant;
     final tooltipMessage = metadata.isNotEmpty
         ? metadata

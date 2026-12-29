@@ -11,6 +11,7 @@ import '../../core/design_system/thudo_motion.dart';
 import '../../core/design_system/thudo_radius.dart';
 import '../../core/design_system/thudo_spacing.dart';
 import '../../core/design_system/thudo_theme_extension.dart';
+import '../../core/utils/relative_time.dart';
 import '../../core/widgets/thudo_activity_indicator.dart';
 import '../../core/widgets/thudo_forui_primitives.dart';
 import '../../core/widgets/thudo_surface.dart';
@@ -2294,14 +2295,7 @@ class _WidgetPreviewCard extends StatelessWidget {
     final diffMs = startsAtMs - nowMs;
     if (diffMs <= 0) return '进行中';
     final totalMinutes = (diffMs / (60 * 1000)).ceil();
-    if (totalMinutes < 60) return '${totalMinutes}m后';
-    final hours = totalMinutes ~/ 60;
-    final mins = totalMinutes % 60;
-    if (hours < 24) {
-      return mins == 0 ? '${hours}h后' : '${hours}h${mins}m后';
-    }
-    final days = (hours / 24).ceil();
-    return '$days天后';
+    return '${formatCompactDuration(Duration(minutes: totalMinutes))}后';
   }
 }
 

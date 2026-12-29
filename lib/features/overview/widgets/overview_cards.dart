@@ -176,6 +176,7 @@ class TodayCoursesCard extends StatelessWidget {
               source: source,
               freshness: freshness,
               generatedAt: generatedAt,
+              hasError: effectiveError != null,
               showTag: !compact,
             ),
             onRefresh: onRefresh == null
@@ -823,6 +824,7 @@ class TodoCard extends StatelessWidget {
               source: source,
               freshness: freshness,
               generatedAt: generatedAt,
+              hasError: effectiveError != null,
               showTag: !compact,
             ),
             onRefresh: onRefresh == null

@@ -47,7 +47,7 @@ void main() {
       );
     });
 
-    test('returns Xh 前 or XhYm 前 for 1 to 23 hours', () {
+    test('returns compact single-unit Xh 前 for 1 to <24 hours', () {
       expect(
         formatRelativeCacheAge(
           now.subtract(const Duration(hours: 1)),
@@ -60,18 +60,18 @@ void main() {
           now.subtract(const Duration(hours: 3, minutes: 15)),
           now: now,
         ),
-        '3h15m 前',
+        '3.3h 前',
       );
       expect(
         formatRelativeCacheAge(
           now.subtract(const Duration(hours: 23, minutes: 59)),
           now: now,
         ),
-        '23h59m 前',
+        '1d 前',
       );
     });
 
-    test('returns ndnhnm 前 omitting zero units for >= 24 hours', () {
+    test('returns compact single-unit Xd 前 for >= 24 hours', () {
       expect(
         formatRelativeCacheAge(
           now.subtract(const Duration(days: 1)),
@@ -81,25 +81,34 @@ void main() {
       );
       expect(
         formatRelativeCacheAge(
-          now.subtract(const Duration(days: 2, hours: 3)),
+          now.subtract(const Duration(days: 1, hours: 12)),
           now: now,
         ),
-        '2d3h 前',
+        '1.5d 前',
       );
       expect(
         formatRelativeCacheAge(
           now.subtract(const Duration(days: 2, hours: 3, minutes: 15)),
           now: now,
         ),
-        '2d3h15m 前',
+        '2.1d 前',
       );
       expect(
         formatRelativeCacheAge(
-          now.subtract(const Duration(days: 2, minutes: 15)),
+          now.subtract(const Duration(days: 12, hours: 5)),
           now: now,
         ),
-        '2d15m 前',
+        '12d 前',
       );
+    });
+
+    test('formatCompactDuration uses single unit with sensible decimals', () {
+      expect(formatCompactDuration(const Duration(seconds: 30)), '0m');
+      expect(formatCompactDuration(const Duration(minutes: 45)), '45m');
+      expect(formatCompactDuration(const Duration(hours: 1, minutes: 30)), '1.5h');
+      expect(formatCompactDuration(const Duration(hours: 2)), '2h');
+      expect(formatCompactDuration(const Duration(days: 2, hours: 6)), '2.3d');
+      expect(formatCompactDuration(const Duration(days: 10, hours: 12)), '11d');
     });
 
     test('never outputs absolute HH:mm or YYYY-MM-DD timestamps', () {

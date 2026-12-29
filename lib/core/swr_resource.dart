@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/thukit_failure.dart';
 import 'design_system/thudo_motion.dart';
+import 'utils/relative_time.dart';
 import 'widgets/thudo_activity_indicator.dart';
 import 'widgets/thudo_forui_primitives.dart';
 
@@ -189,17 +190,11 @@ class SwrState<T> {
       return cached ? '缓存数据' : '已更新';
     }
 
-    final diff = (now ?? DateTime.now()).difference(observedAt);
-    if (diff.inSeconds < 60) {
+    final relative = formatRelativeCacheAge(observedAt, now: now);
+    if (relative == '刚刚') {
       return '刚刚更新$suffix';
     }
-    if (diff.inMinutes < 60) {
-      return '${diff.inMinutes} 分钟前$suffix';
-    }
-    if (diff.inHours < 24) {
-      return '${diff.inHours} 小时前$suffix';
-    }
-    return '${diff.inDays} 天前$suffix';
+    return '$relative$suffix';
   }
 
   SwrState<T> copyWith({
