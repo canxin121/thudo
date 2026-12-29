@@ -44,6 +44,25 @@ void main() {
       expect(gateway.requestedBuildingId, isNull);
     },
   );
+
+  test('readPreferredLaundry forwards ReadPolicy.cacheOnly and falls back to direct room cache when directory misses', () async {
+    final gateway = _PolicyAwareFakeLaundryRead();
+    const preferences = ResidencePreferences(
+      laundryBuilding: LaundryBuildingPreference(
+        provider: 'haier',
+        buildingId: 'b1',
+        buildingName: '紫荆1号楼',
+      ),
+    );
+    final report = await readPreferredLaundry(
+      gateway,
+      preferences,
+      policy: sdk.ReadPolicy.cacheOnly,
+    );
+    expect(report.rooms, hasLength(1));
+    expect(gateway.lastRoomPolicy, sdk.ReadPolicy.cacheOnly);
+    expect(gateway.buildingsCalled, isFalse);
+  });
 }
 
 class _FakeLaundryRead implements LaundryReadGateway {
@@ -103,6 +122,69 @@ class _FakeLaundryRead implements LaundryReadGateway {
       ],
       failedCategories: const [],
       fetchedAt: null,
+    );
+  }
+}
+
+class _PolicyAwareFakeLaundryRead implements PolicyAwareLaundryReadGateway {
+  bool buildingsCalled = false;
+  sdk.ReadPolicy? lastRoomPolicy;
+
+  @override
+  Future<List<sdk.LaundryProviderOption>> providers() async => const [
+    sdk.LaundryProviderOption(key: 'haier', label: '海尔'),
+  ];
+
+  @override
+  Future<List<sdk.LaundryBuildingGroup>> buildings(String provider) async {
+    buildingsCalled = true;
+    return const [];
+  }
+
+  @override
+  Future<List<sdk.LaundryBuildingGroup>> buildingsWithPolicy(
+    String provider, {
+    required sdk.ReadPolicy policy,
+  }) async {
+    buildingsCalled = true;
+    return const [];
+  }
+
+  @override
+  Future<sdk.LaundryRoomsReport> rooms({
+    required String provider,
+    required String buildingId,
+  }) => roomsWithPolicy(
+    provider: provider,
+    buildingId: buildingId,
+    policy: sdk.ReadPolicy.refresh,
+  );
+
+  @override
+  Future<sdk.LaundryRoomsReport> roomsWithPolicy({
+    required String provider,
+    required String buildingId,
+    required sdk.ReadPolicy policy,
+  }) async {
+    lastRoomPolicy = policy;
+    return sdk.LaundryRoomsReport(
+      provider: provider,
+      rooms: [
+        sdk.LaundryRoom(
+          name: '一层洗衣房',
+          machines: const [
+            sdk.LaundryMachine(
+              name: '1号机',
+              kind: '洗衣机',
+              room: '一层洗衣房',
+              status: sdk.LaundryStatus.idle,
+              etaMinutes: null,
+            ),
+          ],
+        ),
+      ],
+      failedCategories: const [],
+      fetchedAt: DateTime.utc(2026, 12, 29, 10, 0),
     );
   }
 }

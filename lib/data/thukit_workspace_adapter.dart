@@ -517,10 +517,7 @@ class ThuKitWorkspaceAdapter
     RuntimeReadPolicy policy,
   ) async {
     final cached = _cachedCampusCardAccount;
-    if (policy == RuntimeReadPolicy.cacheOnly) {
-      if (cached == null) {
-        throw const ThuKitFailure(service: 'campus_card', code: 'cache_miss');
-      }
+    if (policy == RuntimeReadPolicy.cacheOnly && cached != null) {
       return CampusCardAccountResult(
         account: cached.account,
         generatedAt: cached.generatedAt,
@@ -536,7 +533,9 @@ class ThuKitWorkspaceAdapter
         status: cached.status,
       );
     }
-    final res = await ThuKitFailure.guard(() => client.campusCard.account());
+    final res = await ThuKitFailure.guard(
+      () => client.campusCard.account(policy: _sdkReadPolicy(policy)),
+    );
     final a = res.data;
     final result = CampusCardAccountResult(
       account: CampusCardAccount(

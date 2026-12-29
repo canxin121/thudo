@@ -85,23 +85,52 @@ final preferredLaundryRoomsProvider =
             catalogId: catalogId,
           ),
         ),
+        policy: sdk.ReadPolicy.preferFreshCache,
       );
     });
 
-({LaundryBuildingPreference location, sdk.LaundryRoomsReport report})?
-peekLaundryForHome(WidgetRef ref) {
-  final location =
-      ref.read(residencePreferencesProvider).value?.laundryBuilding;
-  final report = ref.read(preferredLaundryRoomsProvider).value;
-  if (location == null || report == null) return null;
-  return (location: location, report: report);
+Future<({LaundryBuildingPreference location, sdk.LaundryRoomsReport report})?>
+peekLaundryForHome(WidgetRef ref) async {
+  final preferences =
+      ref.read(residencePreferencesProvider).value ??
+      await ref.read(residencePreferencesProvider.future);
+  if (preferences == null) return null;
+  final location = preferences.laundryBuilding;
+  if (location == null) return null;
+  final inMemory = ref.read(preferredLaundryRoomsProvider).value;
+  if (inMemory != null) {
+    return (location: location, report: inMemory);
+  }
+  try {
+    final gateway = await ref.read(thuKitLaundryReadProvider.future);
+    final report = await readPreferredLaundry(
+      gateway,
+      preferences,
+      policy: sdk.ReadPolicy.cacheOnly,
+    );
+    return (location: location, report: report);
+  } on Object {
+    return null;
+  }
 }
 
 Future<({LaundryBuildingPreference location, sdk.LaundryRoomsReport report})>
-loadLaundryForHome(WidgetRef ref) async {
+loadLaundryForHome(
+  WidgetRef ref, {
+  sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+}) async {
   final preferences = await ref.read(residencePreferencesProvider.future);
   final location = preferences.laundryBuilding;
   if (location == null) throw const LaundryLocationNotConfigured();
+  if (policy == sdk.ReadPolicy.refresh) {
+    final gateway = await ref.read(thuKitLaundryReadProvider.future);
+    final report = await readPreferredLaundry(
+      gateway,
+      preferences,
+      policy: sdk.ReadPolicy.refresh,
+    );
+    return (location: location, report: report);
+  }
   final report = await ref.read(preferredLaundryRoomsProvider.future);
   if (report == null) throw const LaundryLocationNotConfigured();
   return (location: location, report: report);

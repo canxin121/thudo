@@ -296,13 +296,19 @@ class _FakeElectricityClient implements sdk.ElectricityClient {
 
 class _FakeCampusCardClient implements sdk.CampusCardClient {
   sdk.CampusCardTransactionType? lastType;
+  sdk.ReadPolicy? lastAccountPolicy;
   int accountCalls = 0;
   int transactionsCalls = 0;
+  bool hasDiskCache = false;
 
   @override
   Future<sdk.ReadResult<sdk.CampusCardAccount>> account({
     sdk.ReadPolicy? policy = sdk.ReadPolicy.preferFreshCache,
   }) async {
+    lastAccountPolicy = policy;
+    if (policy == sdk.ReadPolicy.cacheOnly && !hasDiskCache) {
+      throw const ThuKitFailure(service: 'campus_card', code: 'cache_miss');
+    }
     accountCalls++;
     return sdk.ReadResult(
     data: sdk.CampusCardAccount(

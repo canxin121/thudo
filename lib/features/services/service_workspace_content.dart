@@ -2791,6 +2791,7 @@ class _WorkspaceCampusCardOverviewState
           value: value,
         );
       });
+      ServiceDataSyncBus.instance.notifyUpdated('campus_card');
     } on Object catch (error) {
       if (!mounted || generation != _balanceGen) return;
       widget.changed();

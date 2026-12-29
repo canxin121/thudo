@@ -13,7 +13,20 @@ abstract interface class LaundryReadGateway {
   });
 }
 
-class ClientLaundryRead implements LaundryReadGateway {
+abstract interface class PolicyAwareLaundryReadGateway
+    implements LaundryReadGateway {
+  Future<List<sdk.LaundryBuildingGroup>> buildingsWithPolicy(
+    String provider, {
+    required sdk.ReadPolicy policy,
+  });
+  Future<sdk.LaundryRoomsReport> roomsWithPolicy({
+    required String provider,
+    required String buildingId,
+    required sdk.ReadPolicy policy,
+  });
+}
+
+class ClientLaundryRead implements PolicyAwareLaundryReadGateway {
   const ClientLaundryRead(this.client);
 
   final sdk.ThuKitClient client;
@@ -24,21 +37,82 @@ class ClientLaundryRead implements LaundryReadGateway {
 
   @override
   Future<List<sdk.LaundryBuildingGroup>> buildings(String provider) =>
-      ThuKitFailure.guard(() => client.laundry.buildings(provider: provider));
+      buildingsWithPolicy(provider, policy: sdk.ReadPolicy.preferFreshCache);
+
+  @override
+  Future<List<sdk.LaundryBuildingGroup>> buildingsWithPolicy(
+    String provider, {
+    required sdk.ReadPolicy policy,
+  }) => ThuKitFailure.guard(
+    () => client.laundry.buildings(provider: provider, policy: policy),
+  );
 
   @override
   Future<sdk.LaundryRoomsReport> rooms({
     required String provider,
     required String buildingId,
-  }) => ThuKitFailure.guard(
-    () => client.laundry.rooms(provider: provider, buildingId: buildingId),
+  }) => roomsWithPolicy(
+    provider: provider,
+    buildingId: buildingId,
+    policy: sdk.ReadPolicy.refresh,
   );
+
+  @override
+  Future<sdk.LaundryRoomsReport> roomsWithPolicy({
+    required String provider,
+    required String buildingId,
+    required sdk.ReadPolicy policy,
+  }) => ThuKitFailure.guard(
+    () => client.laundry.rooms(
+      provider: provider,
+      buildingId: buildingId,
+      policy: policy,
+    ),
+  );
+}
+
+Future<List<sdk.LaundryBuildingGroup>> _readBuildingsWithPolicy(
+  LaundryReadGateway gateway,
+  String provider,
+  sdk.ReadPolicy policy,
+) {
+  if (gateway is PolicyAwareLaundryReadGateway) {
+    return gateway.buildingsWithPolicy(provider, policy: policy);
+  }
+  if (policy == sdk.ReadPolicy.cacheOnly) {
+    return Future<List<sdk.LaundryBuildingGroup>>.error(
+      const ThuKitFailure(service: 'laundry', code: 'cache_miss'),
+    );
+  }
+  return gateway.buildings(provider);
+}
+
+Future<sdk.LaundryRoomsReport> _readRoomsWithPolicy(
+  LaundryReadGateway gateway, {
+  required String provider,
+  required String buildingId,
+  required sdk.ReadPolicy policy,
+}) {
+  if (gateway is PolicyAwareLaundryReadGateway) {
+    return gateway.roomsWithPolicy(
+      provider: provider,
+      buildingId: buildingId,
+      policy: policy,
+    );
+  }
+  if (policy == sdk.ReadPolicy.cacheOnly) {
+    return Future<sdk.LaundryRoomsReport>.error(
+      const ThuKitFailure(service: 'laundry', code: 'cache_miss'),
+    );
+  }
+  return gateway.rooms(provider: provider, buildingId: buildingId);
 }
 
 Future<sdk.LaundryRoomsReport> readPreferredLaundry(
   LaundryReadGateway gateway,
-  ResidencePreferences preferences,
-) async {
+  ResidencePreferences preferences, {
+  sdk.ReadPolicy policy = sdk.ReadPolicy.refresh,
+}) async {
   final selection = preferences.laundryBuilding;
   if (selection == null || !preferences.hasLaundryBuilding) {
     throw const LaundryLocationNotConfigured();
@@ -47,9 +121,25 @@ Future<sdk.LaundryRoomsReport> readPreferredLaundry(
       residenceBuildingById(selection.catalogId) ??
       residenceBuildingForBinding(selection.provider, selection.buildingId);
   if (known != null || selection.catalogId != null) {
-    final directory = await loadResidenceDirectory(gateway);
+    final directoryPolicy = policy == sdk.ReadPolicy.cacheOnly
+        ? sdk.ReadPolicy.cacheOnly
+        : sdk.ReadPolicy.preferFreshCache;
+    final directory = await loadResidenceDirectory(
+      gateway,
+      policy: directoryPolicy,
+    );
     final building = directory.find(selection.catalogId ?? known?.id);
-    if (building == null) throw const LaundryLocationNoLongerAvailable();
+    if (building == null) {
+      if (policy == sdk.ReadPolicy.cacheOnly) {
+        return _readRoomsWithPolicy(
+          gateway,
+          provider: selection.provider,
+          buildingId: selection.buildingId,
+          policy: sdk.ReadPolicy.cacheOnly,
+        );
+      }
+      throw const LaundryLocationNoLongerAvailable();
+    }
     final reports = <sdk.LaundryRoomsReport>[];
     final rooms = <sdk.LaundryRoom>[];
     final failures = <String>[];
@@ -64,12 +154,18 @@ Future<sdk.LaundryRoomsReport> readPreferredLaundry(
     final availableBindings = building.bindings
         .where((binding) => directory.availableBindings.contains(binding.key))
         .toList();
+    final bindingsToRead =
+        availableBindings.isEmpty && policy == sdk.ReadPolicy.cacheOnly
+        ? building.bindings
+        : availableBindings;
     final fetched = await Future.wait(
-      availableBindings.map((binding) async {
+      bindingsToRead.map((binding) async {
         try {
-          final report = await gateway.rooms(
+          final report = await _readRoomsWithPolicy(
+            gateway,
             provider: binding.provider,
             buildingId: binding.id,
+            policy: policy,
           );
           return (binding: binding, report: report, failed: false);
         } on Object {
@@ -126,7 +222,19 @@ Future<sdk.LaundryRoomsReport> readPreferredLaundry(
       fetchedAt: timestamps.length == reports.length ? timestamps.first : null,
     );
   }
-  final groups = await gateway.buildings(selection.provider);
+  if (policy == sdk.ReadPolicy.cacheOnly) {
+    return _readRoomsWithPolicy(
+      gateway,
+      provider: selection.provider,
+      buildingId: selection.buildingId,
+      policy: sdk.ReadPolicy.cacheOnly,
+    );
+  }
+  final groups = await _readBuildingsWithPolicy(
+    gateway,
+    selection.provider,
+    sdk.ReadPolicy.preferFreshCache,
+  );
   sdk.LaundryBuilding? selectedBuilding;
   for (final group in groups) {
     for (final building in group.buildings) {
@@ -141,15 +249,18 @@ Future<sdk.LaundryRoomsReport> readPreferredLaundry(
   if (selectedBuilding == null) {
     throw const LaundryLocationNoLongerAvailable();
   }
-  return gateway.rooms(
+  return _readRoomsWithPolicy(
+    gateway,
     provider: selectedBuilding.provider,
     buildingId: selectedBuilding.id,
+    policy: policy,
   );
 }
 
 Future<ResidenceDirectory> loadResidenceDirectory(
-  LaundryReadGateway gateway,
-) async {
+  LaundryReadGateway gateway, {
+  sdk.ReadPolicy policy = sdk.ReadPolicy.preferFreshCache,
+}) async {
   final buildings = <sdk.LaundryBuilding>[];
   final failures = <String>{};
   List<sdk.LaundryProviderOption> providers;
@@ -161,7 +272,11 @@ Future<ResidenceDirectory> loadResidenceDirectory(
   final results = await Future.wait(
     providers.map((provider) async {
       try {
-        final groups = await gateway.buildings(provider.key);
+        final groups = await _readBuildingsWithPolicy(
+          gateway,
+          provider.key,
+          policy,
+        );
         return (
           providerKey: provider.key,
           buildings: groups.expand((group) => group.buildings).toList(),

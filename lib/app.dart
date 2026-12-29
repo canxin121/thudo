@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:thukit/auth.dart' show AccountState, AuthStatus;
+import 'package:thukit/laundry.dart' show ReadPolicy;
 
 import 'core/core.dart';
 import 'core/refresh_policy.dart';
@@ -1576,7 +1577,7 @@ class ThudoApp extends ConsumerWidget {
         onPeekServiceGlance: (serviceId) async {
           ServiceGlanceData? data;
           if (serviceId == 'laundry') {
-            final peeked = peekLaundryForHome(ref);
+            final peeked = await peekLaundryForHome(ref);
             if (peeked != null) {
               final (:location, :report) = peeked;
               data = ServiceGlanceData(
@@ -1625,8 +1626,11 @@ class ThudoApp extends ConsumerWidget {
         },
         onRefreshServiceGlance: (serviceId) async {
           if (serviceId == 'laundry') {
+            final (:location, :report) = await loadLaundryForHome(
+              ref,
+              policy: ReadPolicy.refresh,
+            );
             ref.invalidate(preferredLaundryRoomsProvider);
-            final (:location, :report) = await loadLaundryForHome(ref);
             ref
                 .read(thudoWidgetCoordinatorProvider.notifier)
                 .recordLaundryReport(
