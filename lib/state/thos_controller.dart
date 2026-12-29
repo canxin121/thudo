@@ -8,6 +8,7 @@ import 'package:thukit/service_hall.dart' as sdk;
 import '../core/service_data_sync.dart';
 import '../data/thukit_failure.dart';
 import '../data/thukit_service_hall_read.dart';
+import 'campus_auth_controller.dart';
 import 'swr_async_value.dart';
 import 'thukit_thos_controller.dart';
 
@@ -708,9 +709,27 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
       _generation++;
       bus.removeListener(handleSync);
     });
+    // ignore: deprecated_member_use
+    final isRecoveringAuth = ref.exists(campusAuthProvider) &&
+        ref.watch(
+          campusAuthProvider.select(
+            (auth) => auth.isLoading || auth.value?.isRecoveringSession == true,
+          ),
+        );
     final read = await ref.watch(thuKitServiceHallReadProvider.future);
     if (!ref.mounted || generation != _generation) {
       throw StateError('待办会话已改变');
+    }
+    if (isRecoveringAuth) {
+      // Cold-start silent trusted-device recovery is actively running (~350ms).
+      // Serve cached THOS tasks immediately if present; otherwise stay cleanly
+      // in loading state until recovery finishes and Riverpod rebuilds this
+      // provider, preventing a transient `service_hall:session_expired` flash.
+      try {
+        return await _load(read, false, cacheOnly: true);
+      } on Object {
+        return Completer<ThosPendingData>().future;
+      }
     }
     _notifyingSync = true;
     final ThosPendingData result;
@@ -729,9 +748,14 @@ class ThosPendingController extends AsyncNotifier<ThosPendingData> {
 
   Future<ThosPendingData> _load(
     ThuKitServiceHallRead read,
-    bool force,
-  ) async {
-    final result = await read.pending(policy: _readPolicy(force));
+    bool force, {
+    bool cacheOnly = false,
+  }) async {
+    final result = await read.pending(
+      policy: cacheOnly
+          ? sdk.ServiceHallReadPolicy.cacheOnly
+          : _readPolicy(force),
+    );
     final complete = result.data.coverage == provenance.ReadCoverage.complete;
     final seenIds = <String>{};
     final items = <ThosTaskData>[

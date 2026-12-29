@@ -15,7 +15,11 @@ import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/experience_controller.dart';
 import 'package:thudo/state/overview_controller.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
+import 'package:thudo/data/thukit_service_hall_read.dart';
 import 'package:thudo/state/thos_controller.dart';
+import 'package:thudo/state/thukit_thos_controller.dart';
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/service_hall.dart' as sdk_hall;
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/auth.dart';
 
@@ -145,6 +149,36 @@ List<dynamic> _shellOverrides(_FakeRecoveryClient client) => [
     ),
   ),
 ];
+
+class _FakeRecoveryServiceHallRead implements ThuKitServiceHallRead {
+  final List<sdk_hall.ServiceHallReadPolicy> policies = [];
+
+  @override
+  Future<provenance.ReadResult<sdk_hall.ServiceHallPending>> pending({
+    required sdk_hall.ServiceHallReadPolicy policy,
+  }) async {
+    policies.add(policy);
+    if (policy == sdk_hall.ServiceHallReadPolicy.cacheOnly) {
+      throw StateError('service_hall:cache_miss');
+    }
+    return provenance.ReadResult(
+      data: sdk_hall.ServiceHallPending(
+        tasks: [],
+        reportedPendingCount: 0,
+        coverage: provenance.ReadCoverage.complete,
+      ),
+      metadata: provenance.ReadMetadata(
+        source: provenance.ReadSource.live,
+        freshness: provenance.CacheFreshness.notApplicable,
+        observedAt: DateTime.utc(2026, 12, 29, 14, 20),
+        coverage: provenance.ReadCoverage.complete,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   test(
@@ -345,6 +379,61 @@ void main() {
       await tester.tap(find.byIcon(Icons.refresh));
       await tester.pumpAndSettle();
       expect(retried, 1);
+    },
+  );
+
+  test(
+    'ThosPendingController holds cleanly in loading during silent cold-start recovery instead of flashing session_expired',
+    () async {
+      final gate = Completer<void>();
+      final client = _FakeRecoveryClient(
+        currentStatus: const AuthStatus(
+          identity: AccountStatus(
+            AccountState.restoredUnverified,
+            username: 'zhang-xd26',
+          ),
+          selfService: AccountStatus(AccountState.signedOut),
+          automaticRecoveryEnabled: true,
+          loginRequired: false,
+        ),
+        statusAfterRevalidate: const AuthStatus(
+          identity: AccountStatus(
+            AccountState.authenticated,
+            username: 'zhang-xd26',
+          ),
+          selfService: AccountStatus(AccountState.signedOut),
+          automaticRecoveryEnabled: true,
+          loginRequired: false,
+        ),
+        revalidateGate: gate,
+      );
+      final fakeHall = _FakeRecoveryServiceHallRead();
+      final container = ProviderContainer(
+        overrides: [
+          thuKitClientProvider.overrideWith((ref) async => client),
+          thuKitServiceHallReadProvider.overrideWith((ref) async => fakeHall),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(campusAuthProvider, (_, _) {});
+      container.listen(thosPendingProvider, (_, _) {});
+
+      await container.read(campusAuthProvider.future);
+      await Future<void>.delayed(Duration.zero);
+
+      // While recovery is running, THOS checks cacheOnly only — never fires a
+      // doomed live read and never enters AsyncError!
+      final duringRecovery = container.read(thosPendingProvider);
+      expect(duringRecovery.hasError, isFalse);
+      expect(duringRecovery.isLoading, isTrue);
+      expect(fakeHall.policies, [sdk_hall.ServiceHallReadPolicy.cacheOnly]);
+
+      // Once recovery completes, THOS automatically rebuilds and succeeds live.
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final loaded = await container.read(thosPendingProvider.future);
+      expect(loaded.items, isEmpty);
+      expect(fakeHall.policies.last, sdk_hall.ServiceHallReadPolicy.preferFreshCache);
     },
   );
 }

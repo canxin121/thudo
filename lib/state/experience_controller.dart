@@ -24,11 +24,16 @@ class ExperienceController extends AsyncNotifier<DashboardPreferences> {
       _generation++;
       _lastLoaded = null;
     });
-    ref.watch(
+    final auth = ref.watch(
       campusAuthProvider.select(
         (state) => (state.value?.username, state.value?.phase),
       ),
     );
+    final username = auth.$1;
+    final phase = auth.$2;
+    if (username == null || phase == CampusAuthPhase.signedOut) {
+      return const DashboardPreferences();
+    }
     final generation = _generation;
     final client = await ref.watch(thuKitClientProvider.future);
     final loaded = await ThuKitFailure.guard(

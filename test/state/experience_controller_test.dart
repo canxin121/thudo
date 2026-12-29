@@ -397,5 +397,61 @@ void main() {
       expect(afterStale?.compact, isFalse);
       expect(afterStale?.pinnedServices, ['info']);
     });
+
+    test('returns defaults when signed out without calling SDK loadPreferences', () async {
+      final expClient = _FakeExperienceClient(
+        stored: makeSdkPrefs(compact: true),
+        loadError: StateError('identity:session_required'),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          campusAuthProvider.overrideWith(
+            () => _MutableAuthController(const CampusAuthState.signedOut()),
+          ),
+          thuKitClientProvider.overrideWith(
+            (ref) async => _FakeThuKitClient(expClient),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(campusAuthProvider.future);
+
+      final loaded = await container.read(experiencePreferencesProvider.future);
+      expect(expClient.loadCalls, 0);
+      expect(loaded.compact, isFalse);
+    });
+
+    test('loads preferences cleanly while trusted-device silent recovery is running', () async {
+      final expClient = _FakeExperienceClient(
+        stored: makeSdkPrefs(
+          compact: true,
+          pinnedServices: const ['learn', 'electricity'],
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          campusAuthProvider.overrideWith(
+            () => _MutableAuthController(
+              const CampusAuthState(
+                phase: CampusAuthPhase.expired,
+                username: 'alice',
+                automaticRecoveryEnabled: true,
+                isRecoveringSession: true,
+              ),
+            ),
+          ),
+          thuKitClientProvider.overrideWith(
+            (ref) async => _FakeThuKitClient(expClient),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(campusAuthProvider.future);
+
+      final loaded = await container.read(experiencePreferencesProvider.future);
+      expect(expClient.loadCalls, 1);
+      expect(loaded.compact, isTrue);
+      expect(loaded.pinnedServices, ['learn', 'electricity']);
+    });
   });
 }
