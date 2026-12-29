@@ -59,45 +59,60 @@ Future<sdk.LaundryRoomsReport> readPreferredLaundry(
           failures.add('directory:${binding.provider}');
         }
         failures.add('building:${binding.key}');
+      }
+    }
+    final availableBindings = building.bindings
+        .where((binding) => directory.availableBindings.contains(binding.key))
+        .toList();
+    final fetched = await Future.wait(
+      availableBindings.map((binding) async {
+        try {
+          final report = await gateway.rooms(
+            provider: binding.provider,
+            buildingId: binding.id,
+          );
+          return (binding: binding, report: report, failed: false);
+        } on Object {
+          return (binding: binding, report: null, failed: true);
+        }
+      }),
+    );
+    for (final item in fetched) {
+      final binding = item.binding;
+      final report = item.report;
+      if (item.failed || report == null) {
+        failures.add('devices:${binding.key}');
         continue;
       }
-      try {
-        final report = await gateway.rooms(
-          provider: binding.provider,
-          buildingId: binding.id,
+      reports.add(report);
+      failures.addAll(
+        report.failedCategories.map((category) => '${binding.key}:$category'),
+      );
+      for (final room in report.rooms) {
+        final location = [
+          binding.label.replaceFirst('清华大学', ''),
+          if (!_isProviderLabel(room.name)) room.name,
+        ].where((value) => value.trim().isNotEmpty).toSet().join(' · ');
+        rooms.add(
+          sdk.LaundryRoom(
+            name: location,
+            machines: [
+              for (final machine in room.machines)
+                sdk.LaundryMachine(
+                  name: machine.name,
+                  kind: machine.kind,
+                  room: [
+                    location,
+                    if (machine.room != room.name &&
+                        !_isProviderLabel(machine.room))
+                      machine.room,
+                  ].where((value) => value.trim().isNotEmpty).join(' · '),
+                  status: machine.status,
+                  etaMinutes: machine.etaMinutes,
+                ),
+            ],
+          ),
         );
-        reports.add(report);
-        failures.addAll(
-          report.failedCategories.map((category) => '${binding.key}:$category'),
-        );
-        for (final room in report.rooms) {
-          final location = [
-            binding.label.replaceFirst('清华大学', ''),
-            if (!_isProviderLabel(room.name)) room.name,
-          ].where((value) => value.trim().isNotEmpty).toSet().join(' · ');
-          rooms.add(
-            sdk.LaundryRoom(
-              name: location,
-              machines: [
-                for (final machine in room.machines)
-                  sdk.LaundryMachine(
-                    name: machine.name,
-                    kind: machine.kind,
-                    room: [
-                      location,
-                      if (machine.room != room.name &&
-                          !_isProviderLabel(machine.room))
-                        machine.room,
-                    ].where((value) => value.trim().isNotEmpty).join(' · '),
-                    status: machine.status,
-                    etaMinutes: machine.etaMinutes,
-                  ),
-              ],
-            ),
-          );
-        }
-      } on Object {
-        failures.add('devices:${binding.key}');
       }
     }
     if (reports.isEmpty) throw const LaundrySourcesUnavailable();
@@ -143,12 +158,29 @@ Future<ResidenceDirectory> loadResidenceDirectory(
   } on Object {
     return ResidenceDirectory.merge(const [], {'directory'});
   }
-  for (final provider in providers) {
-    try {
-      final groups = await gateway.buildings(provider.key);
-      buildings.addAll(groups.expand((group) => group.buildings));
-    } on Object {
-      failures.add(provider.key);
+  final results = await Future.wait(
+    providers.map((provider) async {
+      try {
+        final groups = await gateway.buildings(provider.key);
+        return (
+          providerKey: provider.key,
+          buildings: groups.expand((group) => group.buildings).toList(),
+          failed: false,
+        );
+      } on Object {
+        return (
+          providerKey: provider.key,
+          buildings: const <sdk.LaundryBuilding>[],
+          failed: true,
+        );
+      }
+    }),
+  );
+  for (final result in results) {
+    if (result.failed) {
+      failures.add(result.providerKey);
+    } else {
+      buildings.addAll(result.buildings);
     }
   }
   if (providers.isEmpty) failures.add('directory');
