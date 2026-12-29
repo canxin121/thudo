@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/service_data_sync.dart';
+import 'package:thudo/core/utils/relative_time.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/extra_services_repository.dart';
 import 'package:thudo/data/thukit_failure.dart';
@@ -528,11 +529,9 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                 Builder(
                   builder: (context) {
                     final tokens = ThudoThemeExtension.of(context);
-                    final clock = _lastObservedAt == null
+                    final relativeAge = _lastObservedAt == null
                         ? ''
-                        : DateFormat(
-                            'HH:mm',
-                          ).format(campusWallTime(_lastObservedAt!));
+                        : formatRelativeCacheAge(_lastObservedAt!);
                     final tooltipMsg = _lastObservedAt == null
                         ? (_refreshing ? '正在同步扩展服务概况' : '')
                         : '${_fromCache ? '本地缓存' : '在线数据'}${_isStale ? ' · 已过期' : ''} · ${DateFormat('M/d HH:mm').format(campusWallTime(_lastObservedAt!))} 更新';
@@ -551,8 +550,8 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                         triggerMode: TooltipTriggerMode.tap,
                         child: ThudoCardHeaderStatusPill(
                           label: _isStale
-                              ? '过期 $clock'
-                              : '${_fromCache ? '缓存' : '在线'} $clock',
+                              ? '过期 $relativeAge'
+                              : '${_fromCache ? '缓存' : '在线'} $relativeAge',
                           dotColor: _isStale
                               ? tokens.danger
                               : _fromCache

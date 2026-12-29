@@ -1,14 +1,13 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-
 import '../../core/core.dart';
 import '../../core/service_data_sync.dart';
 import '../../data/campus_clock.dart';
 import '../../state/thos_controller.dart';
 import '../../state/thukit_thos_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
+import '../services/widgets/service_feature_frame.dart';
 import 'thos_services.dart';
 import 'thos_task_lists.dart';
 
@@ -16,9 +15,27 @@ class ThosPendingPage extends ConsumerWidget {
   const ThosPendingPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ThudoPageScaffold(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pendingState = ref.watch(thosPendingProvider);
+    final pendingData = pendingState.value;
+    return ThudoPageScaffold(
     title: const Text('待我处理 · 网上服务大厅'),
     actions: [
+      if (pendingData != null)
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ServiceFreshnessPill(
+              freshness: ServiceReadFreshness(
+                source: pendingData.source,
+                status: pendingData.complete ? 'ready' : 'stale',
+                generatedAt: parseCampusInstant(pendingData.generatedAt),
+                error: pendingData.error,
+                updating: pendingState.isLoading,
+              ),
+            ),
+          ),
+        ),
       _foruiButton(
         context,
         variant: FButtonVariant.ghost,
@@ -54,7 +71,7 @@ class ThosPendingPage extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1120),
             child: _ThosContents(
-              value: ref.watch(thosPendingProvider),
+              value: pendingState,
               onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
             ),
           ),
@@ -62,6 +79,7 @@ class ThosPendingPage extends ConsumerWidget {
       ),
     ),
   );
+  }
 }
 
 /// The online service hall task list. The home card renders the same tasks
@@ -89,36 +107,16 @@ class _ThosContents extends StatelessWidget {
       );
     }
     final resolved = data ?? value.requireValue;
-    final time = DateFormat(
-      'M月d日 HH:mm',
-    ).format(campusWallTime(DateTime.parse(resolved.generatedAt)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ThudoFixedProgressSlot(active: value.isLoading),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                resolved.complete
-                    ? '${resolved.items.length} 项待处理'
-                    : '已读取 ${resolved.items.length} 项',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-            Tooltip(
-              message:
-                  '${resolved.source == 'cache' ? '上次读取' : '更新于'} $time'
-                  '${resolved.error == null ? '' : '\n${resolved.error}'}',
-              triggerMode: TooltipTriggerMode.tap,
-              child: Icon(
-                resolved.error == null ? Icons.info_outline : Icons.error_outline,
-                size: 16,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+        Text(
+          resolved.complete
+              ? '${resolved.items.length} 项待处理'
+              : '已读取 ${resolved.items.length} 项',
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
         if (resolved.items.isEmpty && !resolved.complete)
           Padding(

@@ -313,12 +313,12 @@ void main() {
         expect(find.text('机器学习期末考试'), findsOneWidget);
         expect(find.text('大学物理(1)'), findsOneWidget);
 
-        // Card countdowns, seats, and relative freshness badges
+        // Card countdowns, seats, and single header relative freshness pill
         expect(find.text('距开考 3 天'), findsOneWidget);
         expect(find.text('距开考 7 天'), findsOneWidget);
         expect(find.text('座位 15'), findsOneWidget);
         expect(find.text('座位 B08'), findsOneWidget);
-        expect(find.textContaining('5分钟前'), findsWidgets);
+        expect(find.text('在线 5m 前'), findsOneWidget);
 
         // Filter: 即将到来
         await tester.tap(find.byKey(const ValueKey('all-exams-filter-upcoming')));
@@ -406,7 +406,7 @@ void main() {
 
       // Both summary header pill and card badge show 今日开考
       expect(find.text('今日开考'), findsNWidgets(2));
-      expect(find.text('在线 · 刚刚更新'), findsWidgets);
+      expect(find.text('在线 刚刚'), findsOneWidget);
     });
 
     testWidgets(

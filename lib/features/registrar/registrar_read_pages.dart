@@ -811,36 +811,22 @@ class _RegistrarScheduleReportViewState
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ThudoStatusPill(
-              icon: report.status.trim() == 'ready'
-                  ? Icons.verified_outlined
-                  : report.source.trim() == 'live'
-                  ? Icons.cloud_done_outlined
-                  : Icons.history_rounded,
-              label:
-                  '来源：${_scheduleSourceLabel(report.source)} · ${_scheduleStatusLabel(report.status)}',
-              tone: report.status.trim() == 'ready'
-                  ? ThudoStatusTone.success
-                  : report.status.trim() == 'stale'
-                  ? ThudoStatusTone.warning
-                  : ThudoStatusTone.neutral,
-              compact: true,
-            ),
-            if (semester != null && semester.isNotEmpty)
+        if (semester != null && semester.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
               ThudoStatusPill(
                 icon: Icons.calendar_today_outlined,
                 label: '学期 $semester',
                 tone: ThudoStatusTone.primary,
                 compact: true,
               ),
-          ],
-        ),
+            ],
+          ),
+        ],
         const SizedBox(height: 10),
         ThudoFixedProgressSlot(active: _loadingDay),
         Expanded(
@@ -1920,33 +1906,15 @@ Widget? _registrarProvenanceNotice(
   required String? status,
   String? error,
 }) {
-  if (source == null || status == null) {
+  if (source == null && status == null && generatedAt == null) {
     return null;
   }
-  final stale = status == 'stale';
-  final label = source == 'live'
-      ? '实时服务 · 已验证'
-      : stale
-      ? '实时读取失败，当前显示已验证缓存'
-      : '当前显示缓存数据';
-  final generated = generatedAt == null ? '' : ' · $generatedAt';
-  return ServiceReadMetadata(label: '$label$generated', error: error);
-}
-
-String _scheduleSourceLabel(String source) {
-  return switch (source.trim()) {
-    'live' => '实时服务',
-    'cache' => '缓存',
-    _ => '未确认',
-  };
-}
-
-String _scheduleStatusLabel(String status) {
-  return switch (status.trim()) {
-    'ready' => '已验证',
-    'stale' => '已过期缓存',
-    _ => '未确认',
-  };
+  return ServiceReadMetadata(
+    source: source,
+    status: status,
+    generatedAt: generatedAt == null ? null : parseCampusInstant(generatedAt),
+    error: error,
+  );
 }
 
 String _academicStageLabel(String stage) {

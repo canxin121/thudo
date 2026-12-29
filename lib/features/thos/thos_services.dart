@@ -1,8 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-
 import 'package:thukit/service_hall.dart' as sdk;
 
 import '../../core/core.dart';
@@ -10,6 +8,7 @@ import '../../data/campus_clock.dart';
 import '../../state/thos_controller.dart';
 import '../../state/thukit_thos_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
+import '../services/widgets/service_feature_frame.dart';
 
 class ThosServicesPage extends ConsumerStatefulWidget {
   const ThosServicesPage({
@@ -272,9 +271,25 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   @override
   Widget build(BuildContext context) {
     final value = ref.watch(thosServicesProvider);
+    final servicesData = value.value;
     return ThudoPageScaffold(
       title: const Text('网上服务大厅 · 服务目录'),
       actions: [
+        if (servicesData != null)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: ServiceFreshnessPill(
+                freshness: ServiceReadFreshness(
+                  source: servicesData.source,
+                  status: servicesData.complete ? 'ready' : 'stale',
+                  generatedAt: parseCampusInstant(servicesData.generatedAt),
+                  error: servicesData.error,
+                  updating: value.isLoading,
+                ),
+              ),
+            ),
+          ),
         ThudoIconButton(
           tooltip: '刷新服务目录',
           onPressed: value.isLoading ? null : _refreshAll,
@@ -351,9 +366,6 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
               item.department.toLowerCase().contains(query);
         })
         .toList(growable: false);
-    final time = DateFormat(
-      'M月d日 HH:mm',
-    ).format(campusWallTime(DateTime.parse(result.generatedAt)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -398,8 +410,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
               ? '我的收藏：${items.length}${items.length != collectedList.length ? ' / 共 ${collectedList.length}' : ''} 项'
               : serverItems != null
               ? '服务端检索结果：${serverItems.length}${_serverReportedTotal != null && _serverReportedTotal! > serverItems.length ? ' / 共 $_serverReportedTotal' : ''} 项'
-              : '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务 · '
-                    '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
+              : '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),

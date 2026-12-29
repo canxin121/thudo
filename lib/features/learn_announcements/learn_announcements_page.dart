@@ -355,9 +355,11 @@ class _LearnAnnouncementsDialogState
   List<sdk.LearnCourse> _courses = const [];
   String? _courseSource;
   String? _courseStatus;
+  DateTime? _courseObservedAt;
   List<LearnAnnouncementView> _announcements = const [];
   String? _announcementSource;
   String? _announcementStatus;
+  DateTime? _announcementObservedAt;
   String? _selectedCourseId;
   String? _errorMessage;
   String? _refreshError;
@@ -478,9 +480,11 @@ class _LearnAnnouncementsDialogState
         _courses = const [];
         _courseSource = null;
         _courseStatus = null;
+        _courseObservedAt = null;
         _announcements = const [];
         _announcementSource = null;
         _announcementStatus = null;
+        _announcementObservedAt = null;
         _selectedCourseId = null;
         _errorMessage = null;
         _refreshError = null;
@@ -498,6 +502,7 @@ class _LearnAnnouncementsDialogState
       _courses = courses;
       _courseSource = _sourceLabel(coursesResult.metadata.source);
       _courseStatus = _statusLabel(coursesResult.metadata.freshness);
+      _courseObservedAt = coursesResult.metadata.observedAt;
       if (courses.isEmpty) {
         setState(() => _phase = _LearnAnnouncementsPhase.emptyCourses);
         return;
@@ -566,6 +571,7 @@ class _LearnAnnouncementsDialogState
         _courses = courses;
         _courseSource = _sourceLabel(refreshedCourses.metadata.source);
         _courseStatus = _statusLabel(refreshedCourses.metadata.freshness);
+        _courseObservedAt = refreshedCourses.metadata.observedAt;
         final refreshedSelectedKey = _pickSelectedCourseKey(
           courses,
           _selectedCourseId,
@@ -598,6 +604,7 @@ class _LearnAnnouncementsDialogState
         _announcements = List<LearnAnnouncementView>.unmodifiable(mapped);
         _announcementSource = _sourceLabel(result.metadata.source);
         _announcementStatus = _statusLabel(result.metadata.freshness);
+        _announcementObservedAt = result.metadata.observedAt;
         _errorMessage = null;
         _refreshError = null;
         _refreshing = false;
@@ -904,20 +911,25 @@ class _LearnAnnouncementsDialogState
             ],
             onChanged: _isBusy ? null : _selectCourse,
           ),
-          if (_courseSource == 'cache')
+          if (_courseSource != null)
             ServiceReadMetadata(
-              label: _courseStatus == 'stale'
-                  ? '课程列表：已验证缓存（实时服务暂不可用）'
-                  : '课程列表：缓存数据',
+              source: _courseSource,
+              status: _courseStatus,
+              generatedAt: _courseObservedAt,
+              updating: _refreshing,
             ),
-          if (_announcementSource == 'cache')
+          if (_announcementSource != null)
             ServiceReadMetadata(
-              key: const ValueKey<String>(
-                'learn-announcements-cache-provenance',
-              ),
-              label: _announcementStatus == 'stale'
-                  ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
-                  : '公告列表：已验证缓存',
+              key: _announcementSource == 'cache'
+                  ? const ValueKey<String>(
+                      'learn-announcements-cache-provenance',
+                    )
+                  : null,
+              source: _announcementSource,
+              status: _announcementStatus,
+              generatedAt: _announcementObservedAt,
+              error: _refreshError,
+              updating: _refreshing,
             ),
           const SizedBox(height: 6),
         ],

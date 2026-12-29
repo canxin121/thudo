@@ -1,6 +1,264 @@
 import 'package:forui/forui.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/utils/relative_time.dart';
+import 'package:thudo/data/campus_clock.dart';
+
+/// Structured freshness/source metadata published by service pages to their
+/// top-right header pill (matching dashboard cards, e.g. `在线 刚刚`, `缓存 12m 前`,
+/// `过期 1.5h 前`, `过期 2d 前`, `刷新失败`).
+@immutable
+class ServiceReadFreshness {
+  const ServiceReadFreshness({
+    this.source,
+    this.status,
+    this.generatedAt,
+    this.error,
+    this.updating = false,
+    this.fallbackLabel,
+  });
+
+  final String? source;
+  final String? status;
+  final DateTime? generatedAt;
+  final String? error;
+  final bool updating;
+  final String? fallbackLabel;
+
+  bool get hasStructuredFields =>
+      (source?.trim().isNotEmpty ?? false) ||
+      (status?.trim().isNotEmpty ?? false) ||
+      generatedAt != null ||
+      updating;
+
+  bool get isEmpty =>
+      !hasStructuredFields &&
+      (error?.trim().isEmpty ?? true) &&
+      (fallbackLabel?.trim().isEmpty ?? true);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServiceReadFreshness &&
+      other.source == source &&
+      other.status == status &&
+      other.generatedAt == generatedAt &&
+      other.error == error &&
+      other.updating == updating &&
+      other.fallbackLabel == fallbackLabel;
+
+  @override
+  int get hashCode =>
+      Object.hash(source, status, generatedAt, error, updating, fallbackLabel);
+}
+
+/// Merges freshness entries from sibling readers within the same page host into
+/// a single conservative pill so multi-reader pages (e.g. balance + history)
+/// never chain verbose per-reader strings in the top-right header.
+ServiceReadFreshness? mergeServiceReadFreshness(
+  Iterable<ServiceReadFreshness> entries,
+) {
+  final active = entries
+      .where((entry) => !entry.isEmpty)
+      .toList(growable: false);
+  if (active.isEmpty) return null;
+  if (active.length == 1) return active.first;
+
+  final updating = active.any((entry) => entry.updating);
+  final errors = <String>[];
+  for (final entry in active) {
+    final trimmed = entry.error?.trim();
+    if (trimmed != null && trimmed.isNotEmpty && !errors.contains(trimmed)) {
+      errors.add(trimmed);
+    }
+  }
+
+  String? status;
+  if (active.any((entry) => entry.status?.trim() == 'stale')) {
+    status = 'stale';
+  } else {
+    for (final entry in active) {
+      final trimmed = entry.status?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        status = trimmed;
+        break;
+      }
+    }
+  }
+
+  String? source;
+  if (active.any((entry) => entry.source?.trim() == 'cache')) {
+    source = 'cache';
+  } else if (active.any((entry) => entry.source?.trim() == 'live')) {
+    source = 'live';
+  } else {
+    for (final entry in active) {
+      final trimmed = entry.source?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        source = trimmed;
+        break;
+      }
+    }
+  }
+
+  DateTime? oldest(Iterable<DateTime> stamps) {
+    DateTime? result;
+    for (final stamp in stamps) {
+      if (result == null || stamp.isBefore(result)) {
+        result = stamp;
+      }
+    }
+    return result;
+  }
+
+  final staleOrCacheStamps = active
+      .where(
+        (entry) =>
+            entry.generatedAt != null &&
+            (entry.status?.trim() == 'stale' ||
+                entry.source?.trim() == 'cache'),
+      )
+      .map((entry) => entry.generatedAt!);
+  final allStamps = active
+      .where((entry) => entry.generatedAt != null)
+      .map((entry) => entry.generatedAt!);
+  final generatedAt = oldest(staleOrCacheStamps) ?? oldest(allStamps);
+
+  String? fallbackLabel;
+  if (source == null && status == null && generatedAt == null && !updating) {
+    for (final entry in active) {
+      final trimmed = entry.fallbackLabel?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        fallbackLabel = trimmed;
+        break;
+      }
+    }
+  }
+
+  return ServiceReadFreshness(
+    source: source,
+    status: status,
+    generatedAt: generatedAt,
+    error: errors.isEmpty ? null : errors.join('\n'),
+    updating: updating,
+    fallbackLabel: fallbackLabel,
+  );
+}
+
+String _compactFallbackFreshnessLabel(String raw) {
+  final firstLine = raw.split('\n').first.trim();
+  if (firstLine.isEmpty) return '';
+  final colonIndex = firstLine.indexOf('：');
+  final stripped = colonIndex >= 0
+      ? firstLine.substring(colonIndex + 1).trim()
+      : firstLine;
+  return stripped.isEmpty ? firstLine : stripped;
+}
+
+bool _isAgedCampusDay(DateTime timestamp, DateTime referenceNow) {
+  final generated = campusWallTime(timestamp);
+  final reference = campusWallTime(referenceNow);
+  final day = DateTime.utc(generated.year, generated.month, generated.day);
+  final today = DateTime.utc(reference.year, reference.month, reference.day);
+  return today.difference(day).inDays >= 1;
+}
+
+/// Compact card-style freshness pill for page headers (e.g. `● 在线 刚刚`,
+/// `● 缓存 12m 前`, `● 过期 1.5h 前`, `● 过期 2d 前`, `● 刷新失败`).
+class ServiceFreshnessPill extends StatelessWidget {
+  const ServiceFreshnessPill({
+    super.key,
+    required this.freshness,
+    this.now,
+  });
+
+  final ServiceReadFreshness freshness;
+  final DateTime? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<ThudoThemeExtension>();
+    final danger = tokens?.danger ?? scheme.error;
+    final success = tokens?.success ?? scheme.primary;
+    final referenceNow = now ?? DateTime.now();
+
+    final normalizedSource = freshness.source?.trim() ?? '';
+    final normalizedStatus = freshness.status?.trim() ?? '';
+    final error = freshness.error?.trim();
+    final hasError = error != null && error.isNotEmpty;
+    final generatedAt = freshness.generatedAt;
+    final relativeAge = generatedAt == null
+        ? ''
+        : formatRelativeCacheAge(generatedAt, now: referenceNow);
+    final cacheExpired =
+        normalizedSource == 'cache' &&
+        generatedAt != null &&
+        referenceNow.difference(generatedAt).inMinutes >= 15;
+    final agedDay =
+        generatedAt != null && _isAgedCampusDay(generatedAt, referenceNow);
+    final isStale = normalizedStatus == 'stale' || agedDay || cacheExpired;
+    final alert = hasError || isStale;
+
+    final String label;
+    if (freshness.updating) {
+      label = isStale ? '过期同步' : '同步中';
+    } else if (hasError) {
+      label = '刷新失败';
+    } else if (isStale) {
+      label = relativeAge.isNotEmpty ? '过期 $relativeAge' : '已过期';
+    } else if (normalizedSource == 'live') {
+      label = relativeAge.isNotEmpty ? '在线 $relativeAge' : '在线';
+    } else if (normalizedSource == 'cache') {
+      label = relativeAge.isNotEmpty ? '缓存 $relativeAge' : '缓存';
+    } else if (relativeAge.isNotEmpty) {
+      label = relativeAge;
+    } else if (freshness.fallbackLabel != null &&
+        freshness.fallbackLabel!.trim().isNotEmpty) {
+      label = _compactFallbackFreshnessLabel(freshness.fallbackLabel!);
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    if (label.isEmpty) return const SizedBox.shrink();
+
+    final dotColor = alert
+        ? danger
+        : freshness.updating
+        ? scheme.primary
+        : normalizedSource == 'live'
+        ? success
+        : scheme.onSurfaceVariant.withValues(alpha: 0.6);
+    final textColor = alert
+        ? danger
+        : freshness.updating
+        ? scheme.primary
+        : scheme.onSurfaceVariant;
+
+    final pill = ThudoCardHeaderStatusPill(
+      label: label,
+      dotColor: dotColor,
+      textColor: textColor,
+      isStale: alert,
+      pulsing: freshness.updating,
+    );
+
+    if (hasError) {
+      return Tooltip(
+        message: error,
+        triggerMode: TooltipTriggerMode.tap,
+        child: pill,
+      );
+    }
+    if (generatedAt != null) {
+      final exactTime = DateFormat(
+        'M/d HH:mm',
+      ).format(campusWallTime(generatedAt));
+      return Tooltip(message: exactTime, child: pill);
+    }
+    return pill;
+  }
+}
 
 /// Presentation only: a feature keeps the same Rust gateway and request
 /// state whether it is displayed as a full page or an older dialog.
@@ -63,9 +321,11 @@ class ServicePageToolbar extends ChangeNotifier {
   Object? _owner;
   Widget? title;
   List<Widget> actions = const [];
-  final Map<Object, String> metadata = {};
-  final Set<Object> metadataWarnings = {};
+  final Map<Object, ServiceReadFreshness> freshnessEntries = {};
   bool _disposed = false;
+
+  ServiceReadFreshness? get freshness =>
+      mergeServiceReadFreshness(freshnessEntries.values);
 
   void setActions(Object owner, Widget value, List<Widget> buttons) {
     if (_disposed) return;
@@ -83,22 +343,13 @@ class ServicePageToolbar extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setMetadata(Object owner, String? value, {bool warning = false}) {
+  void setFreshness(Object owner, ServiceReadFreshness? value) {
     if (_disposed) return;
-    if (value == null) {
-      metadataWarnings.remove(owner);
-      if (metadata.remove(owner) == null) return;
+    if (value == null || value.isEmpty) {
+      if (freshnessEntries.remove(owner) == null) return;
     } else {
-      if (metadata[owner] == value &&
-          metadataWarnings.contains(owner) == warning) {
-        return;
-      }
-      metadata[owner] = value;
-      if (warning) {
-        metadataWarnings.add(owner);
-      } else {
-        metadataWarnings.remove(owner);
-      }
+      if (freshnessEntries[owner] == value) return;
+      freshnessEntries[owner] = value;
     }
     notifyListeners();
   }
@@ -146,93 +397,52 @@ class _ServicePageHostState extends State<ServicePageHost> {
   Widget build(BuildContext context) => thudoEnsureForuiTheme(
     context,
     ServicePageScope(
-    showTitle: false,
-    readRefreshRevision: widget.readRefreshRevision,
-    toolbar: _toolbar,
-    onLogin: widget.onLogin,
-    child: LayoutBuilder(
-      builder: (context, constraints) => ListenableBuilder(
-        listenable: _toolbar,
-        builder: (context, _) {
-          final metadata = _toolbar.metadata.values.join(' · ');
-          final showInlineMetadata =
-              metadata.isNotEmpty && constraints.maxWidth >= 640;
-          return ThudoPageScaffold(
-            showBackButton: widget.showBack,
-            maxWidth: widget.maxWidth,
-            title: DefaultTextStyle.merge(
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              child: widget.title ?? _toolbar.title ?? const Text('校园服务'),
-            ),
-            actions: [
-              if (showInlineMetadata)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 220),
-                      child: Text(
-                        metadata.split('\n').first,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: _toolbar.metadataWarnings.isEmpty
-                              ? Theme.of(context).colorScheme.onSurfaceVariant
-                              : Theme.of(context).colorScheme.tertiary,
-                        ),
+      showTitle: false,
+      readRefreshRevision: widget.readRefreshRevision,
+      toolbar: _toolbar,
+      onLogin: widget.onLogin,
+      child: LayoutBuilder(
+        builder: (context, constraints) => ListenableBuilder(
+          listenable: _toolbar,
+          builder: (context, _) {
+            final freshness = _toolbar.freshness;
+            final actionsMaxWidth = constraints.maxWidth < 400
+                ? constraints.maxWidth * 0.42
+                : MediaQuery.sizeOf(context).width * 0.55;
+            return ThudoPageScaffold(
+              showBackButton: widget.showBack,
+              maxWidth: widget.maxWidth,
+              title: DefaultTextStyle.merge(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: widget.title ?? _toolbar.title ?? const Text('校园服务'),
+              ),
+              actions: [
+                if (freshness != null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: ServiceFreshnessPill(freshness: freshness),
+                    ),
+                  ),
+                if (_toolbar.actions.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: actionsMaxWidth),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: _toolbar.actions,
                       ),
                     ),
                   ),
-                ),
-              if (metadata.isNotEmpty)
-                ThudoIconButton(
-                  tooltip: '数据状态',
-                  icon: Icon(
-                    _toolbar.metadataWarnings.isEmpty
-                        ? Icons.info_outline
-                        : Icons.error_outline,
-                    size: 20,
-                    color: _toolbar.metadataWarnings.isEmpty
-                        ? null
-                        : Theme.of(context).colorScheme.tertiary,
-                  ),
-                  onPressed: () => showThudoDialog<void>(
-                    context: context,
-                    builder: (context) => ThudoDialog(
-                      title: const Text('数据状态'),
-                      body: SingleChildScrollView(child: Text(metadata)),
-                      actions: [
-                        ThudoButton(
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.sm,
-                          onPress: () => Navigator.of(context).pop(),
-                          child: const Text('关闭'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              if (_toolbar.actions.isNotEmpty)
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width * 0.55,
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: _toolbar.actions,
-                    ),
-                  ),
-                ),
-              ...widget.actions,
-            ],
-            child: SafeArea(top: false, child: widget.child),
-          );
-        },
+                ...widget.actions,
+              ],
+              child: SafeArea(top: false, child: widget.child),
+            );
+          },
+        ),
       ),
-    ),
     ),
   );
 }
@@ -289,28 +499,49 @@ class ServicePageActionsState extends State<ServicePageActions> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Keep source/staleness visible alongside the page title, and leave errors
-/// next to the affected content. Without a host this works in an old dialog.
+/// Publishes compact source/freshness metadata to the enclosing
+/// [ServicePageHost] header (or renders the compact pill directly when used
+/// outside a page host, e.g. in a dialog).
 class ServiceReadMetadata extends StatefulWidget {
-  const ServiceReadMetadata({super.key, required this.label, this.error});
-  final String label;
+  const ServiceReadMetadata({
+    super.key,
+    this.source,
+    this.status,
+    this.generatedAt,
+    this.error,
+    this.updating = false,
+    this.label,
+  });
+
+  final String? source;
+  final String? status;
+  final DateTime? generatedAt;
   final String? error;
+  final bool updating;
+  final String? label;
+
+  ServiceReadFreshness toFreshness() => ServiceReadFreshness(
+    source: source,
+    status: status,
+    generatedAt: generatedAt,
+    error: error,
+    updating: updating,
+    fallbackLabel: label,
+  );
+
   @override
   State<ServiceReadMetadata> createState() => _ServiceReadMetadataState();
 }
 
 class _ServiceReadMetadataState extends State<ServiceReadMetadata> {
   ServicePageToolbar? _toolbar;
+
   void _publish() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) {
-      final error = widget.error?.trim();
-      _toolbar?.setMetadata(
-        this,
-        [widget.label, if (error != null && error.isNotEmpty) error].join('\n'),
-        warning: error != null && error.isNotEmpty,
-      );
+      _toolbar?.setFreshness(this, widget.toFreshness());
     }
   });
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -318,7 +549,7 @@ class _ServiceReadMetadataState extends State<ServiceReadMetadata> {
     if (_toolbar != toolbar) {
       final old = _toolbar;
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => old?.setMetadata(this, null),
+        (_) => old?.setFreshness(this, null),
       );
       _toolbar = toolbar;
     }
@@ -328,38 +559,26 @@ class _ServiceReadMetadataState extends State<ServiceReadMetadata> {
   @override
   void didUpdateWidget(covariant ServiceReadMetadata oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _publish();
+    if (oldWidget.toFreshness() != widget.toFreshness()) {
+      _publish();
+    }
   }
 
   @override
   void dispose() {
     final toolbar = _toolbar;
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => toolbar?.setMetadata(this, null),
+      (_) => toolbar?.setFreshness(this, null),
     );
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final error = widget.error?.trim();
     if (_toolbar != null) {
       return const SizedBox.shrink();
     }
-    return Tooltip(
-      message: [
-        widget.label,
-        if (error != null && error.isNotEmpty) error,
-      ].join('\n'),
-      triggerMode: TooltipTriggerMode.tap,
-      child: Icon(
-        error == null || error.isEmpty
-            ? Icons.info_outline
-            : Icons.error_outline,
-        size: 18,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    );
+    return ServiceFreshnessPill(freshness: widget.toFreshness());
   }
 }
 

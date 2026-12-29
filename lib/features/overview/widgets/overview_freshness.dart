@@ -188,7 +188,7 @@ class OverviewFreshnessBadge extends StatelessWidget {
       );
     }
     return Tooltip(
-      message: detail,
+      message: tooltip ?? detail,
       triggerMode: TooltipTriggerMode.tap,
       child: ThudoCardHeaderStatusPill(
         label: pillLabel,

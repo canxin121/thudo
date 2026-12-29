@@ -3,8 +3,6 @@ import 'dart:convert';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-
 import 'package:thukit/service_hall.dart' as sdk;
 
 import '../../core/core.dart';
@@ -13,6 +11,7 @@ import '../../data/campus_clock.dart';
 import '../../state/thukit_thos_controller.dart';
 import '../../state/thos_controller.dart';
 import '../overview/widgets/overview_components.dart' as overview;
+import '../services/widgets/service_feature_frame.dart';
 
 /// Read-only THOS views. Workflow URLs and any action tokens stay in Rust.
 class ThosTaskListsPage extends ConsumerStatefulWidget {
@@ -304,9 +303,6 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
   Widget _buildCategorySection(BuildContext context, _ThosTaskCategory cat) {
     final theme = Theme.of(context);
     final result = cat.value.requireValue;
-    final time = DateFormat(
-      'M月d日 HH:mm',
-    ).format(campusWallTime(DateTime.parse(result.generatedAt)));
     return Column(
       key: ValueKey('thos-task-section-${cat.kind}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,11 +336,12 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
               ),
               const SizedBox(width: 8),
             ],
-            Text(
-              '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            ServiceFreshnessPill(
+              freshness: ServiceReadFreshness(
+                source: result.source,
+                status: result.complete ? 'ready' : 'stale',
+                generatedAt: parseCampusInstant(result.generatedAt),
+                error: result.error,
               ),
             ),
           ],

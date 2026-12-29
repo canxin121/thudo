@@ -8,9 +8,11 @@ import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/registrar_calendar.dart' as sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
+import 'package:thudo/core/utils/relative_time.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface;
+import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/state/thukit_registrar_controller.dart';
 
 /// Filter modes for [AllExamsView].
@@ -139,38 +141,36 @@ String? extractExamSeat(String? text) {
   return null;
 }
 
+ServiceReadFreshness? _examFreshnessFromMetadata(
+  provenance.ReadMetadata? metadata, {
+  bool updating = false,
+}) {
+  if (metadata == null) return null;
+  final source = switch (metadata.source) {
+    provenance.ReadSource.live => 'live',
+    provenance.ReadSource.memoryCache ||
+    provenance.ReadSource.clientCache ||
+    provenance.ReadSource.persistentCache => 'cache',
+    provenance.ReadSource.unknown => null,
+  };
+  final status = metadata.freshness == provenance.CacheFreshness.stale
+      ? 'stale'
+      : 'ready';
+  return ServiceReadFreshness(
+    source: source,
+    status: status,
+    generatedAt: metadata.observedAt,
+    updating: updating,
+  );
+}
+
 /// Formats a concise relative freshness string from [provenance.ReadMetadata].
 String formatExamRelativeFreshness(
   provenance.ReadMetadata? metadata, {
   DateTime? now,
 }) {
   if (metadata == null) return '';
-  final nowWall = campusWallTime(now ?? DateTime.now());
-  final observedWall = campusWallTime(metadata.observedAt);
-  final diff = nowWall.difference(observedWall);
-
-  String relative;
-  if (diff.isNegative || diff.inMinutes < 1) {
-    relative = '刚刚更新';
-  } else if (diff.inMinutes < 60) {
-    relative = '${diff.inMinutes}分钟前';
-  } else if (diff.inHours < 24) {
-    relative = '${diff.inHours}小时前';
-  } else {
-    final today = DateTime.utc(nowWall.year, nowWall.month, nowWall.day);
-    final observedDay = DateTime.utc(
-      observedWall.year,
-      observedWall.month,
-      observedWall.day,
-    );
-    final dayDiff = today.difference(observedDay).inDays;
-    if (dayDiff <= 1) {
-      relative = '昨天更新';
-    } else {
-      relative = '$dayDiff天前';
-    }
-  }
-
+  final relative = formatRelativeCacheAge(metadata.observedAt, now: now);
   final sourcePrefix = switch (metadata.source) {
     provenance.ReadSource.live => '在线',
     provenance.ReadSource.memoryCache ||
@@ -180,7 +180,7 @@ String formatExamRelativeFreshness(
   };
 
   if (sourcePrefix.isEmpty) return relative;
-  return '$sourcePrefix · $relative';
+  return '$sourcePrefix $relative';
 }
 
 String _weekdayFromSdk(sdk.ExamWeekday weekday, DateTime fallbackDate) {
@@ -618,12 +618,27 @@ class AllExamsPage extends ConsumerWidget {
     final examsAsync = ref.watch(thuKitExamsProvider);
     final scheduleAsync = ref.watch(thuKitSemesterScheduleProvider);
     final isRefreshing = examsAsync.isLoading || scheduleAsync.isLoading;
+    final latestMeta = _newerMetadata(
+      examsAsync.value?.metadata,
+      scheduleAsync.value?.metadata,
+    );
+    final freshness = _examFreshnessFromMetadata(
+      latestMeta,
+      updating: isRefreshing,
+    );
 
     return ThudoPageScaffold(
       title: Text(title),
       onBack: onBack,
       maxWidth: ThudoBreakpoints.maxContentWidth,
       actions: [
+        if (freshness != null)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: ServiceFreshnessPill(freshness: freshness, now: now),
+            ),
+          ),
         ThudoIconButton(
           key: refreshButtonKey,
           tooltip: '刷新考试安排',
@@ -644,7 +659,7 @@ class AllExamsPage extends ConsumerWidget {
           ),
         ),
       ],
-      child: AllExamsView(now: now),
+      child: AllExamsView(now: now, showInlineFreshness: false),
     );
   }
 }
@@ -652,7 +667,13 @@ class AllExamsPage extends ConsumerWidget {
 /// Reusable Exam Viewer body widget that can be embedded inside the unified
 /// Exam & Grades page or hosted inside [AllExamsPage].
 class AllExamsView extends ConsumerStatefulWidget {
-  const AllExamsView({super.key, this.now, this.padding, this.onRefresh});
+  const AllExamsView({
+    super.key,
+    this.now,
+    this.padding,
+    this.onRefresh,
+    this.showInlineFreshness = true,
+  });
 
   static const searchFieldKey = ValueKey('all-exams-search-field');
   static const retryButtonKey = ValueKey('all-exams-retry-button');
@@ -668,6 +689,10 @@ class AllExamsView extends ConsumerStatefulWidget {
   /// Optional custom refresh callback; defaults to refreshing both exam
   /// providers.
   final Future<void> Function()? onRefresh;
+
+  /// Whether to render a compact freshness pill inside the summary header when
+  /// not hosted by [AllExamsPage] or [ServicePageHost].
+  final bool showInlineFreshness;
 
   @override
   ConsumerState<AllExamsView> createState() => _AllExamsViewState();
@@ -743,6 +768,11 @@ class _AllExamsViewState extends ConsumerState<AllExamsView> {
       examReport?.metadata,
       semesterSchedule?.metadata,
     );
+    final latestFreshness = _examFreshnessFromMetadata(
+      latestMeta,
+      updating: examsAsync.isLoading || scheduleAsync.isLoading,
+    );
+    final hasHostToolbar = ServicePageScope.toolbarOf(context) != null;
     final nearestUpcoming = upcomingExams.isEmpty ? null : upcomingExams.first;
 
     final listPadding =
@@ -754,13 +784,23 @@ class _AllExamsViewState extends ConsumerState<AllExamsView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: listPadding,
         children: [
+          if (hasHostToolbar && latestFreshness != null)
+            ServiceReadMetadata(
+              source: latestFreshness.source,
+              status: latestFreshness.status,
+              generatedAt: latestFreshness.generatedAt,
+              updating: latestFreshness.updating,
+            ),
           _AllExamsSummaryHeader(
             key: AllExamsView.summaryHeaderKey,
             totalCount: allExams.length,
             upcomingCount: upcomingExams.length,
             nearestExam: nearestUpcoming,
             nowWall: nowWall,
-            freshnessLabel: formatExamRelativeFreshness(latestMeta, now: now),
+            freshness: widget.showInlineFreshness && !hasHostToolbar
+                ? latestFreshness
+                : null,
+            now: now,
           ),
           const SizedBox(height: 12),
           _AllExamsToolbar(
@@ -814,14 +854,16 @@ class _AllExamsSummaryHeader extends StatelessWidget {
     required this.upcomingCount,
     required this.nearestExam,
     required this.nowWall,
-    required this.freshnessLabel,
+    this.freshness,
+    this.now,
   });
 
   final int totalCount;
   final int upcomingCount;
   final UnifiedExamItem? nearestExam;
   final DateTime nowWall;
-  final String freshnessLabel;
+  final ServiceReadFreshness? freshness;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -906,7 +948,7 @@ class _AllExamsSummaryHeader extends StatelessWidget {
               ),
             ],
           ),
-          if (nearestExam != null || freshnessLabel.isNotEmpty) ...[
+          if (nearestExam != null || freshness != null) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -921,13 +963,8 @@ class _AllExamsSummaryHeader extends StatelessWidget {
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                if (freshnessLabel.isNotEmpty)
-                  ThudoStatusPill(
-                    icon: Icons.sync_rounded,
-                    label: freshnessLabel,
-                    tone: ThudoStatusTone.neutral,
-                    compact: true,
-                  ),
+                if (freshness != null)
+                  ServiceFreshnessPill(freshness: freshness!, now: now),
               ],
             ),
           ],
@@ -1087,10 +1124,6 @@ class UnifiedExamCard extends StatelessWidget {
           );
 
     final locationText = exam.location.isEmpty ? '地点未提供' : exam.location;
-    final freshnessText = formatExamRelativeFreshness(
-      exam.metadata,
-      now: nowInstant,
-    );
     final secondaryDetails = <String>[
       if (exam.courseCodeText.isNotEmpty) exam.courseCodeText,
       if (exam.instructor != null) '教师 ${exam.instructor}',
@@ -1207,13 +1240,6 @@ class UnifiedExamCard extends StatelessWidget {
                       const ThudoStatusPill(
                         icon: Icons.calendar_today_outlined,
                         label: '课表',
-                        tone: ThudoStatusTone.neutral,
-                        compact: true,
-                      ),
-                    if (freshnessText.isNotEmpty)
-                      ThudoStatusPill(
-                        icon: Icons.update_rounded,
-                        label: freshnessText,
                         tone: ThudoStatusTone.neutral,
                         compact: true,
                       ),

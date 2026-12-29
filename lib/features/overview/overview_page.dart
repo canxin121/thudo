@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart'
     show
-        ThudoDialog,
         ThudoIconButton,
         ThudoMenuItem,
         ThudoMotion,
@@ -30,7 +29,6 @@ import '../../data/overview_repository.dart';
 import '../../data/residence_preferences.dart';
 import '../../data/campus_clock.dart';
 import 'widgets/overview_customization_dialog.dart';
-import 'widgets/overview_glance_strip.dart';
 import '../../state/overview_controller.dart';
 import 'overview_data.dart';
 import 'overview_theme.dart';
@@ -1241,58 +1239,12 @@ class _OverviewHeader extends StatelessWidget {
   final bool isLoading;
   final VoidCallback? onNotifications, onLogout, onRefresh, onCustomize;
 
-  void _showStatusDialog(BuildContext context) {
-    int? resolvedWeek = data.currentWeek;
-    int? resolvedWeekCount = data.weekCount;
-    if ((resolvedWeek == null || resolvedWeek <= 0) &&
-        context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
-            null) {
-      final schedule = ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(overviewSemesterScheduleProvider).asData?.value;
-      if (schedule != null && schedule.currentWeek > 0) {
-        resolvedWeek = schedule.currentWeek;
-        resolvedWeekCount = schedule.weekCount;
-      }
-    }
-    showThudoDialog<void>(
-      context: context,
-      builder: (context) => ThudoDialog(
-        title: const Text('概览数据状态'),
-        body: Text(
-          [
-            data.semesterLabel,
-            if (resolvedWeek != null && resolvedWeek > 0)
-              resolvedWeekCount != null && resolvedWeekCount >= resolvedWeek
-                  ? '当前教学周：第 $resolvedWeek / $resolvedWeekCount 周'
-                  : '当前教学周：第 $resolvedWeek 周',
-            overviewProvenance(data),
-            if (data.date != null) '课程记录日期：${data.date}',
-            if (data.refreshError != null)
-              data.refreshError!
-            else if (data.freshness == OverviewFreshness.stale)
-              '正在显示上次记录，内容可能已有变化',
-          ].join('\n'),
-        ),
-        actions: [
-          FButton(
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => Navigator.of(context).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final showEditLabel = constraints.maxWidth >= 460;
       final showFreshnessBadge =
-          data.source != OverviewSource.unknown && constraints.maxWidth >= 320;
+          data.source != OverviewSource.unknown || data.refreshError != null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1313,24 +1265,7 @@ class _OverviewHeader extends StatelessWidget {
                     freshness: data.freshness,
                     generatedAt: data.generatedAt,
                     hasError: data.refreshError != null,
-                    tooltip: '概览数据状态',
-                    onTap: () => _showStatusDialog(context),
-                  ),
-                )
-              else
-                ThudoIconButton(
-                  tooltip: '概览数据状态',
-                  onPressed: () => _showStatusDialog(context),
-                  icon: Icon(
-                    data.refreshError != null
-                        ? Icons.error_outline
-                        : Icons.info_outline,
-                    size: 20,
-                    color:
-                        data.refreshError != null ||
-                            data.freshness == OverviewFreshness.stale
-                        ? Theme.of(context).colorScheme.error
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                    tooltip: data.refreshError,
                   ),
                 ),
               ThudoIconButton(

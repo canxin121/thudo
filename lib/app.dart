@@ -11,7 +11,6 @@ import 'package:thukit/laundry.dart' show ReadPolicy;
 import 'core/core.dart';
 import 'core/refresh_policy.dart';
 import 'core/service_data_sync.dart';
-import 'core/utils/relative_time.dart';
 import 'data/app_data_reset.dart';
 import 'data/thukit_failure.dart';
 import 'data/thukit_workspace_adapter.dart';
@@ -4950,8 +4949,8 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                           if (sourceAwareDetail?.source == 'cache')
                             _WorkspaceStatusPill(
                               label: sourceAwareDetail?.status == 'stale'
-                                  ? '已验证过期缓存'
-                                  : '已验证缓存',
+                                  ? '过期缓存'
+                                  : '缓存',
                               warning: sourceAwareDetail?.status == 'stale',
                               icon: Icons.cached_outlined,
                             ),
@@ -5220,14 +5219,19 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       ],
                     ),
                   ],
-                  if (page?.source == 'cache') ...[
-                    const SizedBox(height: 10),
+                  if (page?.source != null)
                     ServiceReadMetadata(
-                      key: const ValueKey<String>('info-news-cache-provenance'),
-                      label: '公告列表：上次读取的内容',
-                      error: page?.status == 'stale' ? '暂未更新' : null,
+                      key: page?.source == 'cache'
+                          ? const ValueKey<String>('info-news-cache-provenance')
+                          : null,
+                      source: page?.source,
+                      status: page?.status,
+                      generatedAt: page?.generatedAt == null
+                          ? null
+                          : parseCampusInstant(page!.generatedAt!),
+                      error: page?.error,
+                      updating: _isBusy,
                     ),
-                  ],
                   if (errorMessage case final message?) ...[
                     const SizedBox(height: 12),
                     Text(

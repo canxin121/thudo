@@ -171,25 +171,15 @@ class _WorkspaceProvenanceNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final normalizedSource = source.trim();
-    final normalizedStatus = status.trim();
-    final label = normalizedSource == 'live'
-        ? '在线'
-        : normalizedStatus == 'stale'
-        ? '缓存 · 可能已变化'
-        : '缓存';
-    // Source, staleness and observation time are compressed into one line.
-    // The caller's prefix still names which reader this provenance belongs to;
-    // without it a workspace with several readers cannot attribute the line.
-    final normalizedPrefix = prefix?.trim() ?? '';
-    final described = normalizedPrefix.isEmpty
-        ? label
-        : '$normalizedPrefix：$label';
     final instant = generatedAt == null
         ? null
         : parseCampusInstant(generatedAt!);
-    final stamp = instant == null ? '' : ' · ${formatRelativeCacheAge(instant)}';
-    return ServiceReadMetadata(label: '$described$stamp', error: error);
+    return ServiceReadMetadata(
+      source: source,
+      status: status,
+      generatedAt: instant,
+      error: error,
+    );
   }
 }
 

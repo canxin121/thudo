@@ -123,12 +123,15 @@ void main() {
         expect(find.textContaining('本地缓存'), findsNothing);
         expect(find.text('更新'), findsNothing);
         expect(find.byTooltip('更新概览'), findsOneWidget);
-        await tester.tap(find.byTooltip('概览数据状态'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('本地缓存'), findsOneWidget);
-        expect(find.textContaining(error ?? '正在显示上次记录'), findsOneWidget);
-        await tester.tap(find.text('关闭'));
-        await tester.pumpAndSettle();
+        expect(find.byTooltip('概览数据状态'), findsNothing);
+        expect(find.byType(ThudoCardHeaderStatusPill), findsAtLeastNWidgets(1));
+        if (error != null) {
+          expect(find.text('刷新失败'), findsOneWidget);
+          expect(find.byTooltip(error), findsOneWidget);
+        } else {
+          expect(find.textContaining('过期'), findsAtLeastNWidgets(1));
+        }
+        expect(find.byType(ThudoDialog), findsNothing);
         expect(refreshes, 0);
         expect(tester.takeException(), isNull);
       }

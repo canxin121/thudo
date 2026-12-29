@@ -11,7 +11,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/logging/app_logger.dart';
 import 'package:thudo/core/refresh_policy.dart';
-import 'package:thudo/core/utils/relative_time.dart';
 import 'package:thudo/core/service_data_sync.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
@@ -1290,24 +1289,12 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (ServicePageScope.toolbarOf(context) != null)
-                Builder(
-                  builder: (context) {
-                    final updatedAt = parseCampusInstant(
-                      widget.report.generatedAt,
-                    );
-                    final ageText = updatedAt == null
-                        ? ''
-                        : ' · ${formatRelativeCacheAge(updatedAt)}更新';
-                    return ServiceReadMetadata(
-                      label:
-                          '${_semesterLabel(widget.selectedSemester == _defaultCampusSemester ? widget.report.semester : widget.selectedSemester)} · '
-                          '${widget.report.stage == 'graduate' ? '研究生' : '本科生'} · '
-                          '${widget.report.source == 'cache' ? '本地缓存' : '在线课表'}'
-                          '$ageText'
-                          '${widget.updating ? ' · 正在更新' : ''}',
-                      error: widget.updateError ?? widget.report.error,
-                    );
-                  },
+                ServiceReadMetadata(
+                  source: widget.report.source,
+                  status: widget.report.status,
+                  generatedAt: parseCampusInstant(widget.report.generatedAt),
+                  error: widget.updateError ?? widget.report.error,
+                  updating: widget.updating,
                 ),
               ThudoAnimatedReveal(
                 visible: widget.updating || widget.updateError != null,
