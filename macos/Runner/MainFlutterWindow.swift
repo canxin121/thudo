@@ -1,8 +1,10 @@
 import Cocoa
 import FlutterMacOS
+import IOKit
 
 class MainFlutterWindow: NSWindow {
   private var visibilityChannel: FlutterMethodChannel?
+  private var deviceIdentityChannel: FlutterMethodChannel?
   private var visibilityObservers: [NSObjectProtocol] = []
   private var lastReportedVisibility: Bool?
 
@@ -42,6 +44,23 @@ class MainFlutterWindow: NSWindow {
       }
     }
     self.visibilityChannel = channel
+
+    // Provide macOS IOPlatformUUID directly via IOKit without touching the
+    // legacy Login Keychain (avoiding per-reinstall Keychain password prompts
+    // under ad-hoc code signing while keeping the exact same hardware UUID).
+    let deviceChannel = FlutterMethodChannel(
+      name: "thudo/macos_device_identity",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    deviceChannel.setMethodCallHandler { call, result in
+      if call.method == "getHardwareUuid" {
+        result(Self.readMacHardwareUuid())
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.deviceIdentityChannel = deviceChannel
+
     setupVisibilityObservers()
 
     super.awakeFromNib()
@@ -92,6 +111,29 @@ class MainFlutterWindow: NSWindow {
     if lastReportedVisibility == visible { return }
     lastReportedVisibility = visible
     visibilityChannel?.invokeMethod("visibilityChanged", arguments: visible)
+  }
+
+  private static func readMacHardwareUuid() -> String? {
+    let matchingDict = IOServiceMatching("IOPlatformExpertDevice")
+    let mainPort: mach_port_t
+    if #available(macOS 12.0, *) {
+      mainPort = kIOMainPortDefault
+    } else {
+      mainPort = kIOMasterPortDefault
+    }
+    let platformExpert = IOServiceGetMatchingService(mainPort, matchingDict)
+    guard platformExpert != 0 else { return nil }
+    defer { IOObjectRelease(platformExpert) }
+    guard let raw = IORegistryEntryCreateCFProperty(
+      platformExpert,
+      kIOPlatformUUIDKey as CFString,
+      kCFAllocatorDefault,
+      0
+    )?.takeRetainedValue() as? String else {
+      return nil
+    }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
   }
 
   deinit {
