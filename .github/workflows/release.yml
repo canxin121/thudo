@@ -157,7 +157,7 @@ jobs:
 
       - name: Run core unit tests
         working-directory: thudo
-        run: flutter test test/design_system_test.dart test/overview_controller_test.dart test/forui_theme_light_dark_test.dart test/login_page_test.dart test/portal_services_catalog_test.dart
+        run: flutter test test/design_system_test.dart test/overview_page_test.dart test/thukit_overview_repository_test.dart test/forui_theme_light_dark_test.dart test/login_page_test.dart test/portal_services_catalog_test.dart
 
   android:
     name: Build Android

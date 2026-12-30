@@ -218,12 +218,15 @@ void main() {
 
       final titleRect = tester.getRect(find.text('网络学堂'));
       final headlineRect = tester.getRect(find.text('9 门在修课程'));
-      final statusFinder = find.text('过期 19:47');
+      final statusFinder = find.byType(ThudoCardHeaderStatusPill);
       expect(statusFinder, findsOneWidget);
+      final statusPill = tester.widget<ThudoCardHeaderStatusPill>(statusFinder);
+      expect(statusPill.label, startsWith('过期 '));
+      expect(statusPill.isStale, isTrue);
       final statusRect = tester.getRect(statusFinder);
-      final refreshRect = tester.getRect(
-        find.byType(ThudoCardHeaderIconButton),
-      );
+      final refreshFinder = find.byTooltip('刷新概况');
+      expect(refreshFinder, findsOneWidget);
+      final refreshRect = tester.getRect(refreshFinder);
 
       // Refresh and status pill sit aligned with the title in the top-right header row above the headline.
       expect(refreshRect.center.dy, closeTo(titleRect.center.dy, 2.0));
