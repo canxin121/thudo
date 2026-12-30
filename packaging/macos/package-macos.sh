@@ -226,14 +226,14 @@ sign_bundle_inside_out() {
   # 1. Sign nested frameworks and dylibs inside Contents/Frameworks
   if [ -d "${APP_PATH}/Contents/Frameworks" ]; then
     while IFS= read -r -d '' item; do
-      codesign --force "${extra_flags[@]}" --sign "$identity" "$item"
+      codesign --force ${extra_flags[@]+"${extra_flags[@]}"} --sign "$identity" "$item"
     done < <(find "${APP_PATH}/Contents/Frameworks" -maxdepth 2 \( -name "*.dylib" -o -name "*.framework" \) -print0)
   fi
 
   # 2. Sign embedded App Extensions (.appex) preserving their sandbox entitlements
   if [ -d "${APP_PATH}/Contents/PlugIns" ]; then
     while IFS= read -r -d '' appex; do
-      codesign --force "${extra_flags[@]}" \
+      codesign --force ${extra_flags[@]+"${extra_flags[@]}"} \
         --preserve-metadata=entitlements \
         --sign "$identity" \
         "$appex"
@@ -241,7 +241,7 @@ sign_bundle_inside_out() {
   fi
 
   # 3. Sign the outer .app bundle preserving its entitlements
-  codesign --force "${extra_flags[@]}" \
+  codesign --force ${extra_flags[@]+"${extra_flags[@]}"} \
     --preserve-metadata=entitlements \
     --sign "$identity" \
     "$APP_PATH"
@@ -301,7 +301,7 @@ if [ -n "${MACOS_CERT_BASE64:-}" ] && [ -n "${MACOS_CERT_PASSWORD:-}" ] && [ -n 
     fi
   done < <(security list-keychains -d user)
 
-  security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+  security list-keychains -d user -s "$KEYCHAIN_PATH" ${EXISTING_KEYCHAINS[@]+"${EXISTING_KEYCHAINS[@]}"}
 
   echo "Signing ${APP_PATH} (inside-out) with Developer ID identity..."
   sign_bundle_inside_out "$MACOS_SIGNING_IDENTITY" "true"
