@@ -80,7 +80,18 @@ void main() {
       );
       expect(find.text('统一认证网络连接失败，请稍后重试'), findsOneWidget);
 
-      // Non-empty prefill from a different account still updates the username field.
+      // Even if initialUsername reverts to a different non-empty account
+      // (e.g., an older expired session), non-empty user input must not be overwritten.
+      hostSetState(() {
+        currentInitialUsername = '2023999999';
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('2024000001'), findsOneWidget);
+      expect(find.text('2023999999'), findsNothing);
+
+      // When the username field is empty, a new non-empty prefill still populates it.
+      await tester.enterText(usernameFinder, '');
+      await tester.pumpAndSettle();
       hostSetState(() {
         currentInitialUsername = '2025000002';
       });

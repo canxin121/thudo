@@ -80,7 +80,7 @@ class _LoginPageState extends State<LoginPage> {
     final newUsername = widget.initialUsername?.trim() ?? '';
     if (newUsername.isNotEmpty &&
         oldUsername != newUsername &&
-        newUsername != _usernameController.text.trim()) {
+        _usernameController.text.trim().isEmpty) {
       _usernameController.value = TextEditingValue(
         text: newUsername,
         selection: TextSelection.collapsed(offset: newUsername.length),
