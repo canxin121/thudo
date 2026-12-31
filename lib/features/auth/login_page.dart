@@ -49,6 +49,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
+  late final ScrollController _scrollController;
   final _formKey = GlobalKey<FormState>();
   bool _openingNetworkLogin = false;
   bool _resettingLocalData = false;
@@ -69,6 +70,7 @@ class _LoginPageState extends State<LoginPage> {
       text: widget.initialUsername ?? '',
     );
     _passwordController = TextEditingController();
+    _scrollController = ScrollController();
   }
 
   @override
@@ -76,11 +78,24 @@ class _LoginPageState extends State<LoginPage> {
     super.didUpdateWidget(oldWidget);
     final oldUsername = oldWidget.initialUsername?.trim() ?? '';
     final newUsername = widget.initialUsername?.trim() ?? '';
-    if (oldUsername != newUsername &&
+    if (newUsername.isNotEmpty &&
+        oldUsername != newUsername &&
         newUsername != _usernameController.text.trim()) {
       _usernameController.value = TextEditingValue(
         text: newUsername,
         selection: TextSelection.collapsed(offset: newUsername.length),
+      );
+    }
+    final nextError = widget.errorMessage?.trim() ?? '';
+    final prevError = oldWidget.errorMessage?.trim() ?? '';
+    if (nextError.isNotEmpty &&
+        nextError != prevError &&
+        _scrollController.hasClients &&
+        _scrollController.offset > 0) {
+      _scrollController.animateTo(
+        0,
+        duration: ThudoMotion.normal,
+        curve: ThudoMotion.standard,
       );
     }
   }
@@ -89,6 +104,7 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -214,6 +230,7 @@ class _LoginPageState extends State<LoginPage> {
                 : ThudoSpacing.xxl;
             final tokens = ThudoThemeExtension.of(context);
             return SingleChildScrollView(
+              controller: _scrollController,
               padding: EdgeInsets.symmetric(
                 horizontal: outerHorizontal,
                 vertical: outerVertical,
@@ -379,6 +396,9 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                                 child: widget.errorMessage != null
                                     ? _AuthMessage(
+                                        key: const ValueKey(
+                                          'login-error-message',
+                                        ),
                                         message: widget.errorMessage!,
                                       )
                                     : const SizedBox.shrink(),

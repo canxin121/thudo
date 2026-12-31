@@ -352,9 +352,12 @@ class AppStorageLayout {
     }
 
     if (os == 'android') {
-      final home = env['HOME']?.trim();
-      if (home == null || home.isEmpty) return null;
-      return Directory(_joinWithSep(home, const ['files', 'THUdo'], sep));
+      // Android does not expose the app-private data directory via $HOME
+      // (Zygote commonly sets HOME=/ or /data, which would resolve to an
+      // unwritable /files/THUdo path). Return null unless an explicit
+      // THUDO_SESSION_DIR override was supplied above so callers always use
+      // AppStorageLayout rooted at getApplicationSupportDirectory().
+      return null;
     }
 
     final xdg = env['XDG_DATA_HOME']?.trim();

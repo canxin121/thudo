@@ -844,9 +844,30 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         ),
       );
       if (!ref.mounted || generation != _generation) return;
-      state = AsyncData(next);
+      final attemptedUsername = normalizedUsername.isEmpty
+          ? null
+          : normalizedUsername;
+      final resolvedNext =
+          !next.isAuthenticated &&
+              !next.requiresSecondFactor &&
+              (next.error == null || next.error!.trim().isEmpty)
+          ? next.copyWith(
+              username:
+                  (next.username != null && next.username!.trim().isNotEmpty)
+                  ? next.username
+                  : attemptedUsername,
+              error: '统一认证未完成，请稍后重试',
+              isBusy: false,
+            )
+          : next;
+      state = AsyncData(resolvedNext);
     } on Object catch (error) {
-      final recovered = await _stateAfterError(error);
+      final recovered = await _stateAfterError(
+        error,
+        fallbackUsername: normalizedUsername.isEmpty
+            ? null
+            : normalizedUsername,
+      );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(recovered);
     }
@@ -1380,6 +1401,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   Future<CampusAuthState> _stateAfterError(
     Object error, {
     CampusAuthState? fallback,
+    String? fallbackUsername,
   }) async {
     CampusAuthState refreshed = fallback ?? const CampusAuthState.signedOut();
     try {
@@ -1390,7 +1412,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       // or status retrieval fails before Rust can return a status snapshot.
     }
     final statusError = _safeRuntimeStatusError(refreshed.error);
+    final resolvedUsername =
+        (refreshed.username != null && refreshed.username!.trim().isNotEmpty)
+        ? refreshed.username
+        : fallbackUsername;
     return refreshed.copyWith(
+      username: resolvedUsername,
       error: statusError ?? runtimeErrorMessage(error),
       isBusy: false,
     );
