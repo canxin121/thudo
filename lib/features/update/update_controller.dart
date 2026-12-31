@@ -149,6 +149,7 @@ class UpdateController extends Notifier<UpdateState> {
 
   bool _initialized = false;
   bool _downloadCancelled = false;
+  int _checkGeneration = 0;
 
   @override
   UpdateState build() => const UpdateState();
@@ -182,6 +183,7 @@ class UpdateController extends Notifier<UpdateState> {
       // Ignore storage failures so tests and restricted environments stay safe.
     }
 
+    if (!ref.mounted) return;
     _initialized = true;
     state = state.copyWith(
       currentVersion: loadedVersion,
@@ -200,8 +202,10 @@ class UpdateController extends Notifier<UpdateState> {
   /// Checks GitHub Releases for an update or a cross-channel switch between
   /// Stable and Pre-release channels.
   Future<UpdateCheckResult?> checkForUpdates({bool manual = true}) async {
+    final generation = ++_checkGeneration;
     if (!_initialized || state.currentVersion.isEmpty) {
       await initialize();
+      if (!ref.mounted || generation != _checkGeneration) return null;
     }
 
     state = state.copyWith(
@@ -217,6 +221,7 @@ class UpdateController extends Notifier<UpdateState> {
       final release = await client.findLatestRelease(
         includePrerelease: state.includePrerelease,
       );
+      if (!ref.mounted || generation != _checkGeneration) return null;
 
       final currentVersionStr = state.currentVersion;
       if (release == null) {
@@ -270,6 +275,7 @@ class UpdateController extends Notifier<UpdateState> {
       }
 
       final runtime = await installer.inspectRuntime();
+      if (!ref.mounted || generation != _checkGeneration) return null;
       final matchedAsset = selectBestAssetForPlatform(
         assets: release.assets,
         platform: runtime.platform,
@@ -334,6 +340,7 @@ class UpdateController extends Notifier<UpdateState> {
 
       return checkResult;
     } catch (e) {
+      if (!ref.mounted || generation != _checkGeneration) return null;
       state = state.copyWith(
         phase: UpdatePhase.error,
         errorMessage: _formatUpdateError(e),
@@ -346,6 +353,13 @@ class UpdateController extends Notifier<UpdateState> {
   /// or opens the release page directly when [UpdateInstallMode.openReleasePage]
   /// is active.
   Future<void> downloadAndInstall() async {
+    if (state.phase == UpdatePhase.downloading) {
+      return;
+    }
+    if (state.phase == UpdatePhase.installing &&
+        state.result?.installMode != UpdateInstallMode.androidApkInstaller) {
+      return;
+    }
     final result = state.result;
     final release = result?.release;
     if (result == null || release == null) {
@@ -374,7 +388,7 @@ class UpdateController extends Notifier<UpdateState> {
       final downloadResult = await downloader.downloadAsset(
         asset: asset,
         onProgress: (received, total) {
-          if (_downloadCancelled) return;
+          if (_downloadCancelled || !ref.mounted) return;
           state = state.copyWith(
             downloadedBytes: received,
             totalBytes: total > 0 ? total : asset.size,
@@ -420,6 +434,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// Cancels an active download and returns to [UpdatePhase.available].
   void cancelDownload() {
     _downloadCancelled = true;
+    ref.read(updateDownloaderProvider).cancelActiveDownload();
     if (state.phase == UpdatePhase.downloading) {
       state = state.copyWith(
         phase: UpdatePhase.available,

@@ -45,8 +45,11 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     final controller = ref.read(appUpdateControllerProvider.notifier);
     await controller.initialize();
     if (!mounted) return;
-    final phase = ref.read(appUpdateControllerProvider).phase;
-    if (phase == UpdatePhase.downloading || phase == UpdatePhase.installing) {
+    final current = ref.read(appUpdateControllerProvider);
+    final isLockedInstalling =
+        current.phase == UpdatePhase.installing &&
+        current.result?.installMode != UpdateInstallMode.androidApkInstaller;
+    if (current.phase == UpdatePhase.downloading || isLockedInstalling) {
       return;
     }
     await controller.checkForUpdates(manual: true);
@@ -66,9 +69,12 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
 
     Widget buildDialog(BuildContext innerContext) {
       final theme = Theme.of(innerContext);
+      final isAndroidApkInstalling =
+          state.phase == UpdatePhase.installing &&
+          state.result?.installMode == UpdateInstallMode.androidApkInstaller;
       final isTransferring =
           state.phase == UpdatePhase.downloading ||
-          state.phase == UpdatePhase.installing;
+          (state.phase == UpdatePhase.installing && !isAndroidApkInstalling);
       final versionBadge = _formatVersionBadge(state.currentVersion);
       final screenSize = MediaQuery.sizeOf(innerContext);
       final isCompact = screenSize.width < 540;
@@ -753,7 +759,21 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
           child: const Text('取消下载'),
         ),
       ],
-      UpdatePhase.installing => const [],
+      UpdatePhase.installing =>
+        state.result?.installMode == UpdateInstallMode.androidApkInstaller
+            ? [
+                closeButton,
+                ThudoButton(
+                  key: const ValueKey<String>('update-reinstall-apk-button'),
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  prefix: const Icon(Icons.android_rounded, size: 16),
+                  onPress: () => unawaited(controller.downloadAndInstall()),
+                  child: const Text('重新拉起安装'),
+                ),
+              ]
+            : const [],
       UpdatePhase.error => [
         closeButton,
         ThudoButton(

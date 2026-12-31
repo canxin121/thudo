@@ -286,6 +286,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   final Set<String> _selectedPaths = <String>{};
   final Set<String> _expandedPaths = <String>{};
   bool _onlyDiffFilter = false;
+  int _loadGeneration = 0;
 
   bool get _busy => _loading || _pushing || _pulling;
 
@@ -300,11 +301,14 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
     if (override != null && override.isNotEmpty) {
       return override;
     }
-    final layout = await AppStorageLayout.resolveDefault();
+    final layout = await AppStorageLayout.resolveDefault(
+      supportDirectoryProvider: ref.read(thuKitSupportDirectoryProvider),
+    );
     return layout?.syncDir.path;
   }
 
   Future<void> _loadDiff() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
@@ -312,7 +316,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
 
     try {
       final syncDir = await _resolveSyncDir();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       if (syncDir == null || syncDir.isEmpty) {
         setState(() {
           _loading = false;
@@ -332,7 +336,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         ),
       );
       final result = _parseCloudSyncDiffResult(raw);
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
 
       final nextSelected = <String>{
         for (final file in result.files)
@@ -349,7 +353,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         _loading = false;
       });
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = runtimeErrorMessage(error);
         _loading = false;
@@ -427,7 +431,9 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         final detail = _summarizeTransferError(result);
         showThudoToast(
           context,
-          '上传完成：成功 $succeeded 项，失败 $failed 项',
+          succeeded == 0 && failed == 0
+              ? '上传到云盘失败'
+              : '上传完成：成功 $succeeded 项，失败 $failed 项',
           description: detail,
           isError: true,
         );
@@ -488,7 +494,9 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         final detail = _summarizeTransferError(result);
         showThudoToast(
           context,
-          '拉取完成：成功 $succeeded 项，失败 $failed 项',
+          succeeded == 0 && failed == 0
+              ? '从云盘拉取失败'
+              : '拉取完成：成功 $succeeded 项，失败 $failed 项',
           description: detail,
           isError: true,
         );

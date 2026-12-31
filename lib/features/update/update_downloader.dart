@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -50,9 +51,25 @@ class _SingleDigestSink implements Sink<Digest> {
 
 class UpdateDownloader {
   static const String _userAgent = 'THUdo-App';
+  static const Duration _connectTimeout = Duration(seconds: 30);
+  static const Duration _chunkTimeout = Duration(seconds: 45);
 
   final HttpClient Function() _httpClientFactory;
   final Future<Directory> Function() _tempDirProvider;
+  HttpClient? _activeClient;
+
+  /// Immediately aborts any in-flight HTTP download socket.
+  void cancelActiveDownload() {
+    final active = _activeClient;
+    _activeClient = null;
+    if (active != null) {
+      try {
+        active.close(force: true);
+      } on Object {
+        // Ignore close errors during cancellation.
+      }
+    }
+  }
 
   UpdateDownloader({
     HttpClient Function()? httpClientFactory,
@@ -84,14 +101,18 @@ class UpdateDownloader {
     );
     final partFile = File('${targetFile.path}.part');
 
+    await _cleanupStaleDownloads(updatesDir, keepFileName: safeName);
+
     final client = _httpClientFactory();
+    client.connectionTimeout = _connectTimeout;
+    _activeClient = client;
     IOSink? activeSink;
     try {
-      final request = await client.getUrl(uri);
+      final request = await client.getUrl(uri).timeout(_connectTimeout);
       request.followRedirects = true;
       request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
 
-      final response = await request.close();
+      final response = await request.close().timeout(_connectTimeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await response.drain<void>();
         throw HttpException(
@@ -112,7 +133,7 @@ class UpdateDownloader {
       var received = 0;
       onProgress?.call(0, total);
 
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(_chunkTimeout)) {
         if (isCancelled?.call() == true) {
           await _closeSinkQuietly(sink);
           activeSink = null;
@@ -166,6 +187,9 @@ class UpdateDownloader {
       await _deleteFileQuietly(partFile);
       rethrow;
     } finally {
+      if (identical(_activeClient, client)) {
+        _activeClient = null;
+      }
       client.close(force: true);
     }
   }
@@ -195,6 +219,26 @@ class UpdateDownloader {
       }
     } on Object {
       // Ignore delete errors during cleanup.
+    }
+  }
+
+  static Future<void> _cleanupStaleDownloads(
+    Directory updatesDir, {
+    required String keepFileName,
+  }) async {
+    try {
+      await for (final entity in updatesDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull;
+        if (name == null || name == keepFileName || name == '$keepFileName.part') {
+          continue;
+        }
+        await _deleteFileQuietly(entity);
+      }
+    } on Object {
+      // Best-effort cleanup; never block downloads.
     }
   }
 }

@@ -776,5 +776,85 @@ invalid line without checksum
         );
       },
     );
+
+    testWidgets(
+      'Android installing phase keeps close and reinstall actions available so users are never trapped',
+      (tester) async {
+        final apk = _asset('thudo-0.4.0-android-arm64-v8a.apk', size: 4096);
+        final release = _release(
+          tagName: 'v0.4.0',
+          prerelease: false,
+          assets: <ReleaseAsset>[apk],
+        );
+        final client = _FakeGitHubReleaseClient(<ReleaseInfo>[release]);
+        final downloader = _FakeUpdateDownloader(
+          downloadedPath: '/tmp/thudo_updates/thudo-0.4.0-android-arm64-v8a.apk',
+        );
+        final installer = _FakePlatformUpdateInstaller(
+          runtime: const PlatformRuntimeContext(
+            platform: UpdateTargetPlatform.android,
+            arch: 'arm64-v8a',
+          ),
+        );
+        tester.view.physicalSize = const Size(1280, 960);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        late ProviderContainer container;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appVersionLoaderProvider.overrideWithValue(() async => '0.3.0'),
+              githubReleaseClientProvider.overrideWithValue(client),
+              updateDownloaderProvider.overrideWithValue(downloader),
+              platformUpdateInstallerProvider.overrideWithValue(installer),
+            ],
+            child: Consumer(
+              builder: (context, ref, _) {
+                container = ProviderScope.containerOf(context);
+                return MaterialApp(
+                  home: FTheme(
+                    data: FTheme.neutral.light.touch,
+                    child: const Scaffold(
+                      body: Center(child: AppUpdateDialog()),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.runAsync(() async {
+          for (var i = 0; i < 40; i++) {
+            if (container.read(appUpdateControllerProvider).phase ==
+                UpdatePhase.available) {
+              break;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+        });
+        await tester.pump();
+
+        await tester.runAsync(
+          () => container
+              .read(appUpdateControllerProvider.notifier)
+              .downloadAndInstall(),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(
+          container.read(appUpdateControllerProvider).phase,
+          equals(UpdatePhase.installing),
+        );
+        expect(find.text('关闭'), findsWidgets);
+        expect(
+          find.byKey(const ValueKey<String>('update-reinstall-apk-button')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

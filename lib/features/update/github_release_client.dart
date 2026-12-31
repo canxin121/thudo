@@ -88,61 +88,10 @@ class GitHubReleaseClient {
       final releases = <ReleaseInfo>[];
       for (final item in decoded) {
         if (item is! Map<String, dynamic>) continue;
-        if (item['draft'] == true) continue;
-
-        final tagName = (item['tag_name'] as String?)?.trim() ?? '';
-        if (tagName.isEmpty) continue;
-
-        final parsedSemVer = SemanticVersion.tryParse(tagName);
-        final version =
-            parsedSemVer?.toString() ??
-            tagName.replaceFirst(RegExp(r'^[vV]'), '');
-        final rawName = (item['name'] as String?)?.trim();
-        final name = (rawName != null && rawName.isNotEmpty)
-            ? rawName
-            : tagName;
-        final releaseBody = (item['body'] as String?) ?? '';
-        final htmlUrl =
-            (item['html_url'] as String?) ??
-            'https://github.com/$owner/$repo/releases/tag/$tagName';
-        final prerelease = (item['prerelease'] as bool?) ?? false;
-        final publishedAtRaw = item['published_at'] as String?;
-        final publishedAt = publishedAtRaw != null
-            ? DateTime.tryParse(publishedAtRaw)
-            : null;
-
-        final rawAssets = item['assets'];
-        final assets = <ReleaseAsset>[];
-        if (rawAssets is List) {
-          for (final rawAsset in rawAssets) {
-            if (rawAsset is! Map<String, dynamic>) continue;
-            final assetName = (rawAsset['name'] as String?)?.trim() ?? '';
-            final downloadUrl =
-                (rawAsset['browser_download_url'] as String?)?.trim() ?? '';
-            if (assetName.isEmpty || downloadUrl.isEmpty) continue;
-            final size = (rawAsset['size'] as num?)?.toInt() ?? 0;
-            assets.add(
-              ReleaseAsset(
-                name: assetName,
-                downloadUrl: downloadUrl,
-                size: size,
-              ),
-            );
-          }
+        final parsed = _parseReleaseItem(item);
+        if (parsed != null) {
+          releases.add(parsed);
         }
-
-        releases.add(
-          ReleaseInfo(
-            tagName: tagName,
-            version: version,
-            name: name,
-            body: releaseBody,
-            htmlUrl: htmlUrl,
-            prerelease: prerelease,
-            publishedAt: publishedAt,
-            assets: assets,
-          ),
-        );
       }
 
       return releases;
@@ -203,7 +152,15 @@ class GitHubReleaseClient {
         .toList();
 
     if (candidates.isEmpty) {
-      return null;
+      if (!includePrerelease) {
+        final latestStable = await fetchLatestStableRelease();
+        if (latestStable != null) {
+          candidates.add(latestStable);
+        }
+      }
+      if (candidates.isEmpty) {
+        return null;
+      }
     }
 
     ReleaseInfo best = candidates.first;
@@ -256,5 +213,91 @@ class GitHubReleaseClient {
     }).toList();
 
     return best.copyWith(assets: updatedAssets);
+  }
+
+  ReleaseInfo? _parseReleaseItem(Map<String, dynamic> item) {
+    if (item['draft'] == true) return null;
+
+    final tagName = (item['tag_name'] as String?)?.trim() ?? '';
+    if (tagName.isEmpty) return null;
+
+    final parsedSemVer = SemanticVersion.tryParse(tagName);
+    final version =
+        parsedSemVer?.toString() ?? tagName.replaceFirst(RegExp(r'^[vV]'), '');
+    final rawName = (item['name'] as String?)?.trim();
+    final name = (rawName != null && rawName.isNotEmpty) ? rawName : tagName;
+    final releaseBody = (item['body'] as String?) ?? '';
+    final htmlUrl =
+        (item['html_url'] as String?) ??
+        'https://github.com/$owner/$repo/releases/tag/$tagName';
+    final prerelease = (item['prerelease'] as bool?) ?? false;
+    final publishedAtRaw = item['published_at'] as String?;
+    final publishedAt = publishedAtRaw != null
+        ? DateTime.tryParse(publishedAtRaw)
+        : null;
+
+    final rawAssets = item['assets'];
+    final assets = <ReleaseAsset>[];
+    if (rawAssets is List) {
+      for (final rawAsset in rawAssets) {
+        if (rawAsset is! Map<String, dynamic>) continue;
+        final assetName = (rawAsset['name'] as String?)?.trim() ?? '';
+        final downloadUrl =
+            (rawAsset['browser_download_url'] as String?)?.trim() ?? '';
+        if (assetName.isEmpty || downloadUrl.isEmpty) continue;
+        final size = (rawAsset['size'] as num?)?.toInt() ?? 0;
+        assets.add(
+          ReleaseAsset(
+            name: assetName,
+            downloadUrl: downloadUrl,
+            size: size,
+          ),
+        );
+      }
+    }
+
+    return ReleaseInfo(
+      tagName: tagName,
+      version: version,
+      name: name,
+      body: releaseBody,
+      htmlUrl: htmlUrl,
+      prerelease: prerelease,
+      publishedAt: publishedAt,
+      assets: assets,
+    );
+  }
+
+  /// Fetches `/repos/$owner/$repo/releases/latest` as a fallback when the
+  /// first page of `/releases` contains only prereleases.
+  Future<ReleaseInfo?> fetchLatestStableRelease() async {
+    final uri = Uri.https('api.github.com', '/repos/$owner/$repo/releases/latest');
+    final client = _httpClientFactory();
+    try {
+      final request = await client.getUrl(uri).timeout(_requestTimeout);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+      request.headers.set('X-GitHub-Api-Version', '2022-11-28');
+
+      final response = await request.close().timeout(_requestTimeout);
+      if (response.statusCode == HttpStatus.notFound) {
+        await response.drain<void>();
+        return null;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await response.drain<void>();
+        return null;
+      }
+      final body = await utf8.decodeStream(response).timeout(_requestTimeout);
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic>) return null;
+      final parsed = _parseReleaseItem(decoded);
+      if (parsed == null || parsed.prerelease) return null;
+      return parsed;
+    } on Object {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
   }
 }
