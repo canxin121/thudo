@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/widgets/campus_todos.dart';
+import 'package:thudo/features/overview/widgets/overview_cards.dart';
+import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
+import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/state/overview_controller.dart';
 import 'package:thudo/state/thos_controller.dart';
@@ -443,6 +446,92 @@ void main() {
       expect(find.text('春季学期毕业论文提交截止'), findsOneWidget);
       expect(find.text('剩余 5 天'), findsOneWidget);
       expect(find.text('倒计时'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'PinnedServicesSection renders 2-column Bento grid on 390px phone width without overflow',
+    (tester) async {
+      const services = <ServiceItem>[
+        ServiceItem(
+          id: 'learn',
+          title: '网络学堂',
+          category: ServiceCategory.academics,
+          icon: ServiceIcon.calendar,
+          status: ServiceStatus.available,
+          availability: 'available',
+          capabilities: ['read_courses'],
+        ),
+        ServiceItem(
+          id: 'electricity',
+          title: '宿舍电费',
+          category: ServiceCategory.life,
+          icon: ServiceIcon.generic,
+          status: ServiceStatus.available,
+          availability: 'available',
+          capabilities: ['read_electricity'],
+        ),
+        ServiceItem(
+          id: 'campus_card',
+          title: '校园卡',
+          category: ServiceCategory.campus,
+          icon: ServiceIcon.campusCard,
+          status: ServiceStatus.available,
+          availability: 'available',
+          capabilities: ['read_campus_card'],
+        ),
+        ServiceItem(
+          id: 'info_news',
+          title: '信息门户通知',
+          category: ServiceCategory.campus,
+          icon: ServiceIcon.news,
+          status: ServiceStatus.available,
+          availability: 'available',
+          capabilities: ['read_info_news'],
+        ),
+      ];
+
+      await tester.pumpWidget(
+        _host(
+          SingleChildScrollView(
+            child: SizedBox(
+              width: 358,
+              child: CampusServicesSection(
+                catalogServices: services,
+                pinnedServiceIds: const [
+                  'learn',
+                  'electricity',
+                  'campus_card',
+                  'info_news',
+                ],
+                isLoading: false,
+                previewsEnabled: true,
+                previewsAutoRefresh: false,
+                previewLoader: (serviceId) async => ServiceGlanceData(
+                  headline: serviceId == 'campus_card' ? '¥83.20' : '9 门本学期课程',
+                  detail: '工程硕士数学 · 中国式现代化的理论与实践',
+                  source: 'cache',
+                  status: 'ok',
+                  generatedAt: DateTime.now()
+                      .subtract(const Duration(minutes: 2))
+                      .toUtc()
+                      .toIso8601String(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final learnRect = tester.getRect(find.byKey(const ValueKey('learn')));
+      final elecRect = tester.getRect(find.byKey(const ValueKey('electricity')));
+      final cardRect = tester.getRect(find.byKey(const ValueKey('campus_card')));
+
+      expect(learnRect.top, closeTo(elecRect.top, 0.5));
+      expect(elecRect.left, greaterThan(learnRect.right));
+      expect(cardRect.top, greaterThan(learnRect.bottom));
+      expect(tester.takeException(), isNull);
     },
   );
 }

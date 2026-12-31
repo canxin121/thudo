@@ -1724,6 +1724,44 @@ class _TodoToolbar extends StatelessWidget {
               ],
             );
           }
+          if (constraints.maxWidth < 480) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (
+                          var i = 0;
+                          i < CampusTodoSourceFilter.values.length;
+                          i++
+                        ) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          _FilterPill(
+                            key: CampusTodoCard.filterChipKey(
+                              CampusTodoSourceFilter.values[i],
+                            ),
+                            label: CampusTodoSourceFilter.values[i].label,
+                            selected:
+                                CampusTodoSourceFilter.values[i] ==
+                                selectedFilter,
+                            onTap: () =>
+                                onFilterChanged(CampusTodoSourceFilter.values[i]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                addButton,
+              ],
+            );
+          }
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [

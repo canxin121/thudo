@@ -2683,16 +2683,75 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         : null;
 
     if (cardHeader != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final maxToolsWidth = constraints.hasBoundedWidth
-                  ? (constraints.maxWidth - 42).clamp(0.0, double.infinity)
-                  : double.infinity;
-              return Row(
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final narrowCard =
+              constraints.hasBoundedWidth && constraints.maxWidth < 210;
+          if (narrowCard) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: cardHeader.accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        cardHeader.icon,
+                        color: cardHeader.accent,
+                        size: 14,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        cardHeader.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (refreshButton != null) ...[
+                      const SizedBox(width: 4),
+                      refreshButton,
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                animatedBody,
+                if (statusPill != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: statusPill,
+                    ),
+                  ),
+                ],
+              ],
+            );
+          }
+
+          final maxToolsWidth = constraints.hasBoundedWidth
+              ? (constraints.maxWidth - 42).clamp(0.0, double.infinity)
+              : double.infinity;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
@@ -2732,12 +2791,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                     ),
                   ],
                 ],
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-          animatedBody,
-        ],
+              ),
+              const SizedBox(height: 10),
+              animatedBody,
+            ],
+          );
+        },
       );
     }
 

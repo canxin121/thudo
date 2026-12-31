@@ -1304,7 +1304,8 @@ class _CampusServicesSectionState extends State<CampusServicesSection> {
         if (hasResolvedCards || _editing)
           LayoutBuilder(
             builder: (context, constraints) {
-              final veryNarrow = constraints.maxWidth < 380;
+              final veryNarrow = constraints.maxWidth < 290;
+              final isPhoneWidth = constraints.maxWidth < 600;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -1312,9 +1313,13 @@ class _CampusServicesSectionState extends State<CampusServicesSection> {
                   if (hasResolvedCards)
                     ThudoCardGrid(
                       minColumns: veryNarrow ? 1 : 2,
-                      minCardWidth: veryNarrow ? 240 : 220,
-                      gap: 10,
+                      minCardWidth: veryNarrow
+                          ? 220
+                          : (isPhoneWidth ? 155 : 220),
+                      maxColumns: isPhoneWidth ? 2 : 4,
+                      gap: isPhoneWidth ? 10 : 12,
                       equalHeights: true,
+                      perRowHeights: true,
                       children: [
                         for (var index = 0; index < visibleIds.length; index++)
                           if (visibleIds[index] == 'laundry')
