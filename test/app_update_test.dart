@@ -10,6 +10,7 @@ import 'package:thudo/features/update/platform_update_installer.dart';
 import 'package:thudo/features/update/update_controller.dart';
 import 'package:thudo/features/update/update_downloader.dart';
 import 'package:thudo/features/update/update_models.dart';
+import 'package:thudo/core/app_version.dart';
 
 class _FakeGitHubReleaseClient extends GitHubReleaseClient {
   _FakeGitHubReleaseClient(this.releases);
@@ -856,5 +857,48 @@ invalid line without checksum
         );
       },
     );
+  });
+
+  group('resolveAppVersion', () {
+    test('prefers compile-time THUDO_APP_VERSION over stripped platform version', () {
+      expect(
+        resolveAppVersion(
+          platformVersion: '0.1.0',
+          compiledVersion: 'v0.1.0-alpha.4',
+          fallbackVersion: '0.1.0-alpha.3',
+        ),
+        equals('0.1.0-alpha.4'),
+      );
+    });
+
+    test('restores prerelease suffix from fallback when platform strips it', () {
+      expect(
+        resolveAppVersion(
+          platformVersion: '0.1.0',
+          compiledVersion: '',
+          fallbackVersion: '0.1.0-alpha.4',
+        ),
+        equals('0.1.0-alpha.4'),
+      );
+    });
+
+    test('preserves platform version when core versions differ or platform has prerelease', () {
+      expect(
+        resolveAppVersion(
+          platformVersion: '0.2.0',
+          compiledVersion: '',
+          fallbackVersion: '0.1.0-alpha.4',
+        ),
+        equals('0.2.0'),
+      );
+      expect(
+        resolveAppVersion(
+          platformVersion: '0.1.0-alpha.5',
+          compiledVersion: '',
+          fallbackVersion: '0.1.0-alpha.4',
+        ),
+        equals('0.1.0-alpha.5'),
+      );
+    });
   });
 }

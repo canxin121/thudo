@@ -219,7 +219,8 @@ jobs:
           set -euo pipefail
           flutter build apk --release --split-per-abi \
             --android-skip-build-dependency-validation \
-            --build-name="${BUILD_NAME}" \
+            --dart-define="THUDO_APP_VERSION=${VERSION}" \
+            --build-name="${VERSION}" \
             --build-number="${BUILD_NUMBER}"
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../dist/THUdo-${VERSION}-android-arm64-v8a.apk"
@@ -237,7 +238,8 @@ jobs:
           set -euo pipefail
           flutter build apk --release \
             --android-skip-build-dependency-validation \
-            --build-name="${BUILD_NAME}" \
+            --dart-define="THUDO_APP_VERSION=${VERSION}" \
+            --build-name="${VERSION}" \
             --build-number="${BUILD_NUMBER}"
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk "../dist/THUdo-${VERSION}-android-universal.apk"
@@ -253,7 +255,8 @@ jobs:
           set -euo pipefail
           flutter build appbundle --release \
             --android-skip-build-dependency-validation \
-            --build-name="${BUILD_NAME}" \
+            --dart-define="THUDO_APP_VERSION=${VERSION}" \
+            --build-name="${VERSION}" \
             --build-number="${BUILD_NUMBER}"
           mkdir -p ../dist
           cp build/app/outputs/bundle/release/app-release.aab "../dist/THUdo-${VERSION}-android.aab"

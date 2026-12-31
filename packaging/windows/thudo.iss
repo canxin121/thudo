@@ -1,6 +1,6 @@
 #define MyAppName "THUdo"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.1.0-alpha.4"
 #endif
 #define MyAppPublisher "Xudong Zhang"
 #define MyAppURL "https://github.com/canxin121/thudo"

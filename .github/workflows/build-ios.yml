@@ -234,6 +234,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build ipa --release \
+            --dart-define="THUDO_APP_VERSION=${{ steps.version.outputs.version }}" \
             --build-name="${{ steps.version.outputs.build_name }}" \
             --build-number="${{ steps.version.outputs.build_number }}" \
             --export-options-plist="${EXPORT_OPTIONS_PATH}"
@@ -255,6 +256,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build ios --release --no-codesign \
+            --dart-define="THUDO_APP_VERSION=${{ steps.version.outputs.version }}" \
             --build-name="${{ steps.version.outputs.build_name }}" \
             --build-number="${{ steps.version.outputs.build_number }}"
 

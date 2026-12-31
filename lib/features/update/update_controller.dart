@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:thudo/core/app_version.dart';
 import '../../data/thudo_settings_store.dart';
 
 import 'github_release_client.dart';
@@ -131,10 +131,7 @@ final platformUpdateInstallerProvider = Provider<PlatformUpdateInstaller>(
 );
 
 final appVersionLoaderProvider = Provider<Future<String> Function()>(
-  (ref) => () async {
-    final info = await PackageInfo.fromPlatform();
-    return info.version;
-  },
+  (ref) => loadCurrentAppVersion,
 );
 
 final appUpdateControllerProvider =

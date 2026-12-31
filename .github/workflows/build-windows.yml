@@ -220,6 +220,7 @@ jobs:
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: |
           flutter build windows --release -v `
+            --dart-define="THUDO_APP_VERSION=${{ steps.meta.outputs.version }}" `
             --build-name="${{ steps.meta.outputs.build_name }}" `
             --build-number="${{ steps.meta.outputs.build_number }}"
 

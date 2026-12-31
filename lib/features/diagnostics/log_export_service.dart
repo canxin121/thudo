@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:thudo/core/app_version.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/logging/app_log_entry.dart';
@@ -74,10 +75,11 @@ class LogExportService {
     var appVersion = 'unknown';
     try {
       final info = await (packageInfoProvider ?? PackageInfo.fromPlatform)();
+      final resolvedVersion = resolveAppVersion(platformVersion: info.version);
       final build = info.buildNumber.trim();
       appVersion = build.isEmpty
-          ? '${info.appName} ${info.version}'
-          : '${info.appName} ${info.version}+$build';
+          ? '${info.appName} $resolvedVersion'
+          : '${info.appName} $resolvedVersion+$build';
     } on Object {
       appVersion = 'THUdo (unknown)';
     }

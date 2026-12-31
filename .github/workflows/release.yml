@@ -159,6 +159,10 @@ jobs:
         working-directory: thudo
         run: flutter pub get
 
+      - name: Verify unified version files
+        working-directory: thudo
+        run: python3 tools/set_version.py --check
+
       - name: Run flutter analyze
         working-directory: thudo
         run: flutter analyze

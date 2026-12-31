@@ -1,7 +1,7 @@
 name: thudo
 description: "THUdo: your Tsinghua campus day, powered by Flutter and Rust."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.0-alpha.4+4
 homepage: https://github.com/canxin121/thudo
 repository: https://github.com/canxin121/thudo
 

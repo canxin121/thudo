@@ -263,6 +263,7 @@ jobs:
         working-directory: thudo
         run: |
           flutter build linux --release \
+            --dart-define="THUDO_APP_VERSION=${{ steps.meta.outputs.version }}" \
             --build-name="${{ steps.meta.outputs.build_name }}" \
             --build-number="${{ steps.meta.outputs.build_number }}"
 

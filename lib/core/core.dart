@@ -1,4 +1,5 @@
 export 'app_brand.dart';
+export 'app_version.dart';
 export 'design_system/thudo_breakpoints.dart';
 export 'design_system/thudo_colors.dart';
 export 'design_system/thudo_motion.dart';
