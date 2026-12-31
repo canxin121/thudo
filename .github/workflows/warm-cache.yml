@@ -1,0 +1,77 @@
+name: Warm Build Caches
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pubspec.lock'
+  workflow_dispatch:
+    inputs:
+      build_android:
+        description: 'Warm Android caches'
+        required: false
+        type: boolean
+        default: true
+      build_linux:
+        description: 'Warm Linux caches'
+        required: false
+        type: boolean
+        default: true
+      build_macos:
+        description: 'Warm macOS caches'
+        required: false
+        type: boolean
+        default: true
+      build_windows:
+        description: 'Warm Windows caches'
+        required: false
+        type: boolean
+        default: true
+      build_ios:
+        description: 'Warm iOS caches'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Warm Android Cache
+    if: github.event_name == 'push' || inputs.build_android
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit
+
+  linux:
+    name: Warm Linux Cache
+    if: github.event_name == 'push' || inputs.build_linux
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      include_arm64: true
+    secrets: inherit
+
+  macos:
+    name: Warm macOS Cache
+    if: github.event_name == 'push' || inputs.build_macos
+    uses: ./.github/workflows/build-macos.yml
+    secrets: inherit
+
+  windows:
+    name: Warm Windows Cache
+    if: github.event_name == 'push' || inputs.build_windows
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      include_arm64: true
+    secrets: inherit
+
+  ios:
+    name: Warm iOS Cache
+    if: github.event_name == 'push' || inputs.build_ios
+    uses: ./.github/workflows/build-ios.yml
+    secrets: inherit

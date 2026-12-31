@@ -82,6 +82,10 @@ jobs:
     name: Build Windows (${{ matrix.arch }})
     needs: prepare
     runs-on: ${{ matrix.runner }}
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: "sccache"
     strategy:
       fail-fast: false
       matrix:
@@ -179,16 +183,28 @@ jobs:
           }
           flutter --version
 
+      - name: Cache Flutter pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/Pub/Cache
+          key: ${{ runner.os }}-${{ matrix.arch }}-pub-${{ hashFiles('thudo/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.arch }}-pub-
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_target }}
 
-      - name: Rust cache
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Cache Cargo registry
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: thukit/rust
           key: windows-${{ matrix.arch }}
+          cache-targets: false
           cache-on-failure: true
 
       - name: Install Flutter dependencies

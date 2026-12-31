@@ -147,6 +147,14 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Flutter pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('thudo/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pub-
+
       - name: Install dependencies
         working-directory: thudo
         run: flutter pub get

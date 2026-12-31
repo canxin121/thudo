@@ -50,6 +50,10 @@ jobs:
   build-ios:
     name: Build iOS (arm64)
     runs-on: macos-latest
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: "sccache"
     steps:
       - name: Checkout thudo
         uses: actions/checkout@v4
@@ -102,15 +106,27 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Flutter pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('thudo/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pub-
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
 
-      - name: Cache Rust build
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Cache Cargo registry
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: thukit/rust
+          cache-targets: false
           cache-on-failure: true
 
       - name: Cache CocoaPods

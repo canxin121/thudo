@@ -68,11 +68,13 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_DEBUG: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: "sccache"
     steps:
       - name: Free disk space
         run: |
           df -h
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/boost /usr/local/graalvm /usr/local/.ghcup
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/graalvm /usr/local/.ghcup
           df -h
 
       - name: Checkout thudo
@@ -125,15 +127,27 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Flutter pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('thudo/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pub-
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
-      - name: Cache Rust build
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Cache Cargo registry
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: thukit/rust
+          cache-targets: false
           cache-on-failure: true
 
       - name: Ensure Android NDK for Flutter
@@ -148,6 +162,13 @@ jobs:
               | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
           fi
           echo "Detected Flutter ndkVersion: ${NDK_VERSION:-<none, letting Gradle manage>}"
+          if [ -n "${NDK_VERSION}" ] && [ -d "${SDK_ROOT}/ndk" ]; then
+            for dir in "${SDK_ROOT}/ndk"/*; do
+              if [ -d "${dir}" ] && [ "$(basename "${dir}")" != "${NDK_VERSION}" ]; then
+                sudo rm -rf "${dir}"
+              fi
+            done
+          fi
           if [ -n "${NDK_VERSION}" ] && [ ! -d "${SDK_ROOT}/ndk/${NDK_VERSION}" ]; then
             if [ -x "${SDKMANAGER}" ]; then
               yes | "${SDKMANAGER}" --licenses >/dev/null || true

@@ -53,6 +53,10 @@ jobs:
   build:
     name: Build macOS (${{ matrix.arch }})
     runs-on: macos-latest
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: "sccache"
     strategy:
       fail-fast: false
       matrix:
@@ -108,16 +112,28 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Flutter pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('thudo/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pub-
+
       - name: Setup Rust toolchain (${{ matrix.rust_target }})
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_target }}
 
-      - name: Cache Rust build artifacts
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Cache Cargo registry
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: thukit/rust
           key: ${{ matrix.rust_target }}
+          cache-targets: false
           cache-on-failure: true
 
       - name: Cache CocoaPods
@@ -127,7 +143,7 @@ jobs:
             thudo/macos/Pods
             ~/.cocoapods
             ~/Library/Caches/CocoaPods
-          key: ${{ runner.os }}-pods-${{ hashFiles('thudo/macos/Podfile.lock', 'thudo/macos/Podfile', 'thudo/pubspec.yaml') }}
+          key: ${{ runner.os }}-pods-${{ hashFiles('thudo/macos/Podfile.lock', 'thudo/macos/Podfile', 'thudo/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-pods-
 
